@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS partner_opportunities (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid TEXT NOT NULL UNIQUE,
   partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
-  need_id INTEGER NOT NULL REFERENCES founder_needs(id) ON DELETE CASCADE,
+  -- No reference, as on quotes and engagements: a client may delete their need, and the record of signed work stays.
+  need_id INTEGER NOT NULL,
   owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   buyer_criterion TEXT CHECK (buyer_criterion IS NULL OR length(buyer_criterion) BETWEEN 1 AND 500),
   next_action TEXT CHECK (next_action IS NULL OR length(next_action) BETWEEN 1 AND 300),

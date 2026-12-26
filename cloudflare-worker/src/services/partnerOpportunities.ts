@@ -26,14 +26,17 @@ const day = (v: unknown): string | null => (v == null || v === '' ? null : Strin
 const personName = (v: unknown): string | null => (typeof v === 'string' && v.trim() && !v.includes('@') ? v.trim() : null);
 const isUnique = (e: unknown) => /unique/i.test(String((e as Error)?.message));
 const changed = (what: string) => new Refused(409, `Someone changed this ${what} after you opened it. Nothing was saved. Reload to see the current one.`, 'revision', { code: `${what}_changed` });
+/** A need still takes quotes in either of these (routes/needs.ts). */
+const takesQuotes = (r: Row) => r.need_status === 'open' || r.need_status === 'in_review';
 const noSuch = () => new Refused(404, 'No such opportunity');
 
 /**
  * Every fact the five states need: for one need, or for every live opportunity of the firm (a need it quoted on or keeps a
  * record for), soonest next action first and those with no date last.
+ * A client may delete their need. The firm's record, quote and engagement outlive it, so the need is joined, never required.
  */
 async function facts(env: Env, firm: Firm, needId: number | null, offset = 0): Promise<Row[]> {
-  const rows = await env.DB.prepare(`SELECT n.id AS need_id, n.title, n.description, n.status AS need_status, n.timeline, f.name AS client,
+  const rows = await env.DB.prepare(`SELECT k.need_id, n.id IS NOT NULL AS need_there, n.title, n.description, n.status AS need_status, n.timeline, f.name AS client,
     o.uid, o.owner_user_id, ou.name AS owner_name, o.buyer_criterion, o.next_action, o.next_action_on, o.qualified_on,
     o.handed_off_at, hu.name AS handed_off_by_name, o.delivery_starts_on, o.revision,
     q.id AS quote_id, q.status AS quote_status, q.price, q.deliverables AS quote_deliverables, q.created_at AS quote_sent_at, q.decided_at, q.company_id,
@@ -48,21 +51,21 @@ async function facts(env: Env, firm: Firm, needId: number | null, offset = 0): P
     (SELECT MAX(x.disputed_on) FROM engagement_deliverable_disputes x JOIN engagement_deliverables d ON d.id = x.deliverable_id WHERE d.engagement_id = e.id AND x.answered_on IS NULL AND d.signed_off_at IS NULL) AS d_disputed_on,
     i.invoice_number, i.status AS invoice_status, i.total_cents, i.currency, i.issued_at, i.due_at, i.paid_at, i.updated_at AS invoice_updated_at,
     r.id AS retainer_id, r.cadence, r.amount_cents AS retainer_cents, r.renews_at, r.ended_at,
-    (SELECT lp.reason FROM partner_lead_passes lp WHERE lp.need_id = n.id AND lp.partner_id = ?1) AS passed_reason
-  FROM founder_needs n
-  LEFT JOIN founders f ON f.id = n.founder_id
-  LEFT JOIN quotes q ON q.need_id = n.id AND q.partner_id = ?1
-  LEFT JOIN partner_opportunities o ON o.need_id = n.id AND o.partner_id = ?1
+    (SELECT lp.reason FROM partner_lead_passes lp WHERE lp.need_id = k.need_id AND lp.partner_id = ?1) AS passed_reason
+  FROM (SELECT ?2 AS need_id WHERE ?2 IS NOT NULL UNION SELECT need_id FROM quotes WHERE ?2 IS NULL AND partner_id = ?1 UNION SELECT need_id FROM partner_opportunities WHERE ?2 IS NULL AND partner_id = ?1) k
+  LEFT JOIN founder_needs n ON n.id = k.need_id
+  LEFT JOIN quotes q ON q.need_id = k.need_id AND q.partner_id = ?1
+  LEFT JOIN partner_opportunities o ON o.need_id = k.need_id AND o.partner_id = ?1
   LEFT JOIN users ou ON ou.id = o.owner_user_id
   LEFT JOIN users hu ON hu.id = o.handed_off_by
   LEFT JOIN engagements e ON e.quote_id = q.id AND e.partner_id = ?1
+  LEFT JOIN founders f ON f.id = COALESCE(n.founder_id, e.founder_id)
   LEFT JOIN engagement_invoices i ON i.engagement_id = e.id
   LEFT JOIN partner_retainers r ON r.engagement_id = e.id
-  WHERE n.id IN (SELECT ?2 WHERE ?2 IS NOT NULL UNION SELECT need_id FROM quotes WHERE ?2 IS NULL AND partner_id = ?1 UNION SELECT need_id FROM partner_opportunities WHERE ?2 IS NULL AND partner_id = ?1)
-    AND (?2 IS NOT NULL OR ((?3 IS NULL OR q.company_id IS NULL OR q.company_id = ?3)
-      AND (q.id IS NULL OR q.status IN ('submitted', 'accepted'))
-      AND (q.id IS NOT NULL OR (n.status = 'open' AND NOT EXISTS (SELECT 1 FROM partner_lead_passes p WHERE p.need_id = n.id AND p.partner_id = ?1)))))
-  ORDER BY o.next_action_on IS NULL, o.next_action_on, n.id DESC LIMIT ?4 OFFSET ?5`)
+  WHERE (?2 IS NOT NULL OR ((?3 IS NULL OR q.company_id IS NULL OR q.company_id = ?3)
+      AND (q.id IS NULL OR q.status = 'accepted' OR (q.status = 'submitted' AND n.id IS NOT NULL))
+      AND (q.id IS NOT NULL OR (n.status IN ('open', 'in_review') AND NOT EXISTS (SELECT 1 FROM partner_lead_passes p WHERE p.need_id = k.need_id AND p.partner_id = ?1)))))
+  ORDER BY o.next_action_on IS NULL, o.next_action_on, k.need_id DESC LIMIT ?4 OFFSET ?5`)
     .bind(firm.partnerId, needId, firm.companyId, PAGE + 1, offset).all<Row>();
   return rows.results ?? [];
 }
@@ -113,8 +116,8 @@ function renewalOf(r: Row, today: string) {
 
 function dto(r: Row, today: string) {
   return {
-    need_id: Number(r.need_id), uid: r.uid ?? null, client: r.client ?? null, title: r.title,
-    need_open: r.need_status === 'open', revision: Number(r.revision ?? 0),
+    need_id: Number(r.need_id), uid: r.uid ?? null, client: r.client ?? null, title: r.need_there ? r.title : 'A need the client deleted',
+    need_open: takesQuotes(r), revision: Number(r.revision ?? 0),
     owner: r.owner_user_id == null ? null : { user_id: Number(r.owner_user_id), name: personName(r.owner_name) },
     buyer_criterion: r.buyer_criterion ?? null, next_action: r.next_action ?? null, next_action_on: r.next_action_on ?? null,
     qualified_on: r.qualified_on ?? null,
@@ -129,7 +132,8 @@ function closedReason(r: Row): string | null {
   if (r.quote_status === 'rejected') return 'This proposal was lost. Its record is on Proposals.';
   if (r.quote_status === 'withdrawn') return 'This proposal was withdrawn. Its record is on Proposals.';
   if (r.quote_id == null && r.passed_reason) return 'You passed on this lead. Un-pass it on Leads first.';
-  if (r.quote_id == null && r.need_status !== 'open') return 'The client closed this need.';
+  if (r.quote_status !== 'accepted' && !r.need_there) return 'The client deleted this need.';
+  if (r.quote_id == null && !takesQuotes(r)) return 'The client closed this need.';
   return null;
 }
 
@@ -142,10 +146,10 @@ export async function partnerOpportunityList(env: Env, firm: Firm, q: { offset?:
   return { items: all.slice(0, PAGE).map((r) => dto(r, today)), next_offset: all.length > PAGE ? offset + PAGE : null, read_at: now.toISOString(), people: await firmPeople(env, firm.partnerId) };
 }
 
-/** The one read of a single opportunity, and its access rule: the firm's own quote or record, or a need still open to it. */
+/** The one read of a single opportunity, and its access rule: the firm's own quote or record, or a need that still takes quotes. */
 async function one(env: Env, firm: Firm, needId: number): Promise<Row> {
   const [r] = await facts(env, firm, needId);
-  if (!r || (r.quote_id == null && r.uid == null && r.need_status !== 'open') || outsideCompany(r.company_id, firm.companyId)) throw noSuch();
+  if (!r || (r.quote_id == null && r.uid == null && !takesQuotes(r)) || outsideCompany(r.company_id, firm.companyId)) throw noSuch();
   return r;
 }
 
