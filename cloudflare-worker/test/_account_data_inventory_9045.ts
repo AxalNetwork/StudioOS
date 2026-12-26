@@ -189,6 +189,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['axal_values', 'user_id', 'personal'],
   ['beehiiv_publication_links', 'linked_by decided_by', 'workspace'],
   ['billing_alerts', 'user_id', 'records'],
+  ['board_pack_sections', 'owner_user_id', 'workspace'],
+  ['board_packs', 'updated_by created_by', 'workspace'],
   ['board_resolutions', 'recorded_by', 'records'],
   ['branch_escalations', 'raised_by_user_id', 'personal'],
   ['branch_invitations', 'email', 'communications'],
