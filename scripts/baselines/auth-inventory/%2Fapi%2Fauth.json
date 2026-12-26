@@ -9,7 +9,9 @@
   "GET /api/auth/apple/start": {
     "review": "optional_auth",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_providers_d4570.test.ts",
+    "note": "D4570-p32: sends the browser to Apple with a signed state and a one-time cookie, and changes nothing. Linking needs a session, and the state carries that session's own account, never one the query names."
   },
   "GET /api/auth/factors": {
     "review": "no_gate_found",
@@ -19,7 +21,9 @@
   "GET /api/auth/google/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_providers_d4570.test.ts",
+    "note": "D4570-p32: counts only in the browser that started it, within ten minutes, before a code is spent. Google's identity signs in its own linked account; an address alone needs Google to host it and the account to have proven it. A new address becomes an exploring member; the session is one factor. A link opens no session."
   },
   "GET /api/auth/google/config": {
     "review": "no_gate_found",
@@ -31,12 +35,16 @@
   "GET /api/auth/google/start": {
     "review": "optional_auth",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_providers_d4570.test.ts",
+    "note": "D4570-p32: sends the browser to Google with a signed state and a one-time cookie, and changes nothing. Linking needs a session, and the state carries that session's own account, never one the query names."
   },
   "GET /api/auth/magic/verify": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: the link is claimed in one statement, so it opens one session, for the account of its own address; expired, spent and unknown read the same. The session is email_only, with a step-up due in seven days. A new address becomes an exploring member, never a role."
   },
   "GET /api/auth/recover/email/verify": {
     "review": "no_gate_found",
@@ -53,22 +61,30 @@
   "GET /api/auth/verify-email": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: the emailed token is matched by its SHA-256 hash only; the answer says whether the link is live and names nobody, and nothing changes. Ten tries per network, closed when the limiter cannot be read."
   },
   "POST /api/auth/apple/callback": {
     "review": "no_gate_found",
     "kind": "oauth_callback",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_providers_d4570.test.ts",
+    "note": "D4570-p32: counts only in the browser that started it, within ten minutes; both of Apple's tokens are checked and must name one person. The same account rules as Google's callback, and one factor. Sixty a minute per network, open when the limiter cannot be read, by design (D6957)."
   },
   "POST /api/auth/confirm-verify-email": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: the emailed token is matched by its SHA-256 hash, proves only the account it was issued for, and works once; an inactive account is a 403. The session is email_only, with a step-up due in seven days. A body cannot name another account or a role."
   },
   "POST /api/auth/google/popup": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_providers_d4570.test.ts",
+    "note": "D4570-p32: the callback's account rules, only from this site's own page, for the attempt that page began and with Google's signature checked. Sixty a minute per network. Open when the limiter cannot be read, by design (D722): each try needs Google's own single-use code."
   },
   "POST /api/auth/login": {
     "review": "no_gate_found",
@@ -85,7 +101,9 @@
   "POST /api/auth/magic/start": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: one 202 for every valid address, account or not; the link goes only to the address given, only its hash is kept, and a new link retires that address's earlier ones. Limited per network and per address, closed when the limiter cannot be read."
   },
   "POST /api/auth/passkey/auth-options": {
     "review": "no_gate_found",
@@ -95,7 +113,9 @@
   "POST /api/auth/passkey/auth-verify": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_providers_d4570.test.ts",
+    "note": "D4570-p32: a challenge is claimed in one statement, so a signature opens one session, for the account its passkey is enrolled on. Another key, site, account or an enrolment, expired or unknown challenge opens nothing; an inactive account is a 403."
   },
   "POST /api/auth/recover/admin/escalate": {
     "review": "no_gate_found",
@@ -180,7 +200,9 @@
   "POST /api/auth/support/redeem": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: a branch only; HQ is a 404. HQ's one-time code is matched by its SHA-256 hash and claimed in one statement for its own active account; unknown, used and expired read the same. The session lasts 30 minutes and is recorded."
   },
   "POST /api/auth/verify-totp": {
     "review": "no_gate_found",
