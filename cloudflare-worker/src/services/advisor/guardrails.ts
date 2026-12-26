@@ -224,6 +224,9 @@ const TOOL_PERSONA_ALLOWLIST: Record<string, string[]> = {
   // can actually open. Investors/advisors hit a persona_mismatch and
   // get a graceful refusal instead of a dead deep-link.
   listMyTasks:             ['founder', 'partner', 'admin'],
+  // D10629 part 6: reads the caller's own checklist and writes nothing. 'unknown' is a member still in setup, who can
+  // already read the same checklist at /api/onboarding/setup.
+  readSetup:               ['unknown', 'founder', 'investor', 'advisor', 'partner', 'admin'],
   surfacePaywall:          ['founder', 'investor', 'advisor', 'partner', 'admin'],
 };
 

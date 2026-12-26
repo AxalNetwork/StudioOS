@@ -50,6 +50,9 @@ export function ToolPreview({ view }) {
       </ul>
     );
   }
+  if (p.kind === 'lines') {
+    return <div className="space-y-1">{p.lines.map((line) => <p key={line}>{line}</p>)}</div>;
+  }
   if (p.kind === 'page') {
     return <div className="text-xs text-gray-700 dark:text-gray-300">Opening {p.page}.</div>;
   }

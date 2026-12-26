@@ -1,7 +1,7 @@
 /**
  * Task #5 (AV) — Find & deep-link tool registry.
  *
- * Twelve tools that return a uniform `{ result, cta: { label, route, primary,
+ * Thirteen tools that return a uniform `{ result, cta: { label, route, primary,
  * secondary? } }` envelope. The chat client renders the CTA inline so the
  * user reaches the right page in a single click.
  *
@@ -30,6 +30,8 @@
  */
 import type { Env, User } from '../../types';
 import { searchSemantic, type SearchHit, type EntityType } from '../vectorize';
+import { CONTEXTS, loadSetup, setupContexts } from '../onboardingSetup';
+import { setupNote } from './setupNote';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -77,12 +79,13 @@ export type ToolName =
   | 'draftCofounderAgreement'
   | 'scheduleMeeting'
   | 'listMyTasks'
+  | 'readSetup'
   | 'surfacePaywall';
 
 export const ALL_TOOL_NAMES: ToolName[] = [
   'findAdvisor', 'findInvestor', 'findPartner', 'findDeal',
   'openPage', 'startContract', 'bookOfficeHours', 'exploreDocs',
-  'draftCofounderAgreement', 'scheduleMeeting', 'listMyTasks',
+  'draftCofounderAgreement', 'scheduleMeeting', 'listMyTasks', 'readSetup',
   'surfacePaywall',
 ];
 
@@ -437,6 +440,20 @@ async function surfacePaywall(ctx: ToolContext, args: ToolArgs): Promise<ToolEnv
   };
 }
 
+/**
+ * D10629 part 6: the member's own setup, from the checklist the form and Studio read. It only reads. A role they do not
+ * hold is not refused, because the model names it: they get their first one. If the roles cannot be read this throws,
+ * and the route says the tool failed. Nothing is reported as done.
+ */
+async function readSetup(ctx: ToolContext, args: ToolArgs): Promise<ToolEnvelope> {
+  const contexts = await setupContexts(ctx.env, ctx.user);
+  const context = contexts.find((c) => c === args?.context) ?? contexts[0] ?? null;
+  const setup = context && await loadSetup(ctx.env, ctx.user, context, contexts, null);
+  const { lines, next } = setupNote(setup);
+  const primary = next ?? (context ? { label: 'Open your Studio', route: '/studio' } : { label: 'Open the dashboard', route: '/dashboard' });
+  return { result: { context, complete: setup ? setup.complete : null, lines }, cta: { ...primary, primary } };
+}
+
 // ---------------------------------------------------------------------------
 // Registry + dispatcher
 // ---------------------------------------------------------------------------
@@ -455,6 +472,7 @@ export const TOOL_REGISTRY: Record<ToolName, ToolFn> = {
   draftCofounderAgreement,
   scheduleMeeting,
   listMyTasks,
+  readSetup,
   surfacePaywall,
 };
 
@@ -528,6 +546,11 @@ export const TOOL_SCHEMAS: Array<{ name: ToolName; description: string; paramete
     name: 'listMyTasks',
     description: "List the user's open compliance tasks.",
     parameters: { type: 'object', properties: { limit: { type: 'number' } } },
+  },
+  {
+    name: 'readSetup',
+    description: "Read the user's own setup checklist: what is still missing, what is being reviewed and the next step. Use it for questions about finishing setup, onboarding or what to do next.",
+    parameters: { type: 'object', properties: { context: { type: 'string', enum: CONTEXTS } } },
   },
   {
     name: 'surfacePaywall',
