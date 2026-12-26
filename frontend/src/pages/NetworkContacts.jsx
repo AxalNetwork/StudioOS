@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { contactsBookApi } from '../lib/api/contacts';
+import ContactsExport from './ContactsExport';
 import { sourceChips } from './account/linkedinModel';
 
 /**
@@ -32,7 +33,10 @@ export default function NetworkContacts({ books = contactsBookApi }) {
           <h2 id="network-contacts" className="m-0 text-[15px] font-extrabold text-axal-ink dark:text-gray-100">Your contacts</h2>
           <p className={MUTED}>The people you keep, from LinkedIn, a spreadsheet or by hand. Only you see them.</p>
         </div>
-        <Link to="/account/connectors/linkedin" className={LINK} data-testid="network-contacts-import">Import from LinkedIn</Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to="/account/connectors/linkedin" className={LINK} data-testid="network-contacts-import">Import from LinkedIn</Link>
+          <ContactsExport books={books} q={q} total={data?.total} className={LINK} />
+        </div>
       </div>
       <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search by name or company"
         aria-label="Search your contacts" className={INPUT} data-testid="network-contacts-search" />

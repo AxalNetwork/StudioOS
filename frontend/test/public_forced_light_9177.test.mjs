@@ -21,7 +21,7 @@ import ESignPage from '../src/pages/ESignPage.jsx';
 import ChangelogPage from '../src/pages/ChangelogPage.jsx';
 
 const PAGES = [
-  ['/demo', DemoPage, 'frontend/src/pages/DemoPage.jsx'],
+  ['/demo', DemoPage, 'frontend/src/components/site/SitePage.jsx'], // D7010: /demo renders inside SitePage
   ['/status', StatusPage, 'frontend/src/pages/StatusPage.jsx'],
   ['/esign/tok_synthetic', ESignPage, 'frontend/src/pages/ESignPage.jsx'],
   ['/changelog', ChangelogPage, 'frontend/src/pages/ChangelogPage.jsx'],

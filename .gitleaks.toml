@@ -106,6 +106,10 @@ regexes = [
   # every Stripe call in that suite goes to the test's captured fetch. Pinned
   # as the literal, as D4570-p6 is, rather than rewriting the PR's history.
   '''\bsk_test_synthetic_d8523\b''',
+  # #9856: the Stripe key in paid_packet_retry_9856.test.ts's first commit was a fixture; that test
+  # calls no provider. The test now uses a value no rule matches. Anchored to the exact literal, as
+  # D4570-p6 is, rather than rewriting the PR branch's published history.
+  '''^sk_test_fixture9856$''',
   # D7127 (#7127): the D1 backup upload test's synthetic Cloudflare token id,
   # '0123456789abcdef'.repeat(2): sequential hex, because the script under test
   # accepts only a 32-hex id. Anchored to the exact literal; pinned rather than

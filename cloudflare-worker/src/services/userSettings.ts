@@ -10,7 +10,7 @@
  */
 import type { Env } from '../types';
 import { clearGuard, decisionGuard, runDecision } from './decisionBatch';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 export type Theme = 'light' | 'dark' | 'system';
 export type Density = 'comfy' | 'compact';
@@ -85,76 +85,52 @@ const DEFAULT_ROW = {
 const MIGRATED = new WeakMap<object, boolean>();
 export async function ensureUserSettings(env: Env): Promise<void> {
   if (MIGRATED.get(bindingKey(env))) return;
-  try {
-    await env.DB.prepare(
+  const ok = await runSchemaGroups(env, 'user_settings', [
+    [
       `CREATE TABLE IF NOT EXISTS user_settings (
-        user_id INTEGER PRIMARY KEY,
-        timezone TEXT DEFAULT 'UTC',
-        locale TEXT DEFAULT 'en',
-        pronouns TEXT,
-        archetype_sex TEXT,
-        profile_slug TEXT UNIQUE,
-        visibility TEXT DEFAULT 'network' CHECK (visibility IN ('public','network','private')),
-        visibility_chosen_at TEXT,
-        show_in_directory INTEGER DEFAULT 1,
-        discoverable INTEGER DEFAULT 1,
-        matching_opt_in INTEGER DEFAULT 0,
-        digest_frequency TEXT DEFAULT 'weekly',
-        notif_categories_email TEXT DEFAULT '{}',
-        notif_categories_inapp TEXT DEFAULT '{}',
-        quiet_hours_start TEXT,
-        quiet_hours_end TEXT,
-        quiet_hours_tz TEXT DEFAULT 'UTC',
-        theme TEXT DEFAULT 'system',
-        density TEXT DEFAULT 'comfy',
-        sidebar_default TEXT DEFAULT 'expanded',
-        feature_flags TEXT DEFAULT '{}',
-        dismissed_explainers TEXT NOT NULL DEFAULT '[]',
-        validate_working_lang TEXT,
-        privacy_revision INTEGER NOT NULL DEFAULT 0,
-        notifications_revision INTEGER NOT NULL DEFAULT 0,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )`,
-    ).run();
-    try {
-      await env.DB.prepare(
-        `CREATE INDEX IF NOT EXISTS idx_user_settings_slug ON user_settings(profile_slug) WHERE profile_slug IS NOT NULL`,
-      ).run();
-    } catch {}
-    // D857 (#2502) — migration 527's working language for Validate (idempotent ALTER).
-    try {
-      await env.DB.prepare('ALTER TABLE user_settings ADD COLUMN validate_working_lang TEXT').run();
-    } catch {}
-    // Task #15 — additive column for existing rows (idempotent ALTER).
-    try {
-      await env.DB.prepare(
-        `ALTER TABLE user_settings ADD COLUMN dismissed_explainers TEXT NOT NULL DEFAULT '[]'`,
-      ).run();
-    } catch {}
-    // Task #19 — explicit matching consent (additive, defaults OFF).
-    try {
-      await env.DB.prepare(
-        `ALTER TABLE user_settings ADD COLUMN matching_opt_in INTEGER DEFAULT 0`,
-      ).run();
-    } catch {}
-    try {
-      await env.DB.prepare(
-        `ALTER TABLE user_settings ADD COLUMN archetype_sex TEXT`,
-      ).run();
-    } catch {}
-    // D702 — migration 467's column, declared here too so a DB this function
-    // created carries the same shape (check-schema-pair-drift).
-    try {
-      await env.DB.prepare(
-        `ALTER TABLE user_settings ADD COLUMN visibility_chosen_at TEXT`,
-      ).run();
-    } catch {}
-    // D4615 — the revision counters come from migration 202611090835 (on an existing table) and from the CREATE
-    // above (on a fresh one); no blind runtime ADD COLUMN (check-runtime-ddl).
-    MIGRATED.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[user_settings] migration failed', e);
-  }
+      user_id INTEGER PRIMARY KEY,
+      timezone TEXT DEFAULT 'UTC',
+      locale TEXT DEFAULT 'en',
+      pronouns TEXT,
+      archetype_sex TEXT,
+      profile_slug TEXT UNIQUE,
+      visibility TEXT DEFAULT 'network' CHECK (visibility IN ('public','network','private')),
+      visibility_chosen_at TEXT,
+      show_in_directory INTEGER DEFAULT 1,
+      discoverable INTEGER DEFAULT 1,
+      matching_opt_in INTEGER DEFAULT 0,
+      digest_frequency TEXT DEFAULT 'weekly',
+      notif_categories_email TEXT DEFAULT '{}',
+      notif_categories_inapp TEXT DEFAULT '{}',
+      quiet_hours_start TEXT,
+      quiet_hours_end TEXT,
+      quiet_hours_tz TEXT DEFAULT 'UTC',
+      theme TEXT DEFAULT 'system',
+      density TEXT DEFAULT 'comfy',
+      sidebar_default TEXT DEFAULT 'expanded',
+      feature_flags TEXT DEFAULT '{}',
+      dismissed_explainers TEXT NOT NULL DEFAULT '[]',
+      validate_working_lang TEXT,
+      privacy_revision INTEGER NOT NULL DEFAULT 0,
+      notifications_revision INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+      // D857 (#2502) — migration 527's working language for Validate.
+      'ALTER TABLE user_settings ADD COLUMN validate_working_lang TEXT',
+      // Task #15 — dismissed explainers, on a table made before them.
+      `ALTER TABLE user_settings ADD COLUMN dismissed_explainers TEXT NOT NULL DEFAULT '[]'`,
+      // Task #19 — explicit matching consent (defaults OFF).
+      'ALTER TABLE user_settings ADD COLUMN matching_opt_in INTEGER DEFAULT 0',
+      'ALTER TABLE user_settings ADD COLUMN archetype_sex TEXT',
+      // D702 — migration 467's column, declared here too so a DB this function
+      // created carries the same shape (check-schema-pair-drift).
+      'ALTER TABLE user_settings ADD COLUMN visibility_chosen_at TEXT',
+      // D4615 — the revision counters come from migration 202611090835 (on an existing table) and from the
+      // CREATE above (on a fresh one).
+    ],
+    [`CREATE INDEX IF NOT EXISTS idx_user_settings_slug ON user_settings(profile_slug) WHERE profile_slug IS NOT NULL`],
+  ]);
+  if (ok) MIGRATED.set(bindingKey(env), true);
 }
 
 export async function getUserSettings(env: Env, userId: number): Promise<UserSettingsRow> {

@@ -75,6 +75,7 @@ import { QUEUE_STATUSES, queueCount, queueDecide, queueItem, queueList, type Que
 import { ALWAYS_ASKS_FLOOR, MODULES, ROLES, moduleOf, optionChoices, optionsIn, roleOf } from '../services/agents/catalogue';
 import { AREAS, ROLE_PERSONA, VALUE_LEGEND, personaOf } from '../services/agents/personas';
 import { PLATFORM_CAP_MAX_MICROUSD, RETIRED_PAUSE, galleryPersonas, loadPersonaSettings, maxCapOf, personaView, statusOf, unavailable } from '../services/agents/rosterAdmin';
+import { capAboveOffer, deployPlan, deployStatements, isDeployed, maxCapOfCopy, offerableOf, offersWithEntries } from '../services/agents/registryDeploy';
 import { checkRules, diffRules } from '../services/agents/rulebook';
 import { SPONSOR_WORDS, capResumesAt, sponsorRefusal, teamMembers } from '../services/agents/sponsor';
 import { notify } from '../services/notify';
@@ -194,6 +195,8 @@ async function agentDto(env: Env, a: AgentRow) {
     reads_line: await readsLineOf(env, a),
     // D8769: an outside assistant holds no Axal skills, so it has no count.
     skill_count: a.source === 'mcp_client' ? null : await skillCountOf(env, a.id),
+    // D8913: the manifest version it was deployed from; null for an agent added the ordinary way.
+    registry: isDeployed(a) ? { name: a.registry_name, version: a.registry_version } : null,
   };
 }
 
@@ -555,6 +558,11 @@ router.patch('/agents/:uid', async (c) => {
       if (maxCap != null && b.monthly_cap_microusd > maxCap && b.monthly_cap_microusd > a.monthly_cap_microusd) {
         return say(c, 422, 'cap_above_max', 'That cap is above the most a team may set for this agent.', { max_cap_microusd: maxCap });
       }
+      // D8913: a copy deployed from the registry stays under what HQ offered it at.
+      if (isDeployed(a) && b.monthly_cap_microusd > a.monthly_cap_microusd) {
+        const most = await maxCapOfCopy(c.env, a.registry_name!, a.registry_version!);
+        if (most == null || b.monthly_cap_microusd > most) return answer(c, capAboveOffer(most ?? a.monthly_cap_microusd));
+      }
       if (b.monthly_cap_microusd !== a.monthly_cap_microusd) {
         next.cap = b.monthly_cap_microusd;
         events.push(['cap_changed', { from_microusd: a.monthly_cap_microusd, to_microusd: b.monthly_cap_microusd }]);
@@ -819,6 +827,26 @@ router.put('/:scope/:id/allowlists', async (c) => {
   } catch (e) { return mapError(c, e); }
 });
 
+/**
+ * D8913 (#8913): the registry entries HQ offers teams, for the people who may add one here: what each may do, the
+ * manifest's limits and the most a month. An entry its manifest has since paused, retired or replaced is left out.
+ * `POST /:scope/:id/agents` deploys one with `registry_name`, `registry_version` and, to narrow it, `capabilities`
+ * and `prs_per_day_cap`.
+ */
+router.get('/:scope/:id/registry-agents', async (c) => {
+  try {
+    const user = await requireAuth(c);
+    const s = await loadScope(c.env, c.req.param('scope'), c.req.param('id'));
+    if (!s) return notFound(c);
+    if (!(await managesAgents(c, s, user))) return say(c, 403, 'not_manager', 'Only the team’s editors can add agents.');
+    const agents = (await offersWithEntries(c.env)).flatMap(({ offer, entry }) => {
+      const may = offerableOf(entry);
+      return may.ok ? [{ name: entry.name, version: entry.version, kind: entry.kind, capabilities: may.carried, limits: may.limits, max_cap_microusd: offer.max_cap_microusd }] : [];
+    });
+    return c.json({ agents });
+  } catch (e) { return mapError(c, e); }
+});
+
 router.post('/:scope/:id/agents', async (c) => {
   try {
     const user = await requireAuth(c);
@@ -853,6 +881,10 @@ export async function addAgentAs(c: C, s: NonNullable<Awaited<ReturnType<typeof 
     if (over) return over;
     const maxCap = maxCapOf(setting);
     if (maxCap != null && b.monthly_cap_microusd > maxCap) return say(c, 422, 'cap_above_max', 'That cap is above the most a team may set for this agent.', { max_cap_microusd: maxCap });
+    // D8913 (#8913): a registry entry deployed as this agent, held to HQ's offer and to its manifest.
+    const plan = b.registry_name !== undefined || b.registry_version !== undefined ? await deployPlan(c.env, b) : null;
+    if (plan && !plan.ok) return answer(c, plan);
+    if (plan && b.monthly_cap_microusd > plan.offer.max_cap_microusd) return answer(c, capAboveOffer(plan.offer.max_cap_microusd));
     const first = namePart(b.first_name); const last = namePart(b.last_name);
     if (!first.ok || !last.ok) return say(c, 400, 'invalid_name', `A name is at most ${NAME_MAX} characters.`);
     if (typeof b.model_id !== 'string' || !agentModels(c.env, user).some((m) => m.id === b.model_id && !m.plan_locked)) {
@@ -888,7 +920,9 @@ export async function addAgentAs(c: C, s: NonNullable<Awaited<ReturnType<typeof 
     if (taken?.persona_hit) return personaTaken();
     const uid = newUid();
     try {
-      await c.env.DB.prepare(
+      if (plan) await c.env.DB.batch(deployStatements(c.env, plan, { uid, scope_kind: s.kind, company_id: companyId, project_id: projectId, role_key: role.key,
+        persona_key: persona.key, first_name: first.value, last_name: last.value, model_id: b.model_id, sponsor_id: user.id, monthly_cap_microusd: b.monthly_cap_microusd }));
+      else await c.env.DB.prepare(
         `INSERT INTO team_agents (uid, scope_kind, company_id, project_id, role_key, persona_key, first_name, last_name, model_id,
            tool_grants_json, sponsor_user_id, monthly_cap_microusd, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -901,7 +935,10 @@ export async function addAgentAs(c: C, s: NonNullable<Awaited<ReturnType<typeof 
       throw e;
     }
     const a = await c.env.DB.prepare('SELECT * FROM team_agents WHERE uid = ?').bind(uid).first<AgentRow>();
-    await logEvent(c.env, a!.id, user.id, 'added', { role_key: role.key, persona_key: persona.key, model_id: b.model_id, monthly_cap_microusd: b.monthly_cap_microusd });
+    // The offer was withdrawn between the plan and the write: nothing was written.
+    if (!a) return say(c, 409, 'registry_not_offered', 'Axal VC HQ stopped offering that agent a moment ago. Nothing was added.');
+    await logEvent(c.env, a.id, user.id, 'added', { role_key: role.key, persona_key: persona.key, model_id: b.model_id, monthly_cap_microusd: b.monthly_cap_microusd,
+      ...(plan ? { registry_name: plan.entry.name, registry_version: plan.entry.version, capabilities: plan.capabilities, prs_per_day_cap: plan.prs_per_day_cap } : {}) });
     if (skillsChecked.wanted.length) {
       await c.env.DB.batch(skillsChecked.wanted.map((w) => linkStatement(c.env, a!.id, w.s.id, w.version, user.id)));
       // D4534: the skills an agent was added with.

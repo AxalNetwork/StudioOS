@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2, Plus, Star, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { caseHref } from '../../pages/inbox/cases/caseRead.js';
 import { Unrecorded, Unreadable } from '../../ui';
 import {
   LINKED_TOOL_LABELS, toolLink, ownerLabel, sortItems, canRate, takesItems,
@@ -171,6 +172,8 @@ export function SessionActionItems({ booking, onChange }) {
                     <span data-testid={`action-owner-${it.id}`}>Added by {ownerLabel(it)}</span>
                     {it.due_date && <span>Due {it.due_date}</span>}
                     {link && <Link to={link.to} className="font-semibold text-teal-700 dark:text-teal-300">→ {link.label}</Link>}
+                    {/* D10633: the case this item was sent from. The Worker names it to the founder only. */}
+                    {it.review_case_uid && <Link to={caseHref(it.review_case_uid)} className="inline-flex items-center font-semibold text-teal-700 max-sm:min-h-[44px] dark:text-teal-300" data-testid={`action-case-${it.id}`}>→ Open the review case</Link>}
                   </div>
                 </div>
                 {it.added_by_you && (
