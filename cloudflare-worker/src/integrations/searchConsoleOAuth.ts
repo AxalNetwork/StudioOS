@@ -57,11 +57,13 @@ export function isPropertyId(value: unknown): value is string {
 export const isUsable = (level: unknown): level is UsablePermissionLevel =>
   typeof level === 'string' && (USABLE_PERMISSION_LEVELS as readonly string[]).includes(level);
 
+// `manual`, never `error`: at this Worker's compatibility date the runtime refuses `redirect: 'error'` before it sends
+// anything (D5202 part 2). A redirect is never followed, and each caller below refuses it as any other answer that is not ok.
 async function tokenPost(app: SearchConsoleApp, fields: Record<string, string>, refused: string): Promise<SearchConsoleTokens> {
   const response = await fetch(TOKEN, {
     method: 'POST',
     body: new URLSearchParams({ ...fields, client_id: app.id, client_secret: app.secret }),
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new SearchConsoleError(response.status === 400 ? refused : 'search_console_token_failed', response.status);
@@ -93,7 +95,7 @@ export async function revokeSearchConsoleToken(token: string): Promise<void> {
   const response = await fetch(REVOKE, {
     method: 'POST',
     body: new URLSearchParams({ token }),
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   // 400 `invalid_token`: the grant is already gone, which is what a revoke asks for.
@@ -117,7 +119,7 @@ export function searchConsoleAuthorizeUrl(clientId: string, redirectUri: string,
 async function sitesGet(accessToken: string, path: string): Promise<unknown> {
   const response = await fetch(`${SITES}${path}`, {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   if (response.status === 401) throw new SearchConsoleError('search_console_grant_revoked', 401);
