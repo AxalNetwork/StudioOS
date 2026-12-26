@@ -78,7 +78,7 @@ test('3. every provider import still exists', () => {
 test('4. each entry says what it is and why, and the scan sees each way of reading a file', () => {
   for (const e of [...LEDGER.routes, ...LEDGER.provider_files]) {
     const at = `${e.at} ${e.handler ?? e.function}`;
-    assert.ok(['covered', 'exempt', 'open'].includes(e.class), at);
+    assert.ok(['covered', 'exempt'].includes(e.class), at);
     assert.ok(['path', 'query', 'record', 'argument', 'body', 'none'].includes(e.venture), at);
     assert.ok(e.why.length > 10, at);
   }

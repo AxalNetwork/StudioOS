@@ -1,5 +1,5 @@
 {
- "note": "Every place the Worker takes in a file (#11103). class: covered = refused for the pilot before the bytes are read; exempt = why says why not; open = the holder decides. venture: where the venture is known before the body is read.",
+ "note": "Every place the Worker takes in a file (#11103). class: covered = refused for the pilot before the bytes are read; exempt = why says why not. venture: where the venture is known before the body is read.",
  "routes": [
   {
    "at": "routes/data_room.ts",
@@ -338,10 +338,10 @@
    "at": "routes/esign.ts",
    "handler": "POST /sign/:token",
    "reads": "base64",
-   "class": "open",
+   "class": "exempt",
    "who": "outside",
    "venture": "record",
-   "why": "A drawn signature (PNG). The signer may have no account, and refusing it stops the signing of agreements."
+   "why": "A signature typed or drawn on the signing page; the page offers no file picker. If it ever accepts a picked image, that is a member upload and is covered."
   },
   {
    "at": "routes/admin_contracts.ts",
@@ -464,19 +464,19 @@
    "at": "routes/closings.ts",
    "handler": "POST /:uid/lines/:lineUid/bank-confirmation",
    "reads": "form",
-   "class": "open",
+   "class": "covered",
    "who": "operator",
    "venture": "record",
-   "why": "An Admin attaches a bank confirmation to a venture's closing. The person is staff, the venture may be in the pilot."
+   "why": "An Admin attaches a bank confirmation to a venture's closing. The pilot accepts no file, whoever adds it."
   },
   {
    "at": "routes/kyb_admin.ts",
    "handler": "POST /:id/documents",
    "reads": "base64",
-   "class": "open",
+   "class": "covered",
    "who": "operator",
    "venture": "none",
-   "why": "Staff attach a member's business document to a verification."
+   "why": "Staff attach a member's business document to a verification. The pilot accepts no file, whoever adds it."
   },
   {
    "at": "routes/network_directory.ts",
@@ -671,9 +671,9 @@
   {
    "at": "services/channels/zoom.ts",
    "function": "downloadTranscript",
-   "class": "open",
+   "class": "covered",
    "venture": "record",
-   "why": "A transcript, read as text and never stored as a file."
+   "why": "A Zoom transcript. Read as text and never stored as a file, but still a provider import."
   },
   {
    "at": "routes/deck_images.ts",
@@ -692,21 +692,21 @@
   {
    "at": "integrations/providers/docusign.ts",
    "function": "pullAndStoreSignedPdf",
-   "class": "open",
+   "class": "covered",
    "venture": "record",
-   "why": "A signed agreement from DocuSign. Axal sent the paper; refusing it would lose the executed copy."
+   "why": "A signed agreement from DocuSign. A refusal is recorded with the paper's name and time, so the paper never disappears silently."
   },
   {
    "at": "services/mercury/raiseFeeds.ts",
    "function": "acceptStatement",
-   "class": "open",
+   "class": "covered",
    "venture": "record",
    "why": "A bank statement PDF from Mercury."
   },
   {
    "at": "services/mercury/investorFeeds.ts",
    "function": "acceptProposal",
-   "class": "open",
+   "class": "covered",
    "venture": "none",
    "why": "A bank statement PDF from Mercury."
   }
