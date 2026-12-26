@@ -119,7 +119,7 @@ import {
 } from '../services/advisor/stateMachine';
 import { enqueueJob } from '../services/queue';
 import { notifyAdvisorPageFill, notifyAdvisorProgress } from '../services/realtime';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { reportPrivateError, safeUpstreamDiagnostic } from '../util/errorPrivacy';
 import { clipUpstream, refusalBody } from '../util/refusal';
 import { pageFromPath, railFor, refuseAssistOff } from '../util/railContext';
@@ -190,50 +190,34 @@ const EXPLAIN_MAX_TOKENS = 512;
 const SCHEMA_READY = new WeakMap<object, boolean>();
 async function ensureSchema(env: Env): Promise<void> {
   if (SCHEMA_READY.get(bindingKey(env))) return;
-  try {
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS advisor_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, persona TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active', current_question_id TEXT, total_questions INTEGER NOT NULL DEFAULT 0, answered_count INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), scope_kind TEXT, company_id INTEGER, project_id INTEGER)"
-    );
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_conv_user ON advisor_conversations(user_id, updated_at DESC)");
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS advisor_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES advisor_conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, question_id TEXT, content TEXT NOT NULL, meta_json TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
-    );
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_msg_conv ON advisor_messages(conversation_id, id)");
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS advisor_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES advisor_conversations(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, question_id TEXT NOT NULL, raw_value TEXT, saved_to_table TEXT, saved_to_column TEXT, saved_to_id TEXT, saved_status TEXT NOT NULL, saved_error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), answered_at TEXT, UNIQUE(conversation_id, question_id))"
-    );
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_answers_user_q ON advisor_answers(user_id, question_id)");
-    // D357 — migration 363's answered_at, for a table that predates it. The
-    // column is declared by the migration; this is the safety net only.
-    const answerCols = await env.DB.prepare(`PRAGMA table_info(advisor_answers)`).all<{ name: string }>();
-    if (!(answerCols.results || []).some((r) => r.name === 'answered_at')) {
-      try { await env.DB.exec(`ALTER TABLE advisor_answers ADD COLUMN answered_at TEXT`); }
-      catch (e) { /* duplicate-column race; ignore */ void e; }
-    }
-    // Task #3 (AS) — field_sources audit table for the per-page
-    // <AdvisorFilledBanner> + sparkle attribution icons. Mirrors
-    // sql/migrations/042_advisor_field_sources.sql so a dev D1
-    // without that migration applied still serves /sources.
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS field_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, question_id TEXT NOT NULL, page_target TEXT, saved_to_table TEXT, saved_to_column TEXT, saved_to_id TEXT, source TEXT NOT NULL DEFAULT 'advisor', evidence_text TEXT, filled_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(user_id, question_id))"
-    );
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_field_sources_user_page ON field_sources(user_id, page_target)");
-    // THE `advisor_messages` CREATE ABOVE IS SEVEN COLUMNS AND THIS FILE
-    // WRITES NINE (D192). `safety_score` and `sanitisation_actions_json` are
-    // declared by `services/advisor/guardrails.ts`, and on a database where
-    // THIS bootstrap ran first they do not exist — at which point the turn
-    // INSERT below does not fail loudly, it RETRIES in a legacy five-column
-    // form and succeeds. So every turn's safety score and sanitisation record
-    // is dropped and the write still reports success: the worst of the three
-    // pairs this decision repairs, because nothing anywhere says it happened.
-    // The owner is awaited rather than the CREATE widened, for the reason the
-    // guard exists — a second declaration of those two columns is the defect.
-    await ensureGuardrailColumns(env);
-    SCHEMA_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[advisor] schema:', (e as Error).message);
-  }
+  // Every statement on its own, so one that fails does not hold back the rest (#5343).
+  const ready = await runSchemaGroups(env, 'advisor', [
+    "CREATE TABLE IF NOT EXISTS advisor_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, persona TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active', current_question_id TEXT, total_questions INTEGER NOT NULL DEFAULT 0, answered_count INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), scope_kind TEXT, company_id INTEGER, project_id INTEGER)",
+    "CREATE INDEX IF NOT EXISTS idx_advisor_conv_user ON advisor_conversations(user_id, updated_at DESC)",
+    "CREATE TABLE IF NOT EXISTS advisor_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES advisor_conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, question_id TEXT, content TEXT NOT NULL, meta_json TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+    "CREATE INDEX IF NOT EXISTS idx_advisor_msg_conv ON advisor_messages(conversation_id, id)",
+    "CREATE TABLE IF NOT EXISTS advisor_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES advisor_conversations(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, question_id TEXT NOT NULL, raw_value TEXT, saved_to_table TEXT, saved_to_column TEXT, saved_to_id TEXT, saved_status TEXT NOT NULL, saved_error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), answered_at TEXT, UNIQUE(conversation_id, question_id))",
+    "CREATE INDEX IF NOT EXISTS idx_advisor_answers_user_q ON advisor_answers(user_id, question_id)",
+    // D357 — migration 363's column, for a table that predates it.
+    `ALTER TABLE advisor_answers ADD COLUMN answered_at TEXT`,
+    // Task #3 (AS) — where each saved answer went, as in migration 042.
+    "CREATE TABLE IF NOT EXISTS field_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, question_id TEXT NOT NULL, page_target TEXT, saved_to_table TEXT, saved_to_column TEXT, saved_to_id TEXT, source TEXT NOT NULL DEFAULT 'advisor', evidence_text TEXT, filled_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(user_id, question_id))",
+    "CREATE INDEX IF NOT EXISTS idx_field_sources_user_page ON field_sources(user_id, page_target)",
+  ].map((s) => [s]));
+  // THE `advisor_messages` CREATE ABOVE IS SEVEN COLUMNS AND THIS FILE
+  // WRITES NINE (D192). `safety_score` and `sanitisation_actions_json` are
+  // declared by `services/advisor/guardrails.ts`, and on a database where
+  // THIS bootstrap ran first they do not exist — at which point the turn
+  // INSERT below does not fail loudly, it RETRIES in a legacy five-column
+  // form and succeeds. So every turn's safety score and sanitisation record
+  // is dropped and the write still reports success: the worst of the three
+  // pairs this decision repairs, because nothing anywhere says it happened.
+  // The owner is awaited rather than the CREATE widened, for the reason the
+  // guard exists — a second declaration of those two columns is the defect.
+  await ensureGuardrailColumns(env);
+  if (ready) SCHEMA_READY.set(bindingKey(env), true);
 }
+export { ensureSchema as ensureAdvisorSchema };
 
 function newUid(): string {
   const bytes = new Uint8Array(16);
@@ -257,19 +241,9 @@ function personaFor(user: User): Persona {
 // when the column is already present (production case).
 // ---------------------------------------------------------------------------
 const USER_COLS_READY = new WeakMap<object, boolean>();
-async function ensureAdvisorWeekColumn(env: Env): Promise<void> {
+export async function ensureAdvisorWeekColumn(env: Env): Promise<void> {
   if (USER_COLS_READY.get(bindingKey(env))) return;
-  try {
-    const cols = await env.DB.prepare(`PRAGMA table_info(users)`).all<{ name: string }>();
-    const have = new Set((cols.results || []).map((r) => r.name));
-    if (!have.has('spinout_lab_week')) {
-      try { await env.DB.exec(`ALTER TABLE users ADD COLUMN spinout_lab_week INTEGER`); }
-      catch (e) { /* duplicate-column race; ignore */ void e; }
-    }
-    USER_COLS_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[advisor] ensureAdvisorWeekColumn:', (e as Error).message);
-  }
+  if (await runSchemaGroups(env, 'advisor week', [[`ALTER TABLE users ADD COLUMN spinout_lab_week INTEGER`]])) USER_COLS_READY.set(bindingKey(env), true);
 }
 
 // Pull the spin-out lab gating context for a founder. Returns
