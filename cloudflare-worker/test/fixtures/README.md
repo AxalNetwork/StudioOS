@@ -25,6 +25,7 @@ or public official statistics (`eurostat_sbs_7717/`): no real person, venture or
 | `skill_eval_8520/` | D8520 (#8520): one synthetic skill with its golden case and scenario pack, `before/` and `after/` a pull request that drops `stripe.read` from its tools while a case still feeds `stripe.revenue` | `skill_eval_cases_8520.test.ts` |
 | `claim_support/` | D10395 (#10395): the claim-support contract's versioned synthetic case sets (`cases.v1.jsonl`, 40 cases: four labels, five actions, permission, period and unit cases). A published version never changes; its SHA-256 is pinned | `claim_support_cases_10395.test.ts` |
 | `extraction_fidelity/` | D10450 (#10450): the generator of twelve synthetic documents (tagged and untagged PDF, image-only PDF, two columns, tables with a merged header, repeated headings, names in five scripts, either side of the length limit, DOCX, PPTX) and the manifest of the facts each must yield, with its hash. No document is committed | `extraction_fidelity_manifest_10450.test.ts`, `scripts/run-extraction-fidelity.mjs` |
+| `directory_corpus.ts` | D10433 (#10433): one invented corpus of companies and funds for the Research directories, with the reviews, lists, aliases and hand-written country and market codes a reference needs. Any directory test may load it with `loadDirectoryCorpus(db)` | `directory_population_equivalence_10433.test.ts` |
 
 ## Rules
 

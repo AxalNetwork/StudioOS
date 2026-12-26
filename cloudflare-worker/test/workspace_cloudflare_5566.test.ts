@@ -138,8 +138,13 @@ test('ExecutorAdapter uses fresh purpose-specific grants and rejects forged refs
 
 test('mutations: default-off, network denial, cancellation fence, trusted scope and stop ack are necessary', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'workspace-5566-'));
+  // Part 3 moved the output check into the contract both sides run, so a mutation may be in either file.
+  const at = (name: string) => JSON.stringify(new URL(`../src/services/agents/${name}.ts`, import.meta.url).href);
   let source = readFileSync(new URL('../../workspace-engine/worker/controller.ts', import.meta.url), 'utf8');
-  for (const name of ['workspaceSpec', 'workspaceSecurity']) source = source.replaceAll(`'../../cloudflare-worker/src/services/agents/${name}'`, JSON.stringify(new URL(`../src/services/agents/${name}.ts`, import.meta.url).href));
+  let contract = readFileSync(new URL('../src/services/agents/workspaceBrokerContract.ts', import.meta.url), 'utf8');
+  for (const name of ['workspaceSpec', 'workspaceSecurity']) {
+    source = source.replaceAll(`'../../cloudflare-worker/src/services/agents/${name}'`, at(name)); contract = contract.replaceAll(`'./${name}'`, at(name));
+  }
   const changes: [string, string, string, (factory: typeof createWorkspaceHost) => Promise<void>][] = [
     ['default-off', 'deps.enabled() !== true || !deps.container', '!deps.container', async factory => { const f = fixture(factory); f.disabled(); refused(await f.create()); }],
     ['internet', 'enableInternet: false', 'enableInternet: true', async factory => { const f = fixture(factory); value(await f.create()); assert.equal(f.stats().options.enableInternet, false); await f.finish(); }],
@@ -148,7 +153,9 @@ test('mutations: default-off, network denial, cancellation fence, trusted scope 
     ['scope', "|| !spec.scope_paths.some(scope => file.path === scope || file.path.startsWith(scope + '/'))", '', async factory => { const f = fixture(factory); value(await f.create()); await f.finish({ ...f.empty(), changed: [{ path: 'other/file', deleted: true }] }); assert.equal(f.stats().accepted, 0); }],
   ];
   try { for (const [label, before, after, journey] of changes) {
-    assert.ok(source.includes(before), label); const file = join(dir, label + '.ts'); writeFileSync(file, source.replaceAll(before, after));
+    assert.ok(source.includes(before) !== contract.includes(before), label); const file = join(dir, label + '.ts'), shared = join(dir, label + '.contract.ts');
+    writeFileSync(shared, contract.replaceAll(before, after));
+    writeFileSync(file, source.replaceAll(before, after).replaceAll("'../../cloudflare-worker/src/services/agents/workspaceBrokerContract'", JSON.stringify(pathToFileURL(shared).href)));
     const broken = (await import(pathToFileURL(file).href)).createWorkspaceHost;
     await assert.rejects(journey(broken), 'must kill ' + label);
   } } finally { rmSync(dir, { recursive: true, force: true }); }

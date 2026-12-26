@@ -77,10 +77,12 @@ test('the direct crawl: careers, jobs, blog and news pages that answer are sourc
 });
 
 test('a full run: no activity_signals from pages that merely answered, and the sources keep their kinds', async () => {
-  const { env } = await siteThatAnswers('https://northwindjobsfixture.com');
+  const { db, env } = await siteThatAnswers('https://northwindjobsfixture.com');
+  // D7836: a run reads only the site its directory record holds; it builds none from the name.
+  db.prepare("INSERT INTO research_company_directory (uid, name, website, source_name, source_url, as_of) VALUES ('co-9668', 'Northwind Jobs Fixture', 'https://northwindjobsfixture.com', 'Fixture', 'https://source.example', '2026-12-01')").run();
   const res = await runCompetitorAnalysis(env, ME, 'an-9668-run', {
     market: 'Invented market', known_competitors: 'Northwind Jobs Fixture', depth: 'deep',
-  } as any);
+  } as any, undefined, { directory: true });
 
   assert.equal(res.candidates.length, 1);
   assert.deepEqual(res.output.activity_signals, []);
