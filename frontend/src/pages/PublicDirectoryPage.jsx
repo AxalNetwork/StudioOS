@@ -1,204 +1,170 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, X } from 'lucide-react';
 import { api } from '../lib/api';
-import { pageReadFailure } from '../lib/pageReadFailure';
+import { reportError } from '../lib/log';
 import SitePage from '../components/site/SitePage';
 import NetworkSubNav from '../components/site/NetworkSubNav';
-import { FilterPills } from '../components/site/SiteBlocks';
 import {
-  useSiteStats, dirFigures, directoryTypeOf, directoryTypeLabel, directoryTypeOptions,
-  directoryRole, initials, tintFor,
-} from '../lib/siteResources';
-import './site/network.css';
+  ListEmpty, ListLoading, ListNoMatch, ListSearch, ListUnavailable, PillGroup,
+} from '../components/site/ListStates';
+import { specializationOf, specializationOptions } from '../lib/siteResources';
+import { Unrecorded } from '../ui/Honesty';
 
 /**
- * The public Directory (D679, #1553), drawn to the canvas's DIRECTORY view:
- * the Network sub-nav, the "Global Venture Partner Network / Directory"
- * header, the four directory figures, the filter pills and the member rows.
+ * The public Directory (D679, #1553), drawn to WS-02 and WS-07 of
+ * `design/incoming/public-site-network-lists/` (D7011, #7011).
  *
- * Every row is a listing `GET /api/public/partners` returns: admin-listed,
- * active operating partners, with the fields that read already exposes to a
- * logged-out visitor. Nobody is typed into this page. The canvas's members
- * are examples, and some of them name real people.
+ * Every card is a listing `GET /api/public/partners` returns: active operating
+ * partners an admin has listed. Nobody is typed into this page. A card shows
+ * the name, the company and the specialization and nothing else; a blank one
+ * reads "Not recorded". The card opens the partner's page, which is Members
+ * only (D8958).
  *
- * The figures are the stats endpoint's D675 counts, each drawn only when it
- * comes back as a positive number. The pills are the entity types the loaded
- * rows carry; the canvas's Partners, LPs and Founders filters have no live
- * type and are not drawn. Search, the Verified and Featured marks and the
- * profile links are the page's own behaviour, kept.
+ * The four states are different things (`components/site/ListStates.jsx`): a
+ * failed read (503 `partners_unreadable`, D9793) is Unavailable and never "No
+ * one is listed". Pills and search are drawn only once the directory is known
+ * to list someone, so on an empty one the next step comes first.
  *
- * D10479 (#10479): no Category, Capacity, Pricing tier or Max hourly rate
- * control. The directory read records none of them, so each one either did
- * nothing or (rate) could only ever match nobody; the route now refuses the
- * first three and matches nothing for a rate. Search is the only filter, and
- * only the latest read is drawn: an earlier response that lands after a later
- * search, a Clear or a Try again is dropped.
+ * The pills are the first words of the specializations the loaded rows carry;
+ * they narrow the rows already loaded. Search is the only filter the Worker
+ * takes (D10479), and only the latest read is drawn: an earlier answer that
+ * lands after a later search, a Clear or a Try again is dropped.
  */
 
-const BLANK = { q: '' };
+export const DIRECTORY_LEDE = 'Operating partners are approved by Axal VC before they are listed. Members see full profiles.';
+/** The operating partner's own way in (the "List your services" of `/for-service-partners`). */
+export const LIST_SERVICES_HREF = '/register?lane=partner';
 
-/** The count line: the exact total, and the cap when the read returned only its first rows. */
-export function directoryCountLine(data) {
+/** How long typing rests before it searches. */
+const SEARCH_DELAY_MS = 300;
+
+/** Said only when the read returned its first rows and there are more (D10479); otherwise no count is drawn. */
+export function directoryCapLine(data) {
   const total = Number(data?.total);
-  if (!Number.isFinite(total)) return '';
-  if (data?.capped && Number.isFinite(Number(data?.cap))) {
-    return `Showing the first ${Number(data.cap).toLocaleString('en-US')} of ${total.toLocaleString('en-US')} listed`;
-  }
-  return `${total.toLocaleString('en-US')} listed`;
+  const cap = Number(data?.cap);
+  if (!data?.capped || !Number.isFinite(total) || !Number.isFinite(cap)) return '';
+  return `Showing the first ${cap.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} listed. Search to find the rest.`;
 }
 
-/** The four figures, as boxed cards; nothing at all when none came back. */
-export function DirectoryFigures({ stats }) {
-  const figures = dirFigures(stats);
-  if (figures.length === 0) return null;
-  return (
-    <ul className="ax-dir-figs" aria-label="The directory in figures">
-      {figures.map((f) => (
-        <li key={f.key} className="ax-dir-fig">
-          <div className="ax-mono ax-dir-fig-v">{f.value.toLocaleString('en-US')}</div>
-          <div className="ax-lbl-q ax-dir-fig-k">{f.label}</div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** One member row: initials, name, type, the read's own line, and the profile link. */
+/** One listing: name, company, specialization. */
 export function PartnerCard({ p }) {
-  const role = directoryRole(p);
+  const company = String(p.company || '').trim();
+  const specialization = String(p.headline || '').trim();
   return (
-    <li className="ax-nw-row ax-dir-row">
-      <span className="ax-nw-av" style={{ background: tintFor(p.slug) }} aria-hidden="true">{initials(p.name)}</span>
-      <div className="ax-nw-row-main">
-        <div className="ax-dir-namerow">
-          <div className="ax-dir-name">{p.name}</div>
-          <span className="ax-chip ax-chip-quiet">{directoryTypeLabel(directoryTypeOf(p))}</span>
-          {p.kyb_verified && <span className="ax-chip ax-chip-green" title="KYB verified">Verified</span>}
-          {p.featured && <span className="ax-chip ax-chip-amber">Featured</span>}
-        </div>
-        {role && <div className="ax-dir-role">{role}</div>}
-      </div>
-      <Link to={`/partners/${p.slug}`} className="ax-dir-cta" aria-label={`View profile: ${p.name}`}>View profile</Link>
+    <li>
+      <Link to={`/partners/${encodeURIComponent(p.slug)}`} className="ax-nl-card">
+        <b>{p.name}</b>
+        {company ? <span className="ax-nl-mu">{company}</span> : <Unrecorded reason="Company not recorded" />}
+        {specialization ? <span className="ax-nl-card-s">{specialization}</span> : <Unrecorded reason="Specialization not recorded" />}
+      </Link>
     </li>
   );
 }
 
 export default function PublicDirectoryPage() {
-  const stats = useSiteStats();
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [filters, setFilters] = useState(BLANK);
-  const [applied, setApplied] = useState(false);
-  const [type, setType] = useState('');
+  const [state, setState] = useState('loading');
+  const [q, setQ] = useState('');
+  const [applied, setApplied] = useState('');
+  const [special, setSpecial] = useState('');
+  // Whether the directory is known to list anyone: an unfiltered read says so
+  // either way, and a search that finds someone says it does.
+  const [listed, setListed] = useState(false);
 
-  const lastParams = useRef({});
   const latest = useRef(0);
-  const load = (params) => {
+  const timer = useRef(null);
+  const searchBox = useRef(null);
+
+  const load = (query) => {
+    clearTimeout(timer.current);
     const seq = ++latest.current;
-    lastParams.current = params;
-    setLoading(true); setError(null);
-    api.publicListPartners(params)
-      .then((d) => { if (seq === latest.current) setData(d); })
-      .catch((e) => {
-        if (seq === latest.current) setError(pageReadFailure(e, { unreadable: 'The directory could not be read, which is not a claim that no one is listed.' }));
+    setApplied(query);
+    setState('loading');
+    api.publicListPartners(query ? { q: query } : {})
+      .then((d) => {
+        if (seq !== latest.current) return;
+        if (!Array.isArray(d?.partners)) throw new Error('the directory read answered no list');
+        setData(d);
+        if (!query || d.partners.length > 0) setListed(d.partners.length > 0);
+        setState('loaded');
       })
-      .finally(() => { if (seq === latest.current) setLoading(false); });
+      .catch((e) => {
+        if (seq !== latest.current) return;
+        reportError('PublicDirectoryPage:load', e);
+        setState('unavailable');
+      });
   };
 
-  useEffect(() => { load({}); }, []);
+  useEffect(() => { load(''); return () => { latest.current += 1; clearTimeout(timer.current); }; }, []);
 
-  const apply = () => {
-    const q = filters.q.trim();
-    const p = q ? { q } : {};
-    setApplied(Boolean(q));
-    load(p);
+  const search = (value) => {
+    setQ(value);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => load(value.trim()), SEARCH_DELAY_MS);
   };
-
-  const reset = () => {
-    setFilters(BLANK);
-    setApplied(false);
-    load({});
+  const clear = () => {
+    setQ('');
+    setSpecial('');
+    load('');
+    searchBox.current?.focus();
   };
 
   const partners = useMemo(() => data?.partners || [], [data]);
-  const typeOptions = useMemo(() => directoryTypeOptions(partners), [partners]);
-  const shown = useMemo(
-    () => (type ? partners.filter((p) => directoryTypeOf(p) === type) : partners),
-    [partners, type],
-  );
-  // A type that the latest read no longer carries falls back to All.
-  useEffect(() => {
-    if (type && !typeOptions.some((o) => o.value === type)) setType('');
-  }, [type, typeOptions]);
-  const dirty = Boolean(filters.q) || applied;
-  const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
+  const options = useMemo(() => specializationOptions(partners), [partners]);
+  // A pill the latest rows no longer carry falls back to All.
+  const pill = options.some((o) => o.value === special) ? special : '';
+  const shown = pill ? partners.filter((p) => specializationOf(p) === pill) : partners;
+  const tools = listed || Boolean(q) || Boolean(applied);
+  const capLine = state === 'loaded' ? directoryCapLine(data) : '';
 
   return (
     <SitePage title="Directory">
       <NetworkSubNav />
-      <div className="ax-wrap ax-nw">
-        <div className="ax-lbl-q ax-nw-eyebrow">Global Venture Partner Network</div>
-        <h1 className="ax-nw-h1">Directory</h1>
-        <p className="ax-nw-lede">
-          Directory access is verified — members see full profiles and can request warm introductions.
-        </p>
-        <DirectoryFigures stats={stats} />
+      <div className="ax-wrap ax-nl">
+        <header className="ax-nl-head">
+          <div className="ax-lbl">Directory</div>
+          <h1 className="ax-nl-h1">Directory</h1>
+          <p className="ax-nl-lede">{DIRECTORY_LEDE}</p>
+        </header>
 
-        <div className="ax-dir-pills">
-          <FilterPills options={typeOptions} value={type} onChange={setType} label="Member type" />
-        </div>
-
-        <div className="ax-nw-tools">
-          <div className="ax-nw-search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Search by name, company, or specialization"
-              aria-label="Search the directory"
-              value={filters.q}
-              onChange={set('q')}
-              onKeyDown={(e) => { if (e.key === 'Enter') apply(); }}
-              className="ax-nw-input"
+        {tools && (
+          <div className="ax-nl-tools" data-testid="directory-tools">
+            {options.length > 1 && <PillGroup label="Specialization" options={options} value={pill} onChange={setSpecial} />}
+            <ListSearch
+              ref={searchBox}
+              label="Search the directory"
+              placeholder="Search by name, company or specialization"
+              value={q}
+              onChange={search}
+              onEnter={() => load(q.trim())}
             />
           </div>
-          <button type="button" onClick={apply} className="ax-btn ax-btn-sm ax-btn-primary">Search</button>
-          {dirty && (
-            <button type="button" onClick={reset} className="ax-btn ax-btn-sm ax-btn-quiet">
-              <X size={14} aria-hidden="true" /> Clear
-            </button>
-          )}
-          {!loading && !error && directoryCountLine(data) && <span className="ax-nw-count" data-testid="directory-count">{directoryCountLine(data)}</span>}
-        </div>
+        )}
 
-        {/* D5513 (#5513): no KYB-verified filter. D10479 (#10479): no category, capacity, pricing or rate filter — the directory read records none of them. */}
-
-        <div className="ax-nw-panel ax-dir-list">
-          {loading && <p className="ax-nw-empty">Loading directory…</p>}
-          {!loading && error && (
-            <div role="alert">
-              <p className="ax-nw-empty ax-dir-error">{error.message}</p>
-              <p className="ax-nw-empty"><button type="button" onClick={() => load(lastParams.current)} className="ax-btn ax-btn-sm ax-btn-quiet">Try again</button></p>
-            </div>
-          )}
-          {!loading && !error && shown.length === 0 && (
-            <p className="ax-nw-empty">
-              {applied ? 'No partners match your search yet.' : 'No one is listed in the directory yet.'}
-            </p>
-          )}
-          {!loading && !error && shown.length > 0 && (
-            <ul className="ax-nw-list">
+        {state === 'loading' && <ListLoading label="Loading directory…" />}
+        {state === 'unavailable' && <ListUnavailable onRetry={() => load(applied)} />}
+        {state === 'loaded' && partners.length === 0 && (applied ? (
+          <ListNoMatch
+            title={`No listing matches “${applied}”.`}
+            hint="Try fewer or different words, or clear the filters to see everyone listed."
+            onClear={clear}
+          />
+        ) : (
+          <ListEmpty
+            title="No one is listed in the directory yet."
+            action={{ label: 'List your services →', to: LIST_SERVICES_HREF }}
+            also={{ label: 'Ask about the directory', to: '/contact?topic=directory' }}
+          />
+        ))}
+        {state === 'loaded' && partners.length > 0 && (
+          <>
+            {capLine && <p className="ax-nl-note" data-testid="directory-cap">{capLine}</p>}
+            <ul className="ax-nl-cards" aria-label="Listed partners">
               {shown.map((p) => <PartnerCard key={p.slug} p={p} />)}
             </ul>
-          )}
-        </div>
-
-        <p className="ax-dir-foot">
-          Verified members only. <Link to="/contact?topic=directory">Request directory access →</Link>
-        </p>
+          </>
+        )}
       </div>
     </SitePage>
   );
 }
-

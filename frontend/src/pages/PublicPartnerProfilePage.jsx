@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Star, ShieldCheck, Clock, Globe, Sparkles, CheckCircle2, Calendar,
+  ArrowLeft, Star, ShieldCheck, Clock, Globe, Sparkles, CheckCircle2, Calendar, Lock,
 } from 'lucide-react';
 import { pageReadFailure } from '../lib/pageReadFailure';
 import { api, articles as articlesApi } from '../lib/api';
@@ -88,6 +88,29 @@ function ScoreRow({ label, value, points }) {
   );
 }
 
+/**
+ * D7011 (#7011, WS-02): a listing opened while signed out. The Worker answers
+ * the name and `members_only: true` and nothing else (D8958), so this panel
+ * draws those and the two ways in; sign-in returns to this listing.
+ */
+export function MembersOnlyCard({ name, slug }) {
+  const next = encodeURIComponent(`/partners/${encodeURIComponent(slug)}`);
+  return (
+    <section aria-labelledby="partner-members-only" className="flex flex-col items-start gap-3 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+      <p className="text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-violet-700 dark:text-violet-300">Directory</p>
+      <h1 id="partner-members-only" className="break-words text-[28px] font-extrabold leading-tight tracking-tight text-gray-900 dark:text-gray-100">{name}</h1>
+      <p className="flex items-start gap-2 text-[14.5px] leading-relaxed text-gray-700 dark:text-gray-300">
+        <Lock size={16} aria-hidden="true" className="mt-1 flex-none" />
+        <span><b className="text-gray-900 dark:text-gray-100">Members only</b> · Sign in or create an account to see the full profile.</span>
+      </p>
+      <div className="flex flex-wrap gap-2.5">
+        <Link to={`/login?next=${next}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-300 bg-white px-4 text-[13px] font-bold text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800">Sign in</Link>
+        <Link to="/register" className="inline-flex min-h-[44px] items-center rounded-lg bg-violet-700 px-4 text-[13px] font-bold text-white hover:bg-violet-800">Create account →</Link>
+      </div>
+    </section>
+  );
+}
+
 export default function PublicPartnerProfilePage() {
   const { slug } = useParams();
   const [p, setP] = useState(null);
@@ -126,7 +149,9 @@ export default function PublicPartnerProfilePage() {
           </div>
         )}
 
-        {p && (
+        {p?.members_only && <MembersOnlyCard name={p.name} slug={slug} />}
+
+        {p && !p.members_only && (
           <>
             <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
               <div className="flex flex-wrap items-start justify-between gap-3">

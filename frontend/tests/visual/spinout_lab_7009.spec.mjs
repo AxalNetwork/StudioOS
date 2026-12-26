@@ -1,8 +1,8 @@
 /**
  * D7009 part 2 (#7009) — the public Spin-Out Lab journey in a browser, to the #6979 canvas: the Lab page's cohort
  * states (WB-06), the stage strip on /register and /spinout-lab/apply (WB-03, WB-06), the programme card on /events
- * and /resources (WB-04), and the contrast, focus and keyboard pass (WB-08). At 1440 and 390; the application page,
- * which is in the app, also in dark. Every cohort read is answered here with a synthetic cohort; no form is sent.
+ * (WB-04), the hub's band on /resources (WS-01), and the contrast, focus and keyboard pass (WB-08). At 1440 and 390;
+ * the application page, which is in the app, also in dark. Every cohort read is answered here with a synthetic cohort; no form is sent.
  *
  * Contrast is measured the way the canvas measured it: the text is hidden and the ratio uses the lightest pixel of the
  * drawn background under each line, so the artwork behind the veil counts. No baselines. `SHOTS_7009=<dir>` saves a
@@ -141,7 +141,7 @@ test.describe('WB-03 and WB-06: the stage strip', () => {
 });
 
 test.describe('WB-04: the programme card', () => {
-  for (const path of ['/events', '/resources']) {
+  for (const path of ['/events']) {
     for (const [size, name] of [[DESK, 1440], [PHONE, 390]]) {
       test(`${path} at ${name}: open, closed, unavailable and blank`, async ({ page, request }) => {
         for (const [brief, says] of [
@@ -164,6 +164,34 @@ test.describe('WB-04: the programme card', () => {
         if (path === '/events') await expect(page.getByText('No events are scheduled right now.', { exact: true })).toBeVisible();
       });
     }
+  }
+});
+
+// D7011: the hub draws the cohort in its own band (WS-01), so the owner's pick of 2026-12-25 keeps the card to /events.
+test.describe('WS-01: the hub\'s cohort band', () => {
+  for (const [size, name] of [[DESK, 1440], [PHONE, 390]]) {
+    test(`/resources at ${name}: open, closed, unavailable and blank`, async ({ page, request }) => {
+      for (const [brief, says] of [
+        ['open', /applications open\s*The March 2031 cohort.*Starts March 1, 2031 · applications close February 22, 2031 · 17 places/s],
+        ['closed', /Spin-Out Lab.*Applications are closed\. The next cohort date is not set yet\./s],
+        ['unavailable', /Spin-Out Lab.*Unavailable.*not a statement that applications are closed\..*Try again/s],
+        ['blank', /applications open.*Starts\s*Not recorded · applications close\s*Not recorded · places\s*Not recorded/s],
+      ]) {
+        await visit(page, request, '/resources', { size, brief });
+        const isOpen = brief === 'open' || brief === 'blank';
+        const band = page.getByTestId('lab-program-card');
+        await expect(page.locator('.ax-nl-hub')).toContainText(says);
+        await expect(band).toHaveCount(isOpen ? 1 : 0);
+        if (isOpen) {
+          const apply = band.getByRole('link', { name: 'Apply to the cohort →' });
+          await expect(apply).toHaveAttribute('href', '/spinout-lab/apply');
+          expect((await apply.boundingBox()).height).toBeGreaterThanOrEqual(43.9);
+        }
+        expect(await blocking(page, '.ax-nl-hub')).toEqual([]);
+        expect(await sideways(page)).toBeLessThanOrEqual(0);
+        await shot(page, `resources-${name}-${brief}`);
+      }
+    });
   }
 });
 

@@ -174,6 +174,7 @@ const DOCUMENTED = new Map([
   ['frontend/src/components/products',        'the Plans and pricing storefront and its Token packs (D755)'],
   ['frontend/src/components/deals',           'the deal room screens (D630)'],
   ['frontend/src/components/scoring',         'the scoring engine UI'],
+  ['frontend/src/components/site',            "the public site's frame, stylesheet and shared blocks (D674, D7011)"],
   ['frontend/src/components/spinout',         'the Spin-Out Lab shared pieces'],
   ['frontend/src/components/products',        'the Plans & Pricing storefront pieces (D755)'],
   ['frontend/src/decks/templates',            'the pitch-deck slide templates'],

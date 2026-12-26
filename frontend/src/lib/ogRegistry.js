@@ -409,7 +409,7 @@ const ROUTES = [
     path: '/directory',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
     heading: 'Directory',
-    summary: 'Directory access is verified — members see full profiles and can request warm introductions.',
+    summary: 'Operating partners are approved by Axal VC before they are listed. Members see full profiles.',
     title: 'Directory',
     description: 'Operating partners listed in the Axal VC network.',
     type: 'website',
@@ -420,7 +420,7 @@ const ROUTES = [
     path: '/resources',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
     heading: 'Resources',
-    summary: 'Directory, writing, programs, circles, and open roles. Members see full profiles and request introductions; the rest is open to read.',
+    summary: 'Articles, programmes, the directory, circles and open roles.',
     title: 'Resources',
     description: 'Directory, writing, programs, circles, and open roles across the Axal VC network.',
     type: 'website',

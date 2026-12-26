@@ -32,7 +32,7 @@ export const EVENTS_COPY = {
 };
 
 export const CIRCLES_COPY = {
-  eyebrow: 'Peer groups',
+  eyebrow: 'Communities & Circles',
   title: 'Communities & Circles',
   lede: 'Circles are small, closed peer groups that meet on a fixed cadence. Membership is capped so the conversation stays specific — no open channels, no broadcast.',
 };
@@ -43,7 +43,7 @@ export const CIRCLES_COPY = {
  * to partners.
  */
 export const JOBS_COPY = {
-  eyebrow: 'Portfolio hiring',
+  eyebrow: 'Jobs',
   title: 'Jobs',
   lede: 'Open roles across Axal VC portfolio companies and the firm itself. Every listing is posted directly by the hiring founder.',
   bandTitle: 'Hiring for a portfolio company?',

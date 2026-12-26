@@ -1,37 +1,28 @@
 /**
- * `/circles` — Communities & Circles, built to the owner's canvas (D679, #1553;
- * `design/canvases/integrated/Axal VC Website.dc.html`, COMMUNITIES & CIRCLES).
+ * `/circles` — Communities & Circles (D679, #1553), drawn to WS-03 and WS-06
+ * of `design/incoming/public-site-network-lists/` (D7011, #7011).
  *
- * The cards are the published circles from `GET /api/public/circles`, which an
- * admin authors at /admin/circles. The canvas also draws a cadence line and a
- * seats chip on each card; a circle row stores neither, so neither is drawn.
- * The access chip, the type and region line, the tagline and the member count
- * are the row's own fields. Every way in — the page's one button, "Register
- * interest in a circle", and each card's Join or Request access — opens the
- * contact form on its Circle topic (#6987). They used to go to the
- * registration page with a circle intent that page never read.
+ * The rows are the published circles from `GET /api/public/circles`, which an
+ * admin authors at /admin/circles. A row names the circle and its topic and
+ * links "Register interest →" to the contact form's Circle topic (#6987).
+ * Nothing the row does not store is drawn, and no count is.
+ *
+ * The four states are different things (`components/site/ListStates.jsx`): a
+ * failed read is Unavailable and never "No circles are published yet." (#9194).
+ * The filters are drawn only when there are circles to filter.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Search, Users, MapPin, Sparkles, Rocket, TrendingUp, Handshake, GraduationCap,
-} from 'lucide-react';
 import SitePage from '../components/site/SitePage';
 import NetworkSubNav from '../components/site/NetworkSubNav';
-import { EmptyNote, FilterPills } from '../components/site/SiteBlocks';
 import {
-  CIRCLE_TYPES, CIRCLE_TYPE_LABEL, ACCESS_TYPES,
-} from '../data/network';
+  ListEmpty, ListLoading, ListNoMatch, ListSearch, ListUnavailable, PillGroup,
+} from '../components/site/ListStates';
+import { CIRCLE_TYPES, CIRCLE_TYPE_LABEL, ACCESS_TYPES } from '../data/network';
 import { circlesPublic } from '../lib/api';
 import { reportError } from '../lib/log';
-import { pageReadFailure } from '../lib/pageReadFailure';
 import { CIRCLES_COPY } from '../lib/siteNetwork2';
-import './site/network2.css';
-
-// lucide icons referenced by name in the circle-type config.
-const TYPE_ICONS = {
-  Rocket, TrendingUp, Handshake, GraduationCap, MapPin, Sparkles,
-};
+import { Unrecorded } from '../ui/Honesty';
 
 const TYPE_FILTERS = [{ value: '', label: 'All' }, ...CIRCLE_TYPES.map((t) => ({ value: t.id, label: t.short }))];
 const ACCESS_FILTERS = [{ id: '', label: 'All access' }, ...ACCESS_TYPES];
@@ -43,63 +34,51 @@ const ACCESS_FILTERS = [{ id: '', label: 'All access' }, ...ACCESS_TYPES];
  */
 export const CIRCLE_INTEREST_HREF = '/contact?topic=circle';
 
-/** One circle, as the canvas's card, drawn from the row's own fields only. */
-export function CircleCard({ c }) {
-  const type = CIRCLE_TYPES.find((t) => t.id === c.type);
-  const Icon = TYPE_ICONS[type?.icon] || Users;
-  const isPrivate = c.access === 'private';
-  const sub = [CIRCLE_TYPE_LABEL[c.type] || c.type, c.region].filter(Boolean).join(' · ');
-  const members = Number(c.members);
+/** What a circle is about: its own theme, or its type. Null when the row has neither. */
+export const circleTopic = (c) => c?.theme || CIRCLE_TYPE_LABEL[c?.type] || c?.type || null;
+
+/** One circle: its name, its topic, and the way in. */
+export function CircleRow({ c }) {
+  const topic = circleTopic(c);
+  const where = [c.region, c.access === 'private' ? 'Invite-only' : null].filter(Boolean).join(' · ');
   return (
-    <article className="ax-card ax-n2-circle">
-      <div className="ax-n2-circle-top">
-        <span className={`ax-n2-icon${isPrivate ? ' is-private' : ''}`} aria-hidden="true"><Icon size={19} /></span>
-        <div className="ax-n2-main">
-          <h2 className="ax-n2-circle-t">{c.name}</h2>
-          {sub && <div className="ax-n2-circle-sub">{sub}</div>}
-        </div>
-        <span className={`ax-chip ${isPrivate ? 'ax-chip-quiet' : 'ax-n2-chip-green'}`}>{isPrivate ? 'Invite-only' : 'Public'}</span>
+    <div className="ax-nl-row">
+      <div className="ax-nl-row-main">
+        <h2 className="ax-nl-row-t">{c.name}</h2>
+        <span className="ax-nl-mu"> · {topic || <Unrecorded reason="Topic not recorded" />}{where && ` · ${where}`}</span>
+        {c.tagline && <span className="ax-nl-row-d">{c.tagline}</span>}
       </div>
-      {c.tagline && <p className="ax-n2-circle-d">{c.tagline}</p>}
-      <div className="ax-n2-circle-foot">
-        {Number.isFinite(members) && members > 0 && (
-          <span className="ax-mono ax-n2-count">{members.toLocaleString('en-US')} {members === 1 ? 'member' : 'members'}</span>
-        )}
-        <Link to={CIRCLE_INTEREST_HREF} className={`ax-btn ax-btn-sm ${isPrivate ? 'ax-btn-quiet' : 'ax-btn-primary'}`}>
-          {isPrivate ? 'Request access' : 'Join'}
-        </Link>
-      </div>
-    </article>
+      <Link to={CIRCLE_INTEREST_HREF} className="ax-nl-link" aria-label={`Register interest: ${c.name}`}>Register interest →</Link>
+    </div>
   );
 }
 
 export default function CirclesPage() {
   const [circles, setCircles] = useState([]);
-  const [loading, setLoading] = useState(true);
-  // #9194: a failed read is its own state, never the empty list.
-  const [failed, setFailed] = useState(null);
+  const [state, setState] = useState('loading');
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [access, setAccess] = useState('');
   const [region, setRegion] = useState('');
+  const searchBox = useRef(null);
 
   useEffect(() => {
     let alive = true;
-    setLoading(true); setFailed(null);
-    (async () => {
-      try {
-        const res = await circlesPublic.list();
-        if (alive) setCircles(Array.isArray(res?.circles) ? res.circles : []);
-      } catch (e) {
-        // Public marketing surface — say the read failed, never a crash, and
-        // never "No circles are published yet": that is a claim about the list.
+    setState('loading');
+    circlesPublic.list()
+      .then((res) => {
+        if (!Array.isArray(res?.circles)) throw new Error('the circles read answered no list');
+        if (!alive) return;
+        setCircles(res.circles);
+        setState('loaded');
+      })
+      .catch((e) => {
+        if (!alive) return;
         reportError('CirclesPage:load', e);
-        if (alive) { setCircles([]); setFailed(pageReadFailure(e, { unreadable: 'The circles could not be read, which is not a claim that there are none.' })); }
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
+        setCircles([]);
+        setState('unavailable');
+      });
     return () => { alive = false; };
   }, [attempt]);
 
@@ -109,7 +88,7 @@ export default function CirclesPage() {
   }, [circles]);
 
   // The Worker already orders the feed featured first, then by the admin's
-  // sort order, so the grid keeps that order rather than re-sorting it.
+  // sort order, so the list keeps that order rather than re-sorting it.
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return circles.filter((c) => {
@@ -124,84 +103,52 @@ export default function CirclesPage() {
     });
   }, [circles, search, type, access, region]);
 
-  const hasFilters = search || type || access || region;
+  const clear = () => {
+    setSearch(''); setType(''); setAccess(''); setRegion('');
+    searchBox.current?.focus();
+  };
 
   return (
     <SitePage title={CIRCLES_COPY.title}>
       <NetworkSubNav />
-      <div className="ax-wrap ax-n2-page">
-        <header>
-          <div className="ax-lbl-q">{CIRCLES_COPY.eyebrow}</div>
-          <h1 className="ax-n2-h1">{CIRCLES_COPY.title}</h1>
-          <p className="ax-n2-lede">{CIRCLES_COPY.lede}</p>
-          <div className="ax-row-btns" style={{ marginTop: 24 }}>
-            <Link to={CIRCLE_INTEREST_HREF} className="ax-btn ax-btn-md ax-btn-primary">Register interest in a circle</Link>
-          </div>
+      <div className="ax-wrap ax-nl">
+        <header className="ax-nl-head">
+          <div className="ax-lbl">{CIRCLES_COPY.eyebrow}</div>
+          <h1 className="ax-nl-h1">{CIRCLES_COPY.title}</h1>
+          <p className="ax-nl-lede">{CIRCLES_COPY.lede}</p>
         </header>
 
-        {loading ? (
-          <div style={{ marginTop: 34 }}><EmptyNote>Loading circles…</EmptyNote></div>
-        ) : failed ? (
-          <div style={{ marginTop: 34 }} role="alert">
-            <EmptyNote>{failed.message}</EmptyNote>
-            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="ax-btn ax-btn-sm ax-btn-quiet" style={{ marginTop: 12 }}>Try again</button>
-          </div>
-        ) : circles.length === 0 ? (
-          <div style={{ marginTop: 34 }}>
-            <EmptyNote>No circles are published yet. They will appear here as soon as they launch.</EmptyNote>
-          </div>
-        ) : (
-          <section aria-label="Circles" style={{ marginTop: 34 }}>
-            <FilterPills label="Circle type" options={TYPE_FILTERS} value={type} onChange={setType} />
-            <div className="ax-n2-tools">
-              <label className="ax-n2-search" style={{ position: 'relative', display: 'flex' }}>
-                <span className="sr-only">Search circles</span>
-                <Search size={15} aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ax-faint)' }} />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search circles by name, theme, or tag"
-                  className="ax-n2-input"
-                  style={{ width: '100%', paddingLeft: 34 }}
-                />
-              </label>
-              <select
-                value={access}
-                onChange={(e) => setAccess(e.target.value)}
-                className="ax-n2-select"
-                aria-label="Filter by access"
-              >
+        {state === 'loading' && <ListLoading label="Loading circles…" />}
+        {state === 'unavailable' && <ListUnavailable onRetry={() => setAttempt((n) => n + 1)} />}
+        {state === 'loaded' && circles.length === 0 && (
+          <ListEmpty
+            title="No circles are published yet."
+            action={{ label: 'Register interest in a circle →', to: CIRCLE_INTEREST_HREF }}
+          />
+        )}
+        {state === 'loaded' && circles.length > 0 && (
+          <>
+            <PillGroup label="Circle type" options={TYPE_FILTERS} value={type} onChange={setType} />
+            <div className="ax-nl-more-tools" data-testid="circles-tools">
+              <ListSearch ref={searchBox} label="Search circles" placeholder="Search by name, theme or tag" value={search} onChange={setSearch} />
+              <select value={access} onChange={(e) => setAccess(e.target.value)} className="ax-nl-select" aria-label="Filter by access">
                 {ACCESS_FILTERS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
               </select>
-              <select
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-                className="ax-n2-select"
-                aria-label="Filter by region"
-              >
-                <option value="">All regions</option>
-                {regions.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-              {hasFilters && (
-                <button
-                  type="button"
-                  onClick={() => { setSearch(''); setType(''); setAccess(''); setRegion(''); }}
-                  className="ax-n2-textlink"
-                >
-                  Clear filters
-                </button>
+              {regions.length > 0 && (
+                <select value={region} onChange={(e) => setRegion(e.target.value)} className="ax-nl-select" aria-label="Filter by region">
+                  <option value="">All regions</option>
+                  {regions.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
               )}
             </div>
-
             {filtered.length === 0 ? (
-              <EmptyNote>No circles match your filters yet.</EmptyNote>
+              <ListNoMatch title="No circles match these filters." hint="Try fewer filters, or clear them to see every circle." onClear={clear} />
             ) : (
-              <div className="ax-grid-2 ax-n2-circles" style={{ marginTop: 8 }}>
-                {filtered.map((c) => <CircleCard key={c.id} c={c} />)}
-              </div>
+              <ul className="ax-nl-rows" aria-label="Circles">
+                {filtered.map((c) => <li key={c.id}><CircleRow c={c} /></li>)}
+              </ul>
             )}
-          </section>
+          </>
         )}
       </div>
     </SitePage>
