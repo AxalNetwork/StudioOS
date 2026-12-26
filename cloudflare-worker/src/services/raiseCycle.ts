@@ -44,6 +44,7 @@ import { claimTally, type SectionOf } from './narrative/claimTally';
 import { inputsFrom, readCapTable } from './capTableToday';
 import { simulate } from './captable';
 import { deckShareMetrics } from './deckShareUse';
+import { commitmentBasis, commitmentColumns, commitmentMajor, inOtherCurrency, type CommitmentColumns } from './prospectCommitment';
 
 export { recordQuery };
 export type { RecordQuery };
@@ -1911,18 +1912,25 @@ async function readinessFigure(ctx: Ctx): Promise<Figure> {
 async function committedFigure(ctx: Ctx): Promise<Figure> {
   return safeFigure({ key: 'committed', label: 'Received, wired and signed against target', unit: 'of', source: 'Confirmed raise receipts · typed commitments · active round' }, async () => {
     // The confirmed target index permits only one receipt for each prospect.
-    const res = await ctx.env.DB.prepare(`SELECT p.commit_status, p.amount, m.id AS receipt_id
+    const res = await ctx.env.DB.prepare(`SELECT p.commit_status, ${commitmentColumns('p')}, m.id AS receipt_id
       FROM raise_prospects p LEFT JOIN mercury_personal_matches m ON m.target_kind = 'raise_prospect' AND m.target_id = p.id AND m.state = 'confirmed'
-        AND p.amount > 0 AND p.amount = ROUND(p.amount, 2) AND m.amount_cents = ROUND(p.amount * 100)
+        AND CASE WHEN p.commitment_revision > 0 THEN p.commitment_currency = 'USD' AND m.amount_cents = p.commitment_minor
+          ELSE p.amount > 0 AND p.amount = ROUND(p.amount, 2) AND m.amount_cents = ROUND(p.amount * 100) END
         AND EXISTS (SELECT 1 FROM users owner JOIN projects own ON own.id = p.project_id
           WHERE owner.id = m.user_id AND owner.founder_id IS NOT NULL AND owner.founder_id = own.founder_id)
         AND NOT EXISTS (SELECT 1 FROM integrations i WHERE i.id = m.integration_id
           AND (i.user_id != m.user_id OR i.provider_key != 'mercury'))
       WHERE p.project_id = ? AND p.stage = 'committed'`).bind(ctx.projectId)
-      .all<{ commit_status: string | null; amount: number | null; receipt_id: number | null }>();
-    const commitments = res.results || [];
+      .all<CommitmentColumns & { commit_status: string | null; receipt_id: number | null }>();
+    const r = await ctx.env.DB.prepare(
+      `SELECT target_amount, currency FROM raise_rounds WHERE project_id = ? AND status = 'active' LIMIT 1`,
+    ).bind(ctx.projectId).first<{ target_amount: number | null; currency: string | null }>();
+    const currency = r?.currency || 'USD';
+    // D6076: the saved commitment, or the check where none was saved. One in another currency is counted apart, never added in.
+    const otherCurrency = (res.results || []).filter((c) => inOtherCurrency(c, currency)).length;
+    const commitments = (res.results || []).filter((c) => !inOtherCurrency(c, currency));
     const breakdown: Record<'received' | 'wired' | 'signed' | 'soft' | 'unclassified', number | null> = { received: 0, wired: 0, signed: 0, soft: 0, unclassified: 0 };
-    let firmRows = 0, firmMissing = 0, incomplete = 0, unclassified = 0;
+    let firmRows = 0, firmMissing = 0, incomplete = 0, unclassified = 0, fromCheck = 0;
     for (const c of commitments) {
       // A matched receipt supersedes the typed status. It is counted once,
       // from the matching prospect amount, never again as wired, signed or
@@ -1930,21 +1938,20 @@ async function committedFigure(ctx: Ctx): Promise<Figure> {
       // A removed connection does not erase a previously confirmed receipt.
       const category = c.receipt_id != null ? 'received' : c.commit_status === 'wired' ? 'wired'
         : c.commit_status === 'signed' ? 'signed' : c.commit_status === 'soft' ? 'soft' : 'unclassified';
-      const value = num(c.amount);
+      const value = num(commitmentMajor(c, currency));
       const firm = ['received', 'wired', 'signed'].includes(category);
       if (firm) firmRows++;
       if (category === 'unclassified') unclassified++;
       if (value == null || category === 'unclassified') incomplete++;
       if (value == null && firm) firmMissing++;
+      // D6076: counted, but by the indicative check: nobody recorded what this investor committed.
+      if (value != null && firm && category !== 'received' && commitmentBasis(c) === 'check') fromCheck++;
       if (value == null) breakdown[category] = null;
       else if (breakdown[category] != null) breakdown[category] += value;
     }
-    const r = await ctx.env.DB.prepare(
-      `SELECT target_amount FROM raise_rounds WHERE project_id = ? AND status = 'active' LIMIT 1`,
-    ).bind(ctx.projectId).first<{ target_amount: number | null }>();
     const amt = firmMissing > 0 || (firmRows === 0 && unclassified > 0) ? null : Number(breakdown.received) + Number(breakdown.wired) + Number(breakdown.signed);
     const valueOf = (key: keyof typeof breakdown) => breakdown[key] == null ? 'Not recorded' : usd(breakdown[key]);
-    const split = `Received: ${valueOf('received')} (bank-matched) · Wired: ${valueOf('wired')} (Founder's figure) · Signed: ${valueOf('signed')} (Founder's figure) · Soft: ${valueOf('soft')} (Founder's figure) · Status not recorded: ${valueOf('unclassified')} · Firm amounts not recorded: ${firmMissing} · Incomplete commitments: ${incomplete}`;
+    const split = `Received: ${valueOf('received')} (bank-matched) · Wired: ${valueOf('wired')} (Founder's figure) · Signed: ${valueOf('signed')} (Founder's figure) · Soft: ${valueOf('soft')} (Founder's figure) · Status not recorded: ${valueOf('unclassified')} · Firm amounts not recorded: ${firmMissing} · Incomplete commitments: ${incomplete}${fromCheck ? ` · Counted by the check, no commitment recorded: ${fromCheck}` : ''}${otherCurrency ? ` · In another currency, not added: ${otherCurrency}` : ''}`;
     const target = num(r?.target_amount);
     if (target == null || target <= 0) {
       if (commitments.length === 0) return { value: null, breakdown, delta_30d: null, spark: [], state: 'empty', as_of: ctx.today, reason: 'No active round and no commitment yet' };

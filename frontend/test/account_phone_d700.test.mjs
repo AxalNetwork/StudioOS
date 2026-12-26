@@ -470,7 +470,7 @@ test('10 (part). every phone bar this PR draws passes PhoneBar an eadwynLabel eq
   }
   // The owner requested no rail on Perks or Learning home.
   const page = read('frontend/src/pages/SettingsPage.jsx');
-  assert.match(page, /<RailFrame>/);
+  assert.match(page, /<RailFrame rail=\{archivedRail [^}]*!phone \?/, 'D9829: Portfolio › Archived only, and never on a phone');
   assert.doesNotMatch(page, /<WorkerRail\b/);
 });
 

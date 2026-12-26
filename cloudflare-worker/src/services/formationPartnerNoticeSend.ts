@@ -11,7 +11,7 @@
  *
  * DELIVERY is the firm's own workspace and nothing else (D6721-p1): the `sent` row is what the firm's `GET /notices`
  * lists. So a request is refused while no one at the firm could read it (`notice_firm_unreachable`): partner access is
- * switched off, the firm is not verified, or it has no live member. `deliver` is the seam for another channel. It is
+ * switched off, the firm is not verified, or no live member has an active account with the partner licence. `deliver` is the seam for another channel. It is
  * called with the notice uid as its idempotency key, before the row changes: a failure leaves the request unsent, and a
  * retry with the same key delivers once.
  *
@@ -42,10 +42,16 @@ interface Row {
   partner_uid: string; partner_name: string; reachable: number;
 }
 
+/** Whether user `u` can sign in as a partner: the same rule as `heldLicences` (services/accountLicences.ts), in SQL. */
+const OPENS_WORKSPACE =
+  `u.is_active = 1 AND ((lower(u.role) = 'partner' AND NOT EXISTS (SELECT 1 FROM licences l WHERE l.licence_family = 'user' AND l.holder_type = 'user'
+     AND l.holder_id = CAST(u.id AS TEXT) AND l.licence_type = 'operating_partner' AND l.status NOT IN ('active', 'renewal_pending')))
+     OR EXISTS (SELECT 1 FROM account_licences g WHERE g.user_id = u.id AND g.licence = 'partner' AND g.revoked_at IS NULL))`;
+
 const NOTICES =
   `SELECT n.id, n.uid, n.kind, n.delivery, n.requested_at, n.sent_at, n.acknowledged_at, f.uid AS partner_uid, p.name AS partner_name,
-          (f.status = 'verified' AND EXISTS (SELECT 1 FROM formation_partner_members m
-             WHERE m.formation_partner_id = f.id AND m.revoked_at IS NULL)) AS reachable
+          (f.status = 'verified' AND EXISTS (SELECT 1 FROM formation_partner_members m JOIN users u ON u.id = m.user_id
+             WHERE m.formation_partner_id = f.id AND m.revoked_at IS NULL AND ${OPENS_WORKSPACE})) AS reachable
      FROM formation_partner_notices n
      JOIN formation_partners f ON f.id = n.formation_partner_id
      JOIN partners p ON p.id = f.partner_id

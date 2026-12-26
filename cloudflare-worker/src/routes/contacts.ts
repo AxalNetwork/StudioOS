@@ -40,6 +40,7 @@ import { INVITE_ROLE_REASON, PROSPECT_INVITE_GAP_HOURS, canInviteProspect, invit
 import { CapitalAccessError, capitalInvestor, capitalMemberProjectIds, capitalOwner, capitalPage, capitalRequestPath, capitalStaff, capitalStudioSummary } from '../services/capRelAccess';
 import { normalizeEmail } from '../util/accountEmail';
 import { exponentOf, majorToMinor } from '../../../frontend/src/lib/money.js';
+import { commitmentColumns, commitmentMajor, commitmentToken } from '../services/prospectCommitment';
 
 const r = new Hono<{ Bindings: Env }>();
 function mapError(c: Context<{ Bindings: Env }>, error: unknown) {
@@ -306,7 +307,9 @@ async function ensureSchema(env: Env): Promise<void> {
     // D663 (migration 442): the next step, when it is due, and the warm path.
     // D691 (migration 463): the Research directory fund a prospect is.
     // D1190 (migration 607): the amount in cents and its currency.
-    for (const [col, decl] of [['close_id', 'INTEGER'], ['commit_status', 'TEXT'], ['instrument', 'TEXT'], ['next_step', 'TEXT'], ['next_step_due', 'TEXT'], ['warm_path', 'TEXT'], ['research_fund_uid', 'TEXT'], ['amount_cents', 'INTEGER'], ['currency', "TEXT NOT NULL DEFAULT 'USD'"], ['round_call_uid', 'TEXT']] as const) {
+    for (const [col, decl] of [['close_id', 'INTEGER'], ['commit_status', 'TEXT'], ['instrument', 'TEXT'], ['next_step', 'TEXT'], ['next_step_due', 'TEXT'], ['warm_path', 'TEXT'], ['research_fund_uid', 'TEXT'], ['amount_cents', 'INTEGER'], ['currency', "TEXT NOT NULL DEFAULT 'USD'"], ['round_call_uid', 'TEXT'],
+      // D6076 (migration 202612221327_6076): the commitment, apart from the indicative check.
+      ['commitment_minor', 'INTEGER'], ['commitment_currency', 'TEXT'], ['commitment_file_id', 'INTEGER'], ['commitment_received_on', 'TEXT'], ['commitment_revision', 'INTEGER NOT NULL DEFAULT 0']] as const) {
       if (!have.has(col)) {
         try { await env.DB.prepare(`ALTER TABLE raise_prospects ADD COLUMN ${col} ${decl}`).run(); }
         catch (e) { console.warn('[contacts] ALTER raise_prospects column failed (likely already applied)', col, e); }
@@ -997,7 +1000,8 @@ r.get('/raise-prospects', async (c) => {
     const rows = await c.env.DB.prepare(
       `SELECT * FROM raise_prospects WHERE ${where} ORDER BY updated_at DESC LIMIT 500`,
     ).bind(...params).all<any>();
-    const items: any[] = rows.results || [];
+    // D6076: what a commitment dialog opened on this row sends back, so a stale save is refused.
+    const items: any[] = (rows.results || []).map((p) => ({ ...p, commitment_token: commitmentToken(p) }));
     // D6077 (#6077): a one-venture read also carries each investor's Fit, Source
     // (`via_call`) and last contact, derived as the Cycle table derives them, so
     // Pipeline can filter and sort on them. The venture is the one the scoped
@@ -1125,15 +1129,13 @@ r.get('/raise-round', async (c) => {
     const round = await c.env.DB.prepare(
       `SELECT * FROM raise_rounds WHERE project_id = ? AND status = 'active'`,
     ).bind(pid).first<any>();
-    const agg = await c.env.DB.prepare(
-      `SELECT COALESCE(SUM(amount), 0) AS raised, COUNT(*) AS n FROM raise_prospects WHERE project_id = ? AND stage = 'committed' AND commit_status IN ('signed','wired')`,
-    ).bind(pid).first<{ raised: number; n: number }>();
     // The legacy header and round funnel both count explicitly signed/wired allocations.
-    const allocations = await loadAllocations(c.env, pid);
+    const allocations = await loadAllocations(c.env, pid, round?.currency);
+    const firm = allocations.filter((a) => a.status === 'signed' || a.status === 'wired');
     return c.json({
       round: round || null,
-      raised: Number(agg?.raised || 0),
-      committed_count: Number(agg?.n || 0),
+      raised: firm.reduce((sum, a) => sum + (a.amount ?? 0), 0),
+      committed_count: firm.length,
       progress: computeRoundProgress(allocations, round?.target_amount ?? null),
     });
   } catch (e) { return mapError(c, e); }
@@ -1260,16 +1262,18 @@ function ymd(v: unknown): string | null {
  * Allocations for the round funnel. A prospect at stage='committed' IS
  * an allocation; only an explicitly recorded status contributes to totals.
  * Missing amounts remain null and are reported separately from zero.
+ * D6076: the amount is the saved commitment, or the check where none was ever
+ * saved; a commitment in another currency than the round is never added in.
  */
-async function loadAllocations(env: Env, projectId: number): Promise<Array<{
+async function loadAllocations(env: Env, projectId: number, currency: unknown): Promise<Array<{
   amount: number | null; status: 'soft' | 'signed' | 'wired' | null; close_id: number | null;
 }>> {
   const rows = await env.DB.prepare(
-    `SELECT amount, commit_status, close_id FROM raise_prospects
+    `SELECT ${commitmentColumns()}, commit_status, close_id FROM raise_prospects
       WHERE project_id = ? AND stage = 'committed'`,
   ).bind(projectId).all<any>();
   return (rows.results || []).map((x: any) => ({
-    amount: x.amount == null ? null : Number(x.amount),
+    amount: commitmentMajor(x, roundCurrency(currency) ?? 'USD'),
     status: (COMMIT_STATUSES.includes(String(x.commit_status)) ? x.commit_status : null) as 'soft' | 'signed' | 'wired' | null,
     close_id: x.close_id == null ? null : Number(x.close_id),
   }));
@@ -1296,7 +1300,7 @@ r.get('/raise-closes', async (c) => {
       c.env.DB.prepare(
         `SELECT * FROM raise_closes WHERE round_id = ? ORDER BY sequence, id`,
       ).bind(round.id).all<any>(),
-      loadAllocations(c.env, pid),
+      loadAllocations(c.env, pid, round.currency),
     ]);
     const { tranches, unassigned } = rollUpTranches(
       (closeRows.results || []).map((x: any) => ({

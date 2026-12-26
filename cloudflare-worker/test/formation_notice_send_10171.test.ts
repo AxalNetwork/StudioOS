@@ -206,11 +206,32 @@ test('a failed delivery leaves the request unsent, is audited as failed, and a r
   assert.deepEqual([p.calls, p.delivered.size], [['n1', 'n1'], 1]);
 });
 
+/** The member's own partner licence row (D5058). */
+const licenceRow = (f: any, status: string) => f.db.prepare(`INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, created_at)
+  VALUES ('lic_a', 'LIC-A', 'user', 'operating_partner', 'user', ?, ?, '2026-01-01')`).run(String(MEMBER_A), status);
+
+test('a member with the partner licence in force, or as a second licence, can read a request, so it is sent', async () => {
+  const f = fixture();
+  f.db.exec(`UPDATE users SET role = 'founder' WHERE id = ${MEMBER_A}; INSERT INTO account_licences (user_id, licence, source) VALUES (${MEMBER_A}, 'partner', 'admin')`);
+  assert.equal((await sendCaseNotice(f.env, f.owner, 'fc', 'n1', REF, { wording }) as any).ok, true);
+  assert.deepEqual((await f.call('GET', '/p/notices', MEMBER_A)).body.notices?.map((n: any) => n.uid), ['n1'], 'and the firm really can open it');
+  for (const status of ['active', 'renewal_pending']) {
+    const g = fixture();
+    licenceRow(g, status);
+    assert.equal((await sendCaseNotice(g.env, g.owner, 'fc', 'n1', REF, { wording }) as any).ok, true, status);
+  }
+});
+
 test('a request nobody at the firm could read is not marked sent; a closed case can still send', async () => {
   for (const break_ of [
     (f: any) => { delete f.env.FORMATION_PARTNER_ACCESS_ENABLED; },
     (f: any) => f.db.exec("UPDATE formation_partners SET status = 'suspended' WHERE id = 1"),
     (f: any) => f.db.exec("UPDATE formation_partner_members SET revoked_at = datetime('now') WHERE formation_partner_id = 1"),
+    (f: any) => f.db.exec(`UPDATE users SET is_active = 0 WHERE id = ${MEMBER_A}`),
+    (f: any) => f.db.exec(`UPDATE users SET role = 'founder' WHERE id = ${MEMBER_A}`),
+    (f: any) => f.db.exec(`UPDATE users SET role = 'founder' WHERE id = ${MEMBER_A};
+      INSERT INTO account_licences (user_id, licence, source, revoked_at) VALUES (${MEMBER_A}, 'partner', 'admin', datetime('now'))`),
+    (f: any) => licenceRow(f, 'suspended'),
   ]) {
     const f = fixture();
     break_(f);

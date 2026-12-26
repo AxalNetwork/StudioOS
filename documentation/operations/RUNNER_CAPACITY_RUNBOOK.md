@@ -124,6 +124,13 @@ never executed. Each record binds logicalShard/runId/jobId/attempt/generation,
 sourceSha/executorSha/planDigest, exitCode and executed `files`. The first two
 parts are Linux and the remaining four standard-hosted.
 
+Each of the two Linux records also carries `traceEvidence`: the unchanged answer of
+D8010's `acceptanceInput` for that part, taken from `selectOffer`. The audit refuses a
+part with none, or with an answer that is not both `available` and `acceptable`
+(`trace_evidence_unavailable`), and one that says acceptable while its own fields or the
+record's exit code disagree (`trace_evidence_contradictory`). Hosted parts export no
+trace, so they carry none.
+
 Machine observations require a distinct digest and a reference digest to separate
 provider-inventory or platform-identity evidence, not a runner name or caller
 `verified` flag. Each part needs job, runner and provider cleanup observations,

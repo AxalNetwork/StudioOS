@@ -23,7 +23,7 @@
  * Logs hold counts and codes only.
  */
 import { providerFetch } from '../../util/fetchWithTimeout';
-import { liveFiles, trashReady } from '../dataRoomTrash';
+import { liveFiles, purgeFile, trashFile, trashReady, PurgeIncomplete } from '../dataRoomTrash';
 import type { Env, User } from '../../types';
 import { loadRefreshTokenExport, refreshGoogleAccessToken, reencryptRefreshTokenExport } from '../calendar';
 import { assertStorageRoom, noteStorageLanded } from '../storageRoom';
@@ -33,6 +33,7 @@ import { insertVersion, sanitizeSlides } from '../../routes/decks';
 import { MAX_COPY_BYTES, WorkspaceError, type WorkspaceRead } from './workspace';
 import { putRecordOrThrow } from '../recordStore';
 import { eraseRecordObjects } from '../recordErasure';
+import { isHeld } from '../dataRoomProcessing';
 
 // ───────────────────────────────────────────────────────────── constants
 
@@ -407,21 +408,26 @@ export async function dismissRaiseGoogleProposal(env: Env, a: { integrationId: n
   return row ? DECIDED : NOT_FOUND;
 }
 
-/** Delete a copy: the data-room file and its R2 object go; the ledger row stays without a `local_id`, so a re-sync never copies it again. */
-export async function deleteRaiseGoogleCopy(env: Env, a: { integrationId: number; projectId: number; id: number; user: User }): Promise<boolean> {
+/**
+ * Delete a copy for good, by the one purge every data-room file goes through (D10619): its objects and versions, its
+ * passages and vectors, then its rows. The ledger row stays without a `local_id`, so a re-sync never copies it again.
+ * A file on hold is kept (`held`). One whose object could not be deleted waits in Trash, where the daily sweep finishes
+ * it (`incomplete`).
+ */
+export async function deleteRaiseGoogleCopy(env: Env, a: { integrationId: number; projectId: number; id: number; user: User }): Promise<'deleted' | 'not_found' | 'held' | 'incomplete'> {
   const row = await env.DB.prepare(
-    `SELECT f.id, f.r2_key FROM data_room_files f JOIN connector_fed_items l ON l.local_table = 'data_room_files' AND l.local_id = f.id
+    `SELECT f.id, p.uid AS project_uid FROM data_room_files f JOIN connector_fed_items l ON l.local_table = 'data_room_files' AND l.local_id = f.id
+       JOIN projects p ON p.id = f.project_id
       WHERE f.id = ? AND f.project_id = ? AND l.integration_id = ? AND l.project_id = ?`,
-  ).bind(a.id, a.projectId, a.integrationId, a.projectId).first<{ id: number; r2_key: string }>();
-  if (!row) return false;
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE connector_fed_items SET local_id = NULL WHERE integration_id = ? AND project_id = ? AND local_table = 'data_room_files' AND local_id = ?`).bind(a.integrationId, a.projectId, row.id),
-    env.DB.prepare('DELETE FROM data_room_files WHERE id = ? AND project_id = ?').bind(row.id, a.projectId),
-  ]);
-  // D6651: the member deleting the copy goes through the one record-erasure path.
-  if (env.FILES) await eraseRecordObjects(env.FILES, row.r2_key, 'owner_removed', { db: env.DB }).catch(() => {});
+  ).bind(a.id, a.projectId, a.integrationId, a.projectId).first<{ id: number; project_uid: string }>();
+  if (!row) return 'not_found';
+  if (await isHeld(env, row.id)) return 'held';
+  const file = { project: { id: a.projectId, uid: String(row.project_uid) }, userId: Number(a.user.id), fileId: row.id };
+  await trashFile(env, file);
+  try { if (!(await purgeFile(env, { ...file, reason: 'delete_now' }))) return 'not_found'; }
+  catch (e) { if (e instanceof PurgeIncomplete) return 'incomplete'; throw e; }
   await log(env, a.user, a.projectId, 'data-room', row.id, 'google_copy_deleted', 'Copy from Google Drive deleted; a sync leaves it deleted');
-  return true;
+  return 'deleted';
 }
 
 // ───────────────────────────────────────────────────────────── the module's part

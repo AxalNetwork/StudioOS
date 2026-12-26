@@ -210,7 +210,9 @@ export function closingDraft(output: unknown, ctx: ClosingContext, today: string
   const proposed: OwnerDue = { owner_user_id: owner, owner_label: label, due_date: due };
   if (JSON.stringify(proposed) === JSON.stringify(ctx.basis)) return null;
   const reason = typeof parsed.reason === 'string' ? parsed.reason.trim().slice(0, 400) : '';
-  return { deal_id: ctx.deal_id, item_uid: ctx.item.uid, ...proposed, reason, basis: ctx.basis };
+  // D6866-p4: the name beside the id, so the screen says who; a keep reads the id only.
+  const owner_name = owner == null ? null : ctx.candidates.find((c) => c.id === owner)?.name ?? null;
+  return { deal_id: ctx.deal_id, item_uid: ctx.item.uid, ...proposed, owner_name, reason, basis: ctx.basis };
 }
 
 /**
