@@ -1374,7 +1374,7 @@ test('D11104: an import due while the provider is off keeps waiting, and runs on
 
     hqSwitch(f, 'zoom', false);
     f.db.prepare("UPDATE interview_channel_refs SET updated_at = '2026-01-01 00:00:00'").run();
-    assert.equal(await sweepZoom(f.env, new Date(Date.now() + 48 * HOUR)), 1, `${status}: the sweep still finds it`);
+    assert.equal(await sweepZoom(f.env, new Date(Date.parse(refRow(f, uid).ends_at) + 48 * HOUR)), 1, `${status}: the sweep still finds it`);
     await runChannelJob(f.env, 'meeting_import', { provider: 'zoom', refUid: uid });
     assert.ok(calls.some((c) => c.key === recordings), 'and Zoom is asked');
     f.db.close();
