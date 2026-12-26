@@ -30,6 +30,7 @@ import { SHARED_DRAFT_PAGES } from '../src/routes/research.ts';
 import { FOUNDER_OPTIONS } from '../../frontend/src/lib/railOptions/founder.js';
 import { d1Over } from './_d1_sqlite.mjs';
 import { withGuard } from './_guard_stub.mjs';
+import { classifyReply } from './_classify_stub.mjs';
 import { loadSchema } from './_schema_once.mjs';
 import { __setPublicResolverForTest } from '../src/services/webFetch.ts';
 // #4572 follow-up: a member-given URL's host is resolved before any fetch or socket; these tests answer DNS
@@ -65,6 +66,8 @@ async function call(db: any, method: string, path: string, json?: unknown, heade
   const AI: any = withGuard({
     run: async (_m: string, input: any) => {
       const sys = String(input?.messages?.[0]?.content || '');
+      const classed = classifyReply(input);
+      if (classed) return classed;
       if (sys.includes('competitive-intelligence analyst')) {
         return { response: JSON.stringify([{ name: 'Ledgerline', domain: 'ledgerline.example', category: 'direct', why: 'Reconciles freight invoices.' }]) };
       }

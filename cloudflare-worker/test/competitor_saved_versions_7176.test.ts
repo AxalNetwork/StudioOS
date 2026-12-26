@@ -26,6 +26,7 @@ import { SignJWT } from 'jose';
 import competitors from '../src/routes/competitors.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { withGuard } from './_guard_stub.mjs';
+import { classifyReply } from './_classify_stub.mjs';
 import { loadSchema } from './_schema_once.mjs';
 import { __setPublicResolverForTest } from '../src/services/webFetch.ts';
 
@@ -90,6 +91,8 @@ async function call(db: any, method: string, path: string, json?: unknown, heade
   const AI: any = withGuard({
     run: async (_m: string, input: any) => {
       const sys = String(input?.messages?.[0]?.content || '');
+      const classed = classifyReply(input);
+      if (classed) return classed;
       if (sys.includes('competitive-intelligence analyst')) return { response: JSON.stringify(model.discovery) };
       if (sys.includes('positioning/messaging')) return { response: JSON.stringify({ positioning: 'Freight invoices.' }) };
       return { response: JSON.stringify(model.synthesis) };

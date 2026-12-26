@@ -35,6 +35,7 @@ import {
   type AnalysisOutput,
 } from '../services/competitorAnalysis';
 import { contextForRun, contextLines, contextWithoutRecord, fillFromContext, storedContext, type RunContext } from '../services/competitorRunContext';
+import { classIsMembers, contentHash, readClass, type StoredClass } from '../services/competitorClasses';
 import { fetchPage } from '../services/webFetch';
 import { identityForRead, readRecords, hostOf, type DirectoryRecord } from '../services/competitorDirectoryLink';
 import { refuse } from '../util/refusal';
@@ -255,8 +256,8 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   const analysis = await db.prepare('SELECT project_id FROM competitor_analyses WHERE id = ?')
     .bind(analysisId).first<{ project_id: number | null }>();
   const projectId = analysis?.project_id ?? null;
-  const stored = (await db.prepare('SELECT id, name FROM competitor_candidates WHERE analysis_id = ?')
-    .bind(analysisId).all<{ id: string; name: string }>()).results || [];
+  const stored = (await db.prepare('SELECT id, name, category, origin, classification_json FROM competitor_candidates WHERE analysis_id = ?')
+    .bind(analysisId).all<{ id: string; name: string; category: string; origin: string; classification_json: string | null }>()).results || [];
   const storedByName = new Map<string, string>();
   for (const c of stored) if (!storedByName.has(norm(c.name))) storedByName.set(norm(c.name), c.id);
 
@@ -311,17 +312,21 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
       : db.prepare('DELETE FROM competitor_signals WHERE analysis_id = ?').bind(analysisId),
   ];
   for (const c of result.candidates) {
+    // D7837: a class the member set is never written over.
+    const was = stored.find((s) => s.id === idOf.get(c.id));
+    const own = was && classIsMembers(was, storedClass(was)) ? was : null;
     stmts.push(db.prepare(
-      `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin, classification_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, domain = excluded.domain, url = excluded.url, category = excluded.category,
          relevance_score = excluded.relevance_score, scores_json = excluded.scores_json, summary = excluded.summary,
          details_json = excluded.details_json, origin = excluded.origin, position = excluded.position,
-         directory_uid = excluded.directory_uid, directory_resolution = excluded.directory_resolution, site_origin = excluded.site_origin`,
+         directory_uid = excluded.directory_uid, directory_resolution = excluded.directory_resolution, site_origin = excluded.site_origin,
+         classification_json = excluded.classification_json`,
     ).bind(
-      idOf.get(c.id), analysisId, c.name, c.domain ?? null, c.url ?? null, c.category, c.relevance_score,
-      JSON.stringify(c.scores), c.summary ?? null, JSON.stringify(c.details), c.origin, c.position,
-      c.directory_uid ?? null, c.directory_resolution ?? null, c.site_origin ?? null,
+      idOf.get(c.id), analysisId, c.name, c.domain ?? null, c.url ?? null, own?.category ?? c.category, c.relevance_score ?? 0,
+      scoresOf(c), c.summary ?? null, JSON.stringify(c.details), c.origin, c.position,
+      c.directory_uid ?? null, c.directory_resolution ?? null, c.site_origin ?? null, own ? own.classification_json : classOf(c),
     ));
   }
   // D7836: a name is a competitor or a lead, never both. One the venture still tracks as a competitor stays that.
@@ -330,9 +335,7 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   // D7175 records a read that failed as a row too (its status says so); a run
   // fetched or tried it, so it is 'fetched' (D7176) and the next run replaces it.
   for (const src of result.sources) {
-    stmts.push(db.prepare(
-      "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched')",
-    ).bind(src.id, analysisId, src.candidate_id ? (idOf.get(src.candidate_id) ?? src.candidate_id) : null, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null));
+    stmts.push(db.prepare(INSERT_SOURCE_SQL).bind(src.id, analysisId, src.candidate_id ? (idOf.get(src.candidate_id) ?? src.candidate_id) : null, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null, src.content_hash ?? null));
   }
   for (const g of result.signals) {
     const cid = g.candidate_id ? (idOf.get(g.candidate_id) ?? g.candidate_id) : null;
@@ -347,6 +350,27 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   ).bind(analysisId, JSON.stringify(await withAnalystFields(db, analysisId, result.output)), nowIso()));
   await db.batch(stmts);
 }
+
+/** D7837: a run computes no score. The column cannot be empty, so the row says its 0 is not one. */
+const NOT_SCORED = '{"scored":false}';
+const scoresOf = (c: Candidate): string => (c.relevance_score == null ? NOT_SCORED : JSON.stringify(c.scores || {}));
+const wasScored = (row: Record<string, unknown>): boolean => (safeParse(row.scores_json, {}) as { scored?: boolean } | null)?.scored !== false;
+const classOf = (c: Candidate): string | null => (c.classification ? JSON.stringify(c.classification) : null);
+const storedClass = (row: { classification_json?: unknown }): StoredClass | null => safeParse(row.classification_json, null) as StoredClass | null;
+
+/**
+ * D7837: the SET of a class a member saves. Changing it records it as theirs and drops the reasons, which were for the
+ * class the pages gave. Binds the class three times: whether it was sent, then its value twice.
+ */
+const MEMBER_CLASS_SQL = `classification_json = CASE WHEN ? AND category IS NOT ?
+      THEN json_set(json_remove(COALESCE(classification_json, '{}'), '$.reasons'), '$.by', 'member') ELSE classification_json END,
+    category = CASE WHEN ? THEN ? ELSE category END`;
+const memberClassBinds = (category: string | undefined): Array<number | string | null> =>
+  [Number(category !== undefined), category ?? null, Number(category !== undefined), category ?? null];
+
+const INSERT_SOURCE_SQL = "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin, content_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched', ?)";
+
+type LeadRow = { id: string; name: string; state: string; directory_uid: string | null };
 
 /** D7836: one lead row. */
 function leadInsert(db: Env['DB'], analysisId: string, l: Lead): D1PreparedStatement {
@@ -389,6 +413,7 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
   const signals = await sql`SELECT * FROM competitor_signals WHERE analysis_id = ${id}`;
   const outRows = await sql`SELECT * FROM competitor_analysis_outputs WHERE analysis_id = ${id}`;
   const leads = await sql`SELECT * FROM competitor_leads WHERE analysis_id = ${id} ORDER BY position ASC, created_at ASC`;
+  const pages = new Map(sources.map((s) => [String(s.id), s.content_hash == null ? null : String(s.content_hash)]));
   // D7836: each competitor's directory record is the one stored on its row, checked against the served rows; a row
   // stored before D7836 is matched here, as D593 did (services/competitorDirectoryLink.ts).
   return withIdentity(env, {
@@ -401,9 +426,9 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
     inputs: safeParse(a.inputs_json, {}),
     created_at: a.created_at,
     updated_at: a.updated_at,
-    candidates: candidates.map((row) => ({ ...mapCandidate(row), directory_uid: row.directory_uid ?? null, directory_resolution: row.directory_resolution ?? null, site_origin: row.site_origin ?? null })),
+    candidates: candidates.map((row) => ({ ...mapCandidate(row), classification: readClass(row, storedClass(row), pages), directory_uid: row.directory_uid ?? null, directory_resolution: row.directory_resolution ?? null, site_origin: row.site_origin ?? null })),
     leads: leads.map(leadShape),
-    sources,
+    sources: sources.map(({ content_hash: _hash, ...s }) => s),
     signals,
     output: safeParse((outRows[0] || {}).output_json, {}),
     output_edited: !!(outRows[0] || {}).edited,
@@ -427,8 +452,8 @@ function mapCandidate(c: Record<string, unknown>): Record<string, unknown> {
     domain: c.domain,
     url: c.url,
     category: c.category,
-    relevance_score: c.relevance_score,
-    scores: safeParse(c.scores_json, {}),
+    relevance_score: wasScored(c) ? c.relevance_score : null,
+    scores: wasScored(c) ? safeParse(c.scores_json, {}) : {},
     summary: c.summary,
     details: safeParse(c.details_json, {}),
     origin: c.origin,
@@ -573,9 +598,9 @@ async function saveText(env: Env, userId: number, analysisId: string, body: Reco
       WHERE analysis_id = ? AND version = ?`).bind(JSON.stringify(next), at, JSON.stringify(edited), analysisId, current));
   }
   for (const edit of edits) stmts.push(db.prepare(`UPDATE competitor_candidates SET
-    name = CASE WHEN ? THEN ? ELSE name END, category = CASE WHEN ? THEN ? ELSE category END, summary = CASE WHEN ? THEN ? ELSE summary END
+    name = CASE WHEN ? THEN ? ELSE name END, ${MEMBER_CLASS_SQL}, summary = CASE WHEN ? THEN ? ELSE summary END
     WHERE analysis_id = ? AND id = ? AND EXISTS (SELECT 1 FROM competitor_analysis_outputs WHERE analysis_id = ? AND version = ?)`)
-    .bind(Number(edit.name !== undefined), edit.name ?? null, Number(edit.category !== undefined), edit.category ?? null, Number(edit.summary !== undefined), edit.summary ?? null, analysisId, edit.id, analysisId, current));
+    .bind(Number(edit.name !== undefined), edit.name ?? null, ...memberClassBinds(edit.category), Number(edit.summary !== undefined), edit.summary ?? null, analysisId, edit.id, analysisId, current));
   if (savesText || edits.length) stmts.push(db.prepare(`UPDATE competitor_analyses SET edited = 1, updated_at = ?
     WHERE id = ? AND EXISTS (SELECT 1 FROM competitor_analysis_outputs WHERE analysis_id = ? AND version = ?)`)
     .bind(at, analysisId, analysisId, current));
@@ -617,13 +642,19 @@ async function protectedCandidateIds(db: Env['DB'], analysisId: string, projectI
   return out;
 }
 
+/** D7837: a class a rerun proposes, with the pages it cites: their rows are stored only when it is accepted. */
+const proposedClass = (c: Candidate, result: AnalysisResult) => (c.classification ? {
+  by: 'evidence', reasons: c.classification.reasons ?? [], criteria: c.classification.criteria ?? [],
+  sources: result.sources.filter((s) => s.id in (c.classification?.sources ?? {})).map(({ id, url, title }) => ({ id, url, title })),
+} : null);
+
 /** The review a rerun returns: what it would add, remove and rewrite against `baseVersion`. Writes nothing. */
 async function buildProposal(
   env: Env, analysisId: string, projectId: number | null, baseVersion: number, proposalId: string, result: AnalysisResult,
 ): Promise<Record<string, unknown>> {
   const db = env.DB;
   const norm = (n: unknown) => String(n ?? '').trim().toLowerCase().slice(0, 120);
-  const stored = (await db.prepare('SELECT id, name, domain, url, category, relevance_score, summary, origin, site_origin FROM competitor_candidates WHERE analysis_id = ? ORDER BY position ASC')
+  const stored = (await db.prepare('SELECT id, name, domain, url, category, summary, origin, site_origin, classification_json FROM competitor_candidates WHERE analysis_id = ? ORDER BY position ASC')
     .bind(analysisId).all<Record<string, unknown>>()).results || [];
   const storedNames = new Set(stored.map((c) => norm(c.name)));
   const found = new Set(result.candidates.map((c) => norm(c.name)));
@@ -651,11 +682,20 @@ async function buildProposal(
         relevance_score: c.relevance_score ?? null, summary: c.summary ?? '', origin: c.origin, sources: sourcesOf(c.id),
         directory_uid: c.directory_uid ?? null, directory_resolution: c.directory_resolution ?? null, site_origin: c.site_origin ?? null,
         site_state: !c.url ? null : c.site_origin === 'reviewed_domain' ? 'verified' : 'not_verified',
+        classification: proposedClass(c, result),
       })),
       remove: stored.filter(removable).map((c) => ({
         id: c.id, name: c.name, domain: c.domain ?? null, category: c.category, origin: c.origin, site_origin: c.site_origin ?? null,
         lead_now: leadNames.has(norm(c.name)),
       })),
+      // D7837: a stored competitor whose pages now give another class. It changes only when `reclassify` names it.
+      reclassify: stored.flatMap((c) => {
+        const now = result.candidates.find((x) => norm(x.name) === norm(c.name));
+        return now?.classification && now.category !== c.category ? [{
+          id: c.id, name: c.name, category: c.category, set_by_member: classIsMembers(c, storedClass(c)),
+          proposed: { category: now.category, ...proposedClass(now, result) }, sources: sourcesOf(now.id),
+        }] : [];
+      }),
     },
     // D7836: the names this run could not resolve or read, apart from the candidates; `add_leads` takes the ticked ones.
     leads: { add: (result.leads || []).filter((l) => !staying.has(norm(l.name)) && !isLead.has(norm(l.name))).map((l) => leadShape(l as unknown as Record<string, unknown>)) },
@@ -766,7 +806,7 @@ competitors.post('/analyze', async (c) => {
   try {
     // D778 part 9: the press's page and option win; the record is the analysis this route made.
     const rail = railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.analyze }, analysisRecord(id));
-    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail, { directory: admitsCompanies(user) });
+    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail, { directory: admitsCompanies(user), context });
     // D7175 part 2 (RS-13 B3): the save is the run's last step, with its time.
     if (Array.isArray(result.output.run_steps)) result.output.run_steps.push({ step: 'saved', at: nowIso() });
     await persistResult(c.env, id, result);
@@ -864,7 +904,8 @@ competitors.patch('/:id', async (c) => {
 
 // POST /api/competitors/:id/candidates — add a manual competitor.
 // body { name, url?, category?, summary?, crawl? }, or, to resolve a lead (D7836),
-// { lead_id, directory_uid | url, name?, category?, summary?, crawl? }.
+// { lead_id, category, directory_uid | url, name?, summary?, crawl? }. A lead that was read (`unclassified`, D7837)
+// takes the class alone.
 //
 // A lead becomes a competitor on the member's word, with its id kept: the
 // record they picked, or the site they typed. The directory is read for a
@@ -879,13 +920,21 @@ competitors.post('/:id/candidates', async (c) => {
   const analysis = rows[0];
   if (!analysis) return c.json({ error: 'not_found' }, 404);
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-  const picked = body.directory_uid != null && body.directory_uid !== '' ? String(body.directory_uid) : null;
+  let picked = body.directory_uid != null && body.directory_uid !== '' ? String(body.directory_uid) : null;
   const typedUrl = typeof body.url === 'string' && body.url.trim() ? body.url : null;
-  let lead: { id: string; name: string; category: string } | null = null;
+  let lead: LeadRow | null = null;
   if (body.lead_id != null && body.lead_id !== '') {
-    lead = await c.env.DB.prepare('SELECT id, name, category FROM competitor_leads WHERE id = ? AND analysis_id = ?')
-      .bind(String(body.lead_id), id).first<{ id: string; name: string; category: string }>();
+    lead = await c.env.DB.prepare('SELECT id, name, state, directory_uid FROM competitor_leads WHERE id = ? AND analysis_id = ?')
+      .bind(String(body.lead_id), id).first<LeadRow>();
     if (!lead) return refuse(c, 404, { code: 'lead_not_found', message: 'This name is not a lead in that analysis.' });
+    // D7837: its record and pages are settled, so the member gives the class and nothing else. An account the Companies
+    // rule does not admit is told only that a typed site resolves it, as for any lead.
+    if (lead.state === 'unclassified' && admitsCompanies(user)) {
+      if (picked || typedUrl || (body.category !== 'direct' && body.category !== 'adjacent')) {
+        return refuse(c, 400, { code: 'lead_needs_class', message: 'This company was read. Choose direct or adjacent, and nothing else. The name is still a lead.' });
+      }
+      picked = lead.directory_uid;
+    }
     if (!picked && !typedUrl) return refuse(c, 400, { code: 'lead_needs_record_or_site', message: 'Pick the company, or type its site. The name is still a lead.' });
     if (picked && typedUrl) return refuse(c, 400, { code: 'lead_record_or_site', message: 'Pick the company or type its site, not both. The name is still a lead.' });
     if (typedUrl && !hostOf(typedUrl)) return refuse(c, 400, { code: 'site_invalid', message: 'That is not a site address. The name is still a lead.' });
@@ -916,11 +965,13 @@ competitors.post('/:id/candidates', async (c) => {
     }
     if (!record) return refuse(c, 404, { code: 'company_not_found', message: 'That company is not in the directory. The name is still a lead.' });
   }
+  // D7837: a lead has no class to inherit, and none is assumed.
+  if (lead && body.category !== 'direct' && body.category !== 'adjacent') return refuse(c, 400, { code: 'class_required', message: 'Say whether the company is direct or adjacent. The name is still a lead.' });
   try {
     await insertManualCandidate(c.env, user.id, id, inputs, {
       name,
       url: typeof body.url === 'string' ? body.url : undefined,
-      category: typeof body.category === 'string' ? body.category : lead?.category,
+      category: typeof body.category === 'string' ? body.category : undefined,
       summary: typeof body.summary === 'string' ? body.summary : undefined,
       crawl: !!body.crawl,
       leadId: lead?.id ?? null,
@@ -999,8 +1050,8 @@ competitors.patch('/:id/candidates/:cid', async (c) => {
   const at = nowIso();
   await c.env.DB.batch([
     c.env.DB.prepare(`UPDATE competitor_candidates SET name = CASE WHEN ? THEN ? ELSE name END,
-      category = CASE WHEN ? THEN ? ELSE category END, summary = CASE WHEN ? THEN ? ELSE summary END WHERE analysis_id = ? AND id = ?`)
-      .bind(Number('name' in body), name, Number('category' in body), body.category ?? null, Number('summary' in body), typeof body.summary === 'string' ? body.summary.slice(0, 4000) : null, id, cid),
+      ${MEMBER_CLASS_SQL}, summary = CASE WHEN ? THEN ? ELSE summary END WHERE analysis_id = ? AND id = ?`)
+      .bind(Number('name' in body), name, ...memberClassBinds('category' in body ? String(body.category) : undefined), Number('summary' in body), typeof body.summary === 'string' ? body.summary.slice(0, 4000) : null, id, cid),
     c.env.DB.prepare('UPDATE competitor_analyses SET edited = 1, updated_at = ? WHERE id = ?').bind(at, id),
   ]);
 
@@ -1087,8 +1138,8 @@ competitors.post('/:id/candidates/:cid/crawl', async (c) => {
   for (const s of sources) {
     if (seenUrl.has(s.url)) continue;
     seenUrl.add(s.url);
-    await sql`INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at)
-      VALUES (${s.id}, ${id}, ${cid}, ${s.url}, ${s.kind}, ${s.title}, ${s.status}, ${s.fetched_at})`;
+    await sql`INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, content_hash)
+      VALUES (${s.id}, ${id}, ${cid}, ${s.url}, ${s.kind}, ${s.title}, ${s.status}, ${s.fetched_at}, ${s.content_hash ?? null})`;
   }
   const haveSignals = await sql`SELECT signal_type, label, detail FROM competitor_signals WHERE analysis_id = ${id} AND candidate_id = ${cid}`;
   const seenSignal = new Set(haveSignals.map((g) => `${g.signal_type}|${g.label}|${g.detail}`));
@@ -1133,7 +1184,7 @@ competitors.post('/:id/rerun', async (c) => {
 
   try {
     const rail = railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.again }, analysisRecord(id));
-    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail, { directory: admitsCompanies(user) });
+    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail, { directory: admitsCompanies(user), context: storedContext(analysis.context_json) });
     const proposalId = crypto.randomUUID();
     const projectId = analysis.project_id == null ? null : Number(analysis.project_id);
     const proposal = await buildProposal(c.env, id, projectId, version, proposalId, result);
@@ -1157,7 +1208,7 @@ competitors.post('/:id/rerun', async (c) => {
 
 // POST /api/competitors/:id/rerun/apply — take the ticked changes of the
 // latest rerun proposal. Header `If-Match: <base_version>`;
-// body { proposal_id, add: [candidate ids], remove: [candidate ids], add_leads: [lead ids], output: [field names] }.
+// body { proposal_id, add: [candidate ids], remove: [candidate ids], add_leads: [lead ids], reclassify: [candidate ids], output: [field names] }.
 //
 // D7176: only the ticked additions, removals and rewrites are written, and
 // they are written as one new saved version. A proposal made against an older
@@ -1199,6 +1250,7 @@ competitors.post('/:id/rerun/apply', async (c) => {
   const addIds = ids(body.add);
   const removeIds = ids(body.remove);
   const leadIds = ids(body.add_leads);
+  const classIds = ids(body.reclassify);
   const fields = [...ids(body.output)].filter((f) => (PROPOSABLE_FIELDS as readonly string[]).includes(f));
   const result = safeParse(pending.result_json, null) as AnalysisResult | null;
   if (!result) return refuse(c, 409, { code: 'proposal_gone', message: 'This review could not be read back. Nothing was written; run discovery again to review.' });
@@ -1207,8 +1259,8 @@ competitors.post('/:id/rerun/apply', async (c) => {
   if ('conflict' in claim) return versionConflict(c, claim.conflict);
   try {
     const norm = (n: unknown) => String(n ?? '').trim().toLowerCase().slice(0, 120);
-    const stored = (await db.prepare('SELECT id, name, origin FROM competitor_candidates WHERE analysis_id = ?')
-      .bind(id).all<{ id: string; name: string; origin: string }>()).results || [];
+    const stored = (await db.prepare('SELECT id, name, origin, category FROM competitor_candidates WHERE analysis_id = ?')
+      .bind(id).all<{ id: string; name: string; origin: string; category: string }>()).results || [];
     const storedNames = new Set(stored.map((r) => norm(r.name)));
     const leadsNow = new Map(((await db.prepare('SELECT id, name FROM competitor_leads WHERE analysis_id = ? ORDER BY position DESC')
       .bind(id).all<{ id: string; name: string }>()).results || []).map((l) => [norm(l.name), l.id]));
@@ -1230,15 +1282,13 @@ competitors.post('/:id/rerun/apply', async (c) => {
       }
       added.push(cid);
       stmts.push(db.prepare(
-        `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(cid, id, cand.name, cand.domain ?? null, cand.url ?? null, cand.category, cand.relevance_score,
-        JSON.stringify(cand.scores || {}), cand.summary ?? null, JSON.stringify(cand.details || {}), cand.origin, next++,
-        cand.directory_uid ?? null, cand.directory_resolution ?? null, cand.site_origin ?? null));
+        `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin, classification_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(cid, id, cand.name, cand.domain ?? null, cand.url ?? null, cand.category, cand.relevance_score ?? 0,
+        scoresOf(cand), cand.summary ?? null, JSON.stringify(cand.details || {}), cand.origin, next++,
+        cand.directory_uid ?? null, cand.directory_resolution ?? null, cand.site_origin ?? null, classOf(cand)));
       for (const src of result.sources.filter((s) => s.candidate_id === cand.id)) {
-        stmts.push(db.prepare(
-          "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched')",
-        ).bind(src.id, id, cid, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null));
+        stmts.push(db.prepare(INSERT_SOURCE_SQL).bind(src.id, id, cid, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null, src.content_hash ?? null));
       }
       for (const g of result.signals.filter((s) => s.candidate_id === cand.id)) {
         stmts.push(db.prepare('INSERT INTO competitor_signals (id, analysis_id, candidate_id, signal_type, label, detail) VALUES (?, ?, ?, ?, ?, ?)')
@@ -1253,15 +1303,42 @@ competitors.post('/:id/rerun/apply', async (c) => {
       stmts.push(db.prepare("DELETE FROM competitor_sources WHERE analysis_id = ? AND candidate_id = ? AND origin <> 'manual'").bind(id, row.id));
       stmts.push(db.prepare('DELETE FROM competitor_signals WHERE analysis_id = ? AND candidate_id = ? AND project_id IS NULL').bind(id, row.id));
     }
+    // D7837: a ticked class goes in with the pages it rests on. A page already stored for the company keeps its id.
+    let reclassified = 0;
+    for (const row of stored) {
+      if (!classIds.has(row.id) || removed.includes(row.id)) continue;
+      const now = result.candidates.find((x) => norm(x.name) === norm(row.name));
+      if (!now?.classification || now.category === row.category) continue;
+      reclassified += 1;
+      const have = new Map(((await db.prepare('SELECT id, url FROM competitor_sources WHERE analysis_id = ? AND candidate_id = ?')
+        .bind(id, row.id).all<{ id: string; url: string }>()).results || []).map((s) => [s.url, s.id]));
+      const idNow = new Map<string, string>();
+      for (const src of result.sources.filter((s) => s.candidate_id === now.id)) {
+        const stays = have.get(src.url);
+        idNow.set(src.id, stays ?? src.id);
+        stmts.push(stays
+          ? db.prepare('UPDATE competitor_sources SET status = ?, fetched_at = ?, content_hash = ? WHERE analysis_id = ? AND id = ?')
+            .bind(src.status, src.fetched_at ?? null, src.content_hash ?? null, id, stays)
+          : db.prepare(INSERT_SOURCE_SQL)
+            .bind(src.id, id, row.id, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null, src.content_hash ?? null));
+      }
+      const own = (v: string[]) => v.map((x) => idNow.get(x) ?? x);
+      const moved: StoredClass = {
+        ...now.classification,
+        reasons: (now.classification.reasons ?? []).map((r) => ({ ...r, source_ids: own(r.source_ids) })),
+        criteria: (now.classification.criteria ?? []).map((k) => ({ ...k, source_ids: own(k.source_ids) })),
+        sources: Object.fromEntries(Object.entries(now.classification.sources ?? {}).map(([k, v]) => [idNow.get(k) ?? k, v])),
+      };
+      stmts.push(db.prepare('UPDATE competitor_candidates SET category = ?, classification_json = ? WHERE analysis_id = ? AND id = ?')
+        .bind(now.category, JSON.stringify(moved), id, row.id));
+    }
     const names = new Set([...stored.filter((r) => !removed.includes(r.id)).map((r) => norm(r.name)), ...result.candidates.filter((x) => addIds.has(x.id)).map((x) => norm(x.name))]);
     let leadsAdded = 0;
     for (const lead of result.leads || []) {
       if (!leadIds.has(lead.id) || names.has(norm(lead.name)) || leadsNow.has(norm(lead.name))) continue;
       stmts.push(leadInsert(db, id, { ...lead, position: leadsNow.size + leadsAdded++ }));
       for (const src of result.sources.filter((s) => s.candidate_id === lead.id)) {
-        stmts.push(db.prepare(
-          "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched')",
-        ).bind(src.id, id, lead.id, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null));
+        stmts.push(db.prepare(INSERT_SOURCE_SQL).bind(src.id, id, lead.id, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null, src.content_hash ?? null));
       }
     }
     const outRow = await db.prepare('SELECT output_json, sections_edited_json FROM competitor_analysis_outputs WHERE analysis_id = ?')
@@ -1280,7 +1357,7 @@ competitors.post('/:id/rerun/apply', async (c) => {
     stmts.push(db.prepare('DELETE FROM competitor_rerun_proposals WHERE analysis_id = ?').bind(id));
     await db.batch(stmts);
     const full = await loadAnalysis(c.env, user.id, id);
-    return c.json(forViewer(user, { ...full, applied: { added: added.length, removed: removed.length, ...(leadIds.size ? { leads_added: leadsAdded } : {}), rewritten: fields.length, version: claim.version } }));
+    return c.json(forViewer(user, { ...full, applied: { added: added.length, removed: removed.length, ...(leadIds.size ? { leads_added: leadsAdded } : {}), ...(classIds.size ? { reclassified } : {}), rewritten: fields.length, version: claim.version } }));
   } catch (e) {
     await releaseVersion(c.env, id, claim.version);
     return refuse(c, 503, {
@@ -1320,6 +1397,8 @@ competitors.post('/:id/refresh', async (c) => {
       const ok = !!page.ok && !!(page.text || page.title);
       results.push({ id: row.id, url: row.url, ok, status: page.status || null });
       if (!ok) continue;
+      // D7837: what a class's `sources_changed` is compared with.
+      stmts.push(db.prepare('UPDATE competitor_sources SET content_hash = ? WHERE analysis_id = ? AND id = ?').bind(await contentHash(page), id, row.id));
       stmts.push(row.origin === 'manual'
         ? db.prepare('UPDATE competitor_sources SET status = ?, fetched_at = ? WHERE analysis_id = ? AND id = ?')
           .bind(page.status, page.fetched_at || at, id, row.id)
@@ -1545,7 +1624,8 @@ function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = nul
   lines.push('## Competitors');
   for (const c of cands) {
     const details = (c.details || {}) as Record<string, unknown>;
-    lines.push(`### ${c.name} (${c.category}, relevance ${c.relevance_score})`);
+    // D7837: a row a run did not score prints no figure.
+    lines.push(`### ${c.name} (${c.category}${c.relevance_score == null ? '' : `, relevance ${c.relevance_score}`})`);
     if (c.url) lines.push(`- URL: ${c.url}${c.site_state === 'verified' ? ' (site verified)' : c.site_state === 'not_verified' ? ' (site not verified)' : ''}`);
     if (c.directory_state === 'no_longer_available') lines.push('- Company record: no longer available');
     else if (c.directory_uid) lines.push(`- Company record: ${c.directory_uid} (${RESOLVED_WORDS[c.directory_state === 'matched_on_read' ? 'matched_on_read' : String(c.directory_resolution)] ?? 'matched'})`);

@@ -18,6 +18,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
+import { withGuard } from './_guard_stub.mjs';
+import { classifyReply } from './_classify_stub.mjs';
 import { collectCandidateCrawl, runCompetitorAnalysis, type Candidate } from '../src/services/competitorAnalysis.ts';
 import { normalizeUrl, pagesForDomain } from '../src/services/webFetch.ts';
 
@@ -80,6 +82,10 @@ test('a full run: no activity_signals from pages that merely answered, and the s
   const { db, env } = await siteThatAnswers('https://northwindjobsfixture.com');
   // D7836: a run reads only the site its directory record holds; it builds none from the name.
   db.prepare("INSERT INTO research_company_directory (uid, name, website, source_name, source_url, as_of) VALUES ('co-9668', 'Northwind Jobs Fixture', 'https://northwindjobsfixture.com', 'Fixture', 'https://source.example', '2026-12-01')").run();
+  // D7837: a company is a competitor only with a class its pages support, so the class question is answered here.
+  db.prepare("INSERT INTO users (id, email, name, role) VALUES (?, 'me@example.test', 'Mia Member', 'founder')").run(ME);
+  db.prepare('INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (?, 5000000)').run(ME);
+  env.AI = withGuard({ run: async (_m: string, input: any) => classifyReply(input) ?? { response: '{}' } });
   const res = await runCompetitorAnalysis(env, ME, 'an-9668-run', {
     market: 'Invented market', known_competitors: 'Northwind Jobs Fixture', depth: 'deep',
   } as any, undefined, { directory: true });

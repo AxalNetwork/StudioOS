@@ -7,7 +7,7 @@
  * Tables:
  *  - competitor_analyses          one row per saved analysis (inputs stored as JSON)
  *  - competitor_candidates        discovered / manual competitors + per-source scores
- *  - competitor_leads             names a run could not resolve or read (D7836)
+ *  - competitor_leads             names a run could not resolve, read or class (D7836, D7837)
  *  - competitor_sources           provenance: which URLs fed a candidate
  *  - competitor_signals           traction / hiring / funding / content signals
  *  - competitor_analysis_outputs  the generated (and editable) structured report
@@ -30,20 +30,20 @@ export async function ensureCompetitorSchema(env: Env): Promise<void> {
       "CREATE INDEX IF NOT EXISTS idx_competitor_analyses_user ON competitor_analyses (user_id, updated_at)",
     );
     await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS competitor_candidates (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES competitor_analyses(id) ON DELETE CASCADE, name TEXT NOT NULL, domain TEXT, url TEXT, category TEXT NOT NULL DEFAULT 'direct', relevance_score REAL NOT NULL DEFAULT 0, scores_json TEXT NOT NULL DEFAULT '{}', summary TEXT, details_json TEXT NOT NULL DEFAULT '{}', origin TEXT NOT NULL DEFAULT 'discovered', position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), directory_uid TEXT, directory_resolution TEXT, site_origin TEXT)",
+      "CREATE TABLE IF NOT EXISTS competitor_candidates (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES competitor_analyses(id) ON DELETE CASCADE, name TEXT NOT NULL, domain TEXT, url TEXT, category TEXT NOT NULL DEFAULT 'direct', relevance_score REAL NOT NULL DEFAULT 0, scores_json TEXT NOT NULL DEFAULT '{}', summary TEXT, details_json TEXT NOT NULL DEFAULT '{}', origin TEXT NOT NULL DEFAULT 'discovered', position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), directory_uid TEXT, directory_resolution TEXT, site_origin TEXT, classification_json TEXT)",
     );
     await env.DB.exec(
       "CREATE INDEX IF NOT EXISTS idx_competitor_candidates_analysis ON competitor_candidates (analysis_id, position)",
     );
-    // D7836: the names a run could not resolve or read, apart from the candidates (migration *_7836_*).
+    // D7836: the names a run could not resolve or read, and D7837 those it read and could not class, apart from the candidates (migration *_7836_*).
     await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS competitor_leads (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES competitor_analyses(id) ON DELETE CASCADE, name TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('unresolved','nothing_read')), directory_uid TEXT, directory_resolution TEXT, needs TEXT NOT NULL CHECK (needs IN ('record_or_site','one_record','site','readable_page','run_again')), suggested_domain TEXT, category TEXT NOT NULL DEFAULT 'direct', origin TEXT NOT NULL DEFAULT 'discovered', position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+      "CREATE TABLE IF NOT EXISTS competitor_leads (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES competitor_analyses(id) ON DELETE CASCADE, name TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('unresolved','nothing_read','unclassified')), directory_uid TEXT, directory_resolution TEXT, needs TEXT NOT NULL CHECK (needs IN ('record_or_site','one_record','site','readable_page','run_again','class')), suggested_domain TEXT, category TEXT, origin TEXT NOT NULL DEFAULT 'discovered', position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
     );
     await env.DB.exec(
       "CREATE INDEX IF NOT EXISTS idx_competitor_leads_analysis ON competitor_leads (analysis_id, position)",
     );
     await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS competitor_sources (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES competitor_analyses(id) ON DELETE CASCADE, candidate_id TEXT, url TEXT NOT NULL, kind TEXT, title TEXT, status INTEGER, fetched_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), origin TEXT NOT NULL DEFAULT 'fetched')",
+      "CREATE TABLE IF NOT EXISTS competitor_sources (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES competitor_analyses(id) ON DELETE CASCADE, candidate_id TEXT, url TEXT NOT NULL, kind TEXT, title TEXT, status INTEGER, fetched_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), origin TEXT NOT NULL DEFAULT 'fetched', content_hash TEXT)",
     );
     await env.DB.exec(
       "CREATE INDEX IF NOT EXISTS idx_competitor_sources_analysis ON competitor_sources (analysis_id)",

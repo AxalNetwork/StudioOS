@@ -7,7 +7,7 @@
  *      each name on a directory record (D7836). A name with none is a lead.
  *   3. Optionally crawl each resolved candidate's recorded site via the in-house
  *      webFetch pipeline (depth-gated) to gather real signal text.
- *   4. Heuristic relevance scoring (industry / ICP / geo / problem / signal).
+ *   4. Class each company from the pages read (D7837). One they support no class for is a lead.
  *   5. Workers AI synthesis of the structured, editable report.
  *
  * Every AI step has a deterministic fallback so the feature always returns a
@@ -18,6 +18,8 @@ import { run as aiRun, type RailContext } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
 import { untrustedBlock, withUntrustedRule, withoutUnrecordedLinks } from './ai/untrusted';
 import { fetchPage, pagesForDomain, normalizeUrl, type FetchedPage } from './webFetch';
+import { classesFromModel, classifyPrompt, contentHash, criteriaFor, supportedCount, type CompetitorClass, type ReadCompany, type StoredClass } from './competitorClasses';
+import type { RunContext } from './competitorRunContext';
 import { hostOf, nameKey, resolveNames, type DirectoryRecord, type NameResolution, type Resolution, type SiteOrigin } from './competitorDirectoryLink';
 
 /**
@@ -115,9 +117,10 @@ export interface Candidate {
   name: string;
   domain: string | null;
   url: string | null;
-  category: 'direct' | 'adjacent';
-  relevance_score: number;
-  scores: CandidateSubScores;
+  category: CompetitorClass;
+  /** Null on a row a run wrote since D7837: a run computes no score. `scores` is then empty. */
+  relevance_score: number | null;
+  scores: Partial<CandidateSubScores>;
   summary: string;
   details: {
     features?: string[];
@@ -131,10 +134,12 @@ export interface Candidate {
   directory_uid?: string | null;
   directory_resolution?: Resolution | null;
   site_origin?: SiteOrigin | null;
+  /** D7837: the reasons and criteria the class was reached on, with their sources. Absent on a row added by hand. */
+  classification?: StoredClass | null;
 }
 
 /** D7836: what would turn a lead into a competitor. The words are in `LEAD_NEEDS`. */
-export type LeadNeeds = 'record_or_site' | 'one_record' | 'site' | 'readable_page' | 'run_again';
+export type LeadNeeds = 'record_or_site' | 'one_record' | 'site' | 'readable_page' | 'run_again' | 'class';
 
 export const LEAD_NEEDS: Record<LeadNeeds, string> = {
   record_or_site: 'No directory company has this name. Pick the company, or type its site.',
@@ -142,22 +147,25 @@ export const LEAD_NEEDS: Record<LeadNeeds, string> = {
   site: 'No site is on record for this name. Type its site.',
   readable_page: 'Nothing on its site could be read. Type a site that opens, or pick another record.',
   run_again: 'The company directory could not be read. Rerun discovery, or type its site.',
+  class: 'Its site was read, and no class was reached from it. Choose direct or adjacent.',
 };
 
 /**
- * D7836: a name a run returned that is not a competitor: `unresolved` (no directory record, or more than one) or
- * `nothing_read` (a record, and no page of its site could be read). It carries no finding, summary or score, and
+ * D7836: a name a run returned that is not a competitor: `unresolved` (no directory record, or more than one),
+ * `nothing_read` (a record, and no page of its site could be read) or `unclassified` (D7837: pages were read, and no
+ * class was reached from them). It carries no finding, summary or score, and
  * `suggested_domain` is the model's suggestion, never fetched.
  */
 export interface Lead {
   id: string;
   name: string;
-  state: 'unresolved' | 'nothing_read';
+  state: 'unresolved' | 'nothing_read' | 'unclassified';
   directory_uid: string | null;
   directory_resolution: Resolution | null;
   needs: LeadNeeds;
   suggested_domain: string | null;
-  category: 'direct' | 'adjacent';
+  /** Null since D7837: a lead has no class. An earlier lead keeps the model's guess. */
+  category: CompetitorClass | null;
   origin: 'known' | 'discovered';
   position: number;
 }
@@ -170,6 +178,8 @@ export interface SourceRecord {
   title: string;
   status: number;
   fetched_at: string;
+  /** D7837: the fingerprint of the text read. */
+  content_hash?: string | null;
 }
 
 export interface SignalRecord {
@@ -310,7 +320,7 @@ function keywordScore(haystack: string, needles: string[]): number {
   return clamp((hit / needles.length) * 100);
 }
 
-/** Deterministic heuristic sub-scores from the candidate blurb vs. the inputs. */
+/** Heuristic sub-scores of a row a member adds by hand. A run computes none (D7837). */
 function scoreCandidate(cand: { name: string; summary: string; category: string }, inputs: AnalysisInputs, hasSignals: boolean): CandidateSubScores {
   const blob = `${cand.name} ${cand.summary}`;
   const industry = keywordScore(blob, splitList(inputs.market));
@@ -334,14 +344,14 @@ function weightedRelevance(s: CandidateSubScores): number {
 interface RawCandidate {
   name: string;
   domain?: string;
-  category?: string;
+  known?: boolean;
   why?: string;
 }
 
 async function discoverCandidates(env: Env, userId: number, inputs: AnalysisInputs, rail: RailContext): Promise<RawCandidate[]> {
-  const known = splitList(inputs.known_competitors).map((name) => ({ name, category: 'direct', why: 'Named by the founder as a known competitor.' }));
+  const known = splitList(inputs.known_competitors).map((name) => ({ name, known: true, why: 'Named by the founder as a known competitor.' }));
   const system =
-    'You are a startup competitive-intelligence analyst. Given a market, ICP, geography and problem, list the most relevant real companies competing in or adjacent to this space. Respond ONLY with a JSON array. Each item: {"name": string, "domain": string (best-guess primary domain, no protocol), "category": "direct" | "adjacent", "why": short reason}. Return at most 10 items. Do not invent obviously fake companies.';
+    'You are a startup competitive-intelligence analyst. Given a market, ICP, geography and problem, list the most relevant real companies competing in or adjacent to this space. Respond ONLY with a JSON array. Each item: {"name": string, "domain": string (best-guess primary domain, no protocol), "why": short reason}. Return at most 10 items. Do not invent obviously fake companies.';
   const user = [
     `Market / industry: ${inputs.market}`,
     inputs.target_customer ? `Target customer / ICP: ${inputs.target_customer}` : '',
@@ -369,7 +379,6 @@ async function discoverCandidates(env: Env, userId: number, inputs: AnalysisInpu
     merged.push({
       name: c.name.trim(),
       domain: typeof c.domain === 'string' ? c.domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim() : undefined,
-      category: c.category === 'adjacent' ? 'adjacent' : 'direct',
       why: typeof c.why === 'string' ? c.why : '',
     });
     if (merged.length >= MAX_CANDIDATES) break;
@@ -382,12 +391,13 @@ async function enrichWithCrawl(
   env: Env,
   userId: number,
   analysisId: string,
-  cand: Candidate,
+  cand: Pick<Candidate, 'id' | 'name' | 'url' | 'domain' | 'details'>,
   depth: 'quick' | 'deep',
   sources: SourceRecord[],
   signals: SignalRecord[],
   rail: RailContext,
   failed?: SourceRecord[],
+  read?: ReadCompany,
 ): Promise<void> {
   const homepage = cand.url || (cand.domain ? `https://${cand.domain}` : null);
   if (!homepage) return;
@@ -403,7 +413,7 @@ async function enrichWithCrawl(
     // from pages that actually returned content.
     if (page.ok && (page.text || page.title)) {
       fetchedAny = true;
-      sources.push({
+      const source: SourceRecord = {
         id: uid(),
         candidate_id: cand.id,
         url: page.url,
@@ -411,8 +421,12 @@ async function enrichWithCrawl(
         title: page.title || cand.name,
         status: page.status,
         fetched_at: page.fetched_at,
-      });
-      collectedText.push(`# ${page.title}\n${page.description}\n${page.text}`.slice(0, 4000));
+        content_hash: await contentHash(page),
+      };
+      sources.push(source);
+      const text = `# ${page.title}\n${page.description}\n${page.text}`.slice(0, 4000);
+      collectedText.push(text);
+      read?.pages.push({ source, text });
       for (const h of page.headings.slice(0, 8)) features.add(h);
       for (const p of page.pricingHints) pricing.add(p);
       if (/pric|plan/i.test(page.url) && page.pricingHints.length) {
@@ -431,8 +445,6 @@ async function enrichWithCrawl(
     // Ask the model to distill positioning from the crawled text (cheap, optional).
     const positioning = await distillPositioning(env, userId, rail, cand.name, collectedText.join('\n\n'));
     if (positioning) cand.details.positioning = positioning;
-    cand.scores.signal = 78;
-    cand.relevance_score = weightedRelevance(cand.scores);
     signals.push({ id: uid(), candidate_id: cand.id, signal_type: 'web', label: 'Public site crawled', detail: `${sources.filter((s) => s.candidate_id === cand.id).length} page(s) captured` });
   }
 }
@@ -479,13 +491,11 @@ export function sourceKind(url: string): string {
 /**
  * Sources and signals for one candidate's own site.
  *
- * `enrichWithCrawl` also writes headings and pricing hints onto `details`,
- * and it recomputes relevance. This page does not: a fetched pricing page is
- * a source, and a price nobody typed stays unrecorded. The score stays the
- * one the scan already stored — a crawl of a page is not a new measurement,
- * and a blank score must not become 0 because a GET happened. The saved
- * fields are written back onto the same object so a caller that persists the
- * candidate afterwards cannot accidentally keep the crawl's edits.
+ * `enrichWithCrawl` also writes headings and pricing hints onto `details`.
+ * This page does not: a fetched pricing page is a source, and a price nobody
+ * typed stays unrecorded. The saved details are written back onto the same
+ * object so a caller that persists the candidate afterwards cannot
+ * accidentally keep the crawl's edits.
  */
 export async function collectCandidateCrawl(
   env: Env,
@@ -501,9 +511,6 @@ export async function collectCandidateCrawl(
       features: cand.details.features ? [...cand.details.features] : undefined,
       pricing: cand.details.pricing ? [...cand.details.pricing] : undefined,
     },
-    relevance_score: cand.relevance_score,
-    scores: { ...cand.scores },
-    summary: cand.summary,
   };
   const sources: SourceRecord[] = [];
   const signals: SignalRecord[] = [];
@@ -512,9 +519,6 @@ export async function collectCandidateCrawl(
     return { sources, signals };
   } finally {
     cand.details = saved.details;
-    cand.relevance_score = saved.relevance_score;
-    cand.scores = saved.scores;
-    cand.summary = saved.summary;
   }
 }
 
@@ -728,6 +732,9 @@ function normalizePairs<K extends string>(
  * from a name, and one a model suggests is kept on the lead and not fetched. A name with no one record, and a record
  * with nothing read, are leads. `opts.directory` is the Companies rule for the member who pressed (`admitsCompanies`):
  * without it the directory is not read, so every name is a lead and no directory fact shapes the run.
+ *
+ * D7837: nothing has a class until its pages are read, and a run computes no score. `opts.context` is the saved context
+ * the run uses, whose criteria each competitor is reported on.
  */
 export async function runCompetitorAnalysis(
   env: Env,
@@ -735,7 +742,7 @@ export async function runCompetitorAnalysis(
   analysisId: string,
   inputs: AnalysisInputs,
   rail: RailContext = fallbackRail(COMPANIES_OPTIONS.analyze, analysisId),
-  opts: { directory?: boolean } = {},
+  opts: { directory?: boolean; context?: RunContext | null } = {},
 ): Promise<AnalysisResult> {
   const depth: 'quick' | 'deep' = inputs.depth === 'deep' ? 'deep' : 'quick';
   // D7175 part 2: each step's time, for "What the run did".
@@ -760,20 +767,18 @@ export async function runCompetitorAnalysis(
   const sources: SourceRecord[] = [];
   const signals: SignalRecord[] = [];
 
-  const built: Candidate[] = raw.map(({ r, identity }, i) => {
+  const built: Array<Omit<Candidate, 'category'>> = raw.map(({ r, identity }, i) => {
     const site = identity.state === 'resolved' ? identity.record.site : null;
-    const scores = scoreCandidate({ name: r.name, summary: r.why || '', category: r.category === 'adjacent' ? 'adjacent' : 'direct' }, inputs, false);
     return {
       id: uid(),
       name: r.name,
       domain: site?.host ?? null,
       url: site?.url ?? null,
-      category: r.category === 'adjacent' ? 'adjacent' : 'direct',
-      relevance_score: weightedRelevance(scores),
-      scores,
+      relevance_score: null,
+      scores: {},
       summary: r.why || '',
       details: {},
-      origin: (r as { origin?: string }).origin === 'manual' ? 'manual' : splitList(inputs.known_competitors).map((k) => k.toLowerCase()).includes(r.name.toLowerCase()) ? 'known' : 'discovered',
+      origin: r.known ? 'known' : 'discovered',
       position: i,
       directory_uid: identity.state === 'resolved' ? identity.record.uid : null,
       directory_resolution: identity.state === 'resolved' ? identity.how : 'unresolved',
@@ -781,30 +786,49 @@ export async function runCompetitorAnalysis(
     };
   });
 
-  // Crawl the top candidates (by relevance) that have a recorded site.
-  const crawlTargets = built.filter((c) => c.url).sort((a, b) => b.relevance_score - a.relevance_score).slice(0, MAX_CRAWL_CANDIDATES);
+  // Read the first candidates that have a recorded site: discovery lists the names the member gave first, then the rest
+  // in the order found.
+  const crawlTargets = built.filter((c) => c.url).slice(0, MAX_CRAWL_CANDIDATES);
   // D7175: a read that failed is recorded with its status, so "Unavailable"
   // is told from "nothing to read".
   const failed: SourceRecord[] = [];
+  const read: ReadCompany[] = [];
   for (const cand of crawlTargets) {
-    await enrichWithCrawl(env, userId, analysisId, cand, depth, sources, signals, rail, failed);
+    const company: ReadCompany = { id: cand.id, name: cand.name, pages: [] };
+    await enrichWithCrawl(env, userId, analysisId, cand, depth, sources, signals, rail, failed, company);
+    if (company.pages.length) read.push(company);
   }
 
-  // D7836: a competitor is a resolved record with a page read. Everything else a run returned is a lead.
+  // D7836: a competitor is a resolved record with a page read. D7837: and with a class those pages support.
+  // Everything else a run returned is a lead.
   const readIds = new Set(sources.filter(sourceFetched).map((s) => s.candidate_id));
-  const candidates = built.filter((c) => readIds.has(c.id));
-  const leads: Lead[] = built.flatMap((c, i) => (readIds.has(c.id) ? [] : [leadFrom(c, raw[i].identity, raw[i].r.domain, !!opts.directory)]))
+  const criteria = criteriaFor(inputs, opts.context);
+  const ask = read.length ? classifyPrompt(inputs, criteria, read) : null;
+  const classes = classesFromModel(ask && await runJson<unknown>(env, userId, rail, ask.system, ask.user, 1600), read, criteria);
+  const candidates: Candidate[] = built.flatMap((c) => {
+    const reached = classes.get(c.id);
+    return reached ? [{ ...c, category: reached.category, classification: reached }] : [];
+  });
+  const leads: Lead[] = built.flatMap((c, i) => (classes.has(c.id) ? [] : [leadFrom(c, raw[i].identity, raw[i].r.domain, !!opts.directory, readIds.has(c.id))]))
     .map((l, position) => ({ ...l, position }));
 
-  // Re-sort by (post-crawl) relevance and re-number positions.
-  candidates.sort((a, b) => b.relevance_score - a.relevance_score);
+  // D7837: the member's own names first, then the most criteria supported, then the name.
+  const folded = (c: Candidate) => c.name.toLowerCase();
+  candidates.sort((a, b) => Number(b.origin === 'known') - Number(a.origin === 'known')
+    || supportedCount(b.classification) - supportedCount(a.classification)
+    || (folded(a) < folded(b) ? -1 : folded(a) > folded(b) ? 1 : 0));
   candidates.forEach((c, i) => {
     c.position = i;
   });
 
   steps.push({ step: 'read', at: new Date().toISOString(), tried: sources.length + failed.length, fetched: sources.filter(sourceFetched).length });
 
-  const output = await synthesize(env, userId, inputs, candidates, rail, sources);
+  // A lead's pages support no statement: the report is written from the competitors' own.
+  const listed = new Set<string | null>(candidates.map((c) => c.id));
+  const output = await synthesize(env, userId, inputs, candidates, rail, sources.filter((s) => listed.has(s.candidate_id)));
+  // D7837: the report's two lists are the classes reached above, not a second opinion.
+  output.direct_competitors = candidates.filter((c) => c.category === 'direct').map((c) => c.name);
+  output.adjacent_competitors = candidates.filter((c) => c.category === 'adjacent').map((c) => c.name);
   steps.push({ step: 'synthesis', at: new Date().toISOString() });
   output.run_steps = steps;
   if (inputs.subject) output.excluded = [{ name: inputs.subject.name, domain: inputs.subject.domain, uid: inputs.subject.uid, reason: 'subject' }];
@@ -819,18 +843,18 @@ export async function runCompetitorAnalysis(
     })
     .slice(0, 12);
 
-  return { candidates, sources, signals, output, leads };
+  return { candidates, sources, signals: signals.filter((s) => listed.has(s.candidate_id)), output, leads };
 }
 
-function leadFrom(c: Candidate, identity: NameResolution, suggested: string | undefined, directory: boolean): Lead {
+function leadFrom(c: Omit<Candidate, 'category'>, identity: NameResolution, suggested: string | undefined, directory: boolean, read: boolean): Lead {
   const resolved = identity.state === 'resolved';
-  const needs: LeadNeeds = resolved ? (c.url ? 'readable_page' : 'site')
+  const needs: LeadNeeds = read ? 'class' : resolved ? (c.url ? 'readable_page' : 'site')
     : !directory ? 'site'
       : identity.state === 'ambiguous' ? 'one_record' : identity.state === 'unreadable' ? 'run_again' : 'record_or_site';
   return {
-    id: c.id, name: c.name, state: resolved ? 'nothing_read' : 'unresolved',
+    id: c.id, name: c.name, state: read ? 'unclassified' : resolved ? 'nothing_read' : 'unresolved',
     directory_uid: c.directory_uid ?? null, directory_resolution: c.directory_resolution ?? null,
-    needs, suggested_domain: hostOf(suggested), category: c.category, origin: c.origin === 'known' ? 'known' : 'discovered', position: c.position,
+    needs, suggested_domain: hostOf(suggested), category: null, origin: c.origin === 'known' ? 'known' : 'discovered', position: c.position,
   };
 }
 

@@ -25,6 +25,7 @@ import { SignJWT } from 'jose';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { withGuard } from './_guard_stub.mjs';
+import { classifyReply } from './_classify_stub.mjs';
 import competitors from '../src/routes/competitors.ts';
 import { resolveNames } from '../src/services/competitorDirectoryLink.ts';
 import { insertManualCandidate } from '../src/routes/_competitor_writes.ts';
@@ -89,6 +90,8 @@ async function call(db: DatabaseSync, method: string, path: string, body?: unkno
   const AI: any = withGuard({
     run: async (_m: string, input: any) => {
       const sys = String(input?.messages?.[0]?.content || '');
+      const classed = classifyReply(input);
+      if (classed) return classed;
       if (sys.includes('competitive-intelligence analyst')) return { response: JSON.stringify(model.discovery) };
       if (sys.includes('positioning/messaging')) return { response: '{"positioning":"Freight invoices."}' };
       return { response: '{"market_summary":"A crowded market."}' };
@@ -163,7 +166,7 @@ test('a run: an unknown name with a suggested domain is a lead, nothing is fetch
   assert.equal(count(db, 'SELECT COUNT(*) AS n FROM competitor_candidates'), 0);
   assert.deepEqual(asked, [], 'the suggestion is never read, and no site is built from the name');
   const [l] = a.leads;
-  assert.deepEqual([l.name, l.state, l.needs, l.suggested_domain, l.directory_uid, l.category], ['Nobody Knows', 'unresolved', 'record_or_site', 'nobody.example', null, 'adjacent']);
+  assert.deepEqual([l.name, l.state, l.needs, l.suggested_domain, l.directory_uid, l.category], ['Nobody Knows', 'unresolved', 'record_or_site', 'nobody.example', null, null]);
   assert.ok(l.needs_text);
   assert.equal('summary' in l || 'relevance_score' in l, false, 'a lead states no finding and no score');
   assert.equal(a.evidence.status, 'insufficient');
@@ -271,20 +274,20 @@ test('a lead is resolved by a picked record: same id, the record’s site, and i
   const db = world();
   const a = await run(db, [{ name: 'Twin', category: 'adjacent' }]);
   const lead = a.leads[0];
-  const r = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: lead.id, directory_uid: 'co-twin2' });
+  const r = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: lead.id, directory_uid: 'co-twin2', category: 'adjacent' });
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.body.leads, []);
   const c = r.body.candidates[0];
   assert.deepEqual([c.id, c.name, c.category, c.origin, c.directory_uid, c.directory_resolution, c.url, c.site_origin],
     [lead.id, 'Twin', 'adjacent', 'manual', 'co-twin2', 'member', 'https://twin-two.example/', 'record']);
-  const again = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: lead.id, directory_uid: 'co-twin1' });
+  const again = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: lead.id, directory_uid: 'co-twin1', category: 'direct' });
   assert.deepEqual([again.status, again.body.error], [404, 'lead_not_found']);
 });
 
 test('a lead is resolved by a typed site, stored as the member’s and not verified', async () => {
   const db = world();
   const a = await run(db, ['Nobody Knows']);
-  const r = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: a.leads[0].id, url: 'nobody-real.example' });
+  const r = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: a.leads[0].id, url: 'nobody-real.example', category: 'direct' });
   assert.equal(r.status, 200, r.text);
   const c = r.body.candidates[0];
   assert.deepEqual([c.id, c.domain, c.site_origin, c.site_state, c.directory_state], [a.leads[0].id, 'nobody-real.example', 'member', 'not_verified', 'none']);
@@ -315,7 +318,7 @@ test('the subject is refused by the uid stored on the analysis, when its inputs 
   const db = world();
   const a = await run(db, ['Twin'], ME, { subject_uid: 'co-subject' });
   db.prepare("UPDATE competitor_analyses SET inputs_json = json_remove(inputs_json, '$.subject') WHERE id = ?").run(a.id);
-  const r = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: a.leads[0].id, directory_uid: 'co-subject' });
+  const r = await call(db, 'POST', `/${a.id}/candidates`, { lead_id: a.leads[0].id, directory_uid: 'co-subject', category: 'direct' });
   assert.deepEqual([r.status, r.body.error], [400, 'subject_not_candidate']);
 });
 
@@ -348,7 +351,7 @@ test('a hand-add and a lead are stored whole or not at all', async () => {
   const a = await run(db, ['Nobody Knows']);
   const lead_id = a.leads[0].id;
   for (const failSql of ['INSERT INTO competitor_sources', 'DELETE FROM competitor_leads WHERE id', 'UPDATE competitor_analyses SET edited = 1']) {
-    for (const body of [{ lead_id, url: 'https://real.example', crawl: true }, { name: 'Haulr', url: 'https://haulr.example', crawl: true }]) {
+    for (const body of [{ lead_id, url: 'https://real.example', crawl: true, category: 'direct' }, { name: 'Haulr', url: 'https://haulr.example', crawl: true }]) {
       model.failSql = failSql;
       const r = await call(db, 'POST', `/${a.id}/candidates`, body);
       model.failSql = '';
