@@ -124,6 +124,12 @@ export interface Env {
   MAGIC_INSERT_CANARY_EMAIL?: string;
   /** D5059: opt-in for member program entry checks after existing grants have been reconciled. */
   PROGRAM_ENTITLEMENT_ENFORCEMENT?: string;
+  /** D9747 (HQ): `on` queues and sends branch customers' Stripe events. Any other value, or unset, does neither. */
+  BILLING_EVENT_FORWARDING?: string;
+  /** D9747 (HQ secret): the key each branch's signing secret is derived from. Unset, nothing is sent. */
+  BILLING_FORWARD_KEY?: string;
+  /** D9747 (branch secret): this branch's own derived secret. Unset, it accepts no forwarded event. */
+  BILLING_FORWARD_SECRET?: string;
   // Audit #4: edge proxy → FastAPI origin (e.g. https://api.axal.vc).
   // Required by `index.ts` proxy handler. The worker returns 503 if missing.
   FASTAPI_ORIGIN?: string;
