@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
-import type { Env } from '../types';
+import type { Env, User } from '../types';
 import { getSQL } from '../db';
 import { requireAuth } from '../auth';
+import { canAccessProject, readMembershipFacts } from '../services/projectAccess';
 import { logActivity } from './partnernet';
 import { ensureWorkflowSchema } from '../services/workflowSchema';
 import { aiQuotaGate, recordSharedServiceAction } from '../services/aiQuota';
@@ -18,6 +19,17 @@ const CHECKLIST_TYPES = new Set(['legal', 'financial', 'tech', 'compliance']);
 // Phase 0.1: investors (migrated partners) keep advance privileges.
 const ADVANCE_ROLES = new Set(['admin', 'partner', 'investor']);
 const AI_RATE_LIMIT = 60; // shared
+
+/**
+ * May this member work on this venture? HQ, or someone on it (D889: a partner is an outside role, and an investor
+ * alone is never on one). The role gates above say who may take a step; this says on which venture. The answer for a
+ * venture that is not theirs is the answer for one that does not exist.
+ */
+async function mayOpenDeal(env: Env, user: User, dealId: number, write = false): Promise<boolean> {
+  const deal = await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ?').bind(dealId || 0).first<{ id: number; founder_id: number | null }>();
+  return !!deal && canAccessProject(env, user, deal, { write });
+}
+const DEAL_NOT_FOUND = { error: 'Deal not found' };
 
 const MIGRATED = new WeakMap<object, boolean>();
 async function ensureSchema(env: Env) {
@@ -278,6 +290,7 @@ legalcap.post('/legal/generate', async (c) => {
   const dealId = parseInt(data?.deal_id);
   const type = String(data?.type || '');
   if (!dealId || !DOC_TYPES.has(type)) return c.json({ error: `deal_id and type required (${[...DOC_TYPES].join('|')})` }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const sql = getSQL(c.env);
   const [project] = await sql`SELECT * FROM projects WHERE id = ${dealId}`;
@@ -343,6 +356,7 @@ legalcap.get('/legal/docs/:dealId', async (c) => {
   const user = await requireAuth(c);
   await ensureSchema(c.env);
   const dealId = parseInt(c.req.param('dealId'));
+  if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
   // Full body (with substituted PII) only for admins/partners — others get metadata only
   const fullAccess = ADVANCE_ROLES.has(user.role);
   const sql = getSQL(c.env);
@@ -405,6 +419,7 @@ legalcap.post('/diligence/review', async (c) => {
   const dealId = parseInt(data?.deal_id);
   const type = String(data?.checklist_type || 'legal');
   if (!dealId || !CHECKLIST_TYPES.has(type)) return c.json({ error: `deal_id and checklist_type required (${[...CHECKLIST_TYPES].join('|')})` }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const userItems: any[] = Array.isArray(data?.items) ? data.items.slice(0, 50) : [];
   const items = userItems.length ? userItems : DEFAULT_CHECKLIST[type].map(item => ({ item, status: 'pending', notes: '' }));
@@ -437,9 +452,10 @@ legalcap.post('/diligence/review', async (c) => {
 });
 
 legalcap.get('/diligence/:dealId', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   await ensureSchema(c.env);
   const dealId = parseInt(c.req.param('dealId'));
+  if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
   const sql = getSQL(c.env);
   const rows = await sql`SELECT * FROM diligence_checklists WHERE deal_id = ${dealId} ORDER BY checklist_type, id DESC`;
   await sql.end();
@@ -447,9 +463,10 @@ legalcap.get('/diligence/:dealId', async (c) => {
 });
 
 legalcap.get('/compliance/:dealId', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   await ensureSchema(c.env);
   const dealId = parseInt(c.req.param('dealId'));
+  if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
   const sql = getSQL(c.env);
   const rows = await sql`SELECT * FROM compliance_records WHERE deal_id = ${dealId} OR subsidiary_id IN (SELECT id FROM subsidiaries WHERE deal_id = ${dealId}) ORDER BY created_at DESC`;
   await sql.end();
@@ -461,9 +478,10 @@ legalcap.get('/compliance/:dealId', async (c) => {
 // ============================================================
 
 legalcap.get('/subsidiaries/:dealId', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   await ensureSchema(c.env);
   const dealId = parseInt(c.req.param('dealId'));
+  if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
   const sub: any = await c.env.DB.prepare(`SELECT * FROM subsidiaries WHERE deal_id = ?`).bind(dealId).first();
   if (!sub) return c.json(null);
   return c.json({ ...sub, equity_allocated: safeJson(sub.equity_allocated, {}), ip_transfer_complete: !!sub.ip_transfer_complete });
@@ -477,6 +495,7 @@ legalcap.post('/subsidiary/spinout', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const sql = getSQL(c.env);
   const [project] = await sql`SELECT * FROM projects WHERE id = ${dealId}`;
@@ -604,6 +623,7 @@ legalcap.post('/spinout/execute', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const project: any = await c.env.DB.prepare(`SELECT * FROM projects WHERE id = ?`).bind(dealId).first();
   if (!project) return c.json({ error: 'Deal not found' }, 404);
@@ -637,6 +657,7 @@ legalcap.get('/spinout/status/:dealId', async (c) => {
   if (!ADVANCE_ROLES.has(user.role)) return c.json({ error: 'Operators/admins only' }, 403);
   await ensureSchema(c.env);
   const dealId = parseInt(c.req.param('dealId'));
+  if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
   const sub: any = await c.env.DB.prepare(`SELECT * FROM subsidiaries WHERE deal_id = ?`).bind(dealId).first();
   if (!sub) return c.json({ status: 'not_started', subsidiary: null, events: [] });
   const events = await c.env.DB.prepare(`SELECT * FROM spinout_events WHERE subsidiary_id = ? ORDER BY created_at DESC LIMIT 50`).bind(sub.id).all().catch(() => ({ results: [] as any[] }));
@@ -662,6 +683,7 @@ legalcap.post('/spinout/ip-transfer', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const project: any = await c.env.DB.prepare(`SELECT * FROM projects WHERE id = ?`).bind(dealId).first();
   if (!project) return c.json({ error: 'Deal not found' }, 404);
@@ -730,6 +752,7 @@ legalcap.post('/spinout/equity-allocate', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const project: any = await c.env.DB.prepare(`SELECT * FROM projects WHERE id = ?`).bind(dealId).first();
   if (!project) return c.json({ error: 'Deal not found' }, 404);
@@ -808,6 +831,7 @@ legalcap.post('/spinout/stripe-atlas', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const sub: any = await c.env.DB.prepare(`SELECT * FROM subsidiaries WHERE deal_id = ?`).bind(dealId).first();
   if (!sub) return c.json({ error: 'No subsidiary' }, 412);
@@ -851,6 +875,7 @@ legalcap.post('/spinout/go-independent', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
 
   const sub: any = await c.env.DB.prepare(`SELECT * FROM subsidiaries WHERE deal_id = ?`).bind(dealId).first();
   if (!sub) return c.json({ error: 'No subsidiary' }, 412);
@@ -923,13 +948,16 @@ legalcap.get('/spinout/independent', async (c) => {
   const rows = await sql`
     SELECT s.id, s.deal_id, s.subsidiary_name, s.jurisdiction, s.stripe_atlas_id, s.ein,
            s.incorporation_date, s.equity_allocation_json, s.post_spinout_dashboard_url,
-           s.created_at, s.updated_at, p.name as project_name, p.sector
+           s.created_at, s.updated_at, p.name as project_name, p.sector, p.founder_id
     FROM subsidiaries s
     LEFT JOIN projects p ON p.id = s.deal_id
     WHERE s.independent_scaling_enabled = 1
     ORDER BY s.updated_at DESC`;
   await sql.end();
-  return c.json((rows as any[]).map(r => ({
+  const facts = user.role === 'admin' ? undefined : await readMembershipFacts(c.env, user.id, (rows as any[]).map((r) => r.deal_id));
+  const open: any[] = [];
+  for (const { founder_id, ...r } of rows as any[]) if (await canAccessProject(c.env, user, { id: r.deal_id, founder_id }, { membership: facts })) open.push(r);
+  return c.json(open.map(r => ({
     ...r,
     equity_allocation_json: safeJson(r.equity_allocation_json, {}),
     scaling_metrics: { mrr_cents: 0, headcount: 0, runway_months: 0, last_synced: null }, // placeholder
@@ -945,6 +973,7 @@ legalcap.post('/spinout/iterate', async (c) => {
   try { data = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
   const dealId = parseInt(data?.deal_id);
   if (!dealId) return c.json({ error: 'deal_id required' }, 400);
+  if (!(await mayOpenDeal(c.env, user, dealId, true))) return c.json(DEAL_NOT_FOUND, 404);
   // D4677: "continue / iterate" is one batch that moves the project, its stage
   // history and its status together, and its failure is a failure, not `ok`.
   // A company that has been incorporated or gone independent cannot be sent back.
