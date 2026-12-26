@@ -569,9 +569,10 @@ export async function insertPaidFreeOrder(
  *   3. Run each secondary effect (promo redemption, invoice number, receipt
  *      email) whose record is not settled, whoever marked the order paid (D10430).
  * An effect that fails never fails the call: the returned Order view's
- * `fulfilment` is then `partial` and names it.
+ * `fulfilment` is then `partial` and names it. `dueOnly` (the scheduled retry) leaves an effect that is still resting,
+ * or has used its runs, alone.
  */
-export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | null> {
+export async function fulfilOrder(env: Env, orderRef: string, opts: { dueOnly?: boolean } = {}): Promise<Order | null> {
   await ensureOrdersSchema(env);
   const row = await getOrderRow(env, orderRef);
   if (!row) return null;
@@ -637,7 +638,7 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
 
   const paid = await getOrderRow(env, orderRef);
   if (!paid) return null;
-  await runMissingEffects(env, paid, items);
+  await runMissingEffects(env, paid, items, opts.dueOnly === true);
   const [order] = await withFulfilment(env, [rowToOrder(paid)]);
   return order;
 }
@@ -658,7 +659,7 @@ interface EffectOutcome {
  * `unconfirmed` is not run again. The send may have been accepted, and D10393
  * forbids sending it again under another identity.
  */
-async function runMissingEffects(env: Env, row: OrderRow, items: OrderLine[]): Promise<void> {
+async function runMissingEffects(env: Env, row: OrderRow, items: OrderLine[], dueOnly: boolean): Promise<void> {
   let open: EffectRow[];
   try {
     open = (await effectRows(env, [row.order_ref])).filter((r) => r.state === 'pending' || r.state === 'failed');
@@ -669,10 +670,17 @@ async function runMissingEffects(env: Env, row: OrderRow, items: OrderLine[]): P
   for (const effect of ORDER_EFFECTS) {
     if (!open.some((r) => r.effect === effect)) continue;
     try {
-      const claimed = await env.DB.prepare(
-        `UPDATE order_effects SET attempts = attempts + 1, updated_at = datetime('now')
-          WHERE order_ref = ? AND effect = ? AND state IN ('pending', 'failed')`,
-      ).bind(row.order_ref, effect).run();
+      // The retry's bounds again, per effect: a sibling that is due must not bring in one still resting or out of runs.
+      const claimed = await (dueOnly
+        ? env.DB.prepare(
+          `UPDATE order_effects SET attempts = attempts + 1, updated_at = datetime('now')
+            WHERE order_ref = ? AND effect = ? AND state IN ('pending', 'failed')
+              AND attempts < ? AND datetime(updated_at) <= datetime('now', '-' || (? * (1 << MAX(attempts - 1, 0))) || ' minutes')`,
+        ).bind(row.order_ref, effect, EFFECT_RETRY.maxAttempts, EFFECT_RETRY.restMinutes)
+        : env.DB.prepare(
+          `UPDATE order_effects SET attempts = attempts + 1, updated_at = datetime('now')
+            WHERE order_ref = ? AND effect = ? AND state IN ('pending', 'failed')`,
+        ).bind(row.order_ref, effect)).run();
       if ((claimed.meta?.changes ?? 0) !== 1) continue;
       let outcome: EffectOutcome | null;
       try {
@@ -754,7 +762,7 @@ async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Pr
   // D8536 — to the buyer the order row names, under the reference
   // `billing:order_receipt:<order_ref>:1`: a re-run of this step for the
   // same order is answered from the ledger instead of mailed again.
-  const sent = await sendBrandedInvoiceEmailBound(env, { flow: 'billing', subject: { kind: 'order_receipt', id: orderRef }, attempt: 1 }, {
+  const sent = await sendBrandedInvoiceEmailBound(env, { flow: 'billing', subject: { kind: 'order_receipt', id: orderRef }, attempt: 1, needsLedger: true }, {
     name: buyer.name,
     amountCents: row.total_cents,
     currency: row.currency,
@@ -772,22 +780,27 @@ async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Pr
     // The ledger answers `timed_out` for a row another call is still sending, too. That call records
     // the outcome; settling it here as `unconfirmed` would stop the retry of a send that was refused.
     if (sent.reconciled) {
-      const ref = await env.DB.prepare('SELECT state FROM email_send_refs WHERE ref = ?').bind(sent.ref).first<{ state: string }>();
-      if (ref?.state !== 'timed_out') return null;
+      // A send still `sending` after 15 minutes died with its Worker: its outcome is unknown, so it is not sent again.
+      const ref = await env.DB.prepare("SELECT state, datetime(updated_at) <= datetime('now', '-15 minutes') AS stale FROM email_send_refs WHERE ref = ?")
+        .bind(sent.ref).first<{ state: string; stale: number }>();
+      if (ref?.state !== 'timed_out' && !(ref?.state === 'sending' && ref.stale)) return null;
     }
     return { state: 'unconfirmed', reason: 'timed_out' };
   }
   return { state: 'failed', reason: sent.reason ?? sent.state };
 }
 
-/** D10430 — the retry's bounds: orders per call, runs per effect, and how long an effect rests between runs. */
-export const EFFECT_RETRY = { batch: 20, maxAttempts: 8, restMinutes: 10 } as const;
+/**
+ * D10430, D11035 — the retry's bounds: orders per call, orders per tick, runs per effect, and the first rest between
+ * runs. The rest doubles after each run (10, 20, 40 … 640 minutes), so the eight runs span about 21 hours.
+ */
+export const EFFECT_RETRY = { batch: 20, tick: 5, maxAttempts: 8, restMinutes: 10 } as const;
 
 /**
  * Run `fulfilOrder` again for paid orders with an effect still `pending` or
  * `failed`, oldest first. An effect run `maxAttempts` times no longer brings
- * its order in; the order stays `partial`. Nothing calls this yet: wiring it
- * into the scheduled handler is a follow-up (D10430).
+ * its order in; the order stays `partial`. The scheduled handler calls this
+ * every five minutes (D11035).
  */
 export async function retryMissingOrderEffects(
   env: Env,
@@ -796,17 +809,17 @@ export async function retryMissingOrderEffects(
   const due = await env.DB.prepare(
     `SELECT e.order_ref AS order_ref FROM order_effects e JOIN orders o ON o.order_ref = e.order_ref
       WHERE e.state IN ('pending', 'failed') AND e.attempts < ? AND o.status = 'paid'
-        AND datetime(e.updated_at) <= datetime('now', ?)
+        AND datetime(e.updated_at) <= datetime('now', '-' || (? * (1 << MAX(e.attempts - 1, 0))) || ' minutes')
       GROUP BY e.order_ref ORDER BY MIN(e.updated_at) LIMIT ?`,
   )
-    .bind(EFFECT_RETRY.maxAttempts, `-${EFFECT_RETRY.restMinutes} minutes`, Math.max(1, Math.min(limit, EFFECT_RETRY.batch)))
+    .bind(EFFECT_RETRY.maxAttempts, EFFECT_RETRY.restMinutes, Math.max(1, Math.min(limit, EFFECT_RETRY.batch)))
     .all<{ order_ref: string }>();
   const out = { tried: 0, complete: 0, partial: [] as string[] };
   for (const { order_ref } of due.results ?? []) {
     out.tried += 1;
     let status: string | undefined;
     try {
-      status = (await fulfilOrder(env, order_ref))?.fulfilment?.status;
+      status = (await fulfilOrder(env, order_ref, { dueOnly: true }))?.fulfilment?.status;
     } catch (e) {
       console.warn('[orders] effect retry failed:', (e as Error).message);
     }
