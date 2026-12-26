@@ -1,6 +1,7 @@
 /**
  * D7673 (#7673): introduction requests to people in the shared Network directory, for every member role, coordinated by an Axal operator.
  * D9067 (#9067): the operator side is gated on a Super Admin's named grant (`operator`, `reviewer`), not on being an HQ admin.
+ * D10104 (#10104): each write on a request then delivers its in-app notices, while a Super Admin has them switched on.
  */
 import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
@@ -36,6 +37,7 @@ import {
   updateDraft,
   withdrawRequest,
 } from '../services/introductionRequests';
+import { deliverIntroNotices, introNoticeSwitch, setIntroNotices } from '../services/introductionNotices';
 
 const router = new Hono<{ Bindings: Env }>();
 type C = Context<{ Bindings: Env }>;
@@ -134,19 +136,25 @@ router.get('/operator/requests/:uid', (c) =>
 router.post('/operator/requests/:uid/assign', (c) =>
   answer(c, async () => {
     const op = await staff(c, ['operator'], true);
-    return c.json({ request: await assignRequest(c.env.DB, op.id, c.req.param('uid'), await body(c)) });
+    const request = await assignRequest(c.env.DB, op.id, c.req.param('uid'), await body(c));
+    await deliverIntroNotices(c.env, c.req.param('uid'));
+    return c.json({ request });
   }),
 );
 router.post('/operator/requests/:uid/move', (c) =>
   answer(c, async () => {
     const op = await staff(c, ['operator'], true);
-    return c.json({ request: await operatorMove(c.env.DB, op.id, c.req.param('uid'), await body(c)) });
+    const request = await operatorMove(c.env.DB, op.id, c.req.param('uid'), await body(c));
+    await deliverIntroNotices(c.env, c.req.param('uid'));
+    return c.json({ request });
   }),
 );
 router.post('/operator/requests/:uid/recipient', (c) =>
   answer(c, async () => {
     const op = await staff(c, ['operator'], true);
-    return c.json({ request: await setRecipient(c.env.DB, op.id, c.req.param('uid'), await body(c)) });
+    const request = await setRecipient(c.env.DB, op.id, c.req.param('uid'), await body(c));
+    await deliverIntroNotices(c.env, c.req.param('uid'));
+    return c.json({ request });
   }),
 );
 // Records contact the operator made. No transport is passed: this route never sends a message itself.
@@ -154,13 +162,15 @@ router.post('/operator/requests/:uid/contact-attempts', (c) =>
   answer(c, async () => {
     const op = await staff(c, ['operator'], true);
     const out = await recordContactAttempt(c.env.DB, op.id, c.req.param('uid'), await body(c));
+    await deliverIntroNotices(c.env, c.req.param('uid'));
     return c.json(out, out.replayed ? 200 : 201);
   }),
 );
 router.post('/operator/contact-attempts/:attemptUid/reconcile', (c) =>
   answer(c, async () => {
     const op = await staff(c, ['operator'], true);
-    await reconcileAttempt(c.env.DB, op.id, c.req.param('attemptUid'), await body(c));
+    const { request_uid } = await reconcileAttempt(c.env.DB, op.id, c.req.param('attemptUid'), await body(c));
+    await deliverIntroNotices(c.env, request_uid);
     return c.json({ ok: true });
   }),
 );
@@ -192,6 +202,22 @@ router.delete('/operator/grants/:userId/:kind', (c) =>
     const input = await body(c);
     await ensureAdminAuditLogTable(c.env);
     return c.json(await revokeStaff(c.env, actor.id, userId, c.req.param('kind'), input));
+  }),
+);
+
+// D10104: the switch for in-app notices, off until a Super Admin turns it on.
+router.get('/operator/notices', (c) =>
+  answer(c, async () => {
+    await requireSuperAdmin(c);
+    return c.json({ notices: await introNoticeSwitch(c.env.DB) });
+  }),
+);
+router.put('/operator/notices', (c) =>
+  answer(c, async () => {
+    const actor = await requireSuperAdminWriteBar(c);
+    const input = await body(c);
+    await ensureAdminAuditLogTable(c.env);
+    return c.json(await setIntroNotices(c.env, actor.id, input));
   }),
 );
 
@@ -247,14 +273,18 @@ router.post('/:uid/submit', (c) =>
   answer(c, async () => {
     const user = await writer(c);
     await requireRequestOwner(c.env.DB, user.id, c.req.param('uid'));
-    return c.json(await submitRequest(c.env.DB, user.id, c.req.param('uid'), await body(c)));
+    const out = await submitRequest(c.env.DB, user.id, c.req.param('uid'), await body(c));
+    await deliverIntroNotices(c.env, c.req.param('uid'));
+    return c.json(out);
   }),
 );
 router.post('/:uid/withdraw', (c) =>
   answer(c, async () => {
     const user = await writer(c);
     await requireRequestOwner(c.env.DB, user.id, c.req.param('uid'));
-    return c.json({ request: await withdrawRequest(c.env.DB, user.id, c.req.param('uid'), await body(c)) });
+    const request = await withdrawRequest(c.env.DB, user.id, c.req.param('uid'), await body(c));
+    await deliverIntroNotices(c.env, c.req.param('uid'));
+    return c.json({ request });
   }),
 );
 

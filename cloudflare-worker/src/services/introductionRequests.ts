@@ -294,8 +294,9 @@ export function targetBriefView(r: any, readiness: Record<string, Record<string,
 }
 
 /**
- * The notification each audience may receive for an event, or null. This builds the payload only: no route sends
- * it, and a target audience never exists here because target contact is the operator's recorded act.
+ * The notification each audience may receive for an event, or null. This builds the payload only;
+ * `introductionNotices.ts` delivers it (D10104). A target audience never exists here, because target contact is the
+ * operator's recorded act. The link is the page that audience can open: the requester's own, or the operator's desk.
  */
 export function notificationFor(event: { event_type: string; visibility: string; request_uid: string; to_state?: string | null }, audience: 'requester' | 'operator') {
   if (audience === 'requester' && event.visibility !== 'requester') return null;
@@ -306,7 +307,7 @@ export function notificationFor(event: { event_type: string; visibility: string;
     request_uid: event.request_uid,
     event_type: event.event_type,
     state: event.to_state ?? null,
-    link: `/api/intro-requests/${event.request_uid}`,
+    link: `${audience === 'requester' ? '/network/introductions/requests' : '/hq/network/introductions'}/${event.request_uid}`,
   };
 }
 
@@ -777,6 +778,7 @@ export async function reconcileAttempt(db: DB, operatorId: number, attemptUid: s
       .bind(a.request_uid, operatorId, JSON.stringify({ attempt_uid: attemptUid, from: a.delivery_state, delivery_state: body.delivery_state })),
   ]);
   if (!res[0]?.meta?.changes) throw refusal(409, 'attempt_settled', 'That attempt is already settled.');
+  return { request_uid: a.request_uid as string };
 }
 
 export async function provisionalQueue(db: DB, q: { status?: string | null }) {
