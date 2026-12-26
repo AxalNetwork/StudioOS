@@ -1,7 +1,7 @@
 /**
  * D10614 part 4 (canvas RSC-03, owner answer 1A): Research › Library › Corrections, the review requests members sent
  * about a changed or withdrawn source. A Super Admin only. It shows the source reference and the member's note, never a
- * withheld passage, a document's title, the question or the answer.
+ * withheld passage, a document's title, the question or the answer. Part 5 adds the withdrawals (`SourceRemovals.jsx`).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,9 +9,10 @@ import { Lock } from 'lucide-react';
 import { Card, DataState, Pill } from '../../ui';
 import { researchReviewRequestsApi } from '../../lib/api/researchReviewRequests.js';
 import SuperAdminOnlyNotice from '../hq/SuperAdminOnlyNotice';
+import SourceRemovals from './SourceRemovals.jsx';
 import { SUBJECT_LABELS, dayOf, personLine, sourceLine } from './reviewRequestWords.js';
 
-const VIEWS = [['open', 'Waiting'], ['reviewed', 'Reviewed']];
+const VIEWS = [['open', 'Waiting'], ['reviewed', 'Reviewed'], ['removals', 'Withdrawals']];
 const control = 'min-h-[44px] rounded-[10px] border border-axal-hairline px-3 text-[13px] font-bold text-axal-ink disabled:opacity-60 dark:border-gray-700 dark:text-gray-100';
 const quiet = 'text-[12px] text-gray-600 dark:text-gray-400';
 
@@ -27,6 +28,7 @@ export default function CorrectionsPage() {
 
   const load = useCallback(async () => {
     const mine = ++latest.current;
+    if (view === 'removals') { setRead((r) => ({ state: 'elsewhere', items: [], open: r.open, next: null })); return; }
     setRead((r) => ({ ...r, state: 'loading', items: [], next: null })); setMore(''); setFailed(null);
     try {
       const page = await researchReviewRequestsApi.list(view);
@@ -58,6 +60,8 @@ export default function CorrectionsPage() {
     finally { setBusy(''); }
   };
 
+  const refuse = useCallback(() => setRead({ state: 'refused', items: [], open: null, next: null }), []);
+
   if (read.state === 'refused') return <SuperAdminOnlyNotice />;
   return (
     <div className="mx-auto grid w-full max-w-[1000px] gap-4 px-4 py-6 sm:px-6" data-testid="research-corrections">
@@ -69,7 +73,7 @@ export default function CorrectionsPage() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[22px] font-extrabold tracking-[-.01em] text-axal-ink dark:text-gray-100">Corrections</h1>
-          <p className="mt-1 text-[13px] text-gray-600 dark:text-gray-400">Sources members asked a reviewer to look at. You see the source reference and their note, never the withheld text.</p>
+          <p className="mt-1 text-[13px] text-gray-600 dark:text-gray-400">Sources members asked a reviewer to look at, and sources a data room withdrew. You see a source reference, never the withheld text.</p>
         </div>
         <Pill tone="info"><Lock size={11} aria-hidden="true" /> Super admin only</Pill>
       </header>
@@ -82,6 +86,7 @@ export default function CorrectionsPage() {
         ))}
       </div>
       <p ref={status} tabIndex={-1} role="status" aria-live="polite" className={said ? quiet : 'sr-only'}>{said}</p>
+      {view === 'removals' ? <SourceRemovals onRefused={refuse} /> : null}
       {read.state === 'loading' ? (
         <div className="grid gap-2" aria-busy="true">
           {[0, 1].map((i) => <span key={i} className="block h-24 w-full animate-pulse rounded-xl bg-axal-ground dark:bg-gray-800" />)}

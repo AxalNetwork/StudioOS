@@ -22,6 +22,7 @@ import type { Env } from '../types';
 import { tierAdmits, investorCommitted, grantFolderScope } from './dataRoomAccess';
 import { hasActiveVentureNda } from './dealAccess';
 import { deleteChunkedEntity } from './vectorize';
+import { removeFromIndex, withdrawalStatement } from './libraryRemovals';
 import { liveFiles } from './dataRoomTrash';
 import { Jobs } from '../models/jobs';
 
@@ -110,15 +111,19 @@ export async function roomFileLapse(
   return { reason: null, file: { id: Number(file.id), r2_key: file.r2_key, name: file.name, content_type: file.content_type ?? null } };
 }
 
-/** Lapse one reference: its index entries first (so the text is never answerable after), then the row's state. */
+/**
+ * Lapse one reference. Its state, and what must be removed from the index, are written together, so Ask refuses it from
+ * then on and a removal that fails is still owed (D10614 part 5); then its index entries are deleted.
+ */
 export async function lapseRef(env: Env, ref: RefRow, reason: LostReason, now: string): Promise<void> {
-  await deleteChunkedEntity(env, 'research_doc', ref.document_id, ref.chunk_count);
   await env.DB.batch([
+    withdrawalStatement(env, { documentId: ref.document_id, chunkCount: ref.chunk_count, reason, at: now }),
     env.DB.prepare('UPDATE research_room_refs SET lost_at = ?, lost_reason = ? WHERE id = ? AND lost_at IS NULL').bind(now, reason, ref.ref_id),
     env.DB.prepare(
       `UPDATE research_documents SET index_state = 'source_lost', index_note = ?, chunk_count = NULL, updated_at = ? WHERE id = ?`,
     ).bind(reason, now, ref.document_id),
   ]);
+  await removeFromIndex(env, ref.document_id);
 }
 
 const LIVE_REFS = `SELECT r.id AS ref_id, r.document_id, r.owner_user_id, r.project_id, r.file_id, r.grant_id,
@@ -139,10 +144,11 @@ export async function reconcileRoomRefs(env: Env, userId: number): Promise<numbe
       const out = await roomFileLapse(env, { projectId: ref.project_id, userId: ref.owner_user_id, grantId: ref.grant_id, fileId: ref.file_id });
       if (out.reason) { await lapseRef(env, ref, out.reason, now); lapsed += 1; continue; }
       if (out.file.r2_key !== ref.r2_key) {
-        // The founder replaced the file: follow it, and index what the room holds now.
+        // The founder replaced the file: follow it, and index what the room holds now. The old count stays: a delete that
+        // failed is hidden here, and the next index run, or a withdrawal, must still be able to name those entries.
         await deleteChunkedEntity(env, 'research_doc', ref.document_id, ref.chunk_count);
         await env.DB.prepare(
-          `UPDATE research_documents SET r2_key = ?, content_type = ?, index_state = 'pending', index_note = NULL, chunk_count = NULL, updated_at = ? WHERE id = ?`,
+          `UPDATE research_documents SET r2_key = ?, content_type = ?, index_state = 'pending', index_note = NULL, updated_at = ? WHERE id = ?`,
         ).bind(out.file.r2_key, out.file.content_type, now, ref.document_id).run();
         try { await Jobs.enqueue(env, 'embed_entity', { type: 'research_doc', id: ref.document_id }); } catch { /* #5350's sweep re-queues a pending row */ }
       }
