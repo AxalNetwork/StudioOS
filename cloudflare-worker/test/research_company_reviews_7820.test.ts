@@ -152,6 +152,38 @@ test('a non-admin is refused on every route; each write leaves an audit row with
   }
 });
 
+// ── #10418: a review that names several companies is stored for each of them ──
+
+const REVIEW_COLUMNS = 'uid, status, reason_code, reviewer, reviewed_on';
+const reviewRows = (db: DatabaseSync) => (db.prepare(`SELECT ${REVIEW_COLUMNS} FROM research_company_reviews ORDER BY uid`).all() as any[]).map((r) => ({ ...r }));
+const historyAfter = (db: DatabaseSync, id: number) => (db.prepare(`SELECT ${REVIEW_COLUMNS}, operation FROM research_company_review_history WHERE id > ? ORDER BY uid`).all(id) as any[]).map((r) => ({ ...r }));
+
+for (const [label, uids] of [
+  // First and last differ from each other in both lists; in the three-uid list, the middle one differs from both.
+  ['two', ['7820-plain', '7820-excluded']],
+  ['three', ['7820-withdrawn', '7820-plain', '7820-excluded']],
+] as const) {
+  test(`a review naming ${label} companies stores the decision and one history row for each, and touches no other`, async () => {
+    const db = fixture();
+    const before = reviewRows(db);
+    const reviewedBefore = new Set(before.map((r) => r.uid));
+    assert.ok(!reviewedBefore.has('7820-plain') && reviewedBefore.has('7820-excluded'), 'one uid has no review yet, one has');
+    const last = Number((db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM research_company_review_history').get() as any).id);
+
+    const res = await set(db, { uids: [...uids], status: 'held' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.count, uids.length);
+    assert.match(res.body.reviewed_on, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+
+    const decision = (uid: string) => ({ uid, status: 'held', reason_code: 'quality_hold', reviewer: ADMIN, reviewed_on: res.body.reviewed_on });
+    const named = [...uids].sort();
+    const untouched = before.filter((r) => !named.includes(r.uid));
+    assert.ok(untouched.length, 'at least one reviewed company is not named, so a stray write would show');
+    assert.deepEqual(reviewRows(db), [...untouched, ...named.map(decision)].sort((a, b) => (a.uid < b.uid ? -1 : 1)), 'every named company holds the decision; the others are as they were');
+    assert.deepEqual(historyAfter(db, last), named.map((uid) => ({ ...decision(uid), operation: reviewedBefore.has(uid) ? 'updated' : 'created' })), 'one history row per named company, and none for another');
+  });
+}
+
 test('a failed check is recorded and the earlier good check remains', async () => {
   const db = fixture();
   const ok = await quiet(() => call(db, ADMIN, 'POST', '/checks', { uid: '7820-plain', kind: 'website', outcome: 'ok', proof_url: PROOF, checked_at: '2026-04-01T10:00:00Z' }));
