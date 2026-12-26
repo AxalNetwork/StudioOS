@@ -179,8 +179,10 @@ test('a decision with no roster reads eligible null with a reason, never 0, from
   assert.match(String(row.roster.reason), /No voting roster is set/);
 });
 
-test('legacy decisions keep working: with no roster, anyone who may see the decision votes', async () => {
+test('legacy decisions keep working: already in voting with no roster, anyone who may see the decision votes', async () => {
   const db = freshDb();
+  // D10718: opening voting now needs a roster; a decision already in voting keeps the rule it had.
+  db.prepare("UPDATE ic_decisions SET status = 'voting' WHERE uid = ?").run(LEGACY);
   const v = await vote(db, colleague, LEGACY, 'yes');
   assert.equal(v.status, 200);
   assert.equal(v.body.tally.yes, 1);

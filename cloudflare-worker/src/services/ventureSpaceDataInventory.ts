@@ -268,6 +268,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['hypothesis_experiments', 'p', 'cascade'],
   ['hypothesis_verdict_history', 'p', 'left'],
   ['ic_decisions', 'pc', 'refuses'],
+  ['ic_quorum_rules', 'c', 'company'], // D10718: a firm's committee quorum rule
   ['incorporations', 'pc', 'left'],
   ['integration_companies', 'c', 'company'],
   ['interview_findings', 'p', 'cascade'],

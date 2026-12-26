@@ -136,7 +136,7 @@ test('a recusal renders as itself, declaration beside it, out of the tally', () 
   assert.match(surface, /Never describe any vote as recused and never reduce the denominator/);
 });
 
-test('conditions and minutes are stores now; quorum is the one still stated, not drawn', () => {
+test('conditions, minutes and quorum are stores now, and the page states the quorum rule in words', () => {
   const room = handler("r.get('/commit-room'");
   // The three D461 built report from the record…
   assert.match(room, /recusal: \{\s*available: true/, 'the route stopped serving the recusal count');
@@ -145,8 +145,10 @@ test('conditions and minutes are stores now; quorum is the one still stated, not
   // pinned is the write route and the payload carrying the block.
   assert.match(IC, /r\.patch\('\/meetings\/:uid\/minutes'/, 'the minutes write route is gone');
   assert.match(room, /minutes,/, 'the commit-room payload dropped the minutes block');
-  // …and the one that was not built is still stated rather than drawn.
-  assert.match(room, /quorum: \{\s*available: false/, 'quorum is served without a store — re-check');
+  // …and quorum is each decision's own copied rule since D10718.
+  assert.match(room, /quorum: await quorumBlock\(/, 'the commit-room rows stopped serving quorum');
+  assert.doesNotMatch(ZONE, /No quorum is stored/, 'the page denies a store that exists');
+  assert.match(ZONE, /quorum rule is\s+copied onto it: more than half of the roster present/);
   // The chips are live keys now: a chip narrows the record the page loaded.
   const at = FILTERS.indexOf("'deals/commit': [");
   assert.ok(at >= 0, 'the commit filter row is gone');
@@ -221,7 +223,7 @@ test('a vote IS opened and closed, so the ops row says the narrower true thing',
     'the outcome buttons carry no stable testid');
   // A free field would let any string through, and `PUT /:uid` coerces an
   // unrecognised decision to null — closing nothing while looking like a save.
-  assert.doesNotMatch(zone, /name="decision"/, 'the outcome became a free field');
+  assert.doesNotMatch(ZONE, /name="decision"/, 'the outcome became a free field');
   assert.match(ACTIONS, /\{ label: 'Add LP', kind: 'handler', handler: 'addLp', primary: true \}/,
     'the row this one was matched to is gone, so the pair no longer reads as one convention');
   // The guard in `profile_zone_actions` forbids a path in an unbuilt reason
