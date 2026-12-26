@@ -144,3 +144,12 @@ test('the meeting-bot image ships none of the build-only packages the scan found
   assert.match(docker, /apt-get update \\\n\s+&& apt-get upgrade -y --no-install-recommends/, 'the base image packages upgrade from the snapshot');
   assert.doesNotMatch(read('meeting-bot/container-entry.sh'), /\bnpm\b|\bnpx\b/, 'the runtime never calls npm');
 });
+
+test('D10419: the compute image evidence is uploaded whether or not the check passed', () => {
+  // Mutation checked: `if: always()` put back to `if: success()` → this fails.
+  const compute = parse(read('.github/workflows/agent-compute-image.yml'));
+  const upload = Object.values(compute.jobs).flatMap((j) => j.steps).find((s) => s.name === 'Retain image evidence');
+  assert.ok(upload, 'the evidence upload step exists');
+  assert.equal(upload.if, 'always()', 'a failing run keeps its scan report, SBOM and phase-status.json');
+  assert.equal(upload.with.path, '/tmp/compute-image-evidence');
+});

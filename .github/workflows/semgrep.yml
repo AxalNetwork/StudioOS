@@ -17,7 +17,9 @@ permissions:
 
 # Match CodeQL's main/schedule coalescing and cancel superseded PR scans.
 concurrency:
-  group: semgrep-${{ github.event_name }}-${{ github.ref }}
+  # D10425: a label event for any label but security-scan scans nothing. It
+  # gets a group of its own, so it never cancels or queues behind a real scan.
+  group: semgrep-${{ github.event_name }}-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && format('-label-ignored-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Static-analysis scan using the official Semgrep CLI with public OSS rule
@@ -42,7 +44,9 @@ concurrency:
 # does fail it, and then nothing is reported. See the two comments below.
 jobs:
   scope:
-    name: security scan scope
+    # D10425: renamed when skipped, so it never stands in for a real scope check.
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && 'security scan scope (label event ignored)' || 'security scan scope' }}
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'security-scan') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -74,7 +78,7 @@ jobs:
   visibility:
     needs: scope
     if: needs.scope.outputs.scan == 'true'
-    name: code scanning takes uploads?
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && 'code scanning takes uploads? (label event ignored)' || 'code scanning takes uploads?' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -107,7 +111,7 @@ jobs:
           esac
 
   scan:
-    name: Scan
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && 'Scan (label event ignored)' || 'Scan' }}
     needs: [scope, visibility]
     if: needs.scope.outputs.scan == 'true'
     runs-on: ubuntu-latest
