@@ -28,6 +28,22 @@ loses it.
 3. **Choose the snapshot** by its run id. The heartbeat names the run and its counts.
 4. **Use a private machine**, never a workflow. The target holds members' files in the clear.
 
+## Check the snapshot first
+
+`check` reads the whole snapshot, compares every file with its size and SHA-256, and saves nothing. It takes the same
+settings as the restore below, without `--target`: put `check` where the command says `restore`.
+
+| Answer | Meaning | Do |
+|---|---|---|
+| `sound` | Every file a restore would write is good | Restore |
+| `not_sound` | `damaged` files came back with other bytes. `unreadable` ones could not be fetched or decrypted | Run it again if files were only unreadable. Then check the other copy and an earlier snapshot |
+| `empty` | The snapshot holds no files | Choose another snapshot |
+| Any other failure | Nothing was checked | Check the ledger, the run id and the keys |
+
+It counts every bad file, so two snapshots can be compared before one is chosen. Compare `snapshot_at` with the time of
+the loss, and `ledger_newest_erasure_at` with step 2 above. Each file is opened in a private temporary folder and removed at once, so
+use the same private machine.
+
 ## Restore
 
 From the primary copy:
@@ -92,7 +108,8 @@ Nothing here is ticked by a synthetic test on a developer's machine.
 | 6 | Counsel records a legal basis for each class to be kept | owner, counsel | Not done (#6650, #6654) |
 | 7 | Seven-year lock on `files-recovery/`, then `FILE_RECOVERY_ENABLED=true`, and one snapshot run with a healthy heartbeat | owner | Not done |
 | 8 | Outside **production** bucket and `FILE_DR_SECOND_COPY_ENABLED=true`, and one run whose heartbeat says the copy is `verified` | owner | Not done (#6653) |
-| 9 | One whole snapshot restored from each copy to a private machine, with the time taken | owner or whoever they name | Not done |
-| 10 | The put-back step built, tested and rehearsed on preview | not assigned | Not started |
+| 9 | `check` answers `sound` for a production snapshot in each copy | owner or whoever they name | Not done. Built 2026-12-25, run on made-up files only |
+| 10 | One whole snapshot restored from each copy to a private machine, with the time taken | owner or whoever they name | Not done |
+| 11 | The put-back step built, tested and rehearsed on preview | not assigned | Not started |
 
-Steps 2 to 5 use made-up files. They prove the path, not that members' files are covered. Steps 6 to 10 do that.
+Steps 2 to 5 use made-up files. They prove the path, not that members' files are covered. Steps 6 to 11 do that.
