@@ -74,7 +74,7 @@ import {
 } from './engine';
 import { dailyLimit, needsCeilings } from './capacity';
 import { BREAKER_KEY, autonomy, engineMode, haltedAll, type AgentRuntime, type ScopeRef } from './runtime';
-import { STEP_FAILED, reopenTaskOf, stopCompute } from './agentQueue';
+import { RUN_LOST, STEP_FAILED, reopenTaskOf, stopCompute } from './agentQueue';
 import { cancelComputeRun, computeProposal, computeRunRequested, dispatchCompute } from '../services/agents/computeBridge';
 import { reserve as reserveBudget, settle as settleBudget, verdictSummary, type BudgetRun } from '../services/agentBudgets';
 
@@ -605,6 +605,29 @@ export async function closeFailedStep(d: LoopDeps, uid: string, step: RunStep, c
   return stop('failed', STEP_FAILED);
 }
 
+/**
+ * #11203: a run whose instance is dead but whose draft was saved. The draft is paid for and in the queue, so the run waits
+ * for its decision instead of ending, and `deliverDecision` applies that decision without the instance. One decided
+ * already is applied now. Safe to repeat: until the run is parked or done it stays `running`, and the next sweep asks again.
+ * False when no draft is left to decide.
+ */
+export async function keepLostDraft(d: LoopDeps, uid: string): Promise<boolean> {
+  const l = await loaded(d.env, uid);
+  if (!l?.run.proposal_uid) return false;
+  const read = () => d.env.DB.prepare('SELECT status FROM ai_rail_proposals WHERE uid = ?').bind(l.run.proposal_uid).first<{ status: string }>();
+  const draft = await read();
+  if (!draft || draft.status === 'withdrawn') return false;
+  if (await moveTask(d.env, l.task.id, 'waiting_decision', ['in_progress'])) await taskEvent(d.env, l.task.id, null, 'status', { from: 'in_progress', to: 'waiting_decision' });
+  let decision = cleanDecision(draft);
+  if (!decision) {
+    await markRun(d.env, uid, 'propose', { status: 'waiting', summary: 'The run stopped after its draft was saved. Waiting for a person to decide.' }, { status: 'waiting_decision', refusal: RUN_LOST });
+    await d.track(scopeOfRow(l.agent), { ...l.run, status: 'waiting_decision' });
+    decision = cleanDecision(await read()); // one made between the first read and the mark above found no waiting run
+  }
+  if (decision) await after(d, uid, decision);
+  return true;
+}
+
 /** The compute job of a run that has one: dispatched, then waited for. An answer ends the run; null carries on to `run`. */
 async function computeStep(d: LoopDeps, uid: string, step: StepLike): Promise<StepOut | null> {
   const launch = await step.do('compute-dispatch', STEP_CONFIG, async () => {
@@ -687,7 +710,7 @@ export function defaultLoopDeps(env: Env): LoopDeps {
  * Called by `decideRailAs` after a proposal is decided. A proposal whose
  * `run_key` is `agent:<run uid>` sends `decision` to that run's instance; a
  * run whose wait already ran out (`decision_expired`) or whose instance is
- * gone has the decision applied here, so a late decision still counts.
+ * gone (`run_lost`, #11203) has the decision applied here, so a late decision still counts.
  */
 export async function deliverDecision(env: Env, proposalUid: string, status: string, d: LoopDeps = defaultLoopDeps(env)): Promise<void> {
   const decision = cleanDecision({ status });
@@ -697,7 +720,7 @@ export async function deliverDecision(env: Env, proposalUid: string, status: str
   if (!m) return;
   const run = await runByUid(env, m[1]);
   if (!run || run.status !== 'waiting_decision') return;
-  if (run.refusal !== 'decision_expired' && env.AGENT_TASK) {
+  if (run.refusal !== 'decision_expired' && run.refusal !== RUN_LOST && env.AGENT_TASK) {
     try {
       const inst = await env.AGENT_TASK.get(run.uid);
       await inst.sendEvent({ type: 'decision', payload: decision });

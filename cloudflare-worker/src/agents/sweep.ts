@@ -48,10 +48,10 @@
  */
 import type { Env } from '../types';
 import type { AgentRow } from '../services/agents/teams';
-import { scopeOfRow, type RunRow } from './engine';
+import { moveTask, scopeOfRow, type RunRow } from './engine';
 import { ELASTIC_RUNS_MAX, capacityCeilings, lanesOffered } from './capacity';
 import { autonomy, engineMode, haltedAll, type AgentRuntime } from './runtime';
-import { REPAIRED_REFUSALS, endLostRun, enqueueAgentRun, recordRepairMetrics, repairExhaustedRun } from './agentQueue';
+import { REPAIRED_REFUSALS, STEP_FAILED, endLostRun, enqueueAgentRun, recordRepairMetrics, repairExhaustedRun } from './agentQueue';
 import { defaultTokensLeft, sweepDuties, type DutyDeps } from '../services/agents/duties';
 import { notify } from '../services/notify';
 import { purgeExpired } from '../services/agents/memory';
@@ -262,23 +262,30 @@ export const REPAIR_MAX = 20;
  * newer attempt or live run, so this and the DLQ consumer can race harmlessly. It changes state only:
  * it admits, starts, refunds and charges nothing, so it runs even when the engine is off or halted.
  * Reports pending count and age as low-cardinality metrics. #11203: the same for a run that ended `step_failed` or
- * `run_lost` with its task left behind.
+ * `run_lost` with its task left behind. A task still `waiting_decision` was decided and its effects failed, so it is
+ * blocked for a person, as `closeFailedStep` does, and never opened.
  */
 export async function sweepStrandedRuns(env: Env, now: Date): Promise<{ repaired: number; pending: number }> {
   const out = { repaired: 0, pending: 0 };
   try {
     const rows = (await env.DB.prepare(
-      `SELECT r.uid AS uid, r.ended_at AS ended_at FROM agent_task_runs r
+      `SELECT r.uid AS uid, r.ended_at AS ended_at, r.task_id AS task_id, t.status AS task_status FROM agent_task_runs r
          JOIN scope_tasks t ON t.id = r.task_id
-        WHERE r.status = 'failed' AND r.refusal IN (SELECT value FROM json_each(?)) AND t.status = 'in_progress'
+        WHERE r.status = 'failed' AND r.refusal IN (SELECT value FROM json_each(?))
+          AND (t.status = 'in_progress' OR (r.refusal = ? AND t.status = 'waiting_decision'))
           AND NOT EXISTS (SELECT 1 FROM agent_task_runs n WHERE n.task_id = r.task_id AND n.id <> r.id
                             AND (n.attempt > r.attempt OR n.status IN ('admitted', 'running', 'waiting_decision')))
         ORDER BY r.id LIMIT ?`,
-    ).bind(JSON.stringify(REPAIRED_REFUSALS), REPAIR_MAX).all<{ uid: string; ended_at: string | null }>()).results ?? [];
+    ).bind(JSON.stringify(REPAIRED_REFUSALS), STEP_FAILED, REPAIR_MAX).all<{ uid: string; ended_at: string | null; task_id: number; task_status: string }>()).results ?? [];
     const ends = rows.map((r) => (r.ended_at ? sqlTime(r.ended_at) : null)).filter((v): v is number => v != null);
     let ambiguous = 0;
     for (const r of rows) {
-      try { if ((await repairExhaustedRun(env, r.uid)) === 'repaired') out.repaired += 1; }
+      try {
+        const done = r.task_status === 'waiting_decision'
+          ? await moveTask(env, r.task_id, 'blocked', ['waiting_decision'], { blockedReason: STEP_FAILED })
+          : (await repairExhaustedRun(env, r.uid)) === 'repaired';
+        if (done) out.repaired += 1;
+      }
       catch { ambiguous += 1; console.warn('[agents] repair_failed'); }
     }
     out.pending = ambiguous;
@@ -317,7 +324,8 @@ async function instanceState(env: Env, uid: string): Promise<'dead' | 'gone' | '
 /**
  * #11203: a run still `admitted` or `running` whose Workflow instance is dead holds its agent's lane and one of its
  * team's places until someone cancels it. This ends it `failed` / `run_lost` and opens its task. An `admitted` run with
- * no instance is not lost: its message is, and the resend step sends it again. Like `sweepStrandedRuns` it changes
+ * no instance is not lost: its message is, and the resend step sends it again. A run whose draft was saved is kept for the
+ * draft's decision instead (`keepLostDraft`), and counts as ended: it holds no lane. Like `sweepStrandedRuns` it changes
  * state only (nothing is admitted, started, refunded or charged), so it runs while the engine is off or halted.
  */
 export async function sweepLostRuns(env: Env, now: Date): Promise<{ ended: number; unreadable: number }> {
@@ -325,13 +333,16 @@ export async function sweepLostRuns(env: Env, now: Date): Promise<{ ended: numbe
   try {
     const before = new Date(now.getTime() - LOST_AFTER_MIN * 60_000).toISOString().slice(0, 19).replace('T', ' ');
     const rows = (await env.DB.prepare(
-      "SELECT uid, status, step FROM agent_task_runs WHERE status IN ('admitted', 'running') AND updated_at <= ? ORDER BY updated_at, id LIMIT ?",
-    ).bind(before, LOST_MAX).all<Pick<RunRow, 'uid' | 'status' | 'step'>>()).results ?? [];
+      "SELECT uid, status, step, proposal_uid FROM agent_task_runs WHERE status IN ('admitted', 'running') AND updated_at <= ? ORDER BY updated_at, id LIMIT ?",
+    ).bind(before, LOST_MAX).all<Pick<RunRow, 'uid' | 'status' | 'step' | 'proposal_uid'>>()).results ?? [];
     for (const r of rows) {
       const is = await instanceState(env, r.uid);
       if (is === 'unreadable') out.unreadable += 1;
       if (is !== 'dead' && !(is === 'gone' && r.status === 'running')) continue;
-      try { if ((await endLostRun(env, r)) === 'repaired') out.ended += 1; }
+      try {
+        const { defaultLoopDeps, keepLostDraft } = await import('./loop');
+        if ((r.proposal_uid && await keepLostDraft(defaultLoopDeps(env), r.uid)) || (await endLostRun(env, r)) === 'repaired') out.ended += 1;
+      }
       catch { out.unreadable += 1; console.warn('[agents] lost_run_repair_failed'); }
     }
     if (rows.length) await recordRepairMetrics(env, [['agent_lost_runs_ended', out.ended], ['agent_lost_runs_unreadable', out.unreadable]]);

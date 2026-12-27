@@ -5,6 +5,7 @@
  *      agent free; a saved proposal is kept for its decision; a decision whose effects fail leaves the task to a person.
  *   2. The sweep: a run whose Workflow instance is errored, terminated, complete or gone is ended `run_lost`. A young
  *      run, a live instance and one that cannot be read are left alone, and an interrupted repair is finished later.
+ *      One whose draft was saved waits for that draft's decision instead, so nothing is drafted or decided twice.
  *
  * The database is the real migrated schema; the queue and the Workflow are fakes. Every row is made up.
  *
@@ -15,7 +16,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { removeMigratedDatabases } from './_storage_schema.ts';
 import { AGENT, PROJECT, SPONSOR, fakeAgentRun, harness, loopDeps, world, type World } from './_agent_engine_fixture.ts';
-import { runTaskLoop, STEP_CONFIG } from '../src/agents/loop.ts';
+import { deliverDecision, runTaskLoop, STEP_CONFIG } from '../src/agents/loop.ts';
 import { LOST_AFTER_MIN, sweepAgents, sweepLostRuns, sweepStrandedRuns } from '../src/agents/sweep.ts';
 import { stepsOf } from '../src/agents/engine.ts';
 
@@ -218,4 +219,89 @@ test('a repair cut between the run and its task is finished by the next sweep, a
       assert.deepEqual(state(w, uid), ['failed', refusal, true, 'open']);
     } finally { w.close(); }
   }
+});
+
+/** A dead run whose draft was saved: `propose` never marked it. Answers its uid and its draft's. */
+async function withDraft(w: World, status = 'proposed') {
+  const uid = await started(w);
+  const h = harness();
+  h.opts.beforeStep = (name) => { if (name === 'propose') throw new Error('the instance died'); };
+  await runTaskLoop(uid, { ...h.step, do: async (name: string, c: unknown, fn: () => Promise<any>) => {
+    if (name === 'step-failed') throw new Error('the instance died');
+    return h.step.do(name, c, fn);
+  } } as any, loopDeps(w, fakeAgentRun(w).fn)).catch(() => {});
+  const draft = runRow(w, uid).proposal_uid as string;
+  assert.ok(draft, 'the draft was saved');
+  assert.deepEqual(state(w, uid), ['running', null, false, 'in_progress']);
+  await w.workflows.create({ id: uid, params: {} });
+  w.workflows.instances.get(uid)!.status = 'errored';
+  w.db.prepare('UPDATE ai_rail_proposals SET status = ? WHERE uid = ?').run(status, draft);
+  w.db.prepare('UPDATE agent_task_runs SET updated_at = ? WHERE uid = ?').run(at(LOST_AFTER_MIN + 1), uid);
+  return { uid, draft };
+}
+
+test('a lost run whose draft was saved waits for its decision, which is applied without the instance', async () => {
+  const w = world();
+  try {
+    const { uid, draft } = await withDraft(w);
+    // A cut before the run is parked leaves it for the next sweep.
+    const f = failing(w, /UPDATE agent_task_runs/, 1);
+    assert.deepEqual(await sweepLostRuns(w.env, NOW), { ended: 0, unreadable: 1 });
+    assert.deepEqual([f.left, runRow(w, uid).status], [0, 'running']);
+    assert.deepEqual(await sweepLostRuns(w.env, NOW), { ended: 1, unreadable: 0 });
+    assert.deepEqual(state(w, uid), ['waiting_decision', 'run_lost', false, 'waiting_decision']);
+    assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM agent_task_runs WHERE task_id = 200').get()!.n, 1, 'nothing is drafted again');
+    await deliverDecision(w.env, draft, 'accepted', loopDeps(w, fakeAgentRun(w).fn));
+    assert.deepEqual(w.workflows.instances.get(uid)!.events, [], 'a dead instance is not asked');
+    assert.deepEqual(state(w, uid), ['done', null, true, 'done']);
+  } finally { w.close(); }
+});
+
+test('a decision made while the lost run still read running is applied by the sweep, whichever read finds it', async () => {
+  for (const [status, task] of [['accepted', 'done'], ['discarded', 'open']]) {
+    const w = world();
+    try {
+      const { uid } = await withDraft(w, status);
+      assert.deepEqual(await sweepLostRuns(w.env, NOW), { ended: 1, unreadable: 0 });
+      assert.deepEqual(state(w, uid), ['done', null, true, task], status);
+    } finally { w.close(); }
+  }
+  const w = world();
+  try {
+    const { uid, draft } = await withDraft(w);
+    const prep = w.env.DB.prepare.bind(w.env.DB);
+    let decided = false;
+    w.env.DB.prepare = (sql: string) => {
+      // The person decides after the draft is read and before the run is parked.
+      if (!decided && /UPDATE agent_task_runs/.test(sql)) { decided = true; w.db.prepare("UPDATE ai_rail_proposals SET status = 'accepted' WHERE uid = ?").run(draft); }
+      return prep(sql);
+    };
+    await sweepLostRuns(w.env, NOW);
+    assert.equal(decided, true);
+    assert.deepEqual(state(w, uid), ['done', null, true, 'done']);
+  } finally { w.close(); }
+});
+
+test('a lost run whose draft was withdrawn is ended, and its task opened', async () => {
+  const w = world();
+  try {
+    const { uid } = await withDraft(w, 'withdrawn');
+    assert.deepEqual(await sweepLostRuns(w.env, NOW), { ended: 1, unreadable: 0 });
+    assert.deepEqual(state(w, uid), ['failed', 'run_lost', true, 'open']);
+  } finally { w.close(); }
+});
+
+test('a decided task the closing step could not block is blocked by the next sweep, never opened', async () => {
+  const w = world();
+  try {
+    const uid = await started(w);
+    const h = harness(); h.opts.decision = { status: 'accepted' };
+    // `after` and the closing step fail to move the task on every attempt; the run's own end is written.
+    h.opts.beforeStep = (name) => { if (name === 'after') failing(w, /UPDATE scope_tasks/, 8); };
+    await assert.rejects(runTaskLoop(uid, h.step, loopDeps(w, fakeAgentRun(w).fn)));
+    assert.deepEqual(state(w, uid), ['failed', 'step_failed', true, 'waiting_decision']);
+    assert.equal((await sweepStrandedRuns(w.env, NOW)).repaired, 1);
+    assert.deepEqual([state(w, uid), taskRow(w, 200).blocked_reason], [['failed', 'step_failed', true, 'blocked'], 'step_failed']);
+    assert.equal((await sweepStrandedRuns(w.env, NOW)).repaired, 0, 'once');
+  } finally { w.close(); }
 });
