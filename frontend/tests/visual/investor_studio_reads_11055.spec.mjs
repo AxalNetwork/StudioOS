@@ -10,8 +10,11 @@
 import { expect, test } from '@playwright/test';
 import { CONSENT_VERSION } from '../../src/lib/cookieConsent.js';
 
-/** Exactly what this fixture's load sends today (26 on the real local Worker, D11055). A new read on this page raises it on purpose, or not at all. */
-const LIMIT = 21;
+/**
+ * Exactly what this fixture's load sends today. A new read on this page raises it on purpose, or not at all.
+ * 21 when built; 23 since #8683, whose sidebar fund rows read `funds` and `spinout-lab/lp-application` on every investor page.
+ */
+const LIMIT = 23;
 const user = { id: 11055, email: 'investor@example.test', name: 'Synthetic Investor', role: 'investor', is_active: true, email_verified: true, kyc_status: 'approved', investor_tier: 'professional' };
 const LINES = [
   { source: 'inbox', status: 200, body: { count: 0 } },
