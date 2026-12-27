@@ -116,8 +116,9 @@ node scripts/agent-validation-fixtures.mjs cleanup  --run a0run01 --preflight pr
 npx wrangler d1 execute studioos-db-preview --env preview --remote --file seed.sql
 ```
 
-- **Synthetic only.** Every row's uid carries `syn-<run>-`, and every person
-  an address at `synthetic.invalid` (undeliverable by RFC 2606). Tenants get
+- **Synthetic only.** Every row's uid is 32 hex digits that start with the run's
+  mark (`runMark` in `scripts/lib/agentSyntheticFixtures.mjs`), and every person
+  has an address `syn-<run>-…@synthetic.invalid` (undeliverable by RFC 2606). Tenants get
   their own company and project; agents and tasks are scoped to them.
 - **Ceilings.** At most 10 tenants, 3 agents a tenant (one per role: `ceo`,
   `cto`, `cpo`), 5 tasks an agent. Money is synthetic integer microusd: a
