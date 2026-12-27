@@ -1,11 +1,12 @@
 /**
- * The Intelligence page's words (D678, #1552), from the owner's canvas
- * `design/canvases/integrated/Eadwyn Intelligence Page.dc.html`, and the
- * ledger of what was kept.
+ * The Intelligence page's words, and the ledger of what was kept. The page
+ * follows board SITE-02 of the Public Site Platform canvas (D6980, built by
+ * #7010, D7010); Research and Models keep the words of the first canvas,
+ * `design/canvases/integrated/Eadwyn Intelligence Page.dc.html` (D678, #1552).
  *
- * Every sentence on that canvas is a claim about the product, and a claim
+ * Every sentence on those canvases is a claim about the product, and a claim
  * ships only if the code makes it true (brief, rule 3). `INTEL_CLAIMS` lists
- * each one the canvas makes, whether it shipped, and why: a kept claim names
+ * each one they make, whether it shipped, and why: a kept claim names
  * the code that makes it true, a dropped one says what the code does instead.
  * `methodology_intelligence_d678.test.mjs` reads this ledger: a kept claim must
  * render and its evidence must still be in the file it names; a dropped one
@@ -15,6 +16,35 @@
  * the router's own table, and this file names no model.
  */
 
+export const EADWYN_HERO = {
+  eyebrow: 'Intelligence · Eadwyn',
+  title: 'Eadwyn is the assistant inside StudioOS.',
+  copy: 'Eadwyn drafts and summarises. You make the calls.',
+};
+
+/**
+ * The worked example (SITE-02): three notes of an invented interview, and the
+ * summary drawn from them. Each summary line sits beside the one note it comes
+ * from, so no line can say what no note says; the board's two lines that did
+ * ("[x] hours a day", "has not tried a tool") do not ship.
+ *
+ * The work shown is the `summarise_interview` task (`summariseTranscript` in
+ * `services/interviewStructuring.ts`), which reads notes written as messages
+ * as well as a call and drops a line that cites nothing. Keep and Edit stand
+ * for the review of each suggestion (`founder/InterviewReview.jsx`).
+ */
+export const EADWYN_EXAMPLE = {
+  title: 'An example: one interview, summarised',
+  from: 'Three notes from Interview 4',
+  heading: 'Summary of Interview 4',
+  lines: [
+    { note: 'Delivery notes arrive as paper and photos.', line: 'Delivery notes come in on paper and as photos.' },
+    { note: 'Two people re-type them each morning.', line: 'Two people re-enter them every morning.' },
+    { note: 'Errors show up at month-end billing.', line: 'Mistakes surface at month-end billing.' },
+  ],
+  limit: 'A made-up example. Eadwyn works only from the notes you give it and can be wrong. You decide what to keep.',
+};
+
 /**
  * The three research cards, with only the sentences that are true. D7178 (#7044, RCL01): the Companies card opens
  * `/research/companies`; a signed-out visitor goes through sign-in and comes back to it (`lib/pendingNext.js`).
@@ -22,7 +52,7 @@
 export const RESEARCH_CARDS = [
   { t: 'Markets', q: 'How big is it, and is it moving?', d: 'A stale figure shows its age instead of passing as current.' },
   { t: 'Companies', q: 'Who else is building this?', d: 'Competitor profiles, direct or adjacent, with the public sources behind them.',
-    to: '/research/companies', go: 'Open Companies' },
+    to: '/research/companies', go: 'Open Companies · sign in' },
   { t: 'Funds', q: 'Who writes this cheque?', d: 'Funds by thesis, stage, and cheque range, with the path in: warm, cold, or not yet assessed.' },
 ];
 
@@ -32,7 +62,7 @@ export const RESEARCH_CARDS = [
  */
 export const INTEL_CLAIMS = [
   // Hero
-  { id: 'assistant', kept: true, text: 'Eadwyn is the Personal Assistant inside Axal VC.',
+  { id: 'assistant', kept: true, text: 'Eadwyn is the assistant inside StudioOS.',
     evidence: ['cloudflare-worker/src/services/advisor/guardrails.ts', 'You are Eadwyn, the Axal StudioOS assistant.'] },
   { id: 'beta', kept: false, text: 'Beta 1.0',
     instead: 'No release of Eadwyn is named or versioned in the code, and nothing can withdraw a beta.' },
@@ -96,13 +126,14 @@ export const INTEL_CLAIMS = [
   { id: 'federated', kept: false, text: 'An open, federated model, grown by everyone who contributes.',
     instead: 'Every model runs on Cloudflare Workers AI (`provider` in the router’s table); nothing trains locally or merges updates.' },
 
-  // Closing
-  { id: 'never-acts', kept: true, text: 'Eadwyn never acts for you.',
-    evidence: ['cloudflare-worker/src/services/advisor/tools.ts', 'Find & deep-link tool registry.'] },
-  { id: 'drafts', kept: true, text: 'It drafts, explains and summarises.',
+  // The hero line and the example (SITE-02). D678's closing lines ("never acts for you", "always a human click")
+  // are not on the redraw; they left with their section, not because they stopped being true.
+  { id: 'drafts', kept: true, text: 'Eadwyn drafts and summarises. You make the calls.',
     evidence: ['cloudflare-worker/src/routes/ai.ts', 'nothing you write is sent, saved or shared by you.'] },
-  { id: 'human-click', kept: true, text: 'Sending, signing and voiding are always a human click.',
-    evidence: ['cloudflare-worker/src/services/advisor/guardrails.ts', 'I can deep-link you there, but I won\'t execute them.'] },
+  { id: 'example-notes-only', kept: true, text: 'Eadwyn works only from the notes you give it and can be wrong.',
+    evidence: ['cloudflare-worker/src/services/interviewStructuring.ts', 'Do not write a sentence the transcript does not support.'] },
+  { id: 'example-you-decide', kept: true, text: 'You decide what to keep.',
+    evidence: ['frontend/src/pages/founder/InterviewReview.jsx', 'onAccept, onDiscard'] },
   { id: 'beta-withdrawn', kept: false, text: 'the beta can be withdrawn',
     instead: 'See "beta".' },
 ];

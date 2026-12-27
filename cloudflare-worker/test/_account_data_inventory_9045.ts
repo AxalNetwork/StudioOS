@@ -472,6 +472,16 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['grow_campaign_creatives', 'updated_by', 'personal'],
   ['grow_campaigns', 'updated_by created_by', 'workspace'],
   ['grow_inbox_reads', 'user_id', 'communications'],
+  ['grow_opportunities', 'owner_user_id created_by contact_email', 'workspace'],
+  ['grow_opportunity_cash_events', 'recorded_by', 'workspace'],
+  ['grow_opportunity_deliverables', 'delivers_user_id', 'workspace'],
+  ['grow_opportunity_delivery_events', 'by_user_id', 'workspace'],
+  ['grow_opportunity_events', 'by_user_id', 'workspace'],
+  ['grow_opportunity_grants', 'user_id ended_by granted_by', 'workspace'],
+  ['grow_opportunity_invoices', 'recorded_by', 'workspace'],
+  ['grow_opportunity_proposals', 'recorded_by', 'workspace'],
+  ['grow_opportunity_renewals', 'recorded_by', 'workspace'],
+  ['grow_opportunity_reviews', 'opened_by', 'workspace'],
   ['grow_proposal_receipts', 'undone_by accepted_by', 'audit'],
   ['growth_channels', 'owner_user_id created_by', 'workspace'],
   ['growth_partner_deals', 'created_by', 'personal'],
@@ -919,6 +929,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['team_allowlists', 'updated_by', 'personal'],
   ['team_members', 'social_email', 'personal'],
   ['team_rulebooks', 'created_by', 'workspace'],
+  ['team_room_agent_requests', 'requested_by_user_id approver_user_id', 'workspace'],
   ['team_room_messages', 'author_user_id', 'workspace'],
   ['team_rooms', 'created_by', 'workspace'],
   ['telegram_business_connections', 'telegram_user_id user_id', 'communications'],
@@ -1047,6 +1058,8 @@ const ERASURE: Record<string, ErasureAnswer> = {
   scope_tasks: { is: 'unspecified', question: 'Q5', today: 'changed' },
   agent_duties: { is: 'unspecified', question: 'Q5', today: 'changed' },
   // D9281: the person's room messages are kept for the room, with the name they posted under cleared ("Former member").
+  // D9283-p2: the request stays with its message; the asker's and the approver's ids are cleared.
+  team_room_agent_requests: { is: 'changed', by: 'eraseAccountAgents (eraseRoomAuthorship: the ids of the asker and the approver are cleared)' },
   team_room_messages: { is: 'changed', by: 'eraseAccountAgents (eraseRoomAuthorship: the author name on the person\'s room messages is cleared)' },
 };
 
