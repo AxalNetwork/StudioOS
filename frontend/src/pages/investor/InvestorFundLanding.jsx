@@ -14,6 +14,9 @@ import { fundPerformanceApi } from '../../lib/api/fundPerformance.js';
 import FundOverviewPanel from './FundOverviewParts';
 import { CreateFundCard } from './FundTermsForm';
 import FundLocked from './FundLocked';
+import { FundCrossLine, FundCrumb, useFundArrival } from '../../workspaces/FundOwnership';
+import { refreshFundStanding } from '../../hooks/useFundStanding';
+import { OWN_FUND_LINE } from '../../lib/fundStandingModel';
 
 const titleCase = (value) => caseLabel(value) || 'Unrecorded';
 const callDollars = (call) => call?.amount_cents != null ? Number(call.amount_cents) / 100 : Number(call?.amount);
@@ -153,7 +156,7 @@ function EmptyFundDetail({ onCreated }) {
       <CreateFundCard onCreated={onCreated} />
       <section className="i6-summary i6-summary-empty">
         <div>
-          <div className="i6-kicker">No fund record selected</div>
+          <div className="i6-kicker">No fund recorded yet</div>
           <strong className="i6-money">Not recorded</strong>
           <span className="i6-caption">committed</span>
         </div>
@@ -163,6 +166,7 @@ function EmptyFundDetail({ onCreated }) {
           ))}
         </dl>
         <p data-testid="text-no-fund-today">{NO_FUND_TODAY}</p>
+        <p>Your own LP seat, if you hold one, is never here: it is in <Link to="/spinout-lab/investor-workspace">Axal VC Fund</Link>.</p>
       </section>
       <div className="i6-grid">
         {[
@@ -192,10 +196,12 @@ export default function InvestorFundLanding({ fundUnlocked, embedded = false }) 
   const fundId = params.get('fund') || '';
   const setFundId = (id) => { const next = new URLSearchParams(params); next.set('fund', String(id)); setParams(next, { replace: true }); };
   const [detailKey, setDetailKey] = useState(0);
+  const root = useFundArrival();
   const bucket = bucketForPath('investor', '/funds');
   const active = useMemo(() => items.find((fund) => String(fund.id) === String(fundId)) || items[0], [fundId, items]);
   const refresh = () => {
     reload();
+    refreshFundStanding();
     setDetailKey((value) => value + 1);
   };
   // D6233 (#6233, FV2): the one locked Fund surface, the same one every Fund zone draws.
@@ -204,7 +210,7 @@ export default function InvestorFundLanding({ fundUnlocked, embedded = false }) 
   const body = loading
     ? <div className="i6-loading"><i /><i /><i /></div>
     : error
-      ? <div className="i6-error"><CircleAlert size={16} />{error}<button onClick={refresh} type="button">Retry</button></div>
+      ? <div className="i6-error" role="status"><CircleAlert size={16} aria-hidden="true" /><span><b>Your fund records could not be read.</b> This is not a claim that you run no fund. Nothing is created until they read.</span><button onClick={refresh} type="button">Retry</button></div>
       : items.length === 0
         ? <EmptyFundDetail onCreated={(fund) => { setFundId(fund.id); refresh(); }} />
         : (
@@ -229,12 +235,15 @@ export default function InvestorFundLanding({ fundUnlocked, embedded = false }) 
   if (embedded) return <div className="i6-main i6-embedded">{body}</div>;
 
   return (
-    <main className="i6-fund" data-testid="investor-fund-landing">
+    <main ref={root} className="i6-fund" data-testid="investor-fund-landing">
       <div className="i6-main">
         <header className="i6-header">
           <div>
-            <h1>Run my fund</h1>
-            <p>The GP back office. Every movement is traceable to the fund schedule and LP record that produced it.</p>
+            {/* D8683 (#8683, LPV-3 B): the row's own words, whose fund it is, and the way to the reader's own LP seat. */}
+            <FundCrumb label="My fund" current="Overview" />
+            <h1>My fund</h1>
+            <p>{OWN_FUND_LINE}</p>
+            <FundCrossLine from="own" />
           </div>
           {/* D1424 (#3700): the root has no primary; Ask stays gated (ProfileHeaderAsk). */}
           <ZoneHeaderTools role="investor" />
