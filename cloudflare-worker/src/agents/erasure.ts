@@ -83,6 +83,7 @@ export async function eraseAccountAgents(env: Env, userId: number, rt: Rt = () =
   const { eraseAgentData } = await import('../services/agents/memory');
   await eraseAgentData(env, { userId });
   // D9281: the account's team-room messages (`team_room_messages`) keep their place and body, without its name.
+  // #9283: what it asked an agent there, or was named to approve (`team_room_agent_requests`), no longer points at it.
   const { eraseRoomAuthorship } = await import('../services/teamRooms');
   await eraseRoomAuthorship(env, userId);
 }
