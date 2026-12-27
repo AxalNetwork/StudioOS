@@ -399,40 +399,61 @@ test('HQI-06: the data agreement sends only the terms that changed, and nothing 
   } finally { await v.close(); }
 });
 
-test('HQI-08: a save names a new checker only when the day or the source changed', async () => {
-  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }));
-  const save = async (id, value) => {
+test('HQI-08: a changed value or source needs the day of a new check, and the save sends it', async () => {
+  const sources = { '/catalogue/sources': { answer: () => response({ sources: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] }) } };
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler(sources) });
+  const disabled = () => v.props('formation-editor-fact-sheet-go').disabled;
+  const day = () => v.props('formation-editor-fact-checked').value;
+  const open = async () => {
     await v.click('formation-editor-fact-edit-min_directors');
-    await v.type(id, value);
     await v.type('formation-editor-fact-reason', 'Registry guidance changed.');
+  };
+  const save = async () => {
     await v.click('formation-editor-fact-sheet-go');
     await v.click('formation-editor-fact-sheet-done');
     return writes(v).at(-1).body.fields;
   };
   try {
-    assert.deepEqual(await save('formation-editor-fact-value', '2'), { value: '2', status: 'recorded', blocking: 1, source_id: 1 });
-    assert.equal((await save('formation-editor-fact-checked', '2026-11-18')).checked_on, '2026-11-18');
+    const stored = { value: '1', status: 'recorded', blocking: 1, source_id: 1 };
+    // Nothing that was checked changes: the save names no day, so the checker stays.
+    await open();
+    assert.deepEqual(await save(), stored);
+    for (const [id, value, back, fields] of [['value', '2', '1', { value: '2' }], ['source', '2', '1', { source_id: 2 }]]) {
+      await open();
+      await v.type(`formation-editor-fact-${id}`, value);
+      assert.deepEqual([day(), disabled()], ['', true], `${id}: the earlier day is taken out and Save waits`);
+      assert.match(v.textOf('formation-editor-fact-recheck'), /The check of 1 Oct 2026 does not cover this change/);
+      // Put back as it was, the earlier check stands again.
+      await v.type(`formation-editor-fact-${id}`, back);
+      assert.deepEqual([day(), disabled(), v.has('formation-editor-fact-recheck')], ['2026-10-01', false, false]);
+      await v.type(`formation-editor-fact-${id}`, value);
+      // The same day typed again is a new check, and is sent.
+      await v.type('formation-editor-fact-checked', '2026-10-01');
+      assert.deepEqual(await save(), { ...stored, ...fields, checked_on: '2026-10-01' });
+    }
+    // A day typed first is the new check's, so a later change of value keeps it.
+    await open();
+    await v.type('formation-editor-fact-checked', '2026-11-18');
+    await v.type('formation-editor-fact-value', '2');
+    assert.deepEqual(await save(), { ...stored, value: '2', checked_on: '2026-11-18' });
   } finally { await v.close(); }
-  const two = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/sources': { answer: () => response({ sources: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] }) } }) });
-  try {
-    await two.click('formation-editor-fact-edit-min_directors');
-    await two.type('formation-editor-fact-source', '2');
-    await two.type('formation-editor-fact-reason', 'Read from the statute.');
-    await two.click('formation-editor-fact-sheet-go');
-    assert.deepEqual([writes(two)[0].body.fields.source_id, writes(two)[0].body.fields.checked_on], [2, '2026-10-01']);
-  } finally { await two.close(); }
 });
 
-test('HQI-08: a fee line keeps its checker unless the day or the source changed', async () => {
+test('HQI-08: a changed fee amount needs the day of a new check; the same amount written another way does not', async () => {
   const content = CONTENT(4, 'draft');
   content.content = { ...content.content, fees: content.content.fees.map((x) => ({ ...x, amount_cents: 31500, source_id: 1, checked_on: '2026-10-01', checked_by: 8 })) };
   const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/versions/4': { answer: (url) => response(/\/4$/.test(url) ? content : answerFor(url)) } }) });
   try {
     await v.click('formation-editor-fee-edit-gov_fee');
-    await v.type('formation-editor-fee-amount', '320.00');
     await v.type('formation-editor-fee-reason', 'The registry raised its fee.');
+    await v.type('formation-editor-fee-amount', '315');
+    assert.equal(v.props('formation-editor-fee-checked').value, '2026-10-01');
+    await v.type('formation-editor-fee-amount', '320.00');
+    assert.deepEqual([v.props('formation-editor-fee-checked').value, v.props('formation-editor-fee-sheet-go').disabled], ['', true]);
+    assert.ok(v.has('formation-editor-fee-recheck'));
+    await v.type('formation-editor-fee-checked', '2026-11-18');
     await v.click('formation-editor-fee-sheet-go');
-    assert.deepEqual(writes(v)[0].body.fields, { amount_cents: 32000, source_id: 1 });
+    assert.deepEqual(writes(v)[0].body.fields, { amount_cents: 32000, source_id: 1, checked_on: '2026-11-18' });
   } finally { await v.close(); }
 });
 

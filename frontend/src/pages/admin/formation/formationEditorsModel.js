@@ -94,6 +94,7 @@ export const FORMATION_REFUSALS = Object.freeze({
   partner_changed: 'The partner changed while you were working on it. Read it again; nothing changed.',
   revision_conflict: 'Someone saved this row after you opened it. Nothing was saved. Close this and open the row again to see their change.',
   fact_unsourced: 'A fact cannot be saved as Recorded without a source and a checked date. Add both, or save it as Provisional.',
+  recheck_required: 'The value, amount or source changed, so the earlier check no longer covers it. Type the day of the new check.',
   fee_unsourced: 'A fee amount needs a source and a checked date. Leave the amount empty until then.',
   version_not_draft: 'This version is no longer a draft, so it cannot be edited. Nothing was saved.',
   draft_open: 'A draft is already open. Edit it, or finish it, before starting another.',

@@ -219,11 +219,22 @@ function Templates({ data, formKey, country, review, onRetry }) {
 }
 
 /**
- * The day a row was checked, only when this save sets it: the Worker records whoever sends the day as the person who
- * checked. A new source is a new check, so it sends the day too.
+ * A check covers what it was made on. The Worker records whoever sends the day as the person who checked, so:
+ *   - a save that leaves the value (or amount) and the source alone sends no day, and the checker stays;
+ *   - once either differs from the stored row, the stored day is taken out of the field. The day of the new check has to
+ *     be typed, and the save sends it, so the record never says somebody checked a value they did not see.
  */
-const checkedField = (f, row) => (f.checked_on === (row?.checked_on || '') && f.source_id === (row?.source_id != null ? String(row.source_id) : '')
-  ? {} : { checked_on: f.checked_on || null });
+const checkedField = (f, row, changed) => (!changed && f.checked_on === (row?.checked_on || '') ? {} : { checked_on: f.checked_on || null });
+
+/** One change of the sheet's fields. `changed(fields)` says whether the checked content differs from the stored row. */
+const applyChange = (row, changed) => (k, val) => (x) => {
+  const next = { ...x, [k]: val };
+  if (k === 'checked_on' || !row?.checked_on || changed(x) === changed(next)) return next;
+  if (changed(next)) return next.checked_on === row.checked_on ? { ...next, checked_on: '' } : next;
+  return next.checked_on === '' ? { ...next, checked_on: row.checked_on } : next;
+};
+
+const NEW_CHECK = (day) => `The check of ${dayText(day)} does not cover this change. Type the day of the new check.`;
 
 const sourcePlaceholder = (sources) => (sources.length ? 'Choose a source…' : 'No source is recorded');
 
@@ -234,13 +245,15 @@ function FactSheet({ version, formKey, row, sources, onClose, onChanged }) {
     fact_key: row?.fact_key || '', value: row?.value ?? '', status: row?.status || 'not_recorded',
     source_id: row?.source_id != null ? String(row.source_id) : '', checked_on: row?.checked_on || '', blocking: Boolean(row?.blocking), reason: '',
   });
-  const set = (k) => (val) => setF((x) => ({ ...x, [k]: val }));
+  const changed = (x) => x.value !== (row?.value ?? '') || x.source_id !== (row?.source_id != null ? String(row.source_id) : '');
+  const set = (k) => (val) => setF(applyChange(row, changed)(k, val));
   const w = useWrite(onChanged, FORMATION_REFUSALS, refusalSentence);
+  const recheck = row?.checked_on && changed(f) && !f.checked_on ? NEW_CHECK(row.checked_on) : null;
   const problem = factSaveProblem({ status: f.status, value: f.value, source_id: f.source_id || null, checked_on: f.checked_on || null });
   const ready = KEY_RE.test(f.fact_key) && !problem && !reasonProblem(f.reason);
   const fields = {
     value: f.value === '' ? null : f.value, status: f.status, blocking: f.blocking ? 1 : 0,
-    source_id: f.source_id ? Number(f.source_id) : null, ...checkedField(f, row),
+    source_id: f.source_id ? Number(f.source_id) : null, ...checkedField(f, row, changed(f)),
   };
   return (
     <Dialog title={row ? `Edit ${row.fact_key}` : 'Add a fact'} sub={`Draft v${version} · ${formKey}`} onClose={onClose} w={w} action="Save change"
@@ -252,6 +265,7 @@ function FactSheet({ version, formKey, row, sources, onClose, onChanged }) {
       <Choice label="State" value={f.status} onChange={set('status')} options={FACT_STATUSES.map((s) => ({ value: s, label: FACT_STATUS[s].label }))} testId="formation-editor-fact-status" />
       <Choice label="Source" value={f.source_id} onChange={set('source_id')} placeholder={sourcePlaceholder(sources)} options={sources.map((s) => ({ value: String(s.id), label: s.title }))} testId="formation-editor-fact-source" />
       <Input label="Checked on" type="date" value={f.checked_on} onChange={set('checked_on')} testId="formation-editor-fact-checked" />
+      {recheck ? <p className={`${SUB} m-0`} data-testid="formation-editor-fact-recheck">{recheck}</p> : null}
       <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-axal-ink dark:text-gray-100">
         <input type="checkbox" checked={f.blocking} onChange={(e) => set('blocking')(e.target.checked)} data-testid="formation-editor-fact-blocking" /> Blocks ordering when it is not fresh
       </label>
@@ -264,8 +278,10 @@ function FactSheet({ version, formKey, row, sources, onClose, onChanged }) {
 function FeeSheet({ version, formKey, row, sources, onClose, onChanged }) {
   const initial = minorToText(row?.amount_cents, row?.currency);
   const [f, setF] = useState({ amount: initial, source_id: row?.source_id != null ? String(row.source_id) : '', checked_on: row?.checked_on || '', reason: '' });
-  const set = (k) => (val) => setF((x) => ({ ...x, [k]: val }));
+  const changed = (x) => !Object.is(minorFrom(x.amount, row.currency), minorFrom(initial, row.currency)) || x.source_id !== (row?.source_id != null ? String(row.source_id) : '');
+  const set = (k) => (val) => setF(applyChange(row, changed)(k, val));
   const w = useWrite(onChanged, FORMATION_REFUSALS, refusalSentence);
+  const recheck = row.checked_on && changed(f) && !f.checked_on ? NEW_CHECK(row.checked_on) : null;
   const minor = minorFrom(f.amount, row.currency);
   const problem = Number.isNaN(minor) ? 'Type the amount as a number, such as 120.00.' : feeSaveProblem({ amount_cents: minor, source_id: f.source_id || null, checked_on: f.checked_on || null });
   const ready = !problem && !reasonProblem(f.reason);
@@ -273,13 +289,14 @@ function FeeSheet({ version, formKey, row, sources, onClose, onChanged }) {
     <Dialog title={`Edit ${row.label}`} sub={`Draft v${version} · ${formKey} · ${row.currency}`} onClose={onClose} w={w} action="Save change" disabled={!ready} testId="formation-editor-fee-sheet"
       onAction={() => w.run(() => adminFormationCatalogueApi.saveRow(version, 'fees', {
         key: { form_key: formKey, line_key: row.line_key },
-        fields: { amount_cents: minor, source_id: f.source_id ? Number(f.source_id) : null, ...checkedField(f, row) },
+        fields: { amount_cents: minor, source_id: f.source_id ? Number(f.source_id) : null, ...checkedField(f, row, changed(f)) },
         revision: row.revision, reason: f.reason.trim(),
       }))}
       done="The fee line is saved in the draft.">
       <Input label={`Amount · ${row.currency} · empty when not recorded`} inputMode="decimal" value={f.amount} onChange={set('amount')} testId="formation-editor-fee-amount" />
       <Choice label="Source" value={f.source_id} onChange={set('source_id')} placeholder={sourcePlaceholder(sources)} options={sources.map((s) => ({ value: String(s.id), label: s.title }))} testId="formation-editor-fee-source" />
       <Input label="Checked on" type="date" value={f.checked_on} onChange={set('checked_on')} testId="formation-editor-fee-checked" />
+      {recheck ? <p className={`${SUB} m-0`} data-testid="formation-editor-fee-recheck">{recheck}</p> : null}
       {problem ? <p role="alert" className="m-0 text-[12.5px] font-semibold text-red-700 dark:text-red-300" data-testid="formation-editor-fee-problem">✕ {problem}</p> : null}
       <ReasonField value={f.reason} onChange={set('reason')} testId="formation-editor-fee-reason" />
     </Dialog>
