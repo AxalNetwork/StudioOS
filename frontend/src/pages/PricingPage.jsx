@@ -40,6 +40,7 @@ import {
 import {
   AI_BAND, CLOSING, COMPARE, FAQ, FAQ_INVESTOR, HERO, LP_ACCESS, MODEL_GROUPS, MODELS_LINE, PACKS, PLAN_CARDS, STORAGE_COMPARE, TOKENS_BAND,
 } from '../lib/sitePricing';
+import { FIRST_RUN_Q, FUNDING_LINE, RESET_LINE, firstRunRows } from '../lib/aiFunding.js';
 import './pricing.css';
 import { entitlementQuestions, investorCapacityGroup } from '../lib/pricingEntitlements';
 import {
@@ -558,6 +559,33 @@ function Packs({ read, onRetry, signedIn, onBuy }) {
   );
 }
 
+/**
+ * D4652 part 2 (#4652): "What pays for your first AI run?" on each audience tab: Free, then each paid plan's monthly
+ * allowance billed monthly and billed yearly, from the cards this tab drew (`aiFunding.firstRunRows`). An amount the
+ * catalogue does not state reads Not recorded, never $0.
+ */
+export function FirstRun({ cards }) {
+  const rows = firstRunRows(cards);
+  if (!rows.length) return null;
+  return (
+    <section className="axp-sec axp-firstrun" aria-labelledby="axp-firstrun-h" data-testid="pricing-first-run">
+      <h2 id="axp-firstrun-h" className="axp-h2">{FIRST_RUN_Q}</h2>
+      <p className="axp-p">{FUNDING_LINE}</p>
+      <dl className="axp-firstrun-list">
+        {rows.map((r) => (
+          <div key={r.id} className="axp-firstrun-row" data-testid={`pricing-first-run-${r.id}`}>
+            <dt>{r.name}</dt>
+            <dd>{r.kind === 'paid'
+              ? <><span>Billed monthly: {r.monthly}</span><span>Billed yearly: {r.yearly}</span></>
+              : <span>{r.line}</span>}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="axp-small axp-muted">{RESET_LINE} Purchased AI tokens are a separate balance and never expire.</p>
+    </section>
+  );
+}
+
 function Faq({ tab, catalogue }) {
   const items = [...(tab === 'investor' ? [...FAQ_INVESTOR, ...FAQ] : FAQ), ...entitlementQuestions(tab, catalogue)];
   const [open, setOpen] = useState(0);
@@ -752,6 +780,9 @@ export function PricingBody({ user = null }) {
           </div>
         </section>
       )}
+
+      {/* D4652 part 2: what pays for the first AI run, from this tab's own cards. */}
+      {ready && roleTab && built?.cards && <FirstRun cards={built.cards} />}
 
       {/* D5958: static examples, so they show while the plans are loading or unreadable. */}
       {roleTab && <OutcomeExamples tab={tab} held={heldCard(user, role, tab, planRead)} />}

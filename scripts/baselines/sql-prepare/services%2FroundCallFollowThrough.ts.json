@@ -1,3 +1,5 @@
 {
-  "await liveFiles(env.DB) @ services/roundCallFollowThrough.ts": 1
+  "await liveFiles(env.DB) @ services/roundCallFollowThrough.ts": 1,
+  "commitmentCurrencySql() @ services/roundCallFollowThrough.ts": 2,
+  "commitmentMinorSql() @ services/roundCallFollowThrough.ts": 1
 }

@@ -341,7 +341,7 @@ const spendStatement = (env: Env, uid: string, month: string, spend: number, use
 const isUnique = (e: unknown) => String((e as Error).message).toLowerCase().includes('unique');
 
 /** D4486: a channel's owner is the founder or an active accepted venture member. */
-async function channelOwner(env: Env, pid: number, value: unknown): Promise<number | null> {
+export async function channelOwner(env: Env, pid: number, value: unknown): Promise<number | null> {
   if (value == null || value === '') return null;
   const id = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
   if (!Number.isSafeInteger(id) || id <= 0) throw new Refused(400, 'Choose a member of this venture', 'owner_user_id');

@@ -1,1 +1,34 @@
-.ads-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px}.ads-column{display:flex;flex-direction:column;gap:16px;min-width:0}.ads-grid h2{font-weight:700;color:var(--ds-ink);margin-bottom:10px}.ads-grid h3{font-weight:600;margin-top:14px}.ads-grid p{margin:8px 0;font-size:13px}.ads-grid fieldset{border-bottom:1px solid var(--ds-line);padding:14px 0}.ads-grid label{display:flex;flex-direction:column;gap:5px;margin:9px 0;font-size:13px}.ads-grid input,.ads-grid textarea{background:var(--ds-raised);color:var(--ds-ink);border:1px solid var(--ds-line);border-radius:6px;padding:8px;width:100%}.ads-grid button{min-height:44px;padding:8px;color:var(--ds-violet)}.ads-grid button:disabled{opacity:.5}.ads-grid button[aria-pressed=true]{background:var(--ds-lav)}.ads-grid textarea{min-height:80px}.ads-mono{font-family:var(--font-mono)}.ads-grid ul{list-style:disc;padding-left:20px}@media(max-width:800px){.ads-grid{grid-template-columns:1fr}}
+/* D4490, D10821: the Ads tab on the shared Distribution tokens. It lays out by its own width, because the Eadwyn rail narrows it at 1440. */
+.ads-tab{container-type:inline-size;display:flex;flex-direction:column;gap:14px}
+.ads-two,.ads-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.ads-tab h2{font-size:15px;font-weight:700;color:var(--ds-ink)}
+.ads-tab h3{font-size:12.5px;font-weight:700;color:var(--ds-ink)}
+.ads-tab p{font-size:13px;margin:4px 0}
+.ads-sub,.ads-tab p.ads-sub{font-size:12px;color:var(--ds-muted)}
+.ads-over,.ads-tab p.ads-over{font-size:12px;color:var(--ds-neg)}
+.ads-mono{font-family:var(--font-mono)}
+.ads-tab .ds-card{min-width:0}
+.ads-dashed{border-style:dashed}
+.ads-targeting{border-top:1px solid var(--ds-line);margin-top:10px;padding-top:10px}
+.ads-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ads-reached{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--ds-amber-bg);border-radius:10px;padding-right:12px}.ads-reached>.ds-note{flex:1 1 260px}.ads-reached>.ads-button{margin:6px 0 6px 12px}
+.ads-button,.ads-kind button{min-height:44px;padding:8px 12px;border:1px solid var(--ds-lav-line);border-radius:9px;background:var(--ds-card);color:var(--ds-deep);font-size:13px;font-weight:600}
+.ads-button:disabled,.ads-kind button:disabled{opacity:.5}
+.ads-campaign{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--ds-ink)}
+.ads-campaign select,.ads-tab input:not([type=range]),.ads-tab textarea{min-height:44px;min-width:0;padding:8px;border:1px solid var(--ds-line);border-radius:8px;background:var(--ds-raised);color:var(--ds-ink);font-size:13px;font-weight:400}
+.ads-tab input[type=range]{width:100%;min-height:44px;accent-color:#7c3aed}
+.ads-tab .ds-table th[scope=row]{background:none;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ds-ink)}
+.ads-tab th small{display:block;font-weight:400;font-size:11.5px;color:var(--ds-muted)}
+.ads-plan{margin-top:10px}.ads-plan input:not([type=range]){width:100%}
+.ads-kind{display:flex;flex-direction:column;gap:4px}.ads-kind button{padding:4px 8px;font-size:12px}.ads-kind button[aria-pressed=true]{background:var(--ds-lav);border-color:var(--ds-violet)}
+.ads-dates{display:flex;flex-direction:column;gap:4px}
+.ads-creatives{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px}
+.ads-creative{display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--ds-line);border-radius:10px;padding:12px;background:var(--ds-raised)}
+.ads-creative label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:var(--ds-ink)}
+.ads-creative textarea{min-height:104px;background:var(--ds-card)}
+.ads-creative .ads-row{margin-top:0}
+@container (min-width:520px){.ads-pair,.ads-creatives{grid-template-columns:repeat(2,minmax(0,1fr))}.ads-plan{table-layout:fixed}.ads-plan th,.ads-plan td{padding:8px 6px}.ads-plan th:nth-child(1){width:18%}.ads-plan th:nth-child(2){width:18%}.ads-plan th:nth-child(3){width:20%}.ads-plan th:nth-child(4){width:18%}}
+@container (min-width:900px){.ads-two{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.ads-creatives{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:519px){.ads-plan,.ads-plan tbody,.ads-plan tr,.ads-plan td,.ads-plan th[scope=row]{display:block}.ads-plan thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.ads-plan tr{border-bottom:1px solid var(--ds-line);padding:10px 0}.ads-plan td,.ads-plan th[scope=row]{border:0;padding:4px 0}.ads-plan td::before{content:attr(data-label);display:block;font-size:11.5px;color:var(--ds-muted)}.ads-kind,.ads-dates{flex-direction:row}.ads-kind button,.ads-dates input{flex:1}}
+.dark .ads-tab input,.dark .ads-campaign select{color-scheme:dark}
+.ads-reached svg{flex:none}
