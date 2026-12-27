@@ -97,6 +97,8 @@ export type AppliedBrand = { theme: Record<string, any>; adjustments: string[]; 
 /** The deck's theme with the brand applied: never a model, never a contrast failure. */
 export function applyBrand(theme: Record<string, any> | null, landing: PaletteKit | null, kit: DeckBrandKit): AppliedBrand {
   const out: Record<string, any> = { ...(theme ?? {}), kind: 'brand' };
+  // D8770-p5 (#8770): applying the kit is a choice of theme, so the template the last one came from is no longer said.
+  delete out.origin;
   if (kit.fonts) out.fonts = { ...kit.fonts }; else delete out.fonts;
   out.chrome = { ...(theme?.chrome ?? {}), logo_corner: true };
   const art = artDirectionOf(kit, theme?.art_direction);
