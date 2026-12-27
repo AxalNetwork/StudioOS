@@ -5,18 +5,24 @@
  *   POST   /api/team-rooms                                  { scope, id, name? } open the space's room (one per space)
  *   GET    /api/team-rooms/:uid/messages?before=            the history, newest first, 50 a page, from the start
  *   POST   /api/team-rooms/:uid/messages                    { body, cites? } post as yourself, rate-limited
+ *                                                           with { mention: { agent, approver, module?, option? }, request_key } the
+ *                                                           message asks that agent (#9283): one task and one run, or the reason not
+ *   GET    /api/team-rooms/:uid/agents                      who can be asked: this space's agents, whether each is ready, its
+ *                                                           actions and who may approve
  *   DELETE /api/team-rooms/:uid/messages/:messageUid        delete your own message (its place and author stay)
  *
  * Membership is the space's, re-read on every request (`resolveSpace`, D9277) and narrowed to its audience: a room
- * never stores who is in it, so a former member, or an admin who is not on the team, gets 404 as a stranger does. Every answer carries the audience line ("3 people, 1 agent"). No agent
- * replies here (#9283), and a personal Eadwyn chat or an interview never moves into a room.
+ * never stores who is in it, so a former member, or an admin who is not on the team, gets 404 as a stranger does. Every answer carries the audience line ("3 people, 1 agent"). An agent
+ * speaks here only when a person asked it and the approver they named kept its answer (`services/teamRoomRequests.ts`). A personal Eadwyn chat or an interview never moves into a room.
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
-import { requireAuth } from '../auth';
+import { onSupportSession, requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { readJsonObjectOrNull } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
+import { agentRuntime, type AgentRuntime } from '../agents/runtime';
+import { REQUEST_REFUSALS, SUPPORT_REFUSAL, askInRoom, requestsOf, roomAgents, withdrawRequest } from '../services/teamRoomRequests';
 import { parseSpaceRef, publicSpace, resolveSpace, spaceColumns, spaceRefOfRow, type Space } from '../services/eadwynSpace';
 import {
   MESSAGE_BODY_MAX,
@@ -34,6 +40,11 @@ import {
   type MessageRow,
   type RoomRow,
 } from '../services/teamRooms';
+
+/** The runtime a request is admitted through; tests pass their own. */
+let runtime: (env: Env) => Promise<AgentRuntime> = agentRuntime;
+/** Tests only. */
+export function __setTeamRoomRuntime(r: typeof runtime | null) { runtime = r ?? agentRuntime; }
 
 const teamRooms = new Hono<{ Bindings: Env }>();
 
@@ -118,20 +129,29 @@ teamRooms.get('/:uid/messages', async (c) => {
   const list = rows.results ?? [];
   const page = list.slice(0, MESSAGE_PAGE);
   const audience = open.audience;
+  const asked = await requestsOf(c.env, page.map((m) => m.id));
   return c.json({
     room: publicRoom(open.room, open.space),
     audience: publicAudience(audience),
-    messages: page.map((m) => publicMessage(m, audience, Number(user.id))),
+    messages: page.map((m) => ({ ...publicMessage(m, audience, Number(user.id)), ...(asked.get(m.id) ?? { request: null, reply: null }) })),
     next_before: list.length > MESSAGE_PAGE ? page[page.length - 1].uid : null,
   });
+});
+
+teamRooms.get('/:uid/agents', async (c) => {
+  const user = await requireAuth(c);
+  const open = await requireRoomAccess(c, user);
+  if (!open) return no(c, 404, 'not_found');
+  return c.json({ agents: await roomAgents(c.env, open.space, open.audience, Number(user.id)), audience: publicAudience(open.audience) });
 });
 
 teamRooms.post('/:uid/messages', async (c) => {
   const user = await requireAuth(c);
   const open = await requireRoomAccess(c, user);
   if (!open) return no(c, 404, 'not_found');
+  if (await onSupportSession(c, Number(user.id))) return refuse(c, 403, SUPPORT_REFUSAL); // the message would carry the member's name
   if (open.room.archived_at) return no(c, 409, 'room_archived');
-  const body = await readJsonObjectOrNull<{ body?: unknown; cites?: unknown }>(c);
+  const body = await readJsonObjectOrNull<{ body?: unknown; cites?: unknown; mention?: unknown; request_key?: unknown }>(c);
   const text = typeof body?.body === 'string' ? body.body.trim() : '';
   if (!text) return no(c, 400, 'body_required');
   if (text.length > MESSAGE_BODY_MAX) return no(c, 400, 'body_too_long');
@@ -144,17 +164,30 @@ teamRooms.post('/:uid/messages', async (c) => {
   if (Number(recent?.n ?? 0) >= POSTS_PER_MINUTE) return no(c, 429, 'rate_limited');
   const me = await c.env.DB.prepare('SELECT COALESCE(display_name, name) AS name FROM users WHERE id = ?')
     .bind(Number(user.id)).first<{ name: string | null }>();
-  const uid = newUid();
-  await c.env.DB.prepare(
-    `INSERT INTO team_room_messages (uid, room_id, author_kind, author_user_id, author_name, body, cites_json)
-     VALUES (?, ?, 'human', ?, ?, ?, ?)`,
-  ).bind(uid, open.room.id, Number(user.id), (me?.name ?? '').slice(0, 120) || null, text, JSON.stringify(cites)).run();
+  const authorName = (me?.name ?? '').slice(0, 120) || null;
+  let uid = newUid();
+  let created = true;
+  if (body?.mention != null) {
+    const asked = await askInRoom(c.env, {
+      room: open.room, space: open.space, audience: open.audience, userId: Number(user.id), authorName, text, cites,
+      mention: body.mention, requestKey: body.request_key,
+    }, runtime);
+    if (!asked.ok) return refuse(c, asked.status, { code: asked.code, message: REQUEST_REFUSALS[asked.code] });
+    uid = asked.messageUid;
+    created = asked.created;
+  } else {
+    await c.env.DB.prepare(
+      `INSERT INTO team_room_messages (uid, room_id, author_kind, author_user_id, author_name, body, cites_json)
+       VALUES (?, ?, 'human', ?, ?, ?, ?)`,
+    ).bind(uid, open.room.id, Number(user.id), authorName, text, JSON.stringify(cites)).run();
+  }
   const row = (await c.env.DB.prepare(
     `SELECT id, uid, author_kind, author_user_id, author_agent_id, author_name, body, cites_json, created_at, deleted_at
        FROM team_room_messages WHERE uid = ?`,
   ).bind(uid).first<MessageRow>())!;
   const audience = open.audience;
-  return c.json({ message: publicMessage(row, audience, Number(user.id)), audience: publicAudience(audience) }, 201);
+  const info = body?.mention != null ? (await requestsOf(c.env, [row.id])).get(row.id) : null;
+  return c.json({ message: { ...publicMessage(row, audience, Number(user.id)), ...(info ?? { request: null, reply: null }) }, audience: publicAudience(audience) }, created ? 201 : 200);
 });
 
 teamRooms.delete('/:uid/messages/:messageUid', async (c) => {
@@ -171,6 +204,7 @@ teamRooms.delete('/:uid/messages/:messageUid', async (c) => {
       "UPDATE team_room_messages SET body = '', cites_json = '[]', deleted_at = datetime('now') WHERE id = ? AND deleted_at IS NULL",
     ).bind(m.id).run();
   }
+  await withdrawRequest(c.env, m.id); // #9283: also after a delete that stopped before this line
   const audience = open.audience;
   return c.json({ deleted: true, audience: publicAudience(audience) });
 });
