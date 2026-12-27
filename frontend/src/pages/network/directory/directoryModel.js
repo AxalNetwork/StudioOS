@@ -138,3 +138,34 @@ export function entryFailure(err) {
 
 /** The link a copied person carries: the person only, never the list's filters or private context (NPD-11). */
 export const personLink = (origin, uid) => `${origin || ''}/network/people/${encodeURIComponent(uid)}`;
+
+/* ------------------------------------------------------------------ My relationships (D11297) */
+
+/** Whose people the address asks for: `mine` (the people the viewer linked a contact to) or everyone discoverable. */
+export const readScope = (search) => (new URLSearchParams(search || '').get('scope') === 'mine' ? 'mine' : 'all');
+
+/** The list's search string with its scope; the bare list is everyone discoverable. */
+export function writeScopedState({ scope = 'all', ...list } = {}) {
+  const s = writeListState(list);
+  return scope === 'mine' ? `?scope=mine${s ? `&${s.slice(1)}` : ''}` : s;
+}
+
+/** Which of the viewer's two books a contact is in. */
+export const BOOK_WORD = Object.freeze({ network_connections: 'Your contacts', contacts: 'Your venture’s contacts' });
+
+/** "2 open · next due 2026-12-02", "1 open", or "None" (the count is known). */
+export function followUpLine(c) {
+  const n = Number(c?.open_follow_ups || 0);
+  if (!n) return 'None';
+  return `${fmt(n)} open${c.next_due_on ? ` · next due ${day(c.next_due_on)}` : ''}`;
+}
+
+/** The sentence for a link call that did not go through. Nothing is claimed about what is stored. */
+export function linkFailure(err, action = 'read') {
+  if (err?.status === 403 && err?.code === 'support_session_refused') return { kind: 'refused', text: SUPPORT_REFUSED };
+  if (err?.code === 'contact_already_linked') return { kind: 'field', text: 'That contact is linked to someone else. Remove that link first.' };
+  if (err?.code === 'contact_not_found') return { kind: 'field', text: 'That contact is no longer in your book. Nothing was linked.' };
+  if (err?.code === 'entry_not_found') return { kind: 'field', text: `${NOT_AVAILABLE} Nothing was linked.` };
+  if (action === 'read') return { kind: 'unavailable', text: 'Your linked contacts could not be read.' };
+  return { kind: 'unavailable', text: 'That change could not be confirmed. Reload to see what is linked.' };
+}
