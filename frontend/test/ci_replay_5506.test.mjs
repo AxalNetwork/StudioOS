@@ -55,6 +55,27 @@ test('the real #10521 candidate reads as one confirmed expiry of a healthy candi
   assert.throws(() => replay({ ...real(), schema: 2 }), /schema 2/);
 });
 
+test('part 3: the start wait and the last required check are read from a runner id, saved or implied', async () => {
+  // The real snapshot was saved before the id was kept: a start time there means a runner.
+  const c = replay(real());
+  assert.equal(c.startWait.p50.n, 1);
+  assert.equal(c.lastRequiredWait.p50.n, 1);
+  assert.equal(c.lastRequiredRuntime.p50.n, 1);
+  // A collected window keeps the id, so a saved copy reads the same.
+  const s = JSON.parse(JSON.stringify(await collect({ get: fakeApi().get, ...span, prSample: 0 })));
+  assert.ok(s.runs.flatMap(r => r.jobs).every(j => j.runner_id === 1));
+  const collected = replay(s);
+  assert.deepEqual([collected.startWait.p50.value, collected.lastRequiredWait.p50.value, collected.lastRequiredRuntime.p50.value], [1, 1, 10]);
+  // No runner, no timing: neither form is counted.
+  for (const row of [{ started_at: null }, { started_at: at(21), runner_id: null }]) {
+    const none = day({ count: 1 });
+    for (const j of none.runs.flatMap(r => r.jobs)) Object.assign(j, row);
+    assert.deepEqual([replay(none).startWait.p50.n, replay(none).lastRequiredWait.p50.n], [0, 0]);
+  }
+  const slim = extra => slimRun({ id: 1 }, [{ name: 'a', started_at: at(1), ...extra }])[0].jobs[0];
+  assert.deepEqual([slim({ runner_id: 7 }).runner_id, slim({ runner_id: 0 }).runner_id, slim({}).runner_id], [7, null, null]);
+});
+
 test('an unread failure cannot hide an expiry: missing evidence at the deadline is possible, not zero', () => {
   const s = real();
   s.runs = s.runs.map(({ jobs, ...r }) => (r.path.endsWith('/ci.yml') ? r : { ...r, jobs }));

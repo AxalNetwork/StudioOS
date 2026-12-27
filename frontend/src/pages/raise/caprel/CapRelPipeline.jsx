@@ -7,9 +7,10 @@ import { Lightbox, Unreadable } from '../../../ui';
 import { RecordFacts, RecordSection } from '../../cycles/RecordView';
 import { recordHref } from '../../cycles/recordModel';
 import {
-  IMPORT_CHUNK, NO_STATUS, PASSED, SLUG, STAGES, STAGE_LABEL, STATUS_OPTIONS, amountText, asksStatus, chunks,
+  IMPORT_CHUNK, NO_STATUS, PASSED, SLUG, STAGES, STAGE_LABEL, asksStatus, chunks, commitmentText,
   DESTINATION_LABEL, importRows, mergeImport, moveBody, moveSentence, moveTargets, parseCsv, stageLabel, statusCounts, statusLabel, tabSearch,
 } from './capRelModel';
+import { CommitmentFields, CommitmentFooter, StatusDialog, useCommitment, useCommitmentSave } from './CapRelCommitment.jsx';
 import CapRelProposals from './CapRelProposals';
 import CapRelExportMenu from './CapRelExportMenu.jsx';
 import { pipelineCsv } from './capRelExports.js';
@@ -33,6 +34,9 @@ import { useProspects } from './capRelHomeRead.js';
  * (50 rows a request), a next step through `PUT …/next-step`, and a step and
  * feedback through the record's own actions (`log`, `add-feedback`). Every
  * change opens an in-page dialog that says what it changes.
+ *
+ * D6076 (#6076): what a committed investor committed is `CapRelCommitment.jsx`'s form, drawn by Status and by a
+ * move of one card onto Committed.
  *
  * D6077 (#6077): the bar above both views (the canvas's `pipeBar`): Search
  * investors; Stage, Fit, Warm path, Source and Next step; Sort, Next step due
@@ -64,7 +68,7 @@ export { useProspects };
 export function Dialog({ label, title, sub, onClose, children, footer, testId, width = 520 }) {
   return (
     <Lightbox label={label} title={title} sub={sub} onClose={onClose} testId={testId} width={width}
-      footer={footer}>{children}</Lightbox>
+      footer={footer}><div className="px-5 py-4">{children}</div></Lightbox>
   );
 }
 
@@ -91,18 +95,49 @@ export function useWrite(onDone) {
   return { busy, error, run };
 }
 
-/** Move one investor or several (CRL6's status dialog when the target is Committed). */
+/** D6076: one card onto Committed (CRL6): the move and the commitment are one save. "Leave it unset" moves the card and records nothing. */
+function CommitMove({ projectId, prospect, picker, onClose, onDone }) {
+  const form = useCommitment(projectId, prospect);
+  const save = useCommitmentSave();
+  const write = async (body) => {
+    if (await save.run(() => cyclesWrite.raise.prospectUpdate(projectId, prospect.id, body))) { onDone?.(); onClose(); }
+  };
+  return (
+    <Dialog label="Move investors" testId="caprel-move-dialog" onClose={onClose} width={560} title={`How sure is ${nameOf(prospect)}’s commitment?`}
+      sub={`${moveSentence([nameOf(prospect)], prospect.stage, 'committed')} Only what you set here counts.`}
+      footer={<CommitmentFooter testId="caprel-move" save={save} problem={form.result.error} leave="Leave it unset" onLeave={() => write(moveBody('committed'))}
+        cta="Move and save" onGo={() => write({ ...form.result.body, stage: 'committed' })} onLatest={() => onDone?.()} />}>
+      <div className="flex flex-col gap-3">
+        {picker}
+        <CommitmentFields projectId={projectId} prospect={prospect} form={form} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** Move one investor or several. One card onto Committed asks for its commitment (CRL6); several move with none set. */
 export function MoveDialog({ projectId, prospects, to: initialTo, onClose, onDone }) {
   const [to, setTo] = useState(initialTo || '');
-  const [status, setStatus] = useState('');
   const [failed, setFailed] = useState([]);
   const w = useWrite();
   const from = prospects.length === 1 ? prospects[0].stage : null;
-  const status_ = to === 'committed' && prospects.some((p) => asksStatus(p.stage, to));
+  const picker = (
+    <label className={LABEL}>Move to
+      <select className={FIELD} value={to} onChange={(e) => setTo(e.target.value)} data-testid="caprel-move-to">
+        <option value="">Choose a stage</option>
+        {moveTargets(from).map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+      </select>
+    </label>
+  );
+  if (prospects.length === 1 && asksStatus(from, to)) {
+    return <CommitMove key={prospects[0].commitment_token} projectId={projectId} prospect={prospects[0]} picker={picker} onClose={onClose} onDone={onDone} />;
+  }
+  // D6076: an investor already at Committed keeps its status and commitment; only the others move.
+  const moving = to === 'committed' ? prospects.filter((p) => asksStatus(p.stage, to)) : prospects;
   const go = async () => {
     const bad = [];
-    for (const p of prospects) {
-      const ok = await w.run(() => cyclesWrite.raise.prospectUpdate(projectId, p.id, moveBody(to, status || null)), 'This move could not be saved');
+    for (const p of moving) {
+      const ok = await w.run(() => cyclesWrite.raise.prospectUpdate(projectId, p.id, moveBody(to)), 'This move could not be saved');
       if (!ok) bad.push(nameOf(p));
     }
     setFailed(bad);
@@ -112,46 +147,10 @@ export function MoveDialog({ projectId, prospects, to: initialTo, onClose, onDon
     <Dialog label="Move investors" testId="caprel-move-dialog" onClose={onClose}
       title={prospects.length === 1 ? `Move ${nameOf(prospects[0])}` : `Move ${prospects.length} investors`}
       sub={to ? moveSentence(prospects.map(nameOf), from, to) : 'Choose where they move.'}
-      footer={<Footer testId="caprel-move" busy={w.busy} error={failed.length ? `Not moved: ${failed.join(', ')}. ${w.error}` : ''} onClose={onClose} cta="Move" onGo={go} disabled={!to} />}>
+      footer={<Footer testId="caprel-move" busy={w.busy} error={failed.length ? `Not moved: ${failed.join(', ')}. ${w.error}` : ''} onClose={onClose} cta="Move" onGo={go} disabled={!to || !moving.length} />}>
       <div className="flex flex-col gap-3">
-        <label className={LABEL}>Move to
-          <select className={FIELD} value={to} onChange={(e) => setTo(e.target.value)} data-testid="caprel-move-to">
-            <option value="">Choose a stage</option>
-            {moveTargets(from).map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
-          </select>
-        </label>
-        {status_ ? (
-          <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" data-testid="caprel-status-field">
-            <legend className="mb-1 text-[12px] font-semibold text-axal-ink dark:text-gray-200">What did they commit?</legend>
-            {[...STATUS_OPTIONS, { value: '', label: NO_STATUS, counts: false }].map((o) => (
-              <label key={o.value || 'none'} className={`flex items-center gap-2 text-[13px] ${INK}`}>
-                <input type="radio" name="caprel-status" value={o.value} checked={status === o.value} onChange={() => setStatus(o.value)} data-testid={`caprel-status-${o.value || 'none'}`} />
-                {o.label}<span className={`text-[11.5px] ${MUTED}`}>{o.counts ? 'counts as committed' : 'not counted'}</span>
-              </label>
-            ))}
-            <p className={`m-0 text-[12px] ${MUTED}`}>Only Signed and Wired count toward the round. Eadwyn never sets a status or an amount.</p>
-          </fieldset>
-        ) : null}
-      </div>
-    </Dialog>
-  );
-}
-
-/** A committed investor's status on its own (CRL6). */
-export function StatusDialog({ projectId, prospect, onClose, onDone }) {
-  const [status, setStatus] = useState(prospect.commit_status || '');
-  const w = useWrite(() => { onDone?.(); onClose(); });
-  return (
-    <Dialog label="Commitment status" testId="caprel-status-dialog" onClose={onClose} title={`${nameOf(prospect)}'s commitment`}
-      sub={`The status changes from ${statusLabel(prospect.commit_status)} to ${status ? statusLabel(status) : NO_STATUS}.`}
-      footer={<Footer testId="caprel-status" busy={w.busy} error={w.error} onClose={onClose} cta="Save status"
-        onGo={() => w.run(() => cyclesWrite.raise.prospectUpdate(projectId, prospect.id, { commit_status: status || null }), 'The status could not be saved')} />}>
-      <div className="flex flex-col gap-1.5">
-        {[...STATUS_OPTIONS, { value: '', label: NO_STATUS }].map((o) => (
-          <label key={o.value || 'none'} className={`flex items-center gap-2 text-[13px] ${INK}`}>
-            <input type="radio" name="caprel-status-only" checked={status === o.value} onChange={() => setStatus(o.value)} />{o.label}
-          </label>
-        ))}
+        {picker}
+        {to === 'committed' ? <p className={`m-0 text-[12px] ${MUTED}`} data-testid="caprel-move-several">Each one moves with “Status not recorded”, which is not counted. Open an investor’s Status to record what they committed and what backs it.</p> : null}
       </div>
     </Dialog>
   );
@@ -349,7 +348,7 @@ export function InvestorLightbox({ projectId, prospect, search = '', onClose, on
   return (
     <>
       <Sheet label={nameOf(prospect)} testId="caprel-investor" onClose={onClose} width={760} eyebrow={stageLabel(prospect.stage)} title={nameOf(prospect)}
-        sub={committed ? `Commitment: ${statusLabel(prospect.commit_status)}${amountText(prospect.amount) ? ` · ${amountText(prospect.amount)}` : ' · Amount not recorded'}` : (prospect.next_step ? `Next: ${prospect.next_step}${prospect.next_step_due ? ` · ${String(prospect.next_step_due).slice(0, 10)}` : ''}` : 'No next step set')}>
+        sub={committed ? `Commitment: ${statusLabel(prospect.commit_status)} · ${commitmentText(prospect)}` : (prospect.next_step ? `Next: ${prospect.next_step}${prospect.next_step_due ? ` · ${String(prospect.next_step_due).slice(0, 10)}` : ''}` : 'No next step set')}>
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2" data-testid="caprel-investor-actions">
             <button type="button" className={BTN_S} onClick={() => setDialog('step')} data-testid="caprel-investor-step">Log a step</button>
@@ -380,7 +379,7 @@ export function InvestorLightbox({ projectId, prospect, search = '', onClose, on
       {dialog === 'next' ? <NextStepDialog {...props} /> : null}
       {dialog === 'feedback' ? <FeedbackDialog {...props} /> : null}
       {dialog === 'eadwyn' ? <CapRelProposals projectId={projectId} prospect={{ id: prospect.id, name: nameOf(prospect) }} onClose={() => setDialog(null)} onChanged={done} /> : null}
-      {dialog === 'status' ? <StatusDialog {...props} /> : null}
+      {dialog === 'status' ? <StatusDialog {...props} name={nameOf(prospect)} /> : null}
       {dialog === 'move' ? <MoveDialog projectId={projectId} prospects={[prospect]} onClose={() => setDialog(null)} onDone={done} /> : null}
     </>
   );
@@ -398,7 +397,7 @@ function Card({ p, onOpen, onMove }) {
       {committed ? (
         <span className="flex flex-wrap items-center gap-1.5 text-[12px]">
           {p.commit_status ? <span className={`font-semibold ${statusCounts(p.commit_status) ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>{statusLabel(p.commit_status)}</span> : <span className={NR}>{NO_STATUS}</span>}
-          <span className={MUTED}>{amountText(p.amount) || 'Amount not recorded'}</span>
+          <span className={MUTED}>{commitmentText(p)}</span>
         </span>
       ) : null}
       <span className={`text-[12px] ${MUTED}`}>{p.next_step ? `Next: ${p.next_step}${p.next_step_due ? ` · ${String(p.next_step_due).slice(0, 10)}` : ''}` : 'No next step set'}</span>
@@ -476,7 +475,7 @@ function List({ items, onOpen, onBulk }) {
                   <td role="cell" className="px-2 py-2"><label className="inline-flex min-h-11 min-w-11 items-center justify-center lg:min-h-0 lg:min-w-0"><input type="checkbox" aria-label={`Pick ${nameOf(p)}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} data-testid={`caprel-pick-${p.id}`} /></label></td>
                   <td role="cell" className="px-2 py-2"><RecordLabel>Investor</RecordLabel><button type="button" className={`m-0 border-0 bg-transparent p-0 text-left font-semibold ${INK} hover:underline`} onClick={() => onOpen(p)}>{nameOf(p)}</button></td>
                   <td role="cell" className="px-2 py-2"><RecordLabel>Stage</RecordLabel>{stageLabel(p.stage)}</td>
-                  <td role="cell" className="px-2 py-2"><RecordLabel>Commitment</RecordLabel>{p.stage === 'committed' ? `${statusLabel(p.commit_status)} · ${amountText(p.amount) || 'Amount not recorded'}` : <span className={MUTED}>—</span>}</td>
+                  <td role="cell" className="px-2 py-2"><RecordLabel>Commitment</RecordLabel>{p.stage === 'committed' ? `${statusLabel(p.commit_status)} · ${commitmentText(p)}` : <span className={MUTED}>—</span>}</td>
                   <td role="cell" className="px-2 py-2"><RecordLabel>Next step</RecordLabel>{p.next_step || <span className={MUTED}>No next step set</span>}</td>
                   <td role="cell" className="px-2 py-2 font-mono"><RecordLabel>Due</RecordLabel>{p.next_step_due ? String(p.next_step_due).slice(0, 10) : <span className={MUTED}>—</span>}</td>
                 </tr>
@@ -635,7 +634,7 @@ export default function CapRelPipeline({ projectId, search = '' }) {
           <button type="button" className={`${BTN_S} mt-3 w-fit`} onClick={() => setOpen(null)} data-testid="caprel-investor-gone-close">Close</button>
         </Sheet>
       ) : null}
-      {dialog?.kind === 'move' ? <MoveDialog projectId={projectId} prospects={dialog.prospects} to={dialog.to} onClose={() => setDialog(null)} onDone={reload} /> : null}
+      {dialog?.kind === 'move' ? <MoveDialog projectId={projectId} prospects={dialog.prospects.map((p) => byId.get(p.id) || p)} to={dialog.to} onClose={() => setDialog(null)} onDone={reload} /> : null}
       {dialog?.kind === 'add' ? <AddDialog projectId={projectId} onClose={() => setDialog(null)} onDone={reload} /> : null}
       {dialog?.kind === 'import' ? <ImportDialog projectId={projectId} onClose={() => setDialog(null)} onDone={reload} /> : null}
       {dialog?.kind === 'proposals' ? <CapRelProposals projectId={projectId} onClose={() => setDialog(null)} onChanged={reload} /> : null}

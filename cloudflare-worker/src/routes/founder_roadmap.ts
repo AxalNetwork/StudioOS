@@ -31,6 +31,8 @@ import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { canReadBoard, canWrite, type ProjectRef } from './_founder_validate_helpers';
 import { statesFor, scenarioDiff, STATE_LABELS, addOkrDependency, type OkrEdge } from '../services/okrGraph';
+import { roadmapKeyResults, UNREADABLE_KEY_RESULTS, type KeyResultsView } from '../services/roadmapKeyResults';
+import { reportPrivateError } from '../util/errorPrivacy';
 
 const founderRoadmap = new Hono<{ Bindings: Env }>();
 
@@ -166,6 +168,11 @@ founderRoadmap.get('/:projectId', async (c) => {
   if (!canReadBoard(project, user)) return forbidden();
 
   const okrs = await loadOkrs(c.env, projectId);
+  // D8776 part 6 (BLR09C): key results are their own read. When it fails, each item says Unavailable and the
+  // quarters, links and scenarios still load; a failed read is never an empty list or a progress of 0.
+  let keyResults: Map<number, KeyResultsView> | null = null;
+  try { keyResults = await roadmapKeyResults(c.env, projectId); }
+  catch (e) { reportPrivateError('refusal', e, 'key_results_unreadable'); }
   // A venture whose schema has not been bootstrapped reads as a roadmap with no
   // links, not as an error: the items are the point of the page and they load.
   const ready = await ensureGraphSchema(c.env);
@@ -199,6 +206,7 @@ founderRoadmap.get('/:projectId', async (c) => {
       state_label: STATE_LABELS[state],
       blocks: blocksOf.get(Number(o.id)) ?? [],
       blocked_by: blockedByOf.get(Number(o.id)) ?? [],
+      ...(keyResults?.get(Number(o.id)) ?? UNREADABLE_KEY_RESULTS),
     };
   });
 

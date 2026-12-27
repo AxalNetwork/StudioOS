@@ -273,6 +273,18 @@
    "name": "DATAROOM_INDEX",
    "file": "services/dataRoomSearch.ts",
    "role": "Search inside a data room. Not bound, so every call answers \"not switched on yet\" and nothing is written."
+  },
+  {
+   "kind": "durable_object",
+   "name": "WORKSPACE_BROKER_STATE",
+   "file": "services/agents/workspaceBrokerEnv.ts",
+   "role": "The coding host's broker, one object per tenant: keys, tickets and the run ledger (D5566 part 3). Not bound, so every call answers workspace_broker_unavailable."
+  },
+  {
+   "kind": "service",
+   "name": "WORKSPACE_GIT_SIGNER",
+   "file": "services/agents/workspaceBrokerEnv.ts",
+   "role": "The signer for a venture repository's GitHub App (D5566 part 4). Not bound, so no job gets any code."
   }
  ],
  "checks": {
@@ -583,10 +595,9 @@
    "region_review": "not reviewed",
    "removal_owner": "expires by itself; Integrations",
    "grants_access": false,
-   "can_lag": "two locations can both take a lease; each writer is safe to repeat",
+   "can_lag": "where the governor is bound it holds each lease, so one location has it (D10556); without it, two locations can both take one, and each writer is safe to repeat",
    "writers": [
     "integrations/refreshLease.ts",
-    "integrations/providers/calendly.ts",
     "integrations/providers/docusign.ts",
     "integrations/providers/github.ts",
     "services/notion/sync.ts"
@@ -919,7 +930,7 @@
   },
   {
    "binding": "AI_GOVERNOR",
-   "object_name": "`account:<id>`, `upstream-lease:<gateway>`, `rl:…`, or the cron lease",
+   "object_name": "`account:<id>`, `upstream-lease:<gateway>`, `named-lease:<key>`, `rl:…`, or the cron lease",
    "one_per": "one per account, gateway, rate limit or lease",
    "holds": "counters and short leases; no content",
    "authority": "it throttles; it never says who may do something",
@@ -1137,6 +1148,13 @@
    "carries": "a listing and an action",
    "authority_at_run": "re-reads the event and its eligibility when it runs",
    "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and every status change is guarded in its UPDATE"
+  },
+  {
+   "job": "review_notice",
+   "handler": "services/queueWorker.ts",
+   "carries": "a review case, assignment and notice key, never evidence",
+   "authority_at_run": "the case is read again: live reviewer, access, revision, decision and quiet hours",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and one unique event row per notice is written with the inbox row in one batch"
   },
   {
    "job": "event_calendar_cleanup",
