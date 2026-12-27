@@ -306,7 +306,7 @@ function Browse({ read, q, projectId, canUse, filtered = false, testId, label, e
       {phone ? (tile ? (
         <Lightbox phone="sheet" label={`Preview · ${tile.label}`} title={tile.label} width={560} onClose={() => setSelected(null)} testId="pitch-templates-sheet"
           footer={useButton || refusal ? <div className="flex flex-col gap-2">{useButton}<RefusalLine refusal={refusal} testId="pitch-templates-refusal" /></div> : null}>
-          <div className="flex flex-col gap-2.5">{previewBody}</div>
+          <div className="flex flex-col gap-2.5 px-5 py-4">{previewBody}</div>
         </Lightbox>
       ) : null) : (
         <aside className={`${CARD} flex flex-col gap-2.5 p-4`} aria-label="Preview" data-testid="pitch-templates-preview">
@@ -322,7 +322,7 @@ function Browse({ read, q, projectId, canUse, filtered = false, testId, label, e
       )}
       {all && tile && preview.status === 'ok' && full == null ? <Lightbox label={`Preview · ${tile.label}`} title={`Preview · ${tile.label}`} width={1100} onClose={() => setAll(false)} testId="pitch-templates-all-dialog"
         footer={canUse ? <div className="flex justify-end"><button type="button" className={`${PRIMARY} max-sm:min-h-[44px] max-sm:w-full`} onClick={() => { setAll(false); setConfirm(true); }} data-testid="pitch-templates-all-use">{USE_TEMPLATE}</button></div> : null}>
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 px-5 py-4">
           <span className="flex flex-wrap items-center gap-3"><ViewSwitch view={shownView} onChange={setView} exampleOff={exampleOff} testId="pitch-templates-all-view" /><span className={SMALL}>{shown.length} cards · {aspect} · {SCALED_LINE}</span></span>
           <ViewNote view={shownView} exampleOff={exampleOff} testId="pitch-templates-all-note" />
           <div className="grid gap-3 sm:grid-cols-2">{shown.map((slide, i) => (
@@ -344,8 +344,10 @@ function Browse({ read, q, projectId, canUse, filtered = false, testId, label, e
               <button type="button" className={PRIMARY} onClick={use} disabled={busy} data-testid="pitch-templates-confirm">{busy ? 'Working…' : USE_TEMPLATE}</button>
             </div>
           )}>
-          <p className={`m-0 ${MUTED}`} data-testid="pitch-templates-dialog-sentence">{STORE_SENTENCE}</p>
-          {preview.status === 'ok' ? <CarryOver lines={carryLines(preview.deck, tile.label)} /> : null}
+          <div className="flex flex-col gap-3 px-5 py-4">
+            <p className={`m-0 ${MUTED}`} data-testid="pitch-templates-dialog-sentence">{STORE_SENTENCE}</p>
+            {preview.status === 'ok' ? <CarryOver lines={carryLines(preview.deck, tile.label)} /> : null}
+          </div>
         </Lightbox>
       ) : null}
     </div>
@@ -411,7 +413,7 @@ function Yours({ projectId, q, canUse, readOnly }) {
               <button type="button" className={PRIMARY} onClick={save} disabled={busy || !name.trim()} data-testid="pitch-templates-save-confirm">{busy ? 'Saving…' : 'Save'}</button>
             </div>
           )}>
-          <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-axal-ink dark:text-gray-200">
+          <label className="flex flex-col gap-1.5 px-5 py-4 text-[12.5px] font-semibold text-axal-ink dark:text-gray-200">
             Name
             <input className={FIELD} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} data-testid="pitch-templates-save-name" />
           </label>
