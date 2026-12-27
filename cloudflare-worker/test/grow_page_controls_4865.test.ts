@@ -28,7 +28,7 @@ test.after(() => { test.mock.timers.reset(); removeMigratedDatabases(); });
 const CHANNELS = 'summarise:channels';
 const PRICING = 'draft:pricing_test';
 
-function fixture(opts: { output?: string; realQuote?: boolean; model?: (model: string) => any; duringRun?: (db: any) => void } = {}) {
+function fixture(opts: { output?: string; realQuote?: boolean; model?: (model: string) => any; guardUsage?: any; duringRun?: (db: any) => void } = {}) {
   const db = migratedDatabase();
   db.exec(`
     INSERT INTO founders(id,name,email) VALUES (101,'Synthetic Ada','ada@example.invalid'),(102,'Synthetic Bo','bo@example.invalid');
@@ -39,7 +39,7 @@ function fixture(opts: { output?: string; realQuote?: boolean; model?: (model: s
   const calls = { run: [] as any[], quote: [] as any[] };
   const quote = async (_env: any, input: any) => { calls.quote.push(input); return { ok: true, model: '@cf/meta/llama-3.1-8b-instruct-fp8', hold_microusd: 1200 }; };
   const run = async (_env: any, input: any) => { calls.run.push(input); opts.duringRun?.(db); return { ok: true, output: opts.output ?? 'Synthetic answer.', usageLogId: null, usage: { model: 'synthetic' } }; };
-  const env: any = { JWT_SECRET: SECRET, ENVIRONMENT: 'development', DB: d1Over(db), AI: withGuard({ run: opts.model ?? (async () => { throw new Error('no model call in tests'); }) }) };
+  const env: any = { JWT_SECRET: SECRET, ENVIRONMENT: 'development', DB: d1Over(db), AI: withGuard({ run: opts.model ?? (async () => { throw new Error('no model call in tests'); }) }, undefined, opts.guardUsage) };
   const app = new Hono<any>();
   app.onError((e: any, c: any) => c.json({ detail: e.message }, e.status ?? 500));
   app.route('/api/ai/rail/proposals', proposalRoutes);
@@ -213,7 +213,7 @@ test('a month, a day, a size word or a percentage does not make an invented figu
 });
 
 test('the run holds no more than the price shown, and says all it charged: its own and its safety checks\'', async () => {
-  const f = fixture({ realQuote: true, model: async () => ({ response: 'Newsletter brought 2 customers.', usage: { prompt_tokens: 300, completion_tokens: 20 } }) });
+  const f = fixture({ realQuote: true, guardUsage: { prompt_tokens: 40, completion_tokens: 2 }, model: async () => ({ response: 'Newsletter brought 2 customers.', usage: { prompt_tokens: 300, completion_tokens: 20 } }) });
   f.db.exec('INSERT INTO ai_topup_accounts(user_id,balance_microusd) VALUES (11,5000000)');
   f.channel(1, 41, 'Newsletter', 12000, 2); f.channel(2, 41, 'Podcast', 500);
   const q = await f.quoteFor(CHANNELS);
@@ -222,5 +222,7 @@ test('the run holds no more than the price shown, and says all it charged: its o
   assert.equal(r.done.proposals.length, 1, r.text);
   const held = f.db.prepare('SELECT included_microusd + topup_microusd AS held, actual_included_microusd + actual_topup_microusd AS charged FROM ai_budget_reservations').get() as any;
   assert.ok(held.held <= q.body.quote.hold_microusd, `held ${held.held}, shown ${q.body.quote.hold_microusd}`);
+  const own = (f.db.prepare('SELECT charged_microusd AS c FROM ai_usage_logs WHERE guard_for IS NULL').get() as any).c;
+  assert.ok(held.charged > own, 'the safety checks cost something here');
   assert.equal(r.done.charged_microusd, held.charged);
 });
