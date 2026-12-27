@@ -13,6 +13,9 @@
  * member route also uses: once only, atomically, the never-fill check, and
  * `decided_by_user_id`. A `proposal_decided` event follows.
  *
+ * A proposal asked for in a team room (#9283) is decided by the one person
+ * named there, checked in `decideRailAs` for both routes.
+ *
  * NEVER AN EMAIL, NEVER A NUMERIC USER ID: a person is `{ uid, name }`. A
  * cost or a count that cannot be read is `{ available: false }`, never 0.
  *
@@ -28,6 +31,7 @@ import { chargedFor } from './agentRun';
 import { disclaimerKeyForRole } from './disclaimers';
 import { moduleOf } from './catalogue';
 import { personaDto, personaOf } from './personas';
+import { SUPPORT_REFUSAL, askedInRoom, roomDecisionRefusal } from '../teamRoomRequests';
 import { NeverFillRefusal, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
 import { canManage, canRead, closedProjects, logEvent, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 
@@ -47,6 +51,8 @@ export type QueueItem = {
   payload: Record<string, unknown>;
   status: RailProposalStatus;
   can_decide: boolean;
+  /** #9283 part 2: asked for in a team room and this reader is not the person named to decide it: who is, or null when that account is gone. */
+  approver?: Person | null;
   // D4117: who the agent is (its persona); no job title reaches the client.
   agent: { uid: string; role_key: string; persona: ReturnType<typeof personaDto> | null; first_name: string | null; last_name: string | null };
   sponsor: Person | null;
@@ -100,6 +106,12 @@ async function toItem(env: Env, r: QueueRow, mayDecide = false): Promise<QueueIt
     decided_by: r.decider_uid ? { uid: r.decider_uid, name: r.decider_name ?? '' } : null,
     decided_at: r.decided_at,
   };
+}
+
+/** The item as this reader may act on it: a room's proposal is offered only to the person named there (`discard` alone may be open to others). */
+async function itemFor(env: Env, r: QueueRow, user: User, mayDecide: boolean): Promise<QueueItem> {
+  const named = r.status === 'proposed' && mayDecide ? await roomDecisionRefusal(env, r.uid, user.id, 'discard') : null;
+  return { ...(await toItem(env, r, mayDecide && !named)), ...(named ? { approver: named.approver } : {}) };
 }
 
 export type QueueFilter = { role?: string | null; module?: string | null; option?: string | null; status?: RailProposalStatus | null; cursor?: number | null; includeProjects?: boolean };
@@ -206,7 +218,7 @@ export async function queueList(env: Env, s: Scope, f: QueueFilter, user: User):
       grant = { read, manage: Boolean(read && scope && await canManage(env, scope, user)) };
       grants.set(key, grant);
     }
-    items.push(await toItem(env, row, grant.read && (grant.manage || row.sponsor_user_id === user.id)));
+    items.push(await itemFor(env, row, user, grant.read && (grant.manage || row.sponsor_user_id === user.id)));
   }
   return { items, next_cursor: rows.length > QUEUE_PAGE ? String(page[page.length - 1].id) : null };
 }
@@ -276,14 +288,15 @@ export async function queueItem(env: Env, user: User, uid: string): Promise<{ ok
   if (!r || !s) return missing();
   if (!(await canRead(env, s, user))) return no(403, 'not_member', 'Only the team can see its approvals.');
   if (await closedProposal(env, r, user)) return missing();
-  return { ok: true, item: await toItem(env, r, r.sponsor_user_id === user.id || await canManage(env, s, user)), inputs: inputsOf(r) };
+  return { ok: true, item: await itemFor(env, r, user, r.sponsor_user_id === user.id || await canManage(env, s, user)), inputs: inputsOf(r) };
 }
 
 /**
  * The press from the queue: the scope's manager or the agent's sponsor, once.
- * Throws `NeverFillRefusal` (from `decideRailAs`) for a field Eadwyn never fills.
+ * Throws `NeverFillRefusal` (from `decideRailAs`) for a field Eadwyn never fills. `support` says whether the press comes
+ * from a support session; it is asked only for a room's proposal, which only the named person may decide.
  */
-export async function queueDecide(env: Env, user: User, uid: string, decision: RailDecision, payload: Record<string, unknown> | null): Promise<{ ok: true; item: QueueItem } | QueueRefusal> {
+export async function queueDecide(env: Env, user: User, uid: string, decision: RailDecision, payload: Record<string, unknown> | null, support: () => Promise<boolean>): Promise<{ ok: true; item: QueueItem } | QueueRefusal> {
   const r = await rowByUid(env, uid);
   const s = r && await scopeOfAgent(env, agentPart(r));
   if (!r || !s) return missing();
@@ -292,6 +305,10 @@ export async function queueDecide(env: Env, user: User, uid: string, decision: R
   const sponsor = r.sponsor_user_id === user.id;
   if (!sponsor && !(await canManage(env, s, user))) return no(403, 'not_manager', 'Only the team’s editors, or the person who added this agent, can decide its proposals.');
   if (r.status !== 'proposed') return closed(env, r);
+  // #9283 part 2: asked for in a team room, it is decided by the person named there.
+  if (await askedInRoom(env, r.uid) && await support()) return no(403, SUPPORT_REFUSAL.code, SUPPORT_REFUSAL.message);
+  const named = await roomDecisionRefusal(env, r.uid, user.id, decision);
+  if (named) return no(403, named.code, named.message, { approver: named.approver });
   let decided: RailProposal | null;
   try {
     decided = await decideRailAs(env, { ownerId: r.user_id, deciderId: user.id }, r.uid, decision, payload);

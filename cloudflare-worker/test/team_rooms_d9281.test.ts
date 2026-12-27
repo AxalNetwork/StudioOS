@@ -42,7 +42,7 @@ function world() {
     ALTER TABLE users ADD COLUMN display_name TEXT;
     UPDATE users SET founder_id = ${FOUNDER}, name = 'Synthetic Owner' WHERE id = ${OWNER};
     UPDATE users SET name = 'Synthetic Leaver' WHERE id = ${LEAVER};
-    CREATE TABLE user_sessions (jti TEXT, user_id INTEGER, revoked_at TEXT, step_up_due_at TEXT, last_seen_at TEXT);
+    CREATE TABLE user_sessions (jti TEXT, user_id INTEGER, factor TEXT, revoked_at TEXT, step_up_due_at TEXT, last_seen_at TEXT);
     INSERT INTO user_sessions (jti, user_id) SELECT 'jti-' || id, id FROM users WHERE id <= 10;
     CREATE TABLE company_profiles (id INTEGER PRIMARY KEY, company_name TEXT, archived_at TEXT);
     INSERT INTO company_profiles (id, company_name) VALUES (${COMPANY}, 'Synthetic Holdings'), (99, 'Synthetic Elsewhere');
