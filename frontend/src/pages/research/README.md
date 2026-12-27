@@ -11,6 +11,7 @@ zones: one record each, reached from a zone's list.
 | `MyResearch.jsx` | D5157: `/research/projects`, My Research. The caller's Research Projects as cards (Active / Archived), the New research form (`?new=1&question=` opens it, prefilled) and the "No research yet" empty state. An unreadable list says so with Retry, never as empty; Restore runs on press. |
 | `ResearchProject.jsx` | D5157: the project workspace and its Overview, Evidence, Findings, Comparisons and Brief tabs. Archive through Scope → Review → Result. |
 | `study/` | D7729: the project's sixth tab, Study — the market study's frame, its section loader and its sections (`study/README.md` gives the rule for adding one). |
+| `packet/` | D10613: decision packets, the reviewer's and recipient's page and the producer's desk (`packet/README.md`). |
 | `ProjectBrief.jsx` | D5157-p4: the member-written RS-09 brief, eight sections with independent review flags, a versioned save and archived read-only state. |
 | `researchProjects.js` | The readings those two pages and RS-01's Recent research projects share: status words, counts where zero is a recorded zero and a missing count is Not recorded, evidence rows and origin, the form's checks and body, and the archive scope. |
 | `researchStates.js` | D3701 (Research v2): the words, tones and glyphs for a document's index state, whether Ask may cite it (read only from the Worker's `in_ask`), a Failed or Unsupported row's reason and next step, and Ask's seven response states. Unknown is Not recorded. |

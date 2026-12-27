@@ -81,6 +81,14 @@ const LEGACY_ROWS = [
   '/incorporate/cofounder-agreement', '/spinout-lab/83b', '/perks',
 ];
 
+/**
+ * Consoles placed since the map was drawn that were never a legacy row, each
+ * by a named decision. Pinned by value, like UNPLACED: a new one is a decision
+ * written here. D6701 (#6701, owner decision 6): the formation console, under
+ * Programs with no HQ row of its own.
+ */
+const PLACED_SINCE = ['/admin/formation'];
+
 /** The tab values, read out of the redirect map itself rather than assumed. */
 const LEFT_FOR_HQ = ['integration-keys', 'github'];
 const TABS = Object.keys(ADMIN_TAB_MOVES).filter((t) => !LEFT_FOR_HQ.includes(t));
@@ -133,7 +141,7 @@ test('the question is the size it was measured at', () => {
   assert.ok(ROUTES.size >= 300, `App.jsx parsed to ${ROUTES.size} routes — the route reader is broken`);
   // The floor, so an empty map cannot pass: rows + tabs + X, minus the
   // recorded exceptions.
-  const expected = LEGACY_ROWS.length + TABS.length + 1 - UNPLACED.length;
+  const expected = LEGACY_ROWS.length + PLACED_SINCE.length + TABS.length + 1 - UNPLACED.length;
   assert.equal(ADMIN_PLACEMENT.length, expected,
     `the map holds ${ADMIN_PLACEMENT.length} entries; the question has ${expected}`);
 });
@@ -147,7 +155,7 @@ test('every legacy row, every tab and X has exactly one placement, or a recorded
     assert.ok(!byKey(u.key), `${u.key} is both placed and on the exception list`);
   }
   const missing = [];
-  for (const route of LEGACY_ROWS) if (!entryFor(route)) missing.push(route);
+  for (const route of [...LEGACY_ROWS, ...PLACED_SINCE]) if (!entryFor(route)) missing.push(route);
   for (const value of TABS) if (!byKey(`tab:${value}`)) missing.push(`/admin?tab=${value}`);
   if (!byKey('/admin/x')) missing.push('/admin/x');
   assert.deepEqual(missing, [], 'these legacy consoles have no placement on the map and no recorded exception');
@@ -159,7 +167,7 @@ test('nothing is placed twice, and nothing outside the legacy set is placed at a
   const routes = ADMIN_PLACEMENT.map((e) => e.route);
   const dupRoute = routes.filter((r, i) => routes.indexOf(r) !== i);
   assert.deepEqual(dupRoute, [], 'these routes are placed under two keys');
-  const universe = new Set([...LEGACY_ROWS, '/admin/x', ...TABS.map((t) => `tab:${t}`)]);
+  const universe = new Set([...LEGACY_ROWS, ...PLACED_SINCE, '/admin/x', ...TABS.map((t) => `tab:${t}`)]);
   const stray = KEYS.filter((k) => !universe.has(k));
   assert.deepEqual(stray, [], 'these entries answer for a console that was never a legacy row or tab');
   for (const e of ADMIN_PLACEMENT) {

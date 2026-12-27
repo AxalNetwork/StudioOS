@@ -163,7 +163,7 @@ async function fetchTokenInfo(accessToken: string): Promise<HubSpotTokenInfo> {
  * Concurrency: HubSpot's refresh tokens are single-use. If two requests on
  * the same isolate (or two isolates) both detect expiry simultaneously and
  * race, one of them will burn the refresh token before the other completes
- * — bricking the integration. We serialize via a short KV lease keyed off
+ * — bricking the integration. We serialize via a short lease keyed off
  * the integration row UID; losers spin briefly and re-read the freshly
  * persisted blob from D1.
  */
@@ -196,9 +196,9 @@ export async function getActiveAccessToken(env: Env, row: IntegrationRow): Promi
   const live = isLive(creds);
   if (live) return live;
 
-  // Acquire short KV lease so concurrent refreshes serialize. KV has eventual
-  // consistency, so the lease is best-effort; we additionally re-check the
-  // DB after acquiring and after the wait loop.
+  // Acquire a short lease so concurrent refreshes serialize. It ends after 60
+  // seconds whatever its holder is doing, so we additionally re-check the DB
+  // after acquiring and after the wait loop.
   const { acquired, release } = await acquireRefreshLease(env, 'hubspot', row.uid);
 
   if (!acquired) {

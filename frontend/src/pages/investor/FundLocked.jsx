@@ -15,13 +15,15 @@
 import { Link } from 'react-router-dom';
 import { LockKeyhole } from 'lucide-react';
 import { CONTACT_CAPTION, TALK_TO_AXAL, lockedCopy } from './fundLockedModel';
+import { FundCrossLine, useFundArrival } from '../../workspaces/FundOwnership';
 import './fundLocked.css';
 
 export default function FundLocked({ zone = 'overview', need = 'institutional' }) {
   const copy = lockedCopy({ zone, need });
+  const root = useFundArrival();
   return (
-    <main className="fl-locked" data-testid="investor-fund-locked" data-zone={zone} data-need={need} aria-labelledby="fund-locked-title">
-      <div className="fl-crumb" data-testid="fund-locked-crumb">Fund <span aria-hidden="true">›</span> <b>{copy.label}</b></div>
+    <main ref={root} className="fl-locked" data-testid="investor-fund-locked" data-zone={zone} data-need={need} aria-labelledby="fund-locked-title">
+      <div className="fl-crumb" data-testid="fund-locked-crumb">{copy.section} <span aria-hidden="true">›</span> <b>{copy.label}</b></div>
       <section className="fl-card">
         <div className="fl-head">
           <span className="fl-lock" aria-hidden="true"><LockKeyhole size={18} /></span>
@@ -41,6 +43,8 @@ export default function FundLocked({ zone = 'overview', need = 'institutional' }
           <Link to={copy.href} className="fl-btn" data-testid="button-talk-to-axal" aria-describedby="fund-locked-caption">{TALK_TO_AXAL}</Link>
           <span className="fl-cap" id="fund-locked-caption">{CONTACT_CAPTION}</span>
         </div>
+        {/* D8683: an LP who runs no fund is pointed back to their own seat. */}
+        <FundCrossLine from="own" className="m-0" />
         {copy.notes.map((note) => <p className="fl-note" key={note}>{note}</p>)}
       </section>
     </main>
