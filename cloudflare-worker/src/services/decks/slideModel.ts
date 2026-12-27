@@ -543,6 +543,25 @@ export function chromeOf(v: any): { page_number: boolean; footer_text: string | 
   return out.page_number || out.footer_text || out.logo_corner || out.confidential ? out : null;
 }
 
+/** D8770-p5 (#8770): the template a kept theme came from. Said in the editor's Theme sheet; never drawn on a card. */
+export type ThemeOrigin = { template_uid: string; name: string; kept_at: string };
+const TEMPLATE_UID = /^tpl_[A-Za-z0-9_-]{1,80}$/;
+export function themeOriginOf(v: any): ThemeOrigin | null {
+  if (!v || typeof v !== 'object') return null;
+  const name = str(v.name, 80);
+  if (typeof v.template_uid !== 'string' || !TEMPLATE_UID.test(v.template_uid) || !name) return null;
+  if (typeof v.kept_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(v.kept_at) || !Number.isFinite(Date.parse(v.kept_at))) return null;
+  return { template_uid: v.template_uid, name, kept_at: new Date(v.kept_at).toISOString() };
+}
+
+/** A theme without where it came from: what a reader outside the venture, a new template and the content hash get. */
+export function withoutOrigin(theme: any): any {
+  if (!theme || typeof theme !== 'object' || !('origin' in theme)) return theme;
+  const { origin, ...rest } = theme;
+  void origin;
+  return rest;
+}
+
 /** The deck's theme (PD8), or null for the default (the brand kit, no deck background). */
 export function sanitizeTheme(v: any, url: UrlGuard): Record<string, unknown> & { kind: string; background: Background | null; aspect?: '4:3'; compliance_fls?: false; confidential?: false } | null {
   if (!v || typeof v !== 'object') return null;
@@ -567,6 +586,9 @@ export function sanitizeTheme(v: any, url: UrlGuard): Record<string, unknown> & 
   if (typeof v.lang === 'string' && LANG.test(v.lang)) out.lang = v.lang;
   const dir = oneOf(v.dir, DIRS);
   if (dir) out.dir = dir;
+  // D8770-p5 (#8770): kept only when whole, so a theme with no template hashes and reads as it did.
+  const origin = themeOriginOf(v.origin);
+  if (origin) out.origin = origin;
   return out;
 }
 
@@ -632,9 +654,10 @@ export function modelProblems(slides: unknown, url: UrlGuard): string[] {
   return out;
 }
 
-/** SHA-256 of a version's slides and theme, lowercase hex: two versions with the same hash read the same. */
+/** SHA-256 of a version's slides and theme, lowercase hex: two versions with the same hash read the same.
+ *  Where the theme came from is not hashed (D8770-p5): it changes nothing a reader sees. */
 export async function contentHash(slides: unknown, theme: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify({ slides, theme: theme ?? null }));
+  const bytes = new TextEncoder().encode(JSON.stringify({ slides, theme: withoutOrigin(theme) ?? null }));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, (x) => x.toString(16).padStart(2, '0')).join('');
 }
