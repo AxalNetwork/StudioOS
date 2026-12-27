@@ -19,7 +19,8 @@ import { runByUid } from '../src/agents/engine.ts';
 import { agentRun, type AgentRunInput } from '../src/services/agents/agentRun.ts';
 import { roleOf } from '../src/services/agents/catalogue.ts';
 import { checkRules } from '../src/services/agents/rulebook.ts';
-import { READERS } from '../src/services/agents/reads.ts';
+import { READERS, readOne } from '../src/services/agents/reads.ts';
+import { loadScope } from '../src/services/agents/teams.ts';
 import { readLibrarySkill } from '../src/services/agents/skillLibrarySeed.ts';
 import engineRoutes, { __setEngineRouteDeps } from '../src/routes/agent_engine.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -261,6 +262,14 @@ export function journeyWorld(j: Journey, o: { readers?: typeof READERS } = {}) {
     if (!b.ok) throw new Error(b.refusal);
     return blocksOf(b.prompt);
   };
+  /** What each source's own rule answers the sponsor now, asked directly: since D10503 the loop refuses before any reader runs. */
+  const sourcesNow = async () => {
+    const scope = (await loadScope(w.env, 'project', String(PROJECT)))!;
+    const document = j.document ? `data_room_file:${FILE}` : null;
+    const out: Record<string, any> = {};
+    for (const key of reads) out[key] = (await readOne(w.env, key, { scope, agent: agent(), projectId: PROJECT, document }, o.readers ?? READERS)).data;
+    return out;
+  };
 
   // Every stored row, so a case can ask what a run wrote anywhere.
   const tables = (w.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as any[]).map((t) => t.name as string);
@@ -274,7 +283,7 @@ export function journeyWorld(j: Journey, o: { readers?: typeof READERS } = {}) {
   const count = (sql: string) => Number((w.db.prepare(sql).get() as any).n);
 
   return {
-    w, reads, inputs, start, call, drive, contextNow, stored, byHand, count,
+    w, reads, inputs, start, call, drive, contextNow, sourcesNow, stored, byHand, count,
     run: (uid: string) => w.db.prepare('SELECT * FROM agent_task_runs WHERE uid = ?').get(uid) as any,
     task, agent,
     close: () => { __setEngineRouteDeps(null); w.close(); },
