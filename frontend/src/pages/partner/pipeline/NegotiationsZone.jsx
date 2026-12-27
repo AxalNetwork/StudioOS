@@ -12,7 +12,7 @@ import NegotiationTermsSheet, {
 } from './NegotiationTermsSheet';
 import OpportunitySheet from './OpportunitySheet';
 import LaneLimitsSheet from './LaneLimitsSheet';
-import { laneLimitChange, laneLimitSummary, readLaneLimit } from './negotiationLaneLimits';
+import { laneLimitChange, laneLimitChoice, laneLimitSummary, readLaneLimit } from './negotiationLaneLimits';
 import { partnerZoneActions } from '../../../workspaces/partnerZoneActions';
 import { partnerZoneFilters } from '../../../workspaces/partnerZoneFilters';
 import ZoneToolbar from '../../../workspaces/ZoneToolbar';
@@ -165,8 +165,8 @@ function BoardCard({ row, laneIndex, onOpen, onMove, busy, note, openRef, phone 
   );
 }
 
-/** PP05m: the stages as one radio group, arrows moving between them. */
-function StageSelector({ counts, value, onChange }) {
+/** PP05m: the stages as one radio group, arrows moving between them. PP-14: each with its count against the firm limit. */
+function StageSelector({ choices, value, onChange }) {
   const refs = useRef({});
   const onKeyDown = (e) => {
     const i = LANES.findIndex(([k]) => k === value);
@@ -186,6 +186,7 @@ function StageSelector({ counts, value, onChange }) {
       className="grid grid-cols-4 gap-0.5 rounded-[9px] border border-axal-hairline bg-axal-ground p-[3px] dark:border-gray-700 dark:bg-gray-900">
       {LANES.map(([key, label]) => {
         const on = key === value;
+        const { text, label: counted, mark } = choices[key];
         return (
           <button
             key={key}
@@ -193,16 +194,19 @@ function StageSelector({ counts, value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            aria-label={counts[key] == null ? `${label}, count unavailable` : `${label}, ${counts[key]}`}
+            aria-label={`${label}, ${counted}`}
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(key)}
-            className={`min-h-[44px] rounded-[7px] px-1 text-[11.5px] ${
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-px rounded-[7px] px-0.5 text-[11.5px] ${
               on
                 ? 'bg-white font-bold text-axal-ink shadow-[0_0_0_1px_#e4e4e7] dark:bg-gray-800 dark:text-gray-100 dark:shadow-[0_0_0_1px_#374151]'
                 : 'font-semibold text-axal-muted dark:text-gray-400'
             }`}
           >
-            {SHORT[key]} {counts[key] ?? ''}
+            <span>{SHORT[key]}</span>{' '}
+            <span className={`font-mono text-[11px] ${mark === 'Over' ? 'text-amber-800 dark:text-amber-300' : ''}`}>
+              {text}{mark ? ` ${mark === 'Over' ? '▲' : '■'}` : ''}
+            </span>
           </button>
         );
       })}
@@ -340,7 +344,7 @@ function NegotiationsForCompany({ company, oversight }) {
       cards: visible.filter((r) => r.negotiation.stage === key),
     };
   });
-  const counts = Object.fromEntries(lanes.map((lane) => [lane.key, lane.count]));
+  const choices = Object.fromEntries(lanes.map((lane) => [lane.key, laneLimitChoice(lane.count, lane.limit, scope)]));
   const shownStage = phoneStage || (lanes.find((l) => l.cards.length) || lanes[0]).key;
 
   const sheetRow = sheetFor == null ? null : items.find((r) => r.quote_id === sheetFor) || null;
@@ -484,7 +488,7 @@ function NegotiationsForCompany({ company, oversight }) {
         )}
         {phone ? (
           <section aria-label="Negotiations by stage" data-testid="negotiation-stage-list" className="space-y-3">
-            <StageSelector counts={counts} value={shownStage} onChange={setPhoneStage} />
+            <StageSelector choices={choices} value={shownStage} onChange={setPhoneStage} />
             {(() => {
               const lane = lanes.find((l) => l.key === shownStage);
               return (

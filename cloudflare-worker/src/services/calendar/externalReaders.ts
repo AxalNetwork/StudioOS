@@ -48,16 +48,17 @@ export class NoSource extends Error { constructor() { super('no_source'); } }
  * account's own problem without naming an event, an address or a provider body. Every value is a fixed word.
  *
  *   scope_missing    the stored grant names no calendar scope
- *   refresh_refused  the saved refresh token would not exchange
+ *   refresh_refused  the provider refused the saved refresh token (its outage, limit or silence keeps its own reason)
  *   http_4xx         the provider refused the request (not 401, 403 or 429, which are their own codes)
  *   http_5xx         the provider itself failed
  *   rate_limited     429
  *   timeout          no answer inside the read's own deadline
  *   network          the request did not complete
- *   bad_body         the answer was not the JSON object the reader expects
+ *   redirected       the provider answered with a redirect, which is never followed with a member's token
+ *   bad_body         the answer was not the JSON object and list the reader expects
  */
 export type ExternalReadReason =
-  | 'scope_missing' | 'refresh_refused' | 'http_4xx' | 'http_5xx' | 'rate_limited' | 'timeout' | 'network' | 'bad_body';
+  | 'scope_missing' | 'refresh_refused' | 'http_4xx' | 'http_5xx' | 'rate_limited' | 'timeout' | 'network' | 'redirected' | 'bad_body';
 
 /** A source that failed, with the code the page shows and the reason support reads. */
 export class ExternalReadError extends Error {
@@ -95,12 +96,32 @@ async function storedToken(env: Env, provider: ExternalProvider, userId: number)
   let access: string;
   try {
     access = provider === 'google' ? await refreshGoogleAccessToken(env, stored.raw) : await refreshMicrosoftAccessTokenFor(env, userId, stored);
-  } catch {
-    throw new ExternalReadError('reconnect', 'refresh_refused');
-  }
+  } catch (e) { throw refreshFailure(e); }
+  if (typeof access !== 'string' || !access) throw new ExternalReadError('unreadable', 'bad_body');
   // #9028: the Microsoft refresh stores a rotated token and rolls a plaintext row forward itself.
   if (provider === 'google' && stored.wasPlaintext) await reencryptRefreshTokenExport(env, table, userId, stored.raw);
   return { access, address: row.address ?? null };
+}
+
+/** The statuses `fetch` treats as a redirect. */
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** Google answers a quota with 403 and one of these words, not always with 429. */
+const GOOGLE_BUSY = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded']);
+const timedOut = (e: unknown) => ['TimeoutError', 'DeadlineExceeded'].includes((e as Error)?.name) || /timed? ?out/i.test(String((e as Error)?.message || ''));
+
+/**
+ * Why a refresh did not give a token (D5202 part 3). Only a refusal asks the member to reconnect: when the provider's
+ * token endpoint is down, busy or unreachable the grant is untouched and reconnecting would change nothing.
+ */
+function refreshFailure(e: unknown): ExternalReadError {
+  const status = Number(/^refresh_failed:(\d+)$/.exec(String((e as Error)?.message || ''))?.[1] ?? 0);
+  if (REDIRECTS.has(status)) return new ExternalReadError('unreadable', 'redirected');
+  if (status === 429) return new ExternalReadError('rate_limited', 'rate_limited');
+  if (status >= 500) return new ExternalReadError('unreadable', 'http_5xx');
+  if (status) return new ExternalReadError('reconnect', 'refresh_refused');
+  if (/_oauth_unavailable$/.test(String((e as Error)?.message || ''))) return new ExternalReadError('reconnect', 'refresh_refused');
+  if (e instanceof SyntaxError) return new ExternalReadError('unreadable', 'bad_body');
+  return new ExternalReadError('unreadable', timedOut(e) ? 'timeout' : 'network');
 }
 
 function failure(status: number): ExternalReadError {
@@ -111,16 +132,31 @@ function failure(status: number): ExternalReadError {
 
 async function getJson(fetcher: typeof fetch, url: string, headers: Record<string, string>): Promise<any> {
   let res: Response;
-  try { res = await fetcher(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(READ_TIMEOUT_MS), headers }); }
+  // `manual`, never `error`: at this Worker's compatibility date the runtime refuses `redirect: 'error'` before it
+  // sends anything, so every read failed as `network` (D5202 part 2). A redirect is refused below instead.
+  try { res = await fetcher(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(READ_TIMEOUT_MS), headers }); }
   catch (e) {
     // D5202: a deadline that ran out and a request that never completed are different things to support.
-    const timedOut = (e as Error)?.name === 'TimeoutError' || /timed? ?out/i.test(String((e as Error)?.message || ''));
-    throw new ExternalReadError('unreadable', timedOut ? 'timeout' : 'network');
+    throw new ExternalReadError('unreadable', timedOut(e) ? 'timeout' : 'network');
+  }
+  if (REDIRECTS.has(res.status)) throw new ExternalReadError('unreadable', 'redirected');
+  if (res.status === 403) {
+    // Only the fixed words above are looked for; nothing of the body is kept or logged.
+    const refused: any = await res.json().catch(() => null);
+    const reasons = Array.isArray(refused?.error?.errors) ? refused.error.errors : [];
+    if (reasons.some((e: any) => GOOGLE_BUSY.has(e?.reason))) throw new ExternalReadError('rate_limited', 'rate_limited');
   }
   if (!res.ok) throw failure(res.status);
   const body: any = await res.json().catch(() => null);
-  if (!body || typeof body !== 'object') throw new ExternalReadError('unreadable', 'bad_body');
+  // An error object with a 200 is not an empty calendar.
+  if (!body || typeof body !== 'object' || Array.isArray(body) || body.error) throw new ExternalReadError('unreadable', 'bad_body');
   return body;
+}
+
+/** The page's list. A body that carries something else is unreadable, never "no events". */
+function listOf(value: unknown): any[] {
+  if (!Array.isArray(value)) throw new ExternalReadError('unreadable', 'bad_body');
+  return value;
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? v : null);
@@ -181,7 +217,8 @@ export async function googleEvents(env: Env, userId: number, fromIso: string, to
       ...(pageToken ? { pageToken } : {}),
     }).toString();
     const body = await getJson(fetcher, url.toString(), { Authorization: `Bearer ${tok.access}` });
-    for (const e of Array.isArray(body.items) ? body.items : []) {
+    // Asked for chosen fields only, Google may leave an empty list out. Graph always sends `value`.
+    for (const e of listOf(body.items ?? [])) {
       if (e?.status === 'cancelled') continue;
       const id = str(e?.id, 1024);
       const start = isoOf(e?.start?.dateTime ?? e?.start?.date);
@@ -216,7 +253,7 @@ export async function microsoftEvents(env: Env, userId: number, fromIso: string,
   let next: string | null = first.toString();
   for (let page = 0; page < MAX_PAGES && next; page += 1) {
     const body = await getJson(fetcher, next, { Authorization: `Bearer ${tok.access}`, Prefer: 'outlook.timezone="UTC"' });
-    for (const e of Array.isArray(body.value) ? body.value : []) {
+    for (const e of listOf(body.value)) {
       if (e?.isCancelled === true) continue;
       const id = str(e?.id, 1024);
       const start = isoOf(e?.start?.dateTime);
@@ -232,8 +269,9 @@ export async function microsoftEvents(env: Env, userId: number, fromIso: string,
       }));
     }
     const link = str(body['@odata.nextLink'], 4096);
-    // Only Graph itself: a next link anywhere else is not followed.
+    // Only Graph itself: a next link anywhere else is not followed, and the read then says it is not complete.
     next = link && link.startsWith('https://graph.microsoft.com/') ? link : null;
+    if (body['@odata.nextLink'] && !next) out.truncated = true;
   }
   if (next) out.truncated = true;
   return out;

@@ -10,7 +10,7 @@
  *
  * A WorkIntent is DERIVED, never stored: it reads #5617's atomic claim ref (`refs/heads/claim/<issue>`, D5617), the
  * issue's STATUS comments and labels (AGENTS.md's fallback claim) and the claimant's open PRs. There is no second
- * claim store and no override store; #5618's fenced lease lives behind the Merge Control owner token and is not read.
+ * claim store and no override store; #5618's fenced lease is joined by `leaseRead.mjs` (part 9), read-only.
  * Each intent carries a D5579 `WorkItem` projection; a WorkItem field the claim does not record is `null`.
  *
  * Predicted paths, first source that has any: the claim (v1 records none) → the linked open PRs' changed paths →
@@ -20,7 +20,7 @@
  *   serialize   a critical path (part 1's CRITICAL, or an altering migration) or an exclusive resource: a shared
  *               migration file or stamp, a schema or contract path, or a release pointer
  *   wait        overlapping hunks, a shared dependency path (hub, manifest, API, baseline, generated) or an open
- *               dependency issue
+ *               dependency issue, or a live #5618 lease held by another slot (part 9)
  *   coordinate  a shared path with disjoint or unknown hunks, a predicted shared path, the same module, or a
  *               dependency whose state was not read
  *   proceed     none of these
@@ -268,7 +268,7 @@ export function deriveIntents({ records = [], prs = [], knownSlots = null, isAnc
       base: { ...base, ageHours, onMain, stale: base.sha ? Boolean(staleWhy) : null, ...(staleWhy ? { staleReason: staleWhy } : {}) },
       issueState: rec.issueRow?.state ?? null,
       prs: link.prs, paths, pathsSource, dependsOn: deps,
-      lease: { status: 'not read', reason: 'the #5618 lease is read only with the Merge Control owner token' },
+      lease: { status: 'not read', reason: 'the #5618 lease was not read' },
       override: null,
       workItem: {
         id: `issue:${rec.issue}`, scope: null, deliverableAssetId: null,
@@ -354,6 +354,7 @@ export function recommend(intents, { prs = [], overlaps = [] } = {}) {
       } else best = pathAction(intent.paths, party.paths);
       if (best.action !== 'proceed') reasons.push({ action: best.action, with: party.label, rule: best.rule, path: best.path });
     }
+    if (intent.lease?.status === 'fenced') reasons.push({ action: 'wait', with: intent.lease.holderSlot, rule: `holds the live #5618 lease (fence ${intent.lease.fence})`, path: null });
     for (const d of intent.dependsOn) {
       if (d.state === 'open') reasons.push({ action: 'wait', with: `#${d.issue}`, rule: 'depends on an open issue', path: null });
       else if (d.state !== 'closed') reasons.push({ action: 'coordinate', with: `#${d.issue}`, rule: 'dependency state not read', path: null });
@@ -368,6 +369,8 @@ export function recommend(intents, { prs = [], overlaps = [] } = {}) {
 export const unreadableWork = reason => ({ status: 'unreadable', reason, partial: true, intents: [], refused: [], notes: [] });
 
 const short = sha => SHA.test(sha ?? '') ? sha.slice(0, 7) : null;
+/** Lease states worth a word per claim. One reason that covers every claim is said once, under the list. */
+const LEASE_SHOWN = new Set(['none', 'expired', 'held', 'fenced']);
 function intentLine(i) {
   const reg = i.registration;
   const who = `${escape(i.holder.slot)}${i.holder.agent ? ` · ${escape(i.holder.agent)}` : ''}`;
@@ -377,11 +380,13 @@ function intentLine(i) {
   const base = b.sha ? `base ${short(b.sha)}${b.ageHours !== null ? ` (${b.ageHours} h)` : ''}${b.stale ? ` **stale**: ${escape(b.staleReason)}` : ''}` : `base not recorded`;
   const prs = i.prs.length ? `PR ${i.prs.map(n => `#${n}`).join(', ')}` : 'no PR';
   const paths = i.pathsSource === 'not recorded' ? 'paths not recorded' : `${i.paths.length} path(s) from ${i.pathsSource === 'pr' ? 'the PR' : 'STATUS files'}`;
+  const l = i.lease;
+  const lease = l && LEASE_SHOWN.has(l.status) ? ` · lease ${l.status} (${escape(l.reason)}${l.fence ? `; fence ${l.fence}, expires ${l.expiresAt}` : ''})` : '';
   const rec = i.recommendation;
   const why = rec?.reasons?.length ? ': ' + rec.reasons.slice(0, 5).map(r => `${r.action} with ${escape(r.with)} (${escape(r.rule)}${r.path ? ` on ${escape(r.path)}` : ''})`).join('; ')
     + (rec.reasons.length > 5 ? `; and ${rec.reasons.length - 5} more` : '') : '';
   const own = i.notes.length ? ` — ${i.notes.map(escape).join('; ')}` : '';
-  return `- #${i.issue} · ${who} · ${src} · ${base} · ${prs} · ${paths} → **${rec?.action ?? 'proceed'}**${why}${own}`;
+  return `- #${i.issue} · ${who} · ${src} · ${base} · ${prs} · ${paths}${lease} → **${rec?.action ?? 'proceed'}**${why}${own}`;
 }
 
 /** The "Work in flight" section of the #5600 summary. Every string from a claim, comment, label or path is escaped. */
@@ -391,7 +396,8 @@ export function workInFlightText(work) {
   const body = work.intents.length ? work.intents.map(intentLine).join('\n') : 'No claimed work found.';
   const refused = work.refused.length ? '\n\nRefused:\n' + work.refused.map(r => `- ${escape(r)}`).join('\n') : '';
   const notes = work.notes.length ? '\n\nNotes:\n' + work.notes.map(n => `- ${escape(n)}`).join('\n') : '';
-  return `${head}${body}${refused}${notes}\n\nSoft recommendations from the claims (D5617) and open PRs; #5618 leases are not read and nothing is blocked.`;
+  const leases = work.leases?.status === 'read' ? `#5618 leases read at ${work.leases.at}` : `#5618 leases ${escape(work.leases?.status ?? 'not read')}${work.leases?.reason ? `: ${escape(work.leases.reason)}` : ''}`;
+  return `${head}${body}${refused}${notes}\n\nSoft recommendations from the claims (D5617) and open PRs; nothing is blocked. ${leases}.`;
 }
 
 // ── Venture namespaces (D8078, #8078) ─────────────────────────────────────────────────────────────────────────────

@@ -3,8 +3,9 @@
  *
  * Pipeline (all Cloudflare-native, no paid third-party APIs):
  *   1. Seed candidates from known competitors + startup context.
- *   2. Expand candidates with Workers AI (keyword/category reasoning).
- *   3. Optionally crawl each candidate's public site via the in-house
+ *   2. Expand candidates with Workers AI (keyword/category reasoning), and settle
+ *      each name on a directory record (D7836). A name with none is a lead.
+ *   3. Optionally crawl each resolved candidate's recorded site via the in-house
  *      webFetch pipeline (depth-gated) to gather real signal text.
  *   4. Heuristic relevance scoring (industry / ICP / geo / problem / signal).
  *   5. Workers AI synthesis of the structured, editable report.
@@ -17,7 +18,7 @@ import { run as aiRun, type RailContext } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
 import { untrustedBlock, withUntrustedRule, withoutUnrecordedLinks } from './ai/untrusted';
 import { fetchPage, pagesForDomain, normalizeUrl, type FetchedPage } from './webFetch';
-import { hostOf, nameKey } from './competitorDirectoryLink';
+import { hostOf, nameKey, resolveNames, type DirectoryRecord, type NameResolution, type Resolution, type SiteOrigin } from './competitorDirectoryLink';
 
 /**
  * D778 part 9 (#2103): the fallback for these runs, for a client that sent no
@@ -126,6 +127,39 @@ export interface Candidate {
   };
   origin: 'known' | 'discovered' | 'manual';
   position: number;
+  /** D7836: the resolved directory record, how it was resolved, and where the site came from. Absent is "not checked". */
+  directory_uid?: string | null;
+  directory_resolution?: Resolution | null;
+  site_origin?: SiteOrigin | null;
+}
+
+/** D7836: what would turn a lead into a competitor. The words are in `LEAD_NEEDS`. */
+export type LeadNeeds = 'record_or_site' | 'one_record' | 'site' | 'readable_page' | 'run_again';
+
+export const LEAD_NEEDS: Record<LeadNeeds, string> = {
+  record_or_site: 'No directory company has this name. Pick the company, or type its site.',
+  one_record: 'More than one directory company has this name. Pick the right one, or type its site.',
+  site: 'No site is on record for this name. Type its site.',
+  readable_page: 'Nothing on its site could be read. Type a site that opens, or pick another record.',
+  run_again: 'The company directory could not be read. Rerun discovery, or type its site.',
+};
+
+/**
+ * D7836: a name a run returned that is not a competitor: `unresolved` (no directory record, or more than one) or
+ * `nothing_read` (a record, and no page of its site could be read). It carries no finding, summary or score, and
+ * `suggested_domain` is the model's suggestion, never fetched.
+ */
+export interface Lead {
+  id: string;
+  name: string;
+  state: 'unresolved' | 'nothing_read';
+  directory_uid: string | null;
+  directory_resolution: Resolution | null;
+  needs: LeadNeeds;
+  suggested_domain: string | null;
+  category: 'direct' | 'adjacent';
+  origin: 'known' | 'discovered';
+  position: number;
 }
 
 export interface SourceRecord {
@@ -172,6 +206,8 @@ export interface AnalysisResult {
   sources: SourceRecord[];
   signals: SignalRecord[];
   output: AnalysisOutput;
+  /** D7836: the names that are not competitors. Absent on a result stored before it. */
+  leads?: Lead[];
 }
 
 const MAX_CANDIDATES = 10;
@@ -261,14 +297,6 @@ function splitList(s?: string): string[] {
     .split(/[,;\n]/)
     .map((x) => x.trim())
     .filter(Boolean);
-}
-
-function guessDomain(name: string): string | null {
-  const slug = name
-    .toLowerCase()
-    .replace(/\b(inc|llc|ltd|co|corp|technologies|labs|software|app)\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
-  return slug ? `${slug}.com` : null;
 }
 
 function keywordScore(haystack: string, needles: string[]): number {
@@ -695,6 +723,11 @@ function normalizePairs<K extends string>(
 /**
  * Run the full pipeline for a set of inputs. Every model call in it (discovery,
  * each crawl's positioning, the synthesis) logs the one `rail` the press named.
+ *
+ * D7836: each name is settled on a directory record before anything is read. A site is the record's own; none is built
+ * from a name, and one a model suggests is kept on the lead and not fetched. A name with no one record, and a record
+ * with nothing read, are leads. `opts.directory` is the Companies rule for the member who pressed (`admitsCompanies`):
+ * without it the directory is not read, so every name is a lead and no directory fact shapes the run.
  */
 export async function runCompetitorAnalysis(
   env: Env,
@@ -702,28 +735,39 @@ export async function runCompetitorAnalysis(
   analysisId: string,
   inputs: AnalysisInputs,
   rail: RailContext = fallbackRail(COMPANIES_OPTIONS.analyze, analysisId),
+  opts: { directory?: boolean } = {},
 ): Promise<AnalysisResult> {
   const depth: 'quick' | 'deep' = inputs.depth === 'deep' ? 'deep' : 'quick';
   // D7175 part 2: each step's time, for "What the run did".
   const steps: RunStep[] = [{ step: 'search', at: new Date().toISOString() }];
   // D7175: self-match protection: the subject is never its own competitor,
   // whether the model found it or it was typed as a known competitor.
-  const raw = (await discoverCandidates(env, userId, inputs, rail))
-    .filter((r) => !isSubjectMatch(inputs.subject, { name: r.name, domain: r.domain || guessDomain(r.name) }));
+  const named = (await discoverCandidates(env, userId, inputs, rail))
+    .filter((r) => !isSubjectMatch(inputs.subject, { name: r.name, domain: r.domain }));
+  // D7836: a name that settles on the subject's record is the subject too; two names of one record are one company.
+  const settled: NameResolution[] = opts.directory ? await resolveNames(env.DB, named.map((r) => ({ name: r.name }))) : named.map(() => ({ state: 'none' }));
+  const seenUids = new Set<string>();
+  const raw = named.map((r, i) => ({ r, identity: settled[i] })).filter(({ identity }) => {
+    if (identity.state !== 'resolved') return true;
+    const { uid: recordUid, name, site } = identity.record;
+    if (recordUid === inputs.subject?.uid || isSubjectMatch(inputs.subject, { name, domain: site?.host }) || seenUids.has(recordUid)) return false;
+    seenUids.add(recordUid);
+    return true;
+  });
 
   steps.push({ step: 'discovery', at: new Date().toISOString(), companies: raw.length });
 
   const sources: SourceRecord[] = [];
   const signals: SignalRecord[] = [];
 
-  const candidates: Candidate[] = raw.map((r, i) => {
-    const domain = r.domain || guessDomain(r.name);
+  const built: Candidate[] = raw.map(({ r, identity }, i) => {
+    const site = identity.state === 'resolved' ? identity.record.site : null;
     const scores = scoreCandidate({ name: r.name, summary: r.why || '', category: r.category === 'adjacent' ? 'adjacent' : 'direct' }, inputs, false);
     return {
       id: uid(),
       name: r.name,
-      domain,
-      url: domain ? `https://${domain}` : null,
+      domain: site?.host ?? null,
+      url: site?.url ?? null,
       category: r.category === 'adjacent' ? 'adjacent' : 'direct',
       relevance_score: weightedRelevance(scores),
       scores,
@@ -731,17 +775,26 @@ export async function runCompetitorAnalysis(
       details: {},
       origin: (r as { origin?: string }).origin === 'manual' ? 'manual' : splitList(inputs.known_competitors).map((k) => k.toLowerCase()).includes(r.name.toLowerCase()) ? 'known' : 'discovered',
       position: i,
+      directory_uid: identity.state === 'resolved' ? identity.record.uid : null,
+      directory_resolution: identity.state === 'resolved' ? identity.how : 'unresolved',
+      site_origin: site?.origin ?? null,
     };
   });
 
-  // Crawl the top candidates (by relevance) that have a domain.
-  const crawlTargets = [...candidates].sort((a, b) => b.relevance_score - a.relevance_score).slice(0, MAX_CRAWL_CANDIDATES);
+  // Crawl the top candidates (by relevance) that have a recorded site.
+  const crawlTargets = built.filter((c) => c.url).sort((a, b) => b.relevance_score - a.relevance_score).slice(0, MAX_CRAWL_CANDIDATES);
   // D7175: a read that failed is recorded with its status, so "Unavailable"
   // is told from "nothing to read".
   const failed: SourceRecord[] = [];
   for (const cand of crawlTargets) {
     await enrichWithCrawl(env, userId, analysisId, cand, depth, sources, signals, rail, failed);
   }
+
+  // D7836: a competitor is a resolved record with a page read. Everything else a run returned is a lead.
+  const readIds = new Set(sources.filter(sourceFetched).map((s) => s.candidate_id));
+  const candidates = built.filter((c) => readIds.has(c.id));
+  const leads: Lead[] = built.flatMap((c, i) => (readIds.has(c.id) ? [] : [leadFrom(c, raw[i].identity, raw[i].r.domain, !!opts.directory)]))
+    .map((l, position) => ({ ...l, position }));
 
   // Re-sort by (post-crawl) relevance and re-number positions.
   candidates.sort((a, b) => b.relevance_score - a.relevance_score);
@@ -766,7 +819,19 @@ export async function runCompetitorAnalysis(
     })
     .slice(0, 12);
 
-  return { candidates, sources, signals, output };
+  return { candidates, sources, signals, output, leads };
+}
+
+function leadFrom(c: Candidate, identity: NameResolution, suggested: string | undefined, directory: boolean): Lead {
+  const resolved = identity.state === 'resolved';
+  const needs: LeadNeeds = resolved ? (c.url ? 'readable_page' : 'site')
+    : !directory ? 'site'
+      : identity.state === 'ambiguous' ? 'one_record' : identity.state === 'unreadable' ? 'run_again' : 'record_or_site';
+  return {
+    id: c.id, name: c.name, state: resolved ? 'nothing_read' : 'unresolved',
+    directory_uid: c.directory_uid ?? null, directory_resolution: c.directory_resolution ?? null,
+    needs, suggested_domain: hostOf(suggested), category: c.category, origin: c.origin === 'known' ? 'known' : 'discovered', position: c.position,
+  };
 }
 
 /**
@@ -836,23 +901,25 @@ export function evidenceOf(a: {
  * Build a manual candidate row (used by the "add competitor" endpoint). Only a
  * crawl runs a model; `rail` is the press's (`extract:candidate`), and its
  * record is the analysis the row is added to.
+ *
+ * D7836: the site is the one the member typed, or the picked record's. A name alone stores none.
  */
 export async function buildManualCandidate(
   env: Env,
   userId: number,
   inputs: AnalysisInputs,
-  data: { name: string; url?: string; category?: string; summary?: string; crawl?: boolean },
+  data: { name: string; url?: string; category?: string; summary?: string; crawl?: boolean; record?: DirectoryRecord },
   rail: RailContext = { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.candidate },
 ): Promise<{ candidate: Candidate; sources: SourceRecord[]; signals: SignalRecord[] }> {
-  const url = data.url ? normalizeUrl(data.url) : null;
-  const domain = url ? new URL(url).hostname : guessDomain(data.name);
+  const typed = data.url ? normalizeUrl(data.url) : null;
+  const url = data.record ? data.record.site?.url ?? null : typed;
   const category: 'direct' | 'adjacent' = data.category === 'adjacent' ? 'adjacent' : 'direct';
   const scores = scoreCandidate({ name: data.name, summary: data.summary || '', category }, inputs, false);
   const candidate: Candidate = {
     id: uid(),
     name: data.name,
-    domain: domain || null,
-    url: url || (domain ? `https://${domain}` : null),
+    domain: url ? new URL(url).hostname : null,
+    url,
     category,
     relevance_score: weightedRelevance(scores),
     scores,
@@ -860,6 +927,9 @@ export async function buildManualCandidate(
     details: {},
     origin: 'manual',
     position: 999,
+    directory_uid: data.record?.uid ?? null,
+    directory_resolution: data.record ? 'member' : null,
+    site_origin: !url ? null : data.record ? data.record.site!.origin : 'member',
   };
   const sources: SourceRecord[] = [];
   const signals: SignalRecord[] = [];
