@@ -219,3 +219,6 @@ export class BranchEntrypoint extends WorkerEntrypoint<Env> {
   // holds it in `branch_promo_ceiling`. A pull that answered the same row was
   // declared, never called, and would have been a second copy of one fact.
 }
+
+// D5566 part 3 (#5566): the private coding host's broker, bound nowhere.
+export { WorkspaceBrokerEntrypoint } from './workspaceBroker';

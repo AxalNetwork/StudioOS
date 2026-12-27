@@ -6,7 +6,7 @@
  * `PUT /api/teams/agents/:uid/sponsor` and its candidates read, in this order:
  *
  *   sponsor_not_member     no seat on the agent's team (`onTeam`)
- *   sponsor_cannot_manage  a seat, but not an editor (`canManage`): the run
+ *   sponsor_cannot_manage  a seat, but not an editor (`maySponsor`): the run
  *                          would pause the agent `sponsor_left` at once
  *   sponsor_plan_required  not a paid Founder plan (`planOk`, owner Q4 B)
  *   sponsor_no_tokens      no AI tokens left (`defaultTokensLeft`, the duties'
@@ -23,7 +23,7 @@
 import type { Env, User } from '../../types';
 import { planOk } from '../../routes/team_agents';
 import { defaultTokensLeft } from './duties';
-import { canManage, logEvent, monthStart, onTeam, type AgentRow, type Scope } from './teams';
+import { logEvent, maySponsor, monthStart, onTeam, type AgentRow, type Scope } from './teams';
 
 export type SponsorRefusal = { status: number; code: string; message: string };
 
@@ -42,7 +42,7 @@ const no = (status: number, code: keyof typeof SPONSOR_WORDS): SponsorRefusal =>
 export async function sponsorRefusal(env: Env, s: Scope, target: User,
   tokensLeft: (env: Env, userId: number) => Promise<boolean | null> = defaultTokensLeft): Promise<SponsorRefusal | null> {
   if (!(await onTeam(env, s, target.id))) return no(422, 'sponsor_not_member');
-  if (!(await canManage(env, s, target))) return no(422, 'sponsor_cannot_manage');
+  if (!(await maySponsor(env, s, target))) return no(422, 'sponsor_cannot_manage');
   if (!planOk(target)) return no(422, 'sponsor_plan_required');
   const left = await tokensLeft(env, target.id);
   if (left === null) return no(503, 'sponsor_balance_unreadable');

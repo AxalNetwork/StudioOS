@@ -14,6 +14,7 @@ import {
   FIELDS, ROWS_MAX, TEMPLATE_CSV, counts, guessMap, importBody, mapWords, parseCsv, preview, proposeLabel,
 } from './capTableImport';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
+import CapTableExport from './CapTableExport';
 
 /**
  * D1026 (#2863) — Import and export (CT14).
@@ -22,8 +23,8 @@ import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
  *     checked against D1017's record, and "Propose [n] rows". Imports land as
  *     proposals, never on the record.
  *   - From Mercury: D840's SAFE requests, the same part Overview draws.
- *   - Export: the recorded register (CSV), the record and its history
- *     (spreadsheet), and the PDF snapshot to the data room. Each is audited on
+ *   - Export: the recorded register (CSV, after its preview: D10628), the record
+ *     and its history (spreadsheet), and the PDF snapshot to the data room. Each is audited on
  *     the Worker, and a download is refused rather than made without its row.
  */
 
@@ -210,7 +211,7 @@ function MercuryBlock({ projectId, reload, retry, onChanged }) {
   );
 }
 
-function ExportBlock({ projectId }) {
+function ExportBlock({ projectId, onRefreshPage }) {
   const [busy, setBusy] = useState(null);
   const [said, setSaid] = useState({});
   const [snap, setSnap] = useState(false);
@@ -219,15 +220,15 @@ function ExportBlock({ projectId }) {
     setBusy(key); setSaid((s) => ({ ...s, [key]: '' }));
     try { await fn(); setSaid((s) => ({ ...s, [key]: 'Downloaded.' })); } catch (e) { setSaid((s) => ({ ...s, [key]: userFacingRaiseError(e, { fallback: 'The export could not be made. Nothing was downloaded.' }) })); } finally { setBusy(null); }
   };
-  const row = (key, title, sub, label, onClick) => (
+  const row = (key, title, sub, label, onClick, control = null) => (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-axal-ground py-2 last:border-b-0 dark:border-gray-700" data-testid={`captable-export-${key}`}>
       <span className="flex flex-col"><span className={`text-[13px] font-bold ${INK}`}>{title}</span>{sub ? <span className={`text-[11.5px] ${MUTED}`}>{sub}</span> : null}{said[key] ? <span className={`text-[11.5px] ${INK}`} role="status">{said[key]}</span> : null}</span>
-      <button type="button" className={actionGhost} disabled={busy != null} onClick={onClick} data-testid={`captable-export-${key}-go`}>{busy === key ? 'Preparing…' : label}</button>
+      {control || <button type="button" className={actionGhost} disabled={busy != null} onClick={onClick} data-testid={`captable-export-${key}-go`}>{busy === key ? 'Preparing…' : label}</button>}
     </div>
   );
   return (
     <Section title="Export" testId="captable-export">
-      {row('csv', 'Cap table (CSV)', 'The recorded register: holders, then securities. A missing figure is an empty cell.', 'Download', () => run('csv', () => capTableRegisterApi.exportCsv(projectId)))}
+      {row('csv', 'Cap table (CSV)', 'The recorded register: holders, then securities. A missing figure is an empty cell. You see what it holds before it downloads.', null, null, <CapTableExport projectId={projectId} testId="captable-export-csv-go" onRefreshPage={onRefreshPage} />)}
       {row('history', 'Cap table and history (spreadsheet)', 'The record’s issuances, voids with their reasons, and its history.', 'Download', () => run('history', () => capTableRecordApi.exportCsv(projectId)))}
       {row('snapshot', 'Add the snapshot to the data room', 'A PDF stamped As of today, kept under NDA and seen by nobody until you share it.', 'Add', () => setSnap(true))}
       {snap ? (
@@ -249,7 +250,7 @@ export default function ImportExportTab({ projectId, reload: outer, retry: outer
       <div className="flex flex-col gap-3.5">
         <CartaBlock projectId={projectId} reload={reload} retry={retry} onChanged={refresh} />
         <MercuryBlock projectId={projectId} reload={reload} retry={retry} onChanged={refresh} />
-        <ExportBlock projectId={projectId} />
+        <ExportBlock projectId={projectId} onRefreshPage={retry} />
       </div>
       <div className="flex flex-col gap-3.5 lg:col-span-2">
         <SheetImport projectId={projectId} reload={reload} retry={retry} onChanged={refresh} />

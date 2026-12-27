@@ -209,7 +209,7 @@
         {
           "state": "held",
           "what": "Whether the pilot accepts files with no malware scan, or scans them first",
-          "waits_on": "the owner; privacy rules for files are #10619"
+          "waits_on": "no uploads in the pilot until files are scanned (owner, 2026-12-24); the block is not built. Privacy rules for files are #10619"
         }
       ]
     },
@@ -567,7 +567,8 @@
           }
         ],
         "found": [
-          "With one Super Admin, nobody else can contain that person's own account from inside the product. The fallback is the owner's Cloudflare access. Name a second person for it."
+          "With one Super Admin, nobody else can contain that person's own account from inside the product. The fallback is the owner's Cloudflare access. Name a second person for it.",
+          "The playbook had no steps for a taken-over staff account, or for the owner's own account. It has them now."
         ]
       },
       {
@@ -611,7 +612,8 @@
           }
         ],
         "found": [
-          "A stop is not instant. A halt can take about 60 seconds to reach every location (#10559), so spend can continue for that long."
+          "A stop is not instant. A halt can take about 60 seconds to reach every location (#10559), so spend can continue for that long.",
+          "An agent's 80% and 100% cap alerts go to its sponsor and team, not to HQ. The owner wants them at HQ before the pilot. Not built."
         ]
       },
       {
@@ -648,7 +650,7 @@
           }
         ],
         "found": [
-          "The playbook has no step for suspending one provider for everyone. Today that is a release. Decide whether the pilot needs a switch."
+          "Nothing suspends one provider for everyone. Today that is a release. The owner decided on 2026-12-24 that the pilot needs a switch. Not built."
         ]
       },
       {
@@ -686,7 +688,9 @@
         ],
         "found": [
           "A download link made before the revoke can still be used once for up to 5 minutes (D10612). Count that window when you say what was reachable.",
-          "Workers Logs last at most 7 days. Export what the case needs to the restricted channel on the first day."
+          "Workers Logs last at most 7 days. Export what the case needs to the restricted channel on the first day.",
+          "Only the room's founder can revoke a grant. HQ cannot: it can deactivate the investor's whole account, or ask the founder.",
+          "General Counsel is to be appointed before the pilot."
         ]
       }
     ]

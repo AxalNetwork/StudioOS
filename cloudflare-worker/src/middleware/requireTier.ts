@@ -238,17 +238,22 @@ export async function interviewCapRefusal(env: Env, userId: number, projectId: n
  * earlier month does not count. The same member test as `interviewCapRefusal`.
  */
 export async function conversationCapRefusal(env: Env, userId: number, projectId: number): Promise<ReturnType<typeof tierUpsell> | null> {
+  const a = await conversationAllowance(env, userId, projectId);
+  return a.limit != null && a.used >= a.limit ? tierUpsell('growth') : null;
+}
+
+/** D9280 (#9280): the same count, said before Record: this month's conversations in the venture, and the plan's limit (null for none). */
+export async function conversationAllowance(env: Env, userId: number, projectId: number): Promise<{ used: number; limit: number | null }> {
   await ensureTierSchema(env);
   const user = await env.DB.prepare(
     'SELECT id, role, subscription_tier, subscription_status, subscription_renews_at FROM users WHERE id = ?',
   ).bind(userId).first<TierUser>();
-  if (!user) return null;
   const { heldLicences } = await import('../services/accountLicences');
-  const held = await heldLicences(env.DB, user);
-  if (!held.includes('founder') || userMeetsTier({ ...user, licences: held } as TierUser, 'growth')) return null;
+  const held = user ? await heldLicences(env.DB, user) : [];
+  const capped = !!user && held.includes('founder') && !userMeetsTier({ ...user, licences: held } as TierUser, 'growth');
   const existing = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM discovery_interviews
       WHERE project_id = ? AND kind = 'conversation' AND datetime(created_at) >= datetime('now', 'start of month')`,
   ).bind(projectId).first<{ n: number }>();
-  return Number(existing?.n ?? 0) >= FREE_TIER_LIMITS.conversationRecordings ? tierUpsell('growth') : null;
+  return { used: Number(existing?.n ?? 0), limit: capped ? FREE_TIER_LIMITS.conversationRecordings : null };
 }

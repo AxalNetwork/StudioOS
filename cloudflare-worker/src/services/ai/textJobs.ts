@@ -279,6 +279,8 @@ export const RAIL_OPTION_JOBS: Readonly<Record<string, string>> = Object.freeze(
   'draft:session-brief': 'CA2', 'draft:checkpoint-brief': 'CA2',
   // Invest, the fund and the portfolio
   'draft:ic-memo': 'IN1', 'draft:closing-cover-note': 'IN1', 'draft:thin-evidence': 'IN1',
+  // D6866-p4: short reads of a closing's own records, on the 70B they already ran on (D5918).
+  'closing:paper-summary': 'IN13', 'closing:condition-note': 'IN13', 'closing:owner-due': 'IN13',
   'draft:multiple-narrative': 'IN5',
   'draft:performance-note': 'IN5', 'draft:portfolio-read': 'IN5', // D6212: the quarter-end note, as the multiple's narrative
   'draft:statement-cover-note': 'IN5', // D6888: the statement's covering note, from its own figures, as D6212's notes

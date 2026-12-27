@@ -27,6 +27,23 @@ export async function markRequestAnsweredByFile(env: Env, requestId: number, act
   return true;
 }
 
+/**
+ * #10633 — the same move as statements, for a batch that must match the file and answer the request together. It moves
+ * only a request still `requested`, so a caller can guard it: zero rows means someone answered or withdrew it first.
+ */
+export function requestAnsweredStatements(env: Env, requestId: number, actorUserId: number | null, now: string): { move: D1PreparedStatement; audit: D1PreparedStatement } {
+  return {
+    move: env.DB.prepare(
+      `UPDATE dd_requests SET state = 'received', responded_at = COALESCE(responded_at, ?), updated_at = ?
+        WHERE id = ? AND withdrawn_at IS NULL AND state = 'requested'`,
+    ).bind(now, now, requestId),
+    audit: env.DB.prepare(
+      `INSERT INTO dd_audit_log (case_id, actor_user_id, action, target_type, target_id)
+       SELECT case_id, ?, 'request_answered_by_file', 'dd_request', id FROM dd_requests WHERE id = ?`,
+    ).bind(actorUserId, requestId),
+  };
+}
+
 /** A calendar day (YYYY-MM-DD) that exists, today (UTC) or later; null otherwise. */
 export function dueDateOf(value: unknown, now = new Date()): string | null {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;

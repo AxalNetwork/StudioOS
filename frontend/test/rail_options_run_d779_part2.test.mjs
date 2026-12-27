@@ -250,7 +250,7 @@ test('the competitor analysis runs on the press and writes only its own analysis
   // Re-run keeps the member's hand-added competitors (and, D778 part 9, sends its press's option).
   assert.match(ui, /api\.competitors\.rerun\(analysis\.id, \{ inputs: analysis\.inputs \|\| inputs, keep_manual: true \}, railPressHeaders\(pressKey\.rerun\)\)/);
   const src = workerFile('routes/competitors.ts');
-  const OWN = ['competitor_analyses', 'competitor_analysis_outputs', 'competitor_candidates', 'competitor_signals', 'competitor_sources'];
+  const OWN = ['competitor_analyses', 'competitor_analysis_outputs', 'competitor_candidates', 'competitor_leads', 'competitor_signals', 'competitor_sources'];
   for (const [method, path] of [['post', '/analyze'], ['post', '/:id/rerun'], ['post', '/:id/refresh']]) {
     const body = route(src, 'competitors', method, path);
     for (const t of writes(body)) assert.ok([...OWN, 'competitor_rerun_proposals'].includes(t), `${path} writes ${t}`);
