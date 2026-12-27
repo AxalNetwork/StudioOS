@@ -97,6 +97,13 @@ test('every script the section cites exists', () => {
   for (const p of ['scripts/reconcile-publish.mjs', 'scripts/check-spa-live.mjs', 'scripts/migrate-d1.mjs']) assert.ok(cited.includes(p), `${p} not cited`);
 });
 
+test('the reconcile command is one an operator can run by hand', () => {
+  const commands = [...SECTION.matchAll(/`(node scripts\/reconcile-publish\.mjs[^`]*)`/g)].map((m) => m[1]);
+  assert.equal(commands.length, 2);
+  // Outside Actions there is no GITHUB_SHA, and the evidence artifact holds no deploy.log.
+  for (const c of commands) assert.match(c, /^node scripts\/reconcile-publish\.mjs <evidence-dir> --sha <candidate sha>$/);
+});
+
 test('every command reads only, or is marked as needing an authority', () => {
   const commands = [...SECTION.matchAll(/`([^`]*(?:node scripts\/|npx wrangler|curl |gh api)[^`]*)`/g)].map((m) => m[1]);
   assert.ok(commands.length >= 6);

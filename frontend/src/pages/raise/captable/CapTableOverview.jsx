@@ -9,6 +9,7 @@ import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
 import { PhoneCardList, PhoneTableSwitch } from '../../../ui/phone/PhoneCardList';
 import { Tag } from './CapTableTag';
 import { HOME_PATH, PHONE_HOLDERS, harbour, isFirstUse, recordStanding, setupActions, tabSearch } from './capTableModel';
+import CapTableExport from './CapTableExport';
 import HolderDrawer from './HolderDrawer';
 import ProposalDrawer from './ProposalDrawer';
 import { AskForAccess } from './InvestorCapTablePanel';
@@ -133,7 +134,7 @@ function Seg({ options, value, onChange, label, testId }) {
 
 // ─────────────────────────────────────────────────────────── the tool bar
 
-function ToolBar({ record, harbourRead, cartaRead, need, role, plan, onRecord, phone = false, noAction = false }) {
+function ToolBar({ record, harbourRead, cartaRead, need, role, plan, onRecord, phone = false, noAction = false, exporter = null }) {
   const failed = record.status === 'error';
   const loading = record.status === 'loading';
   const chips = loading
@@ -165,7 +166,7 @@ function ToolBar({ record, harbourRead, cartaRead, need, role, plan, onRecord, p
       <div className="flex flex-wrap items-center gap-1.5">
         {chips.map((c, i) => <Chip key={i} chip={c} testId={`captable-chip-${i}`} />)}
       </div>
-      {actions ? <div className={`flex flex-wrap items-center gap-2${phone ? ' w-full' : ''}`} data-testid="captable-toolbar-actions">{actions}</div> : null}
+      {actions || exporter ? <div className={`flex flex-wrap items-center gap-2${phone ? ' w-full' : ''}`} data-testid="captable-toolbar-actions">{actions}{exporter}</div> : null}
     </div>
   );
 }
@@ -704,7 +705,8 @@ export function CapTableOverview({ projectId, search = '', holderId = null, open
           Carta state, and offers Record an issuance. None of that belongs
           above a refusal: it is the record speaking, and a write on a record
           this viewer may not read. */}
-      {refused ? null : <ToolBar record={record} harbourRead={harbourRead} cartaRead={cartaRead} need={need} role={role} plan={plan} onRecord={writes ? onRecord : null} phone={phone} noAction={noAction} />}
+      {refused ? null : <ToolBar record={record} harbourRead={harbourRead} cartaRead={cartaRead} need={need} role={role} plan={plan} onRecord={writes ? onRecord : null} phone={phone} noAction={noAction}
+        exporter={record.status === 'ready' && !isFirstUse(record) ? <CapTableExport projectId={projectId} className={GHOST} testId="captable-export-open" refused={!standing.can('export')} onRefreshPage={retry} /> : null} />}
       {body}
       {open?.kind === 'record' && record.status === 'ready' && writes ? (
         <RecordDialog projectId={projectId} record={record.data} mode={recordMode} admin={admin} onClose={closeDrawer} onDone={leave} />

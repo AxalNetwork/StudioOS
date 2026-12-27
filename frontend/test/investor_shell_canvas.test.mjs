@@ -18,7 +18,7 @@ test('investor bucket taglines match the Investor LP Canvas headings', () => {
   const expected = {
     Deals: 'Find and close investments',
     Portfolio: 'Know how my investments are doing',
-    Fund: 'Run my fund',
+    'My fund': 'Run my fund',
     Network: 'Work my relationships',
     Research: 'Go deep before money moves',
   };
@@ -48,7 +48,7 @@ test('investor Portfolio lists Performance between Reports and Value-add', () =>
 });
 
 test('investor Fund zones match Pages · Investor Fund (IF1–IF4)', () => {
-  const fund = investor.rows.find((r) => r.label === 'Fund');
+  const fund = investor.rows.find((r) => r.label === 'My fund');
   assert.deepEqual(fund.zones.map((z) => [z.slug, archetypeLabel(z)]), [
     ['lps', 'COLLECTION'],
     ['calls', 'LEDGER'],

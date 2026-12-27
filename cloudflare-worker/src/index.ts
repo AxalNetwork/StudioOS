@@ -3549,6 +3549,14 @@ const studioos = {
           } catch (e) {
             taskFailed('learning plan reminder sweep', e);
           }
+          // #10633: review cases. Queues due reminders and missing notices, and applies a decision whose effect never ran.
+          try {
+            const { sweepReviewCases } = await import('./services/reviewCaseNotices');
+            const r = await sweepReviewCases(env, now);
+            if (r.queued + r.effects > 0) console.info(`[cron] review cases queued=${r.queued} effects=${r.effects}`);
+          } catch (e) {
+            taskFailed('review case sweep', e);
+          }
         }
         // Task #14's watchlist follow-up reminder sweep stood here (and its
         // service, services/watchlistReminders.ts, is deleted). Each
@@ -3640,6 +3648,9 @@ export { DeckRemote } from './durable-objects/deck-remote';
 export { WorkGraphLease } from './durable-objects/work-graph-lease';
 // D5586 part 3 (#5586): #5570's admission coordinator, bound as WORKSPACE_ADMISSION.
 export { WorkspaceAdmission } from './durable-objects/workspace-admission';
+// D5566 part 3 (#5566): the coding host's private RPC entrypoint and its broker state. Exported and not bound: binding them is an owner action.
+export { WorkspaceBrokerEntrypoint } from './rpc';
+export { WorkspaceBrokerState } from './durable-objects/workspace-broker';
 
 // D1528 (#3847, #3742 E3): the agent engine's scope object and task Workflow,
 // named in wrangler.toml's [[durable_objects.bindings]] and [[workflows]].

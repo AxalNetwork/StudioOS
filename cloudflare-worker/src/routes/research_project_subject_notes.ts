@@ -137,6 +137,20 @@ router.put('/:uid/subject-notes/:kind/:directoryUid', async (c) => {
     return c.json({ detail: 'subject_notes_conflict' }, 409);
   return c.json({ item: { ...value, revision: expected + 1 } });
 });
+/**
+ * D10633 (#10633): what the owner sends for review, for `services/reviewCases.ts`. This file alone reads the notes
+ * table, so the private note, the next action and the due day leave it for the owner only.
+ */
+export async function shortlistedEntries(env: Env, projectId: number) {
+  const r = await env.DB.prepare(
+    `SELECT s.kind, s.directory_uid, s.name, n.rationale, COUNT(*) OVER () AS total
+      FROM research_project_subjects s JOIN research_project_subject_notes n ON n.subject_id = s.id AND n.status = 'shortlisted'
+     WHERE s.project_id = ? ORDER BY s.id LIMIT 100`,
+  )
+    .bind(projectId)
+    .all<{ kind: string; directory_uid: string; name: string; rationale: string | null; total: number }>();
+  return r.results ?? [];
+}
 export const mount: RouteMount = {
   path: '/api/research/projects',
   router: router,
