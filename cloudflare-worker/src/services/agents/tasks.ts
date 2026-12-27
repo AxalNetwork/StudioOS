@@ -209,9 +209,9 @@ export async function agentFits(env: Env, a: AgentRow, module: string | null, op
   return null;
 }
 
-export async function insertTask(env: Env, s: Scope, w: TaskWrite, by: number): Promise<TaskRow> {
+/** `uid` (#9283): a caller that must make one task per thing it names passes that thing's own uid; a second insert is refused. */
+export async function insertTask(env: Env, s: Scope, w: TaskWrite, by: number, uid = newUid()): Promise<TaskRow> {
   const [companyId, projectId] = scopeCols(s);
-  const uid = newUid();
   await env.DB.prepare(
     `INSERT INTO scope_tasks (uid, scope_kind, company_id, project_id, goal_id, title, detail, module, option, context_project_id, kind,
        assignee_kind, assignee_user_id, assignee_agent_id, status, blocked_reason, priority, due_at, source_kind, source_ref, created_by_user_id)
