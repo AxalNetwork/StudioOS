@@ -181,10 +181,5 @@
     "review": "no_gate_found",
     "kind": "sign_in",
     "state": "unreviewed"
-  },
-  "POST /api/auth/verify-totp": {
-    "review": "no_gate_found",
-    "kind": "sign_in",
-    "state": "unreviewed"
   }
 }

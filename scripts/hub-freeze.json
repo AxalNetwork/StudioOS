@@ -1354,7 +1354,6 @@
     "api.values",
     "api.ventureRiskClearLayer",
     "api.ventureRiskSetLayer",
-    "api.verifyTotp",
     "api.voteLeaderboard",
     "api.waiveScoreCooldown",
     "api.wellbeingAdminHide",
