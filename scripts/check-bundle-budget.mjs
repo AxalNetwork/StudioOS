@@ -2,7 +2,7 @@
 /**
  * The frontend shell growing past its budget (#4573): the critical path every
  * first visit fetches (entry, modulepreloads, stylesheets, the entry's static
- * imports) over 371 KiB brotli or 95 files, or the entry chunk over 708 KiB
+ * imports) over 371 KiB brotli or 95 files, or the entry chunk over 685 KiB
  * raw. The budgets are the 2026-11-06 baseline plus a little room; a PR that
  * moves code into the shell on purpose raises them and says why. Reads `docs/`
  * only; never builds.
@@ -60,7 +60,9 @@ export const BUDGET = Object.freeze({
   // D8676 (#8676): the register page's role choice (RegisterRole and its copy) rides in the entry
   // because auth pages must not load lazily (auth_pages_eager.test.mjs). On #9989's main it adds 8,364 B
   // (705,781 B to 714,145 B). Together: #9989's 699 KiB plus 2 KiB plus 9 KiB, keeping its room for the next PR.
-  entryRaw: 710 * 1024,
+  // D11052 (#11052): a page's preload list no longer repeats scripts the entry already loaded (main 724,970 B, without
+  // them 691,813 B). Lowered to 685 KiB, which gives back the ~9.5 KiB of room that had worn to 2 KiB.
+  entryRaw: 685 * 1024,
 });
 
 const kib = (n) => `${(n / 1024).toFixed(1)} KiB`;

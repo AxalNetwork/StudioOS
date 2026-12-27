@@ -38,6 +38,7 @@ import companyCompliance from '../src/routes/company_compliance.ts';
 import companyRoutes from '../src/routes/company.ts';
 import { commentOn, companyOf, markDone, readyForReview } from '../src/services/compliance/companyTasks.ts';
 import { complianceDueEvents } from '../src/services/calendar/sourceReaders.ts';
+import { myTasks } from '../src/services/agents/teamRoster.ts';
 
 const DIR = 'cloudflare-worker/sql/migrations';
 // D4106: the migration is named by its UTC minute, so it sorts after every numbered file.
@@ -479,6 +480,37 @@ test('D9602 part 10: a task about a project reaches only people who can open the
     // An investor-only seat stays out even on the project's roster.
     f.db.exec(`INSERT INTO project_members(project_id,user_id,role,status) VALUES (10,${MEMBER2},'member','accepted')`);
     assert.deepEqual(await listed(MEMBER2), [companyWide]);
+  } finally { f.close(); }
+});
+
+// D9602 part 11 (#9602, rule 4): My tasks keeps the Compliance page's rule. A task given to someone who has since
+// left its project is their admins' to reassign, not theirs to see.
+test('D9602 part 11: My tasks lists a compliance task about a project only while its owner can open the project', async () => {
+  const f = fixture();
+  try {
+    const mine = async (who: number, q: Record<string, string> = {}) => (await myTasks(f.env, { id: who, role: who === HQ_SEATED ? 'admin' : 'founder', founder_id: 100 + who } as any, q)).compliance
+      .flatMap((g: any) => g.tasks.map((t: any) => t.uid)).sort();
+    f.db.exec(`INSERT INTO project_members(project_id,user_id,role,status) VALUES (10,${MEMBER},'member','accepted')`);
+    const onProject = (await newTask(f, { title: 'Pilot app privacy filing', project_id: 10 })).body.task.uid;
+    const wide = (await newTask(f, { title: 'Annual report' })).body.task.uid;
+    for (const uid of [onProject, wide]) {
+      assert.equal((await f.call('PUT', `/company/co-a/compliance/${uid}/assignee`, ADMIN, { assignee: { kind: 'person', uid: 'u-member' } })).status, 200);
+    }
+    assert.deepEqual(await mine(MEMBER), [onProject, wide].sort(), 'on the project, both are listed');
+    assert.deepEqual(await mine(MEMBER, { project: '10' }), [onProject]);
+    f.db.exec(`DELETE FROM project_members WHERE project_id = 10 AND user_id = ${MEMBER}`);
+    // The page they would open answers 404, so the list does not name it either, by any filter.
+    assert.equal((await f.call('GET', `/company/co-a/compliance/${onProject}`, MEMBER)).status, 404);
+    assert.deepEqual(await mine(MEMBER), [wide], 'off the project, only the company-wide task stays');
+    assert.deepEqual(await mine(MEMBER, { state: 'all' }), [wide]);
+    assert.deepEqual(await mine(MEMBER, { project: '10' }), []);
+    // A company left with nothing to list is not listed as an empty group.
+    assert.deepEqual((await myTasks(f.env, { id: MEMBER, role: 'founder', founder_id: 100 + MEMBER } as any, { project: '10' })).compliance, []);
+    // The project's founder still lists their own, and HQ holding a seat lists one given to them.
+    f.db.exec(`UPDATE compliance_events SET assignee_user_id = ${ADMIN} WHERE uid = '${onProject}'`);
+    assert.deepEqual(await mine(ADMIN), [onProject]);
+    f.db.exec(`UPDATE compliance_events SET assignee_user_id = ${HQ_SEATED} WHERE uid = '${onProject}'`);
+    assert.deepEqual(await mine(HQ_SEATED), [onProject]);
   } finally { f.close(); }
 });
 
