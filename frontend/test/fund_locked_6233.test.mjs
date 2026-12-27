@@ -50,9 +50,9 @@ function assertSurface(html, zone, label, need = 'institutional') {
   assert.match(html, /data-testid="button-talk-to-axal"[^>]*>Talk to Axal<\/a>/, `${zone}: Talk to Axal`);
 }
 
-test('/funds below the tier draws the shared surface named Overview, and no fund chrome', () => {
+test('/funds below the tier draws the shared surface named My fund (D8683), and no fund chrome', () => {
   const html = at('/funds', h(InvestorFundLanding, { fundUnlocked: false }));
-  assertSurface(html, 'overview', 'Overview');
+  assertSurface(html, 'overview', 'My fund');
   assert.doesNotMatch(html, /i6-locked-preview|filter:blur|data-testid="investor-fund-landing"/);
   assert.doesNotMatch(html, /href="\/funds\/lps"/, 'FV2: the zone row is not drawn while locked');
 });
