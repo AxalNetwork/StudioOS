@@ -89,12 +89,13 @@ export function FactState({ state, children, testId }) {
   );
 }
 
+/** #11031: the name starts with the words on the button, so "click Try again" reaches it by voice; `what` tells several apart. */
 export function TryAgain({ onClick, what }) {
   return (
     <button
       type="button" onClick={onClick}
       className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300"
-      aria-label={what ? `Try reading ${what} again` : 'Try again'}
+      aria-label={what ? `Try again: read ${what}` : 'Try again'}
     >
       <RefreshCw size={11} aria-hidden="true" /> Try again
     </button>

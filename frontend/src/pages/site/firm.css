@@ -15,8 +15,6 @@
 .ax-site .fx-label-h { font-family: inherit; text-wrap: initial; }
 .ax-site .fx-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
 .ax-site .fx-hero-link { display: inline-block; margin-top: 22px; font-size: 14px; }
-/* The FIRM and PLATFORM heroes carry no image; the canvas washes them lavender to white. */
-.ax-site .ax-phero:has(#fx-plat-h) .ax-phero-veil { background: linear-gradient(160deg, #faf8ff, #fff); }
 
 /* ---------- Firm ---------- */
 .ax-site .fx-mission-t { font-size: 22px; font-weight: 800; letter-spacing: -.024em; line-height: 1.34; margin-top: 12px; }
@@ -83,34 +81,43 @@
 .ax-site .fx-more:focus-visible { outline: 2px solid var(--ax-violet); outline-offset: 3px; border-radius: 4px; }
 .ax-site .fx-next-end { padding-bottom: 72px; }
 
-/* ---------- Platform ---------- */
-.ax-site .fx-layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 20px; }
-.ax-site .fx-layer { background: #fff; border: 1px solid var(--ax-line-2); border-radius: 20px; padding: 32px 36px; }
-.ax-site .fx-layer-grid { display: grid; grid-template-columns: minmax(0, .5fr) minmax(0, 1.5fr); gap: 40px; align-items: start; }
-.ax-site .fx-layer-n { font-size: 11.5px; font-weight: 700; color: var(--ax-violet); }
-.ax-site .fx-layer-t { font-family: inherit; font-size: 21px; font-weight: 800; letter-spacing: -.026em; margin-top: 10px; }
-.ax-site .fx-layer-d { font-size: 13.5px; color: var(--ax-muted); line-height: 1.66; margin: 9px 0 0; }
-.ax-site .fx-mods { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.ax-site .fx-mod {
-  display: block; height: 100%; background: var(--ax-wash); border: 1px solid var(--ax-line); border-radius: 13px; padding: 18px;
-  transition: border-color .2s, box-shadow .2s, transform .2s;
+/* ---------- Platform (/platform): SITE-01, SITE-05 (390), SITE-07 (768), SITE-08 (focus); D7010 ---------- */
+/* The hero is plain white (SITE-01), without the shared hero's wash. */
+.ax-site .ax-phero:has(#fx-plat-h) .ax-phero-veil { background: #fff; }
+.ax-site .fx-plat-note { margin: 18px 0 0; font-size: 13px; color: var(--ax-muted); }
+.ax-site .fx-tools { padding: 60px 0; background: var(--ax-wash); }
+.ax-site .fx-tools-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 24px; }
+.ax-site .fx-tools-head p { margin: 0; font-size: 14px; color: var(--ax-body); }
+.ax-site .fx-tools-head b { color: var(--ax-ink); }
+.ax-site .fx-tools-g { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; padding: 22px 0; border-top: 1px solid var(--ax-line-2); }
+.ax-site .fx-tools-gt { font-family: inherit; color: var(--ax-ink); padding-top: 8px; }
+.ax-site .fx-tools-l { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ax-site .fx-tool-li { min-width: 0; }
+.ax-site .fx-tool { position: relative; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #fff; border: 1px solid var(--ax-line-2); border-radius: 15px; }
+.ax-site .fx-tool:focus-visible { border-radius: 15px; }
+.ax-site .fx-tool-tile { flex: none; height: 96px; display: flex; align-items: center; justify-content: center; border-radius: 11px; background: linear-gradient(160deg, #f6f3fe, #ece4fb); }
+.ax-site .fx-tool-tile img { height: 86px; width: auto; }
+.ax-site .fx-tool-x { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ax-site .fx-tool-t { margin: 0; font-size: 14.5px; line-height: 1.4; font-weight: 700; color: var(--ax-ink); }
+.ax-site .fx-tool-d { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ax-body); }
+.ax-site .fx-tool-mem {
+  display: inline-flex; flex-wrap: wrap; column-gap: 4px; align-self: flex-start; margin-top: auto; padding: 3px 10px; border-radius: 99px;
+  border: 1px solid var(--ax-line-3); background: #fff; font-size: 10.5px; line-height: 1.35; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--ax-body);
 }
-.ax-site .fx-mod:hover { border-color: #c9c2e6; box-shadow: 0 8px 28px rgba(109,40,217,.07); transform: translateY(-2px); }
-.ax-site .fx-mod-t { font-family: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -.014em; text-wrap: initial; }
-.ax-site .fx-mod-d { font-size: 12.5px; color: var(--ax-muted); line-height: 1.58; margin: 6px 0 0; }
+.ax-site .fx-tool-mem span { white-space: nowrap; }
+/* The tooltip sits over the artwork, so it covers no words and needs no room beside the card. */
+.ax-site .fx-tool-tip {
+  position: absolute; z-index: 1; left: 12px; right: 12px; top: 12px; padding: 9px 12px; border-radius: 9px; font-size: 13px; line-height: 1.45;
+  background: var(--ax-ink); color: #fff; visibility: hidden;
+}
+.ax-site .fx-tool:hover .fx-tool-tip, .ax-site .fx-tool:focus .fx-tool-tip { visibility: visible; }
+.ax-site .fx-tool.is-hushed .fx-tool-tip { visibility: hidden; }
 
-.ax-site .fx-compounds { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 56px; align-items: center; }
-.ax-site .fx-compounds .ax-lbl { color: var(--ax-lavender); }
-.ax-site .fx-compounds h2 { font-size: 33px; line-height: 1.12; font-weight: 800; letter-spacing: -.034em; margin-top: 18px; color: #fff; }
-.ax-site .fx-compounds-p { font-size: 15.5px; line-height: 1.72; margin: 18px 0 0; }
-.ax-site .fx-flows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; }
-.ax-site .fx-flow {
-  display: flex; align-items: center; gap: 13px; padding: 16px 20px;
-  background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.09); border-radius: 12px;
-}
-.ax-site .fx-flow-from, .ax-site .fx-flow-to { flex: 0 1 auto; min-width: 0; font-size: 13px; font-weight: 700; }
-.ax-site .fx-flow-to { color: #ddd6fe; text-align: right; }
-.ax-site .fx-flow-line { flex: 1 0 20px; height: 1px; background: linear-gradient(90deg, rgba(167,139,250,.5), rgba(167,139,250,.1)); }
+.ax-site .fx-end { position: relative; overflow: hidden; min-height: 340px; display: flex; align-items: center; background: #1a1328; }
+.ax-site .fx-end > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ax-site .fx-end-veil { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(26,19,40,.88) 0%, rgba(26,19,40,.55) 60%, rgba(26,19,40,.2) 100%); }
+.ax-site .fx-end-in { position: relative; width: 100%; padding-top: 48px; padding-bottom: 48px; }
+.ax-site .fx-end h2 { max-width: 560px; margin-bottom: 20px; font-size: 35px; line-height: 1.14; font-weight: 800; letter-spacing: -.03em; color: #fff; }
 
 /* ---------- Administrators ---------- */
 .ax-site .fx-adm-hero { border-bottom: 1px solid var(--ax-line); background: linear-gradient(160deg, #faf8ff, #fff); }
@@ -202,23 +209,20 @@
 }
 .ax-site .fx-closing-box h2 { font-size: 35px; line-height: 1.14; font-weight: 800; letter-spacing: -.032em; max-width: 620px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .ax-site .fx-mod { transition: none; }
-  .ax-site .fx-mod:hover { transform: none; }
-}
-
 @media (max-width: 1060px) {
-  .ax-site .fx-layer-grid, .ax-site .fx-compounds,
   .ax-site .fx-adm-hero-grid, .ax-site .fx-studio, .ax-site .fx-settings,
   .ax-site .fx-licences, .ax-site .fx-q { grid-template-columns: minmax(0, 1fr); }
   .ax-site .fx-two { gap: 40px; }
   .ax-site .fx-phero-in { padding-top: 64px; padding-bottom: 56px; }
-  .ax-site .fx-layer-grid { gap: 24px; }
+  .ax-site .fx-tools { padding: 40px 0; }
+  .ax-site .fx-tools-g { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ax-site .fx-tools-l { gap: 12px; }
+  .ax-site .fx-end { min-height: 300px; }
   .ax-site .fx-mems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ax-site .fx-mods, .ax-site .fx-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ax-site .fx-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .ax-site .fx-mods, .ax-site .fx-blocks, .ax-site .fx-sketch { grid-template-columns: minmax(0, 1fr); }
+  .ax-site .fx-blocks, .ax-site .fx-sketch { grid-template-columns: minmax(0, 1fr); }
   .ax-site .fx-block { padding-right: 0; }
   .ax-site .fx-two { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .ax-site .fx-mems { grid-template-columns: minmax(0, 1fr); }
@@ -231,9 +235,14 @@
   .ax-site .fx-next { padding-top: 44px; }
   .ax-site .fx-next .ax-btn { display: flex; justify-content: center; width: 100%; }
   .ax-site .fx-risk { padding-bottom: 44px; }
-  .ax-site .fx-layer { padding: 24px 20px; }
-  .ax-site .fx-compounds h2 { font-size: 28px; }
-  .ax-site .fx-flow { padding: 14px 16px; }
+  .ax-site .ax-phero:has(#fx-plat-h) .ax-btn, .ax-site .fx-end .ax-btn { width: 100%; min-height: 44px; }
+  .ax-site .fx-tools { padding: 32px 0; }
+  .ax-site .fx-tools .ax-h2, .ax-site .fx-end h2 { font-size: 28px; }
+  /* Two cards, then the odd third across the row with its artwork beside the words (SITE-05). */
+  .ax-site .fx-tools-l { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ax-site .fx-tool-li:nth-child(3n) { grid-column: 1 / -1; }
+  .ax-site .fx-tool-li:nth-child(3n) .fx-tool { flex-direction: row; align-items: center; gap: 12px; }
+  .ax-site .fx-tool-li:nth-child(3n) .fx-tool-tile { width: 40%; }
   .ax-site .fx-adm-hero-grid { padding-top: 60px; padding-bottom: 56px; }
   .ax-site .fx-console { padding-top: 64px; }
   .ax-site .fx-licence-sec, .ax-site .fx-faq-band .ax-section { padding-top: 56px; padding-bottom: 56px; }

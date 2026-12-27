@@ -34,7 +34,7 @@ test('investor sidebar matches the canvas rows exactly', () => {
     'Deals',
     'Portfolio',
     'Axal VC Fund',
-    'Fund',
+    'My fund', // D8683: was 'Fund'
     'Network',
     'Research',
     'Trust',
@@ -76,10 +76,10 @@ test('investor rows use the approved destinations', () => {
     'the Axal VC Fund row was retargeted out of the Lab tree');
 });
 
-test('Fund remains discoverable but requires the Institutional investor tier', () => {
+test('My fund remains discoverable but requires the Institutional investor tier', () => {
   assert.match(
     investor,
-    /to: '\/funds'[^}]*label: 'Fund'[^}]*requiredInvestorTier: 'institutional'/,
+    /to: '\/funds'[^}]*label: 'My fund'[^}]*requiredInvestorTier: 'institutional'/,
   );
 });
 
@@ -110,7 +110,7 @@ test('legacy investor deep links still highlight their owning workspace', () => 
   // Watchlist, Capital and Liquidity were removed (owner, 2026-10-20).
   assert.match(investor, /label: 'Portfolio', match: \['\/portfolio'\]/);
   // LP Reporting (/lp-reports) was removed (owner, 2026-10-20).
-  assert.match(investor, /label: 'Fund', match: \['\/funds'\]/);
+  assert.match(investor, /label: 'My fund', match: \['\/funds'\]/);
   assert.match(investor, /label: 'Network', match: \['\/network', '\/relationships', '\/contacts'\]/);
 });
 
@@ -141,7 +141,7 @@ test('investors keep the global settings footer (D4152: one "Settings" entry for
 const WORKSPACES = {
   Deals: ['/deals', 'InvestorDealsRoutes'],
   Portfolio: ['/portfolio', 'InvestorPortfolioCanvas'],
-  Fund: ['/funds', 'InvestorFundLanding'],
+  'My fund': ['/funds', 'InvestorFundLanding'],
   Network: ['/network', 'InvestorNetworkWorkspace'],
   Research: ['/research', 'InvestorResearchWorkspace'],
 };
