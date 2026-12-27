@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { railProposalsApi } from '../src/lib/api/railProposals.js';
+import { fillsApi } from '../src/lib/api/fills.js';
 import { setActiveCompanyId } from '../src/lib/api.js';
 import { installDocument } from './_contracts_dom.mjs';
 
@@ -115,4 +116,27 @@ for (const lost of [false, true]) {
     assert.deepEqual(await after, { proposals: [{ uid: 'read-2' }] });
     assert.equal(await again, await after);
   });
+}
+
+for (const [name, write] of [['run', () => fillsApi.run({ page: 'p', option: 'draft:intro' })], ['record', () => fillsApi.record({})], ['acceptRows', () => fillsApi.acceptRows({})]]) {
+  for (const lost of [false, true]) {
+    test(`a read made after fills ${name} ${lost ? 'whose answer was lost' : 'has answered'} does not join one that left before it`, async (t) => {
+      t.after(installDocument());
+      const release = [];
+      t.mock.method(globalThis, 'fetch', (path, options) => {
+        if ((options?.method ?? 'GET') === 'POST') {
+          if (lost) return Promise.reject(new TypeError('Failed to fetch'));
+          return Promise.resolve(name === 'run' ? new Response('event: done\ndata: {}\n\n') : json({ outcomes: [] }));
+        }
+        return new Promise((resolve) => release.push(() => resolve(json({ proposals: [] }))));
+      });
+      const ask = () => railProposalsApi.list({ page: 'Founder · Network', status: 'proposed' });
+      const before = ask();
+      if (lost) await assert.rejects(write()); else await write();
+      const after = ask();
+      assert.equal(release.length, 2, 'the older read is not reused');
+      release.forEach((go) => go());
+      await Promise.all([before, after]);
+    });
+  }
 }

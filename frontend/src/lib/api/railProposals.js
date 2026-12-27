@@ -21,8 +21,12 @@ import { neverFillMessage, neverFillReason } from '../neverFill.js';
 
 const enc = encodeURIComponent;
 
-/** Decides answered in this tab, or lost: part of the shared read's key. */
-let decided = 0;
+/**
+ * Proposal writes answered in this tab, or lost: part of the shared read's key. A decide counts here; the run, the
+ * record and Accept all count from `fills.js`.
+ */
+let written = 0;
+export const noteProposalsWritten = () => { written += 1; };
 
 /** The error a never-fill refusal throws, shaped as `request` shapes the Worker's 422. */
 function neverFillRefusal(field) {
@@ -42,15 +46,15 @@ export const railProposalsApi = {
     if (run != null) q.set('run', String(run));
     if (status) q.set('status', status);
     // D9197: the worker rail and the Ask panel's "N waiting" ask for the same page at once on a load; they share
-    // one request while it is in flight. Nothing is kept once it settles, and a read made after a decide has answered
-    // never joins one that left before it (`decided`).
-    return sharedRead(`rail:proposals:${decided}?${q}`, () => request(`/ai/rail/proposals?${q}`));
+    // one request while it is in flight. Nothing is kept once it settles, and a read made after a write has answered
+    // never joins one that left before it (`written`).
+    return sharedRead(`rail:proposals:${written}?${q}`, () => request(`/ai/rail/proposals?${q}`));
   },
   decide: (uid, decision, payload) => {
     const field = decision !== 'discard' ? payload?.field : undefined;
     if (typeof field === 'string' && neverFillReason(field)) return Promise.reject(neverFillRefusal(field));
     return request(`/ai/rail/proposals/${enc(uid)}/decide`, {
       method: 'POST', body: JSON.stringify(payload ? { decision, payload } : { decision }),
-    }).finally(() => { decided += 1; });
+    }).finally(noteProposalsWritten);
   },
 };
