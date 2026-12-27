@@ -131,8 +131,12 @@ for (const width of [1440, 390]) test(`evidence is recorded and withdrawn from t
   await part.getByRole('button', { name: 'Withdraw Release v1.4.0' }).press('Enter'); await part.getByLabel('Reason for withdrawing').fill('Wrong one');
   await good(page, FORM, width === 390); await shoot(page, `withdraw-${width}`);
   await part.getByRole('button', { name: 'Withdraw evidence' }).press('Enter'); await expect(part).toContainText('None recorded for revision 3.'); await expect(heading).toBeFocused();
+  // Every alert that is ever drawn, however briefly: a screen reader would say it.
+  await page.evaluate(() => { window.alertsDrawn = []; new MutationObserver((all) => all.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) for (const x of [n, ...n.querySelectorAll('*')]) if (x.getAttribute('role') === 'alert') window.alertsDrawn.push(x.textContent); }))).observe(document.body, { childList: true, subtree: true }); });
   refuse = true; await part.getByLabel('Evidence to record').selectOption('release:4'); await part.getByRole('button', { name: 'Record evidence' }).press('Enter');
   await expect(area.getByRole('alert')).toContainText('now at revision 4, so nothing was recorded'); await expect(area.getByLabel('Acceptance condition')).toHaveValue('Ten paid');
+  await expect(part).toContainText('Evidence for revision 4');
+  expect(await page.evaluate(() => window.alertsDrawn)).toEqual([expect.stringContaining('now at revision 4, so nothing was recorded')]);
   expect(sent.map(([, at, b]) => [at, b])).toEqual([['milestones/m1/evidence', { expected_revision: 3, kind: 'reviewed_work', ref: 't-5' }], ['milestones/m1/evidence/e1/withdraw', { reason: 'Wrong one' }], ['milestones/m1/evidence', { expected_revision: 3, kind: 'release', ref: '4' }]]);
 });
 

@@ -201,7 +201,8 @@ export default function MilestoneSettings({ projectId, canManage, adapter }) {
     </form>}
     <p role="status" className={said ? '' : 'sr-only'}>{said}</p>
     {error && !deleting ? <p role="alert">{error}</p> : null}
-    {canManage && edit ? <Evidence projectId={projectId} row={edit} adapter={adapter} onStale={evidenceStale} /> : null}
+    {/* The key starts it afresh at each revision, so one revision's evidence is never drawn beside the next. */}
+    {canManage && edit ? <Evidence key={`${edit.uid}:${edit.revision}`} projectId={projectId} row={edit} adapter={adapter} onStale={evidenceStale} /> : null}
     {deleting ? <DeleteDialog row={deleting} busy={busy} error={error} onClose={() => { if (busy) return; setDeleting(null); setError(''); }} onDelete={(why) => remove(deleting, deleting.revision, why)} /> : null}
     {conflict ? <Conflict conflict={conflict} busy={busy} onClose={() => { if (!busy) setConflict(null); }} onTheirs={keepTheirs} onMine={() => (conflict.deleting ? remove(conflict.now, conflict.now.revision, conflict.reason) : save(conflict.now.revision))} /> : null}
   </section>;
