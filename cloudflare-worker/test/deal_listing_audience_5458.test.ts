@@ -333,7 +333,8 @@ test('L12 · a firm\'s shared deal flow names an invited release only to its sea
   assert.deepEqual([await seen(IVY), await seen(UNA)], [[dealId, 900].sort(), [900]]);
   assert.deepEqual([(await firm(UNA)).body.by_stage.sourcing, (await firm(UNA, `/${dealId}/events`)).status, (await firm(IVY, `/${dealId}/events`)).status], [1, 404, 200]);
   assert.equal((await firm(UNA, `/${dealId}/pass`, 'POST', { reason: 'early' })).status, 404);
-  assert.equal((await firm(IVY, `/${dealId}/pass`, 'POST', { reason: 'early', revisit: 'date', revisit_at: '2026-12-31' })).status, 200);
+  // Far ahead: the route refuses a revisit date that has passed.
+  assert.equal((await firm(IVY, `/${dealId}/pass`, 'POST', { reason: 'early', revisit: 'date', revisit_at: '2099-12-31' })).status, 200);
   db.exec("UPDATE deal_flow_entries SET revisit_at = '2020-01-01'");
   for (const [who, n] of [[IVY, 1], [UNA, 0]]) assert.deepEqual([(await firm(who, '/passes')).body.total, (await firm(who, '/inbox')).body.items.filter((i: any) => i.source === 'revisit').length], [n, n], String(who));
 });
