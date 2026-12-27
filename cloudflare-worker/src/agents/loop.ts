@@ -577,19 +577,30 @@ const cleanDecision = (v: unknown): Decision | null => {
 const causeOf = (e: unknown) => /^(?:agent_run|compute)_transient:([a-z0-9_]{1,64})$/.exec(String((e as Error)?.message ?? ''))?.[1] ?? null;
 
 /**
+ * The draft this run saved, unless it was withdrawn. Found by its run key: `run` saves it before the run row names it, so a
+ * step that failed between the two leaves a paid draft in the queue that the row does not show. By the key alone: the agent's sponsor can change meanwhile.
+ */
+async function savedDraft(env: Env, l: Loaded) {
+  const p = await env.DB.prepare('SELECT uid, status FROM ai_rail_proposals WHERE run_key = ?').bind(runKeyOf(l.run.uid)).first<{ uid: string; status: string }>();
+  return p && p.status !== 'withdrawn' ? p : null;
+}
+
+/**
  * #11203: `step` threw on every attempt. End the run and free its agent; safe to repeat, and a run that ended another
- * way meanwhile keeps that end. `go: true` only when a saved proposal still waits for its decision.
+ * way meanwhile keeps that end. `go: true` only when a saved proposal is kept, with its decision if a person made one meanwhile.
  */
 export async function closeFailedStep(d: LoopDeps, uid: string, step: RunStep, cause: string | null): Promise<StepOut> {
   const l = await loaded(d.env, uid);
   if (!l) return stop('gone', 'run_gone');
   const scope = scopeOfRow(l.agent);
-  if (step === 'propose' && l.run.proposal_uid && ['running', 'waiting_decision'].includes(l.run.status)) {
+  const draft = step === 'after' || !['running', 'waiting_decision'].includes(l.run.status) ? null : await savedDraft(d.env, l);
+  if (draft) {
     // The draft is paid for and in the queue: ending the run would drop its decision and draft the task again.
-    if (l.run.status === 'running') await markRun(d.env, uid, 'propose', { status: 'waiting', summary: 'Waiting for a person to decide.' }, { status: 'waiting_decision' });
+    if (l.run.status === 'running') await markRun(d.env, uid, 'propose', { status: 'waiting', summary: 'Waiting for a person to decide.' }, { status: 'waiting_decision', proposalUid: draft.uid });
     if (await moveTask(d.env, l.task.id, 'waiting_decision', ['in_progress'])) await taskEvent(d.env, l.task.id, null, 'status', { from: 'in_progress', to: 'waiting_decision' });
     await d.track(scope, { ...l.run, status: 'waiting_decision' });
-    return { go: true };
+    // A decision made before the run was parked reached no waiting run, so no event will bring it.
+    return { go: true, decided: cleanDecision(await savedDraft(d.env, l)) };
   }
   await stopCompute(d.env, uid);
   const why = `This step failed on every attempt${cause ? ` (${cause})` : ''}.`;
@@ -613,16 +624,14 @@ export async function closeFailedStep(d: LoopDeps, uid: string, step: RunStep, c
  */
 export async function keepLostDraft(d: LoopDeps, uid: string): Promise<boolean> {
   const l = await loaded(d.env, uid);
-  if (!l?.run.proposal_uid) return false;
-  const read = () => d.env.DB.prepare('SELECT status FROM ai_rail_proposals WHERE uid = ?').bind(l.run.proposal_uid).first<{ status: string }>();
-  const draft = await read();
-  if (!draft || draft.status === 'withdrawn') return false;
+  const draft = l && await savedDraft(d.env, l);
+  if (!l || !draft) return false;
   if (await moveTask(d.env, l.task.id, 'waiting_decision', ['in_progress'])) await taskEvent(d.env, l.task.id, null, 'status', { from: 'in_progress', to: 'waiting_decision' });
   let decision = cleanDecision(draft);
   if (!decision) {
-    await markRun(d.env, uid, 'propose', { status: 'waiting', summary: 'The run stopped after its draft was saved. Waiting for a person to decide.' }, { status: 'waiting_decision', refusal: RUN_LOST });
+    await markRun(d.env, uid, 'propose', { status: 'waiting', summary: 'The run stopped after its draft was saved. Waiting for a person to decide.' }, { status: 'waiting_decision', refusal: RUN_LOST, proposalUid: draft.uid });
     await d.track(scopeOfRow(l.agent), { ...l.run, status: 'waiting_decision' });
-    decision = cleanDecision(await read()); // one made between the first read and the mark above found no waiting run
+    decision = cleanDecision(await savedDraft(d.env, l)); // one made between the first read and the mark above found no waiting run
   }
   if (decision) await after(d, uid, decision);
   return true;
@@ -658,6 +667,7 @@ async function computeStep(d: LoopDeps, uid: string, step: StepLike): Promise<St
 export async function runTaskLoop(uid: string, step: StepLike, d: LoopDeps): Promise<StepOut> {
   const failed = (at: RunStep, e: unknown) => step.do('step-failed', STEP_CONFIG, () => closeFailedStep(d, uid, at, causeOf(e)));
   let at: RunStep = 'load';
+  let decision: Decision | null = null;
   try {
     const l = await step.do('load', STEP_CONFIG, () => load(d, uid));
     if (!l.go) return l;
@@ -677,13 +687,15 @@ export async function runTaskLoop(uid: string, step: StepLike, d: LoopDeps): Pro
   } catch (e) {
     const out = await failed(at, e);
     if (!out.go) return out;
+    decision = cleanDecision(out.decided);
   }
-  let decision: Decision | null = null;
-  try {
-    const ev = await step.waitForEvent<Decision>('decision', { type: 'decision', timeout: DECISION_TIMEOUT });
-    decision = cleanDecision(ev.payload);
-  } catch {
-    decision = null; // the 7 days ran out
+  if (!decision) {
+    try {
+      const ev = await step.waitForEvent<Decision>('decision', { type: 'decision', timeout: DECISION_TIMEOUT });
+      decision = cleanDecision(ev.payload);
+    } catch {
+      decision = null; // the 7 days ran out
+    }
   }
   try {
     return await step.do('after', STEP_CONFIG, () => after(d, uid, decision));

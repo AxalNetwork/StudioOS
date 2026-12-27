@@ -291,6 +291,84 @@ test('a lost run whose draft was withdrawn is ended, and its task opened', async
   } finally { w.close(); }
 });
 
+/** `run` saves its draft, but the write that records it on the run fails on all four attempts. `during` gets the attempt. */
+function unrecorded(w: World, uid: string, during = (_attempt: number) => {}) {
+  const prep = w.env.DB.prepare.bind(w.env.DB);
+  const s = { left: 4 };
+  w.env.DB.prepare = (sql: string) => {
+    const st = prep(sql);
+    if (!/UPDATE agent_task_runs/.test(sql)) return st;
+    const bind = st.bind.bind(st);
+    st.bind = (...a: unknown[]) => {
+      if (a.includes(`prop-${uid}`) && s.left > 0) {
+        during(5 - s.left);
+        s.left -= 1;
+        throw new Error('D1_ERROR: timeout');
+      }
+      return bind(...a);
+    };
+    return st;
+  };
+  return s;
+}
+
+test('a run step that saved its draft and then finally failed waits for that draft, and drafts nothing again', async () => {
+  const w = world();
+  try {
+    const uid = await started(w);
+    const h = harness(); h.opts.decision = { status: 'accepted' };
+    const f = unrecorded(w, uid), ar = fakeAgentRun(w);
+    const seen: any[] = [];
+    h.opts.beforeStep = (name) => { if (name === 'after') seen.push([...state(w, uid), runRow(w, uid).proposal_uid]); };
+    const out = await runTaskLoop(uid, h.step, loopDeps(w, ar.fn));
+    assert.deepEqual([f.left, ar.state.charges], [0, 1]);
+    assert.deepEqual(seen, [['waiting_decision', null, false, 'waiting_decision', `prop-${uid}`]]);
+    assert.deepEqual(out, { go: true, decision: 'accepted' });
+    assert.deepEqual(state(w, uid), ['done', null, true, 'done']);
+  } finally { w.close(); }
+});
+
+test('a draft decided or withdrawn while its step was still retrying is settled by the closing step', async () => {
+  for (const [status, end] of [['accepted', ['done', null, true, 'done']], ['withdrawn', ['failed', 'step_failed', true, 'open']]] as const) {
+    const w = world();
+    try {
+      const uid = await started(w);
+      const h = harness(); h.opts.decision = 'timeout'; // no event comes: the run was not waiting when the person decided
+      const f = unrecorded(w, uid, () => { w.db.prepare('UPDATE ai_rail_proposals SET status = ? WHERE run_key = ?').run(status, `agent:${uid}`); });
+      await runTaskLoop(uid, h.step, loopDeps(w, fakeAgentRun(w).fn));
+      assert.equal(f.left, 0);
+      assert.deepEqual(state(w, uid), end, status);
+    } finally { w.close(); }
+  }
+});
+
+test('a run cancelled after its draft was saved stays cancelled', async () => {
+  const w = world();
+  try {
+    const uid = await started(w);
+    unrecorded(w, uid, (attempt) => { // on the last attempt, so only the closing step can see it
+      if (attempt === 4) w.db.prepare("UPDATE agent_task_runs SET status = 'cancelled', refusal = 'cancelled_by_person', ended_at = CURRENT_TIMESTAMP WHERE uid = ?").run(uid);
+    });
+    const out = await runTaskLoop(uid, harness().step, loopDeps(w, fakeAgentRun(w).fn));
+    assert.deepEqual(out, { go: false, status: 'cancelled', refusal: 'cancelled_by_person' });
+  } finally { w.close(); }
+});
+
+test('a lost run whose draft was saved but never recorded on the run waits for its decision too', async () => {
+  const w = world();
+  try {
+    const { uid, draft } = await withDraft(w);
+    w.db.prepare('UPDATE agent_task_runs SET proposal_uid = NULL WHERE uid = ?').run(uid);
+    // The draft is its first sponsor's; another person sponsors the agent now.
+    const other = w.db.prepare('SELECT id FROM users WHERE id <> ? LIMIT 1').get(SPONSOR) as { id: number };
+    w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = ?').run(other.id, AGENT);
+    assert.deepEqual(await sweepLostRuns(w.env, NOW), { ended: 1, unreadable: 0 });
+    assert.deepEqual([...state(w, uid), runRow(w, uid).proposal_uid], ['waiting_decision', 'run_lost', false, 'waiting_decision', draft]);
+    await deliverDecision(w.env, draft, 'accepted', loopDeps(w, fakeAgentRun(w).fn));
+    assert.deepEqual(state(w, uid), ['done', null, true, 'done']);
+  } finally { w.close(); }
+});
+
 test('a decided task the closing step could not block is blocked by the next sweep, never opened', async () => {
   const w = world();
   try {

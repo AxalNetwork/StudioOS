@@ -333,15 +333,15 @@ export async function sweepLostRuns(env: Env, now: Date): Promise<{ ended: numbe
   try {
     const before = new Date(now.getTime() - LOST_AFTER_MIN * 60_000).toISOString().slice(0, 19).replace('T', ' ');
     const rows = (await env.DB.prepare(
-      "SELECT uid, status, step, proposal_uid FROM agent_task_runs WHERE status IN ('admitted', 'running') AND updated_at <= ? ORDER BY updated_at, id LIMIT ?",
-    ).bind(before, LOST_MAX).all<Pick<RunRow, 'uid' | 'status' | 'step' | 'proposal_uid'>>()).results ?? [];
+      "SELECT uid, status, step FROM agent_task_runs WHERE status IN ('admitted', 'running') AND updated_at <= ? ORDER BY updated_at, id LIMIT ?",
+    ).bind(before, LOST_MAX).all<Pick<RunRow, 'uid' | 'status' | 'step'>>()).results ?? [];
     for (const r of rows) {
       const is = await instanceState(env, r.uid);
       if (is === 'unreadable') out.unreadable += 1;
       if (is !== 'dead' && !(is === 'gone' && r.status === 'running')) continue;
       try {
         const { defaultLoopDeps, keepLostDraft } = await import('./loop');
-        if ((r.proposal_uid && await keepLostDraft(defaultLoopDeps(env), r.uid)) || (await endLostRun(env, r)) === 'repaired') out.ended += 1;
+        if (await keepLostDraft(defaultLoopDeps(env), r.uid) || (await endLostRun(env, r)) === 'repaired') out.ended += 1;
       }
       catch { out.unreadable += 1; console.warn('[agents] lost_run_repair_failed'); }
     }
