@@ -517,7 +517,7 @@
    "writers": [
     "middleware/rateLimit.ts",
     "middleware/lastActive.ts",
-    "routes/auth.ts",
+    "services/authRateLimit.ts",
     "routes/auth_recover.ts",
     "routes/auth_sms.ts",
     "routes/email.ts",
