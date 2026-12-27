@@ -14,11 +14,12 @@ import { formationRules, type FormationAnswers, type ComparisonRule } from '../s
 import { transition } from '../services/formationCase';
 import { jurisdictionIsCountry } from '../services/formationGates';
 import { logAdminAction } from '../services/adminAudit';
+import { founderCaseFacts } from '../services/formationFounderView';
 import { formationCountry, formationPrefill, type FormationPrefill, type IntakeFounder } from '../services/formationPrefill';
 
 const formationCases = new Hono<{ Bindings: Env }>();
-type Case = { id: number; uid: string; project_id: number | null; company_id: number | null; stage: string; revision: number; waiting_on: string; hold_reason: string | null; closed_at: string | null; track: string };
-const columns = 'id, uid, project_id, company_id, stage, revision, waiting_on, hold_reason, closed_at, track';
+type Case = { id: number; uid: string; project_id: number | null; company_id: number | null; stage: string; revision: number; waiting_on: string; hold_reason: string | null; closed_at: string | null; close_reason: string | null; track: string };
+const columns = 'id, uid, project_id, company_id, stage, revision, waiting_on, hold_reason, closed_at, close_reason, track';
 
 const ownsCase = (env: Env, user: User, subject: { project_id: number | null; company_id: number | null }) => ownsFormationCase(env, user, subject);
 
@@ -28,7 +29,7 @@ async function view(env: Env, row: Case, prefill?: FormationPrefill) {
   ).bind(row.id).first<{ uid: string; answers_json: string; prefill_json: string; created_at: string }>();
   const held = row.hold_reason != null;
   return { case: { uid: row.uid, project_id: row.project_id, company_id: row.company_id, stage: row.stage, revision: row.revision,
-    waiting_on: row.waiting_on, held, message: held ? 'We are checking your details' : null },
+    waiting_on: row.waiting_on, held, message: held ? 'We are checking your details' : null, ...await founderCaseFacts(env, row) },
     answers: answers ? { uid: answers.uid, values: JSON.parse(answers.answers_json), prefill: JSON.parse(answers.prefill_json), created_at: answers.created_at } : null,
     prefill: prefill ?? await formationPrefill(env, row), options: [] };
 }
