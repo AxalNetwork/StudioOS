@@ -238,7 +238,7 @@ test('the shell\'s section strip moves into a docked frame, so the panel runs fr
   const outer = app.indexOf('{stripInFrame ? null : hqStripNav}');
   const open = app.indexOf('<RailStripSlot.Provider value={railStrip}>');
   assert.ok(outer >= 0 && open > outer, 'the shell must draw its own copy above the page, only while no frame holds it');
-  assert.match(app.slice(open), /^<RailStripSlot\.Provider value=\{railStrip\}>\s*<div key=\{[^}]*\} data-app-main[\s\S]*?\{children\}\s*<\/div>\s*<\/RailStripSlot\.Provider>/, 'the slot must wrap the page container');
+  assert.match(app.slice(open), /^<RailStripSlot\.Provider value=\{railStrip\}>\s*<div key=\{[^}]*\} data-app-main[\s\S]*?\{pageReady \? children : COMPANY_WAIT\}\s*<\/div>\s*<\/RailStripSlot\.Provider>/, 'the slot must wrap the page container');
   // In the frame it keeps its place: 12px under the header, the page's gap
   // below it, and none of its own padding or ground.
   assert.match(CSS_CODE, /\.fwr-frame-strip \{ margin: -4px 0 16px; \}/);

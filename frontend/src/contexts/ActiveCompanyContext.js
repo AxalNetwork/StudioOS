@@ -12,12 +12,16 @@ import { createContext, useCallback, useContext } from 'react';
  *   or null when the user has no company membership.
  *
  * `companies` is the full membership list (all companies the user belongs to).
+ *
+ * `markAnswered` (#11314): the switcher calls it when its first read of the memberships ends, whatever the answer. In a
+ * browser with no saved company the page waits for that.
  */
 export const ActiveCompanyContext = createContext({
   company: null,
   setCompany: () => {},
   companies: [],
   setCompanies: () => {},
+  markAnswered: () => {},
 });
 
 export function useActiveCompany() {
