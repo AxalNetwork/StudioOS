@@ -1,10 +1,10 @@
 // D5569 part 3: real SQLite reservations and a synthetic GitHub server, with no live credentials.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { makeD1 } from './_d1_sqlite.mjs';
 import { executeAgentPublication, publisherAppJwt, type PublisherBrokerPorts, type PublisherPreflight } from '../src/services/agents/agentPublisherBroker';
-import { type PublishIntent } from '../src/services/agents/agentPublisher';
+import { intersectAllowedPaths, type PublishIntent } from '../src/services/agents/agentPublisher';
 
 const NOW = Date.UTC(2026, 10, 19, 10);
 const BASE = 'a'.repeat(40), CANDIDATE = 'b'.repeat(40);
@@ -27,13 +27,14 @@ async function fixture(t: TestContext) {
     const sql = readFileSync(new URL('../sql/migrations/' + path, import.meta.url), 'utf8');
     db.exec(sql); db.exec(sql);
   }
+  db.exec(readFileSync(new URL('../sql/migrations/202612221340_9023_venture_git_allowed_paths.sql', import.meta.url), 'utf8'));
   // D8071: the broker reads the agent's PR budget; the tables the budget migration alters stand in as stubs.
   db.exec('CREATE TABLE team_agents(id INTEGER PRIMARY KEY); CREATE TABLE scope_tasks(id INTEGER PRIMARY KEY); ' +
     'CREATE TABLE agent_scope_settings(id INTEGER PRIMARY KEY); CREATE TABLE ai_agent_policy(id INTEGER PRIMARY KEY);');
   db.exec(readFileSync(new URL('../sql/migrations/202611221909_8071_agent_budgets.sql', import.meta.url), 'utf8'));
   const uid = db.prepare(`INSERT INTO venture_git_installations(tenant_id,company_id,project_id,app_id,installation_id,
-    repository_id,repository_full_name,base_ref,approved_at,approved_by_user_id)
-    VALUES(1,2,3,20,30,40,'venture/example','refs/heads/main','2026-11-19',5) RETURNING uid`).get()!.uid as string;
+    repository_id,repository_full_name,base_ref,approved_at,approved_by_user_id,allowed_paths_json)
+    VALUES(1,2,3,20,30,40,'venture/example','refs/heads/main','2026-11-19',5,'["src/"]') RETURNING uid`).get()!.uid as string;
   const intent: PublishIntent = {
     version: 1, ...SCOPE, installation_uid: uid, repository_full_name: 'venture/example',
     target_ref: 'refs/heads/main', base_sha: BASE, patch_digest: await sha256(PATCH),
@@ -89,13 +90,16 @@ async function fixture(t: TestContext) {
   };
   return { DB, db, intent, evidence, ports, calls, response,
     override(fn: typeof override) { override = fn; },
-    run: (flag: unknown = 'on', custom: Partial<PublishIntent> = {}) => executeAgentPublication({ DB }, SCOPE, { ...intent, ...custom }, CANDIDATE, flag, ports) };
+    store(paths: string[]) { db.prepare('UPDATE venture_git_installations SET allowed_paths_json=?').run(JSON.stringify(paths)); },
+    run: (flag: string | undefined = 'on', custom: Partial<PublishIntent> = {}) =>
+      executeAgentPublication({ DB, AGENT_PUBLISHER: flag }, SCOPE, { ...intent, ...custom }, CANDIDATE, ports) };
 }
 
 test('disabled, denied scope, missing WorkIntent and wrong candidate refuse before token minting', async t => {
   const f = await fixture(t);
-  for (const flag of [null, 'off', true]) assert.equal((await f.run(flag)).ok, false);
-  assert.equal((await executeAgentPublication({ DB: f.DB }, SCOPE, f.intent, CANDIDATE, undefined, f.ports)).ok, false);
+  const disabled = { ok: false, code: 'venture_git_publisher_disabled', retryable: false };
+  for (const flag of ['off', 'ON', 'true', ' on', '']) assert.deepEqual(await f.run(flag), disabled, flag);
+  assert.deepEqual(await executeAgentPublication({ DB: f.DB }, SCOPE, f.intent, CANDIDATE, f.ports), disabled);
   f.ports.authorize = async () => false;
   assert.deepEqual(await f.run(), { ok: false, code: 'not_authorized', retryable: false });
   f.ports.authorize = async () => true;
@@ -348,4 +352,83 @@ test('D8071: an agent at its PRs-per-day cap is refused before any reservation o
   assert.deepEqual(second, { ok: false, code: 'budget_exhausted', retryable: false, cap: 'prs_per_day' });
   assert.equal(f.calls.length, calls, 'no GitHub call');
   assert.equal(f.db.prepare("SELECT COUNT(*) n FROM agent_publish_requests WHERE task_id = 'task-2'").get()!.n, 0, 'nothing reserved');
+});
+
+test('D9023: the evidence cannot widen the stored paths, and can narrow them', async t => {
+  const refused = { ok: false, code: 'scope_violation', retryable: false, paths: ['src/x.ts'] };
+  const cases: [string[], unknown, boolean][] = [
+    [[], ['src/', 'src/x.ts'], false],
+    [['docs/'], ['src/', 'src/x.ts'], false],
+    [['src/y.ts'], ['src/'], false],
+    [['src/'], [], false],
+    [['src/'], ['src/y.ts'], false],
+    [['src/'], undefined, false],
+    [['src/'], ['src/x.ts'], true],
+    [['src/x.ts'], ['src/'], true],
+  ];
+  for (const [stored, observed, allowed] of cases) {
+    const f = await fixture(t);
+    f.store(stored);
+    f.evidence.observations.installation!.allowed_paths = observed as string[];
+    const result = await f.run();
+    const label = JSON.stringify({ stored, observed });
+    if (allowed) { assert.equal(result.ok, true, label); continue; }
+    assert.deepEqual(result, refused, label);
+    assert.equal(f.calls.length, 0, label);
+  }
+});
+
+test('D9023: a stored path taken away, or a flag turned off, before the write stops it', async t => {
+  for (const mode of ['paths', 'flag']) {
+    const f = await fixture(t);
+    const env = { DB: f.DB, AGENT_PUBLISHER: 'on' };
+    f.override(async path => {
+      if (path.includes('/compare/')) { if (mode === 'paths') f.store(['docs/']); else env.AGENT_PUBLISHER = 'off'; }
+      return null;
+    });
+    const result = await executeAgentPublication(env, SCOPE, f.intent, CANDIDATE, f.ports);
+    assert.equal(result.ok, false, mode);
+    if (mode === 'paths') assert.deepEqual(result, { ok: false, code: 'scope_violation', retryable: false, paths: ['src/x.ts'] });
+    assert.equal(f.calls.some(c => c.path.endsWith('/git/refs')), false, mode);
+  }
+});
+
+test('D9023: a protected path in the stored list refuses before evidence or GitHub is read', async t => {
+  const f = await fixture(t);
+  f.store(['src/', '.github/workflows/']);
+  f.ports.preflight = async () => { throw new Error('not reached'); };
+  assert.deepEqual(await f.run(), { ok: false, code: 'installation_not_found', retryable: false });
+  assert.equal(f.calls.length, 0);
+});
+
+test('D9023: the intersection keeps the narrower entry of each pair', () => {
+  assert.deepEqual(intersectAllowedPaths(['src/', 'README.md'], ['src/a/', 'README.md', 'docs/']).sort(), ['README.md', 'src/a/']);
+  assert.deepEqual(intersectAllowedPaths(['src/a/', 'src/b.ts'], ['src/']).sort(), ['src/a/', 'src/b.ts']);
+  assert.deepEqual(intersectAllowedPaths(['src/'], ['src', 'srcs/', 7, null]), []);
+  assert.deepEqual(intersectAllowedPaths(['src/'], 'src/'), []);
+});
+
+test('D9023: no publisher module can mark a draft ready; that is a person', async t => {
+  const folder = new URL('../src/services/agents/', import.meta.url);
+  const modules = readdirSync(folder).filter(name => /^(agentPublisher|agentCandidateStaging|ventureGit)\w*\.ts$/.test(name));
+  assert.deepEqual(modules.filter(name => !['agentCandidateStaging.ts', 'agentPublisher.ts', 'agentPublisherBroker.ts',
+    'agentPublisherReconcile.ts', 'ventureGitInstallation.ts'].includes(name)), [], 'a new module joins this check');
+  assert.equal(modules.length, 5);
+  for (const name of modules) {
+    const source = readFileSync(new URL(name, folder), 'utf8');
+    assert.doesNotMatch(source, /ready[_-]?for[_-]?review|graphql|['"]?\bdraft['"]?\s*:\s*(?:false|!)/i, name);
+  }
+  const f = await fixture(t);
+  assert.equal((await f.run()).ok, true);
+  assert.deepEqual(f.calls.filter(c => c.init.method !== 'GET').map(c => c.path),
+    ['/app/installations/30/access_tokens', '/repos/venture/example/git/refs', '/repos/venture/example/pulls']);
+  assert.equal(f.calls.at(-1)!.body!.draft, true);
+});
+
+test('D9023: the stored repository wins over the one the evidence claims', async t => {
+  const f = await fixture(t);
+  f.evidence.observations.installation!.repository_full_name = 'venture/other';
+  f.evidence.work_intent!.repository_full_name = 'venture/other';
+  assert.deepEqual(await f.run('on', { repository_full_name: 'venture/other' }), { ok: false, code: 'repository_mismatch', retryable: false });
+  assert.equal(f.calls.length, 0);
 });

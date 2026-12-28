@@ -183,8 +183,13 @@ export interface SyncResult {
   repositories?: string[];
   /** D8774: the venture this sync read, for a provider that feeds one (GitHub); kept on its log row. */
   project_id?: number;
+  /** D9927: what this connection has in that venture's Build now that the sync has ended; kept on its log row. */
+  in_build?: InBuild | null;
   external_id?: string | null;
 }
+
+/** D9927: items a connection landed in one venture whose rows are still there, and the logins read for it. */
+export interface InBuild { issues: number; pull_requests: number; releases: number; contributors: number }
 
 export interface PushResult {
   summary: string;
@@ -289,8 +294,9 @@ export interface ProviderImpl {
    * Provider-specific validation for `PATCH /api/integrations/:uid/config`.
    * Throw a `Response` (4xx) or return `{ ok: false, error }` to reject the
    * patch. Return `{ ok: true, patch }` to allow the (potentially
-   * normalised) patch through. Providers that don't implement this fall
-   * back to a plain shallow-merge.
+   * normalised) patch through. A provider without one takes only the common
+   * settings, `sync_frequency` and `send_modes` (D11030): a connector with
+   * settings of its own names them here and refuses every other key.
    */
   validateConfig?(patch: Record<string, unknown>, existing: Record<string, unknown>):
     | { ok: true; patch: Record<string, unknown> }

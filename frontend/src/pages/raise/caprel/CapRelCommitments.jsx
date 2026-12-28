@@ -180,6 +180,11 @@ function Bar({ read }) {
           Status not recorded: {b.noStatus} {b.noStatus === 1 ? 'investor is' : 'investors are'} not counted until you set how sure {b.noStatus === 1 ? 'it is' : 'they are'}.
         </p>
       ) : null}
+      {b.fromCheck ? (
+        <p className="m-0 text-[12.5px] text-amber-800 dark:text-amber-300" data-testid="caprel-commit-check-total">
+          {b.fromCheckText} of this is {b.fromCheck === 1 ? 'one investor’s indicative check' : `${b.fromCheck} investors’ indicative checks`}: no commitment amount is recorded for {b.fromCheck === 1 ? 'them' : 'those'}. Open Status on Pipeline to record {b.fromCheck === 1 ? 'it' : 'each one'}.
+        </p>
+      ) : null}
       {read.totals?.partial ? <p className="m-0 text-[12.5px] text-red-700 dark:text-red-300" role="alert">A source could not be read, so the total may be short. See below.</p> : null}
       <p className={`m-0 text-[11.5px] ${MUTED}`}>{read.basis}</p>
     </section>
@@ -213,12 +218,14 @@ function Every({ read, f, setF, recorded }) {
                 <tr role="row" key={r.key} className={`border-b border-axal-hairline align-top last:border-0 dark:border-gray-800 ${isMovedRow(r, recorded) ? 'bg-violet-50 dark:bg-violet-950/30' : ''}`}
                   data-testid="caprel-commit-row" data-moved={isMovedRow(r, recorded) ? 'true' : undefined}>
                   <td role="cell" className={`px-3 py-2 font-bold ${INK}`}><RecordLabel>Investor</RecordLabel>{r.investor}</td>
-                  <td role="cell" className={`px-3 py-2 font-mono ${r.amount === 'Not recorded' ? MUTED : INK}`}><RecordLabel>Amount</RecordLabel>{r.amount}</td>
+                  <td role="cell" className={`px-3 py-2 font-mono ${r.amount === 'Not recorded' ? MUTED : INK}`}><RecordLabel>Amount</RecordLabel>{r.amount}
+                    {r.amount_note ? <div className="mt-1 max-w-[200px] font-sans text-[11.5px] text-amber-800 dark:text-amber-300" data-testid="caprel-commit-from-check">{r.amount_note}</div> : null}</td>
                   <td role="cell" className="px-3 py-2"><RecordLabel>Status</RecordLabel>
                     <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${STATUS_TONE[r.counted ? 'counted' : r.status === 'not_recorded' ? 'not_recorded' : 'listed']}`}>{r.status_label}</span>
                     {r.why ? <div className={`mt-1 text-[11.5px] ${MUTED}`}>{r.why}</div> : null}
                   </td>
                   <td role="cell" className={`px-3 py-2 ${INK}`}><RecordLabel>Source</RecordLabel>{r.source_label}
+                    {r.document ? <div className={`mt-1 text-[11.5px] ${MUTED}`} data-testid="caprel-commit-document">{r.document}</div> : null}
                     {r.call ? (
                       <div className={`mt-1 text-[11.5px] ${MUTED}`} data-testid="caprel-commit-call">
                         From the call <Link className="font-semibold underline" to={callHref(r.call)}>{r.call.name || 'Name not recorded'}</Link> · <span className="font-mono">{r.call.uid}</span>

@@ -20,7 +20,8 @@ const time = (minutes: number) => new Date(Date.UTC(2026, 10, 14) + minutes * 60
 
 /** Two pending episodes, and a provider that answers `replies` in turn, then accepts. */
 async function fixture(t: TestContext) {
-  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql']
+  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql',
+    '202612231540_5679_section_incident_version_order.sql']
     .map((name) => readFileSync(new URL(`../sql/migrations/${name}`, import.meta.url), 'utf8')).join('\n'));
   t.after(() => db.close());
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
@@ -108,7 +109,8 @@ test('only a rate limit cools the others down: another failure leaves the next e
 
 const DAY = 24 * 60;
 const migrations = ['202611141540_5979_section_incident_outbox.sql', '202611160958_5984_section_incident_issue.sql',
-  '202612051032_5987_section_incident_recovery.sql'];
+  '202612051032_5987_section_incident_recovery.sql',
+    '202612231540_5679_section_incident_version_order.sql'];
 
 /** One operation, seen under a new episode id each day, as the request producer sends it. */
 function operation(t: TestContext) {

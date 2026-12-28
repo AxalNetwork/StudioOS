@@ -319,7 +319,9 @@ jobs:
       - name: Install root deps
         run: npm ci
       - name: Install age and libfaketime
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age faketime
+        env:
+          UNVERIFIED: ${{ matrix.part }}
+        run: bash scripts/ci/apt-install.sh age faketime
       - name: Build the SPA
         run: npm run build
         if: ${{ !startsWith(matrix.part, 'worker') }}

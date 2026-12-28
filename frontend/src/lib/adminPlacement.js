@@ -90,6 +90,10 @@ export const ADMIN_PLACEMENT = [
   // address, a Community card link with Approvals lane 13 as its `also`, as Events.
   { key: '/admin/partners', kind: 'row', label: 'Partner Invitations', route: '/admin/partner-invitations', hqOnly: false,
     ...admin('Community', 'card link'), how: 'Card link. Approvals lane 13 is also its door.', also: [admin('Approvals', 'lane')] },
+  // D6701 (#6701, owner decision 6): HQ's formation console sits under Programs and is
+  // the door of its Approvals lane. Not a legacy row; the guard lists it by name.
+  row('Formation', '/admin/formation', admin('Programs', 'card link'), false,
+    { how: 'Under Programs, with no HQ row. Its doors are the Formation cases lane, Lab › Formation and the palette.', also: [admin('Approvals', 'lane')] }),
   // D953 (#2371): the review is Programs › Refer & Earn › Queue, and stays laned:
   // the route is the same string as the Referrals core lane's.
   { key: '/admin/refer-earn', kind: 'row', label: 'Referral Review', route: '/admin/programs/refer-and-earn/queue', hqOnly: false,

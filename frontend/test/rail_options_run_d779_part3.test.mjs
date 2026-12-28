@@ -75,7 +75,8 @@ test('part 3 is the partner’s 19 other rows, every one a draft band, and the t
   // D6212 (#6212) added the investor's Overview and Performance notes: 15. D6888 (#6888) the statement's cover note: 16.
   // D7652 (#7652) took the advisor's Refresh sources out (it runs no model since D7176): 13.
   // D6242 (#6242) added the investor's LP summary and quarterly letter: 18.
-  assert.equal(INVESTOR_RAIL_OPTIONS.length + ADVISOR_RAIL_OPTIONS.length + PARTNER_RAIL_OPTIONS.length, 18 + 13 + 9 + 19);
+  // D6866 part 4 (#6866) added the closing workspace's three drafts: 21.
+  assert.equal(INVESTOR_RAIL_OPTIONS.length + ADVISOR_RAIL_OPTIONS.length + PARTNER_RAIL_OPTIONS.length, 21 + 13 + 9 + 19);
 });
 
 test('each band is a zone draft the Worker drafts, whose Accept writes only the draft', () => {
@@ -131,7 +132,8 @@ function namedKey(row) {
 test('every draft band of the three profiles names its own option, and the matrix holds that option', () => {
   // The investor's 12 draft controls: 11 before D1243 retired Pipeline and D1260 retired Screening, 9 after, 11 since D6212,
   // 12 since D6888's cover-note card, 14 since D6242's LP summary and quarterly letter.
-  assert.equal(BANDS.length, 14 + 4 + 22);
+  // 17 since D6866 part 4's three closing cards.
+  assert.equal(BANDS.length, 17 + 4 + 22);
   const options = new Map(matrix.options.map((r) => [`${r.pageKey}|${r.optionKey}`, r]));
   for (const row of BANDS) {
     const page = pageOf(row);
