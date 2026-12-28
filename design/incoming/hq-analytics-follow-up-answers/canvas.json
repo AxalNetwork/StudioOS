@@ -1,0 +1,84 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T21:20:00Z"
+ },
+ "title": "Follow-up answers · HQ Analytics · HQA-12 to HQA-18 (#10615)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1060,
+   "title": "HQA-12 · Follow-up answers · to answer",
+   "is_interactive": true
+  },
+  "HQA-13.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "HQA-13 · One account, every answer"
+  },
+  "HQA-14.dc.html": {
+   "x": 0,
+   "y": 2600,
+   "w": 1240,
+   "h": 1095,
+   "title": "HQA-14 · States"
+  },
+  "HQA-15.dc.html": {
+   "x": 1320,
+   "y": 2600,
+   "w": 1330,
+   "h": 1900,
+   "title": "HQA-15 · Phone 390 · light and dark"
+  },
+  "HQA-16.dc.html": {
+   "x": 0,
+   "y": 1220,
+   "w": 1440,
+   "h": 1060,
+   "title": "HQA-16 · Dark · Follow-up answers",
+   "is_interactive": true
+  },
+  "HQA-17.dc.html": {
+   "x": 1520,
+   "y": 1220,
+   "w": 1440,
+   "h": 570,
+   "title": "HQA-17 · Where it opens from · Accepted work"
+  },
+  "HQA-18.dc.html": {
+   "x": 1520,
+   "y": 1910,
+   "w": 1440,
+   "h": 560,
+   "title": "HQA-18 · Accessibility and missing data"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "HQA-13.dc.html",
+  "HQA-14.dc.html",
+  "HQA-15.dc.html",
+  "HQA-16.dc.html",
+  "HQA-17.dc.html",
+  "HQA-18.dc.html"
+ ],
+ "notes": {
+  "brief": {
+   "x": -660,
+   "y": 0,
+   "w": 580,
+   "fill": "orange",
+   "text": "The screen #11075 is waiting for: a Super Admin records whether each founder account came back (yes, no or unknown). It continues the approved Accepted work boards, HQA-01 to HQA-11. Every name, date and figure is an invented sample.\n\nQ1. Where does it live?  A: its own page under Analytics, opened from Accepted work (drawn).  B: a section on each account's page.\n\nQ2. May this page name the founder and venture?  A: yes, on this page only; Accepted work stays without names (drawn).  B: account numbers only.\n\nQ3. May Eadwyn draft the question to the founder?  A: yes, you copy it and send it yourself (drawn on HQA-13).  B: no draft."
+  }
+ },
+ "designSystems": []
+}

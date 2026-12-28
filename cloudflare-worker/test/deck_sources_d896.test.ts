@@ -10,7 +10,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/deck_sources_d896.test.ts
  */
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
@@ -24,6 +24,10 @@ import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { loadSchema } from './_schema_once.mjs';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef'; // synthetic test fixture
+
+// The day after the newest seeded record. "Releases in 90 days" counts back from today, so on the real clock the seeded
+// release left the window on 2026-12-30 (#10868).
+mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-21T12:00:00Z') });
 
 const FOUNDER = 10, ADMIN = 30, OTHER = 20, INVESTOR = 50, COFOUNDER = 11;
 const P = 1, P_OTHER = 2;

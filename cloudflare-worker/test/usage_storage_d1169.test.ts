@@ -20,7 +20,7 @@ import { migratedDatabase, migratedTemplate, removeMigratedDatabases } from './_
 import { d1Over } from './_d1_sqlite.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import usage from '../src/routes/usage.ts';
-import { STORAGE_KINDS, storageState } from '../src/services/storageUsage.ts';
+import { STORAGE_KINDS, readStorageByOwner, storageState } from '../src/services/storageUsage.ts';
 import { storagePlan } from '../src/services/storagePlans.ts';
 import { STORAGE_AREA_KEYS, STORAGE_AREA_KIND, STORAGE_KIND_ORDER } from '../../frontend/test/_storageAreasContract.mjs';
 
@@ -133,6 +133,33 @@ test('D1169: every member store counts, company files count to the company owner
   assert.equal(area(other, 'build_proofs').bytes, 5000);
   // The cofounder's venture counts to the company owner, not to them.
   assert.equal((await f.call(33)).body.total_bytes, 0);
+});
+
+test('#11246: a work product\'s files count to the advisor\'s account, by version; a link is not a file and a missing size is unknown', async () => {
+  const f = fixture();
+  // Profile 11 belongs to account 66: the number is another member's account, who is charged nothing.
+  f.db.exec(`
+    INSERT INTO users(id,name,email,role,is_active) VALUES (66,'Advisor','advisor@example.test','advisor',1);
+    INSERT INTO advisors(id,uid,user_id,display_name,email,is_active) VALUES (11,'a-11',66,'Advisor','advisor@example.test',1);
+    INSERT INTO advisor_deliverables(id,uid,advisor_id,client_name,title) VALUES (1,'d-1',11,'Client Co','Pricing memo');
+    INSERT INTO advisor_deliverable_versions(uid,deliverable_id,version,link_url,file_key,file_name,file_size) VALUES
+      ('v-1',1,1,NULL,'advisor-deliverables/11/a','memo.pdf',300),('v-2',1,2,'https://example.test/v2',NULL,NULL,NULL),
+      ('v-3',1,3,NULL,'advisor-deliverables/11/b','memo-3.pdf',500);
+  `);
+  const { body } = await f.call(66);
+  const { kind: at, key: _k, ...got } = area(body, 'advisor_deliverables');
+  assert.deepEqual([at, got], ['documents', ok(2, 800)]);
+  assert.equal(body.total_bytes, 800);
+  assert.deepEqual(body.largest.map((r: any) => [r.area, r.name, r.version, r.bytes]), [['advisor_deliverables', 'memo-3.pdf', 3, 500], ['advisor_deliverables', 'memo.pdf', 1, 300]]);
+  assert.equal(area((await f.call(11)).body, 'advisor_deliverables').files, 0);
+  assert.equal((await readStorageByOwner(f.env)).owners.get(66)?.measured_bytes, 800);
+  f.db.exec("UPDATE advisor_deliverable_versions SET file_size = NULL WHERE uid = 'v-1'");
+  const unsized = area((await f.call(66)).body, 'advisor_deliverables');
+  assert.deepEqual([unsized.files, unsized.bytes, unsized.measured_bytes, unsized.unknown_size_files], [2, null, 500, 1]);
+  assert.equal((await readStorageByOwner(f.env)).owners.get(66)?.unknown_size_files, 1);
+  // Past ten files, the ten largest are listed, not the first ten.
+  for (let v = 4; v <= 14; v += 1) f.db.prepare("INSERT INTO advisor_deliverable_versions(uid,deliverable_id,version,file_key,file_name,file_size) VALUES (?,1,?,?,'more.pdf',?)").run(`v-${v}`, v, `k-${v}`, 1000 + v);
+  assert.deepEqual((await f.call(66)).body.largest.map((r: any) => r.bytes), [1014, 1013, 1012, 1011, 1010, 1009, 1008, 1007, 1006, 1005]);
 });
 
 test('D5332: Distribution voice notes count by venture; missing sizes stay unknown; deleting a step removes it', async () => {
@@ -258,6 +285,7 @@ const STORES: Record<string, RegExp> = {
   deck_rehearsals: /JOIN deck_rehearsals r/,
   deck_recordings: /JOIN deck_recordings d/,
   validate_evidence: /demand_signals/, build_proofs: /formation_steps/, grow_minutes: /obligation_occurrences/,
+  advisor_deliverables: /JOIN advisor_deliverable_versions v/,
   brand_files: /FROM member_files/, csv_imports: /FROM data_imports/,
 };
 test('D1169: an unreadable area blanks only itself and its kind; no total, company figure or state is shown', async () => {
@@ -348,6 +376,8 @@ test('D1169: the read touches only member stores; fund, legal, identity, 83(b) a
     'articles',
     // D5583 part 2: admitted creative media, not generic WorkGraph records.
     'work_graph_blobs',
+    // #11246: an advisor's own work product files, by the account their profile belongs to.
+    'advisors', 'advisor_deliverables', 'advisor_deliverable_versions',
   ].sort());
   for (const never of ['legal_notice_files', 'legal_document_files', 'documents', 'kyc', 'fund', 'publications']) assert.ok(!tables.has(never), never);
   // Four D1169 queries (each data room area's groups and largest) and D1170's two per-owner statements.

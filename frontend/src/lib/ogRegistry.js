@@ -227,11 +227,11 @@ const ROUTES = [
   {
     path: '/demo',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'See it live',
-    summary: "Pick the conversation that fits — we'll meet you where you are.",
-    title: 'Book a demo',
+    heading: 'Request a walkthrough.',
+    summary: 'Pick a subject. We reply to arrange a time.',
+    title: 'Request a walkthrough',
     description:
-      'See Axal VC StudioOS live — pick a product demo, investor brief, or partnership intro.',
+      'Request a time with Axal VC: a 30-minute walkthrough of StudioOS, an investor conversation, or a partnership enquiry.',
     type: 'website',
     section: 'company',
   },
@@ -276,11 +276,12 @@ const ROUTES = [
   {
     path: '/platform',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'One system. Founders, partners, and capital — working from the same record.',
-    summary: 'Every tool writes into a shared model. Nothing is re-entered, nothing drifts, and no one is reading a stale version of the truth.',
+    // D7010: SITE-01's hero (siteFirm.js PLATFORM_HERO).
+    heading: 'See how an interview becomes a slide.',
+    summary: 'StudioOS keeps what you learn from customers and uses it in your pitch. Two examples first, then the full list of tools.',
     title: 'Platform',
     description:
-      'One system. Founders, partners, and capital — working from the same record. Every tool writes into a shared model.',
+      'StudioOS keeps what you learn from customers and uses it in your pitch. See two worked examples, then the full list of tools.',
     type: 'website',
     section: 'product',
   },
@@ -299,11 +300,12 @@ const ROUTES = [
   {
     path: '/intelligence',
     // D6995: the page's own words, written into its HTML before JavaScript runs.
-    heading: 'Intelligence',
-    summary: 'Eadwyn is the Personal Assistant inside Axal VC.',
+    // D7010: SITE-02's hero (siteIntelligence.js EADWYN_HERO).
+    heading: 'Eadwyn is the assistant inside StudioOS.',
+    summary: 'Eadwyn drafts and summarises. You make the calls.',
     title: 'Intelligence',
     description:
-      'Eadwyn is the Personal Assistant inside Axal VC. Intelligence includes Research: a large database of markets, companies, and funds.',
+      'Eadwyn is the assistant inside StudioOS. Intelligence includes Research: a large database of markets, companies, and funds.',
     type: 'website',
     section: 'product',
   },

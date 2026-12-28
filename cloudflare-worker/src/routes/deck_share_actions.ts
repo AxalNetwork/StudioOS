@@ -2,8 +2,8 @@
  * Task #6 — Share-link viewer onboarding + conversion endpoints.
  *
  * All routes are share-token-gated rather than session-gated: the viewer
- * arrives without an Axal account and converts in-flight (signup → NDA →
- * feedback or deal-pack). Every mutation re-verifies the signed deck
+ * arrives without an Axal account and converts in-flight (signup → emailed
+ * sign-in link → NDA → feedback or deal-pack). Every mutation re-verifies the signed deck
  * share token via `verifySignedToken()` so a stolen route URL alone
  * cannot create accounts or impersonate the deck owner.
  */
@@ -11,7 +11,8 @@ import { Hono } from 'hono';
 import { cardUidAt } from '../services/decks/cardUids';
 import type { Env } from '../types';
 import { verifySignedToken, shareLinkLive, viewerHashOf, linkSentCards } from './decks';
-import { createJWT, setAuthCookies, generateCsrfToken, requireAuth } from '../auth';
+import { getCurrentUser, requireAuth } from '../auth';
+import { ensureExploringSchema, upsertSuggestedRole } from '../services/exploringSchema';
 import { hashEmail } from '../util/hashEmail';
 import { normalizeEmail } from '../util/accountEmail';
 import { verifyTurnstile } from '../services/turnstile';
@@ -220,6 +221,8 @@ deckShareActions.get('/share/:token/context', async (c) => {
   if (!ctx) return c.json({ error: 'deck_not_found' }, 404);
   const link = tok.tokenId == null ? null : await c.env.DB.prepare('SELECT nda_required FROM pitch_deck_share_tokens WHERE id = ?')
     .bind(tok.tokenId).first<{ nda_required: number | null }>();
+  // Who is signed in, so the modal starts a returning viewer at the NDA instead of the signup form.
+  const viewer = await getCurrentUser(c);
   return c.json({
     deck_id: tok.deckId,
     project_id: ctx.project_id,
@@ -229,6 +232,7 @@ deckShareActions.get('/share/:token/context', async (c) => {
     // D902 — whether the viewer must accept the NDA first, and whether this link offers the deal pack.
     nda_required: Number(link?.nda_required ?? 0) === 1,
     offers_deal_pack: !(await studioLink(c.env, tok.tokenId)),
+    viewer: viewer ? { name: viewer.name, email: viewer.email } : null,
   });
 });
 
@@ -273,8 +277,12 @@ deckShareActions.get('/share/:token/nda', async (c) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────
-// POST /signup — anonymous viewer creates an account & receives a
-// short-lived session cookie + bearer, minting the user row directly.
+// POST /signup — anonymous viewer creates an account. It answers with no
+// session: the link proves access to one deck, not who holds the address, so
+// the viewer signs in through the emailed link (`POST /api/auth/magic/start`)
+// that the modal asks for next. The account starts in 'exploring', as every
+// other sign-up does, and the chosen lane is only the suggested role an
+// admin reviews.
 //
 // D691 — BOTH GUARDS /api/auth/register HAS APPLY HERE TOO. A share token
 // proves access to one deck, not intent: a link with no expiry and no view
@@ -293,7 +301,7 @@ deckShareActions.post('/share/:token/signup', async (c) => {
   const body = await c.req.json().catch(() => null) as any;
   const email = normalizeEmail(body?.email);
   const name = String(body?.name || '').trim();
-  const role = body?.role && ['investor', 'partner', 'founder'].includes(body.role)
+  const lane = body?.role && ['investor', 'partner', 'founder'].includes(body.role)
     ? body.role : 'investor';
   const viewId = await ownView(c.env, tok, body?.view_id);
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -342,12 +350,12 @@ deckShareActions.post('/share/:token/signup', async (c) => {
   }
 
   let userId: number;
-  let isNew = true;
+  await ensureExploringSchema(c.env);
   {
     const ins = await c.env.DB.prepare(
       `INSERT INTO users (email, name, role, email_verified)
-       VALUES (?, ?, ?, 0)`
-    ).bind(email, name, role).run();
+       VALUES (?, ?, 'exploring', 0)`
+    ).bind(email, name).run();
     userId = Number((ins as any)?.meta?.last_row_id || 0);
     if (!userId) {
       // Lost an INSERT race against a concurrent signup with same email.
@@ -374,9 +382,10 @@ deckShareActions.post('/share/:token/signup', async (c) => {
     try {
       await c.env.DB.prepare(
         `INSERT OR IGNORE INTO onboarding_progress (user_id, flow, step, total_steps, completed_at)
-         VALUES (?, 'chat', 0, 0, NULL)`
+         VALUES (?, 'licence', 0, 0, NULL)`
       ).bind(userId).run();
     } catch {}
+    try { await upsertSuggestedRole(c.env, userId, lane); } catch (e) { console.error('[deck_share] suggested-role upsert failed', e); }
   }
 
   await logConversion(c.env, {
@@ -385,40 +394,7 @@ deckShareActions.post('/share/:token/signup', async (c) => {
     type: 'signup', refId: String(userId),
   });
 
-  // Mint a session cookie so the viewer can proceed straight into NDA +
-  // feedback / deal-pack without a separate login step. The cookie is
-  // short-lived (JWT TTL is 7d project-wide); the viewer can complete
-  // verification later from /settings.
-  //
-  // D4669 — with a `jti` and its `user_sessions` row, like every other
-  // sign-in, so this session appears in the account's own list and can be
-  // revoked on its own. It was the one mint path issuing a token no row
-  // answered for. The factor is not 'totp', so `requireFactor` stays shut.
-  const jti = crypto.randomUUID();
-  try {
-    await c.env.DB.prepare(
-      `INSERT INTO user_sessions (user_id, jti, user_agent, factor, assurance_level) VALUES (?, ?, ?, 'deck_share', 'email_only')`,
-    ).bind(userId, jti, (c.req.header('user-agent') || '').slice(0, 500) || null).run();
-  } catch (e) {
-    console.error('[deck_share] session row failed', e);
-    return c.json({
-      ok: false, requires_login: true, email, user_id: userId,
-      message: 'Your account was created, but signing you in failed. Please sign in to continue.',
-    }, 503);
-  }
-  const jwt = await createJWT(c.env, userId, email, role, undefined, jti);
-  const csrf = generateCsrfToken();
-  setAuthCookies(c, jwt, csrf);
-
-  return c.json({
-    ok: true,
-    user_id: userId,
-    is_new: isNew,
-    email,
-    name,
-    role,
-    csrf_token: csrf,
-  });
+  return c.json({ ok: true, requires_verification: true, email, name });
 });
 
 // ─────────────────────────────────────────────────────────────────────
@@ -454,8 +430,7 @@ deckShareActions.post('/share/:token/nda', async (c) => {
   if (!tok) return c.json({ error: 'invalid_token' }, 401);
   await ensureDeckShareConversionSchema(c.env);
 
-  // AuthZ — bind action to the session minted by /signup (or any existing
-  // logged-in viewer). The body's `user_id` is no longer trusted; ignoring
+  // AuthZ — bind action to the signed-in viewer. The body's `user_id` is no longer trusted; ignoring
   // it closes the attribution-spoof vector flagged in code review.
   let authUser;
   try { authUser = await requireAuth(c); }

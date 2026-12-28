@@ -53,7 +53,7 @@ const READS: Array<[string, any, (id: number) => string, number, number?]> = [
   ['insights, staff', insights, (id) => `/${id}/team`, ADMIN], ['insights, the founder', insights, (id) => `/${id}/market`, FOUNDER],
   ['insights, an investor', insights, (id) => `/${id}/traction`, INVESTOR],
   ['context', dealContext, (id) => `/${id}/stage`, INVESTOR], ['notes', dealContext, (id) => `/${id}/notes`, INVESTOR],
-  ['case', dealCase, (id) => `/${id}/case`, INVESTOR], 
+  ['case', dealCase, (id) => `/${id}/case`, INVESTOR],
   // Past the deal's own gate, this investor's plan is refused (402): the deal was found.
   ['summary', dealSummary, (id) => `/${id}/summary/pdf`, INVESTOR, 402],
   ['granted deck', deckGrants, (id) => `/${id}/deck`, INVESTOR], ['deck grants', deckGrants, (id) => `/${id}/deck-grants`, FOUNDER],

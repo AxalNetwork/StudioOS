@@ -30,6 +30,13 @@ export const INVESTOR_RAIL_OPTIONS = Object.freeze([
     source: { file: 'pages/investor/deals/CommitZone.jsx', match: 'surface="deals/commit"' } },
   { page: 'Investor · Deals · Closing', key: 'draft:closing-cover-note', label: 'Draft the note', kind: 'write', handler: 'draft',
     source: { file: 'pages/investor/deals/ClosingZone.jsx', match: 'surface="deals/closing"' } },
+  // D6866 part 4 (#6866): the closing workspace's three drafts; the Worker's runs are D5918.
+  { page: 'Investor · Deals · Closing', key: 'closing:paper-summary', label: 'What is still unsigned', kind: 'write', handler: 'draft',
+    source: { file: 'pages/investor/deals/ClosingWorkspace.jsx', match: 'surface="closing/paper-summary"' } },
+  { page: 'Investor · Deals · Closing', key: 'closing:owner-due', label: 'Owner and due date', kind: 'write', handler: 'draft',
+    source: { file: 'pages/investor/deals/ClosingWorkspace.jsx', match: 'surface="closing/owner-due"' } },
+  { page: 'Investor · Deals · Closing', key: 'closing:condition-note', label: 'Evidence for a condition', kind: 'write', handler: 'draft',
+    source: { file: 'pages/investor/deals/ClosingWorkspace.jsx', match: 'surface="closing/condition-note"' } },
   // Portfolio
   // D6212 (#6212): a note on what moved, from the quarter-end reads, on the Overview and on Performance.
   { page: 'Investor · Portfolio', key: 'draft:portfolio-read', label: 'Draft the note', kind: 'numbers', handler: 'draft',
@@ -83,7 +90,7 @@ export const RAIL_OPTION_HANDLERS = Object.freeze(['form', 'upload', 'draft', 't
 export const INVESTOR_BOARD_FILES = Object.freeze([
   'workspaces/investor/InvestorDealsRoutes.jsx',
   'pages/investor/deals/ScreeningZone.jsx',
-  'pages/investor/deals/CommitZone.jsx', 'pages/investor/deals/ClosingZone.jsx',
+  'pages/investor/deals/CommitZone.jsx', 'pages/investor/deals/ClosingZone.jsx', 'pages/investor/deals/ClosingWorkspace.jsx',
   'pages/investor/InvestorPortfolioCanvas.jsx', 'pages/investor/InvestorPortfolioPositions.jsx',
   'pages/portfolio/StatementCoverNote.jsx',
   'pages/PortfolioPerformancePage.jsx', 'pages/investor/InvestorPortfolioPerformance.jsx', 'pages/investor/InvestorPortfolioUpdates.jsx',

@@ -2,8 +2,8 @@
  * #8776 (D8776, BLR01B, BLR02, owner question 2 option A) — a Product roadmap item carries its quarter, over the
  * real migrated schema (`_build_reads.ts`):
  *
- *   1. `quarterValue` keeps one spelling, `Q1 2027`, and refuses any other; `keyResultsLine` reads stored key
- *      results as one line and never says "0" for none;
+ *   1. `quarterValue` keeps one spelling, `Q1 2027`, and refuses any other; `keyResultsRow` reads stored key
+ *      results as one row, says Not recorded for none and Unavailable for a list it cannot read, never "0";
  *   2. PATCH /api/cycles/build/roadmap/:id writes the quarter (and clears it), refuses a quarter it cannot
  *      place, leaves it alone when the body does not name it, and logs "Quarter changed";
  *   3. the item's record shows Quarter beside Column and its key results in a side section, links "See its quarter, links and
@@ -22,7 +22,7 @@ import { buildReads, PROJECT } from './_build_reads.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import build, { quarterValue } from '../src/routes/cycle_build.ts';
 import cycleRecords from '../src/routes/cycle_records.ts';
-import { keyResultsLine } from '../src/services/records/build.ts';
+import { keyResultsRow } from '../src/services/records/build.ts';
 
 let h: Awaited<ReturnType<typeof buildReads>>;
 let call: (path: string, init?: RequestInit) => Promise<{ status: number; body: any }>;
@@ -49,12 +49,12 @@ const patch = (id: number, body: unknown) => call(`/api/cycles/build/roadmap/${i
 
 test('1. one spelling of a quarter, and key results as one line', () => {
   // Mutation checked: the year-first branch dropped → '2027-Q1' is refused; a blank string read as a quarter →
-  // '  ' is false instead of null; key results read with their blanks → a trailing " · ".
+  // '  ' is false instead of null; an unreadable list read as none → Not recorded.
   assert.deepEqual(['Q1 2027', 'q3  2026', 'Q4-2026', '2027-Q1', '2027 q2'].map(quarterValue), ['Q1 2027', 'Q3 2026', 'Q4 2026', 'Q1 2027', 'Q2 2027']);
   assert.deepEqual([null, '', '  '].map(quarterValue), [null, null, null], 'empty clears');
   assert.deepEqual(['Q5 2027', 'Spring 2027', 'Q1', '2027', 'Q1 1999', 7].map(quarterValue), [false, false, false, false, false, false]);
-  assert.equal(keyResultsLine('[{"text":"A"},{"text":" B "},{"text":""},{"x":1}]'), 'A · B');
-  assert.deepEqual([keyResultsLine(null), keyResultsLine('[]'), keyResultsLine('not json'), keyResultsLine('{"text":"A"}')], [null, null, null, null]);
+  assert.equal(keyResultsRow('[{"text":"A","target":2},{"text":" B "}]', '/x').b, 'A · Not recorded / 2; B · Progress and target not recorded');
+  assert.deepEqual([null, '[]', 'not json', '{"text":"A"}'].map((json) => keyResultsRow(json, '/x').c), ['Not recorded', 'Not recorded', 'Unavailable', 'Unavailable']);
 });
 
 test('2. PATCH writes the quarter, refuses one it cannot place, and keeps it when unnamed', async () => {
@@ -88,12 +88,14 @@ test('3. the record shows Quarter and Key results, links its quarter view, and E
   assert.equal(facts.Quarter, 'Q4 2026');
   const view = one.body.side.find((s: any) => s.key === 'roadmap-view');
   assert.ok(view, 'the item links Quarters, dependencies and scenarios');
-  assert.deepEqual([view.rows[0].a, view.rows[0].c], ['Key results', 'Not recorded'], 'unreadable key results read as none recorded, never 0');
+  assert.deepEqual([view.rows[0].a, view.rows[0].c], ['Key results', 'Unavailable'], 'key results that cannot be read are Unavailable, never none or 0');
   assert.deepEqual([view.rows[1].a, view.rows[1].href], ['See its quarter, links and scenarios', `/build/roadmap?project_id=${PROJECT}&view=quarters&item=2`]);
 
   const first = await call(`/api/cycles/build/modules/product-roadmap/records/1?project=${PROJECT}`);
   const firstFacts = Object.fromEntries(first.body.facts.map((f: any) => [f.label, f.value ?? `∅ ${f.reason}`]));
-  assert.deepEqual(first.body.side.find((s: any) => s.key === 'roadmap-view').rows[0], { a: 'Key results', b: 'Five growers log a harvest' });
+  assert.deepEqual(first.body.side.find((s: any) => s.key === 'roadmap-view').rows[0],
+    { a: 'Key results', b: 'Five growers log a harvest · 1 / 5; No wording recorded · Progress and target not recorded', c: '20%', tone: 'vio',
+      href: `/build/roadmap?project_id=${PROJECT}&view=quarters&item=1&edit=key-results` });
   assert.equal(firstFacts.Quarter, '∅ No quarter recorded. Set one with Edit.');
   const edit = first.body.actions.find((a: any) => a.key === 'edit');
   assert.ok(edit.form.fields.some((f: any) => f.key === 'quarter' && f.placeholder === 'Q1 2027'), 'Edit offers the quarter');
