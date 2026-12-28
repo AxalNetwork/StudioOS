@@ -41,6 +41,8 @@ type Version = { version_no: number; content_sha256: string; read_at: string };
 export type CitedSource = {
   /** Null while the source can be read, else why not. */
   withheld: LostReason | 'unreadable' | null;
+  /** Part 5: when the data room withdrew it, for the receipt. Null when it is not known. */
+  withdrawn_at: string | null;
   /** A data-room file can be replaced under its reference; a member's own upload is written once. */
   room: boolean;
   /** Whether the index holds the file as it stands now. */
@@ -53,7 +55,7 @@ export type CitedSource = {
 export type CitedSources = Map<string, CitedSource>;
 
 type Row = {
-  uid: string; ref_id: number | null; lost_reason: string | null; project_id: number; grant_id: number; file_id: number;
+  uid: string; ref_id: number | null; lost_reason: string | null; lost_at: string | null; project_id: number; grant_id: number; file_id: number;
   r2_key: string; index_state: string; indexed_at: string | null;
 };
 type Cited = { document_uid?: unknown; data_room?: unknown; passage?: unknown; n?: unknown; version?: unknown; revision?: unknown };
@@ -66,7 +68,7 @@ export async function citedSources(env: Env, userId: number, citations: readonly
   let rows: Row[];
   try {
     rows = (await env.DB.prepare(
-      `SELECT d.uid, r.id AS ref_id, r.lost_reason, r.project_id, r.grant_id, r.file_id,
+      `SELECT d.uid, r.id AS ref_id, r.lost_reason, r.lost_at, r.project_id, r.grant_id, r.file_id,
               d.r2_key, d.index_state, d.indexed_at
          FROM research_documents d LEFT JOIN research_room_refs r ON r.document_id = d.id
         WHERE d.owner_user_id = ? AND d.uid IN (SELECT value FROM json_each(?))`,
@@ -78,12 +80,12 @@ export async function citedSources(env: Env, userId: number, citations: readonly
   const versions = await versionsOf(env, userId, rows.filter((row) => row.ref_id != null).map((row) => row.uid));
   return new Map(await Promise.all(rows.map(async (row): Promise<[string, CitedSource]> => {
     const source: CitedSource = {
-      withheld: null, room: row.ref_id != null, indexed_at: row.indexed_at,
+      withheld: null, withdrawn_at: null, room: row.ref_id != null, indexed_at: row.indexed_at,
       read: row.index_state === 'indexed' || row.index_state === 'partial',
       versions: versions && (versions.get(row.uid) ?? []),
     };
     if (row.ref_id == null) return [row.uid, source];
-    if (row.lost_reason) return [row.uid, { ...source, withheld: row.lost_reason as LostReason }];
+    if (row.lost_reason) return [row.uid, { ...source, withheld: row.lost_reason as LostReason, withdrawn_at: row.lost_at }];
     try {
       const lapse = await roomFileLapse(env, { projectId: row.project_id, userId, grantId: row.grant_id, fileId: row.file_id });
       if (lapse.reason) return [row.uid, { ...source, withheld: lapse.reason }];
@@ -155,7 +157,10 @@ export function servable<T extends Cited>(citations: readonly T[], sources: Cite
     const reason = withheldReason(citation, sources);
     // Nothing was stored to withhold, and a source that cannot be read is not compared either.
     if (reason && (typeof citation.passage !== 'string' || !citation.passage)) return citation;
-    if (reason) return { ...citation, passage: null, passage_truncated: false, withheld: { reason } };
+    if (reason) {
+      const withdrawn_at = sources?.get(uidOf(citation) ?? '')?.withdrawn_at;
+      return { ...citation, passage: null, passage_truncated: false, withheld: { reason, ...(withdrawn_at ? { withdrawn_at } : {}) } };
+    }
     const source_version = sourceVersion(citation, sources);
     return source_version ? { ...citation, source_version } : citation;
   });

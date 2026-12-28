@@ -4,7 +4,7 @@
  * WHAT IT RUNS. The Worker's own services, unmodified, over a throwaway
  * database built from the actual migrations (`_storage_schema.ts`), with
  * foreign keys on as D1 enforces them, seeded with #4566's synthetic-only
- * fixtures (`scripts/lib/agentSyntheticFixtures.mjs`): every row `syn-<run>-`,
+ * fixtures (`scripts/lib/agentSyntheticFixtures.mjs`): every address `syn-<run>-…`,
  * every person at `synthetic.invalid`. Inference is a deterministic stub
  * (`env.AI`), there is no queue, no Workflow and no network, and nothing here
  * can reach a hosted database: the D1 binding is node:sqlite in this process.
@@ -53,7 +53,7 @@ import { decideRail, listRail } from '../src/services/railProposals.ts';
 import { after, type LoopDeps } from '../src/agents/loop.ts';
 import { READERS } from '../src/services/agents/reads.ts';
 import { SETTLED_WITHOUT_USAGE_SQL } from '../src/services/platformCapacitySignals.ts';
-import { seedStatements, SYNTHETIC_DOMAIN, SYNTHETIC_MODULE, SYNTHETIC_OPTION } from '../../scripts/lib/agentSyntheticFixtures.mjs';
+import { seedStatements, SYNTHETIC_DOMAIN, SYNTHETIC_MODULE, SYNTHETIC_OPTION, syntheticUid } from '../../scripts/lib/agentSyntheticFixtures.mjs';
 
 export const MIX_KEYS = ['A', 'B', 'C', 'D', 'E'] as const;
 export type MixKey = (typeof MIX_KEYS)[number];
@@ -161,7 +161,7 @@ export class Meter {
 export type Tenant = { i: number; userId: number; projectId: number; agents: { id: number; tasks: number }[] };
 export type World = { db: any; env: any; meter: Meter; tenants: Tenant[]; run: string; nextTask: number; aiCalls: number };
 
-/** A run id per ten tenants, since #4566's seed caps one id at ten. All share the `syn-` mark. */
+/** A run id per ten tenants, since #4566's seed caps one id at ten. All their addresses share `syn-<base>`. */
 const chunkRun = (base: string, c: number) => `${base}${c.toString(36).padStart(4, '0')}`;
 
 export function benchWorld(o: { tenants: number; agentsPerTenant?: number; run?: string }): World {
@@ -212,7 +212,7 @@ const loopDeps = (w: World): LoopDeps => ({ env: w.env, agentRun, readers: READE
 
 /** A fresh open task for an agent, with the run's mark, so C never runs dry. */
 function freshTask(w: World, t: Tenant, agentId: number): number {
-  const uid = `syn-${chunkRun(w.run, 0)}-x-t${t.i}-a${agentId}-k${++w.nextTask}`;
+  const uid = syntheticUid(chunkRun(w.run, 0), `x-t${t.i}-a${agentId}-k${++w.nextTask}`);
   w.db.prepare(`INSERT INTO scope_tasks (uid, scope_kind, project_id, title, module, option, assignee_kind, assignee_agent_id, status, board_column, created_by_user_id)
     VALUES (?, 'project', ?, 'Synthetic task', ?, ?, 'agent', ?, 'open', 'ready', ?)`).run(uid, t.projectId, SYNTHETIC_MODULE, SYNTHETIC_OPTION, agentId, t.userId);
   return Number((w.db.prepare('SELECT id FROM scope_tasks WHERE uid = ?').get(uid) as any).id);
