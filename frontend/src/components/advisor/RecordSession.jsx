@@ -175,7 +175,7 @@ export default function RecordSession({
               ) : null}
             </div>
             <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 dark:border-gray-800">
-              <span id={why} className="min-w-[180px] flex-1 text-[12px] text-gray-600 dark:text-gray-400" data-testid="record-why">{block || 'Not listed in Customer research. It stays in this chat.'}</span>
+              <span id={why} className="min-w-[180px] flex-1 text-[12px] text-gray-600 dark:text-gray-400" data-testid="record-why">{block || 'It stays in this chat, and is listed in Validate › Customer research. It is not an interview.'}</span>
               <button type="button" onClick={onClose} disabled={busy} className={GHOST}>Cancel</button>
               <button type="button" onClick={start} disabled={busy} aria-disabled={block ? true : undefined} aria-describedby={why} data-testid="record-start" className={`${SOLID} ${block ? 'cursor-not-allowed opacity-50' : ''}`}>
                 {sending ? null : <Mic size={14} aria-hidden="true" />}{busy ? 'Starting…' : sending ? 'Send the notetaker' : 'Start recording'}
