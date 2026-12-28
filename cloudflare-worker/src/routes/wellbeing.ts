@@ -1288,7 +1288,10 @@ wellbeing.get('/experts', async (c) => {
   }
 });
 
-wellbeing.get('/experts/:uid', async (c) => {
+wellbeing.get('/experts/:uid', async (c, next) => {
+  // Hono runs matching handlers in registration order, so this read would answer `GET /experts/me` (registered further
+  // down) with "Expert not found". Hand that path on (#11283).
+  if (c.req.param('uid') === 'me') return next();
   const user = await requireAuth(c);
   if (holdsOnlyLicence(user, 'investor')) return c.json({ detail: 'Not available for investors' }, 403);
   await ensureWellbeingSchema(c.env);

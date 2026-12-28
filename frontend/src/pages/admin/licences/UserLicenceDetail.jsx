@@ -323,6 +323,8 @@ export function UserLicenceView({ uid }) {
   const [lifecycleRead, refresh] = useLifecycle(accountId, uid);
   const [sheet, setSheet] = useState(null);
   const [saved, setSaved] = useState(null);
+  const savedLine = useRef(null);
+  const landing = useRef(false);
   const lifecycle = lifecycleRead.data;
   const record = lifecycle?.licence;
   const d = base && record ? {
@@ -345,9 +347,17 @@ export function UserLicenceView({ uid }) {
       ? `Term ${response.term.term_no} recorded. Active · revision ${response.licence.revision}.`
       : `${statusWord(response.licence.status)}. Recorded in History · revision ${response.licence.revision}.`);
     setSheet(null);
+    landing.current = true;
     retry();
     refresh().catch(() => {});
   };
+  // A save can remove the button that opened its sheet (Record a term… in Terms; More, after End). Once the licence is
+  // read again, focus that fell to the page goes to the saved line; focus that is anywhere else stays where it is.
+  useEffect(() => {
+    if (!landing.current || lifecycleRead.state === 'loading') return;
+    landing.current = false;
+    if (typeof document !== 'undefined' && document.activeElement === document.body) savedLine.current?.focus?.();
+  }, [lifecycleRead.state]);
   // `aria-disabled`, not `disabled`: a saved sheet returns the focus here while the licence is read again, and a
   // disabled button would drop it to the page (#9825, L65). `open` does nothing until that read is ready.
   const header = (
@@ -387,7 +397,7 @@ export function UserLicenceView({ uid }) {
           </button>
         ))}
       </nav>
-      {saved && <p role="status" className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">{saved}</p>}
+      {saved && <p role="status" ref={savedLine} tabIndex={-1} className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">{saved}</p>}
       {record?.status === 'terminated' && <p className={SUB}>This licence has ended. Its terms and history remain available.</p>}
       {current === 'overview' ? <>
         <div className="grid items-start gap-4 lg:grid-cols-2">
