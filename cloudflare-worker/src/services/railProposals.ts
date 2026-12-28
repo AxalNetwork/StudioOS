@@ -287,6 +287,9 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
   const userId = who.ownerId;
   const status: RailProposalStatus | null = decision === 'accept' ? 'accepted' : decision === 'edit' ? 'edited' : decision === 'discard' ? 'discarded' : null;
   if (!status) return null;
+  // #9283 part 2: a proposal asked for in a team room is decided by the person named there, whichever route is pressed.
+  const { roomDecisionRefusal, replyInRoom } = await import('./teamRoomRequests');
+  if (await roomDecisionRefusal(env, uid, who.deciderId ?? who.ownerId, decision)) return null;
   // D1263: these decisions must pin/link and audit in their own atomic founder writer.
   const row = await ownRow(env, userId, uid);
   const routed = row ? toProposal(row) : null;
@@ -372,6 +375,9 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
       const { deliverDecision } = await import('../agents/loop');
       await deliverDecision(env, uid, decided.status);
     } catch { console.warn('[rail] agent_decision_undelivered'); }
+  }
+  if (decided) {
+    try { await replyInRoom(env, uid); } catch { console.warn('[rooms] reply_failed'); }
   }
   // D1530 (#3849, E5): a handoff's proposal makes (or ends) its step of the chain. Never while the engine is off.
   if (decided && decided.rail_option === 'propose:handoff' && env.AGENT_ENGINE && env.AGENT_ENGINE !== 'off') {

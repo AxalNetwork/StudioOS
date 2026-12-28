@@ -21,6 +21,7 @@ export const MAX_FILES = 300;
 export const MAX_UNTRUSTED_CHARS = 2_000;
 /** Paths no agent PR may change, whatever the installation allows: they steer CI, required checks and review. */
 const PROTECTED_PATH = /(^|\/)CODEOWNERS$|^\.github\/(?:workflows|actions)\//;
+export const isProtectedPath = (path: string): boolean => PROTECTED_PATH.test(path);
 
 /** The feature flag. Only the exact string `on` enables planning; anything else, unset included, is off. */
 export const publisherEnabled = (flag: unknown): boolean => flag === 'on';
@@ -280,8 +281,23 @@ export function classifyGithubResponse(r: GithubResponseObservation): { kind: 'f
   return { kind: 'rate_limited', retry_at_ms: r.at_ms + wait };
 }
 
-const allowedBy = (allowed: string[], path: string) =>
-  allowed.some(a => typeof a === 'string' && (a.endsWith('/') ? path.startsWith(a) : path === a));
+/** Whether an allowed-path entry (an exact path, or a folder ending in `/`) covers a path or another entry. */
+const covers = (entry: unknown, path: string) =>
+  typeof entry === 'string' && (entry.endsWith('/') ? path.startsWith(entry) : path === entry);
+const allowedBy = (allowed: string[], path: string) => allowed.some(a => covers(a, path));
+
+/**
+ * D9023: the entries both lists allow. For each pair the narrower entry is kept, so `narrower` can only take paths
+ * away from `stored`. A list that is missing or malformed allows nothing.
+ */
+export function intersectAllowedPaths(stored: string[], narrower: unknown): string[] {
+  if (!Array.isArray(narrower)) return [];
+  const asked = narrower.filter((entry): entry is string => typeof entry === 'string');
+  return [...new Set([
+    ...asked.filter(entry => allowedBy(stored, entry)),
+    ...stored.filter(entry => allowedBy(asked, entry)),
+  ])];
+}
 const iso = (ms: number) => new Date(ms).toISOString();
 
 function renderBody(intent: PublishIntent, digest: string, approvals: PublisherObservations['approvals']): string {
@@ -370,7 +386,7 @@ export async function planAgentPublish(intent: PublishIntent, obs: PublisherObse
   }
 
   const paths = intent.files.map(f => f.path);
-  const protectedPaths = paths.filter(path => PROTECTED_PATH.test(path));
+  const protectedPaths = paths.filter(isProtectedPath);
   if (protectedPaths.length) return refuse('protected_path', false, { paths: protectedPaths });
   const crossVenture = ventureScopeViolations(intent, obs.ventures);
   if (crossVenture === null) return refuse('invalid_observation', true, { field: 'ventures' });

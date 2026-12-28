@@ -4,18 +4,18 @@
  * Migration 079 is the canonical apply path, but recent migrations have
  * a habit of landing un-applied on prod, so both the brand route (writer)
  * and the Spin-Out deck builder (reader) self-heal by adding the columns
- * on the cold path. SQLite has no `ADD COLUMN IF NOT EXISTS`, so each
- * ALTER is wrapped in try/catch — a duplicate column (or a not-yet-created
- * table) throws and is swallowed.
+ * on the cold path. The statements go through `runSchemaBootstrap`, which
+ * reads the columns first and issues no ALTER for one that exists (#5343). A
+ * failure is logged, never thrown, and tried again on the next call.
  */
 import type { Env } from '../types';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 const READY = new WeakMap<object, boolean>();
 
 export async function ensureLandingPageBrandKitColumns(env: Env): Promise<void> {
   if (READY.get(bindingKey(env))) return;
-  const alters = [
+  const pages = [
     `ALTER TABLE landing_pages ADD COLUMN palette_bg TEXT`,
     `ALTER TABLE landing_pages ADD COLUMN palette_ink TEXT`,
     `ALTER TABLE landing_pages ADD COLUMN font_pairing TEXT`,
@@ -43,7 +43,6 @@ export async function ensureLandingPageBrandKitColumns(env: Env): Promise<void> 
     `ALTER TABLE landing_pages ADD COLUMN audience_cofounder_headline TEXT`,
     `ALTER TABLE landing_pages ADD COLUMN audience_cofounder_body TEXT`,
     `ALTER TABLE landing_pages ADD COLUMN audience_cofounder_cta TEXT`,
-    `ALTER TABLE waitlist_signups ADD COLUMN audience TEXT`,
     // Task #5 — landing page template library
     `ALTER TABLE landing_pages ADD COLUMN template TEXT`,
     `ALTER TABLE landing_pages ADD COLUMN hero_media_url TEXT`,
@@ -69,17 +68,15 @@ export async function ensureLandingPageBrandKitColumns(env: Env): Promise<void> 
     `ALTER TABLE landing_pages ADD COLUMN logo_dark_asset_id TEXT`,
     `ALTER TABLE landing_pages ADD COLUMN archived_at TEXT`,
   ];
-  for (const s of alters) {
-    try { await env.DB.prepare(s).run(); } catch { /* column exists / table absent */ }
-  }
-  // D1 has no CREATE INDEX IF NOT EXISTS on some versions; catch and swallow.
-  for (const idx of [
-    `CREATE INDEX IF NOT EXISTS idx_landing_preview_token ON landing_pages(preview_token)`,
-    `CREATE INDEX IF NOT EXISTS idx_waitlist_audience ON waitlist_signups(project_id, audience)`,
+  const ok = await runSchemaGroups(env, 'landingPageSchema', [
+    pages,
+    [
+      `ALTER TABLE waitlist_signups ADD COLUMN audience TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_waitlist_audience ON waitlist_signups(project_id, audience)`,
+    ],
+    [`CREATE INDEX IF NOT EXISTS idx_landing_preview_token ON landing_pages(preview_token)`],
     // Multi-page sites (Task #2) — page slugs are unique per project.
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_landing_project_page ON landing_pages(project_id, page_slug)`,
-  ]) {
-    try { await env.DB.prepare(idx).run(); } catch { /* already exists */ }
-  }
-  READY.set(bindingKey(env), true);
+    [`CREATE UNIQUE INDEX IF NOT EXISTS idx_landing_project_page ON landing_pages(project_id, page_slug)`],
+  ]);
+  if (ok) READY.set(bindingKey(env), true);
 }

@@ -2,7 +2,9 @@
   "GET /api/auth/apple/config": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: public by design: whether Apple sign-in is offered, one boolean, the same for every caller; no stored key or client id."
   },
   "GET /api/auth/apple/start": {
     "review": "optional_auth",
@@ -22,7 +24,9 @@
   "GET /api/auth/google/config": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: public by design: whether Google sign-in is offered and, only when the window is, the public client id; never the secret."
   },
   "GET /api/auth/google/start": {
     "review": "optional_auth",
@@ -42,7 +46,9 @@
   "GET /api/auth/recover/ticket/:id": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: a ticket's state only to the holder of its lookup token; a wrong token reads as an unknown ticket, and the answer holds no reason, account or stored state."
   },
   "GET /api/auth/verify-email": {
     "review": "no_gate_found",
@@ -72,7 +78,9 @@
   "POST /api/auth/logout": {
     "review": "optional_auth",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: ends only the sessions whose signed tokens the request itself presents, each matched by jti and its own user; a forged token or a body field ends none, and the cookie is always cleared."
   },
   "POST /api/auth/magic/start": {
     "review": "no_gate_found",
@@ -92,12 +100,16 @@
   "POST /api/auth/recover/admin/escalate": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: one answer whether or not the account exists; it opens a ticket that waits for admins, and a body cannot set its state or its co-signers. Limited per network, closed when the limiter cannot be read."
   },
   "POST /api/auth/recover/backup-code": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: the proof is an unused printed code matched by its SHA-256 hash on the account named; a wrong, spent or another account's code, and an unknown, inactive or unverified account, are one 401. A success signs in that account once, pauses sensitive actions and tells the holder. Five tries per address, closed when the limiter cannot be read."
   },
   "POST /api/auth/recover/claim": {
     "review": "no_gate_found",
@@ -107,12 +119,16 @@
   "POST /api/auth/recover/email/start": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: one answer whether or not the account exists; the link goes only to the account's own stored address, only its hash is kept, and a new link retires the earlier one. Limited per address, closed when the limiter cannot be read."
   },
   "POST /api/auth/recover/kyc/start": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "public_by_design",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: public by design: not available, one 501 for every caller, before anything is read or written."
   },
   "POST /api/auth/recover/sms/start": {
     "review": "no_gate_found",
@@ -132,7 +148,9 @@
   "POST /api/auth/recover/trusted-contact/start": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_recovery_start_d4570.test.ts",
+    "note": "D4570-p30: one answer whether or not the account exists or has two contacts; it writes only to that account's own active contacts and signs nobody in. A body names no contact. Limited per network, closed when the limiter cannot be read."
   },
   "POST /api/auth/register": {
     "review": "no_gate_found",

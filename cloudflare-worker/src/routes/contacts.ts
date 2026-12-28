@@ -40,6 +40,7 @@ import { INVITE_ROLE_REASON, PROSPECT_INVITE_GAP_HOURS, canInviteProspect, invit
 import { CapitalAccessError, capitalInvestor, capitalMemberProjectIds, capitalOwner, capitalPage, capitalRequestPath, capitalStaff, capitalStudioSummary } from '../services/capRelAccess';
 import { normalizeEmail } from '../util/accountEmail';
 import { exponentOf, majorToMinor } from '../../../frontend/src/lib/money.js';
+import { commitmentColumns, commitmentMajor, commitmentToken } from '../services/prospectCommitment';
 
 const r = new Hono<{ Bindings: Env }>();
 function mapError(c: Context<{ Bindings: Env }>, error: unknown) {
@@ -306,7 +307,9 @@ async function ensureSchema(env: Env): Promise<void> {
     // D663 (migration 442): the next step, when it is due, and the warm path.
     // D691 (migration 463): the Research directory fund a prospect is.
     // D1190 (migration 607): the amount in cents and its currency.
-    for (const [col, decl] of [['close_id', 'INTEGER'], ['commit_status', 'TEXT'], ['instrument', 'TEXT'], ['next_step', 'TEXT'], ['next_step_due', 'TEXT'], ['warm_path', 'TEXT'], ['research_fund_uid', 'TEXT'], ['amount_cents', 'INTEGER'], ['currency', "TEXT NOT NULL DEFAULT 'USD'"], ['round_call_uid', 'TEXT']] as const) {
+    for (const [col, decl] of [['close_id', 'INTEGER'], ['commit_status', 'TEXT'], ['instrument', 'TEXT'], ['next_step', 'TEXT'], ['next_step_due', 'TEXT'], ['warm_path', 'TEXT'], ['research_fund_uid', 'TEXT'], ['amount_cents', 'INTEGER'], ['currency', "TEXT NOT NULL DEFAULT 'USD'"], ['round_call_uid', 'TEXT'],
+      // D6076 (migration 202612221327_6076): the commitment, apart from the indicative check.
+      ['commitment_minor', 'INTEGER'], ['commitment_currency', 'TEXT'], ['commitment_file_id', 'INTEGER'], ['commitment_received_on', 'TEXT'], ['commitment_revision', 'INTEGER NOT NULL DEFAULT 0']] as const) {
       if (!have.has(col)) {
         try { await env.DB.prepare(`ALTER TABLE raise_prospects ADD COLUMN ${col} ${decl}`).run(); }
         catch (e) { console.warn('[contacts] ALTER raise_prospects column failed (likely already applied)', col, e); }
@@ -396,8 +399,10 @@ export function prepareContactInsert(
     utm?: Record<string, string> | null;
     /** document.referrer of the capturing page. */
     referrer?: string | null;
+    /** #11225: write nothing when this venture already has this address as this kind of contact. */
+    unlessRecorded?: boolean;
   },
-): { uid: string; statement: D1PreparedStatement } {
+): { uid: string; audience: string; statement: D1PreparedStatement } {
   const audience = opts.audience && CONTACT_AUDIENCES.includes(opts.audience) ? opts.audience : 'customer';
   const uid = newUid();
   // Attribution is stored as a JSON blob rather than five columns: the set of
@@ -405,19 +410,47 @@ export function prepareContactInsert(
   // blob keeps that from being a migration each time. It is written only from
   // the allowlisted+clipped map the caller built, never raw request input.
   const utmJson = opts.utm && Object.keys(opts.utm).length ? JSON.stringify(opts.utm) : null;
+  const email = String(opts.email).toLowerCase();
   const statement = env.DB.prepare(
     `INSERT INTO contacts (uid, project_id, audience, routed_to, name, email, cta, message, source, landing_page_id, status, utm_json, referrer, last_activity_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM contacts WHERE project_id = ? AND LOWER(email) = ? AND audience = ?)`
   ).bind(
     uid, opts.projectId, audience, routeFor(audience),
-    opts.name || null, String(opts.email).toLowerCase(),
+    opts.name || null, email,
     opts.cta || null, opts.message || null, opts.source || 'landing',
     opts.landingPageId ?? null,
     opts.status && CONTACT_STATUSES.includes(opts.status) ? opts.status : 'new',
     utmJson, opts.referrer || null,
     nowIso(), nowIso(), nowIso(),
+    opts.unlessRecorded ? 1 : 0, opts.projectId, email, audience,
   );
-  return { uid, statement };
+  return { uid, audience, statement };
+}
+
+/**
+ * #11225 — the one contact a founder's Add or Invite is about. Someone this venture already has as this kind of contact
+ * keeps their row, with its replies, tasks and promotion: blanks are filled, a `new` contact that is invited becomes
+ * `invited`, and nothing else is replaced. The check and the insert are one statement, so two requests at once make one
+ * row. With duplicates from before this, the newest is used, as the Raise pipeline does.
+ *
+ * The kind is part of the match, as in a Call for Capital: it decides where the contact goes and who may see it. The
+ * public signup form does not come here: it has its own check per page, and a visitor never changes a recorded contact.
+ */
+async function addContactOnce(
+  env: Env, opts: { projectId: number; email: string; name?: unknown; audience?: string | null; cta?: string | null; message?: string | null; source: string; status?: string },
+): Promise<{ row: ContactRow | null; existing: boolean }> {
+  const insert = prepareContactInsert(env, { ...opts, name: opts.name as string | null, unlessRecorded: true });
+  const created = Number((await insert.statement.run()).meta?.changes ?? 0) === 1;
+  const row = await env.DB.prepare('SELECT * FROM contacts WHERE project_id = ? AND LOWER(email) = ? AND audience = ? ORDER BY id DESC LIMIT 1')
+    .bind(opts.projectId, opts.email, insert.audience).first<ContactRow>();
+  if (created || !row) return { row, existing: false };
+  const at = nowIso();
+  await env.DB.prepare(
+    `UPDATE contacts SET name = COALESCE(NULLIF(name, ''), ?), message = COALESCE(NULLIF(message, ''), ?),
+       status = CASE WHEN status = 'new' AND ? = 'invited' THEN 'invited' ELSE status END, last_activity_at = ?, updated_at = ? WHERE id = ?`,
+  ).bind(opts.name || null, opts.message || null, opts.status ?? null, at, at, row.id).run();
+  return { row: await env.DB.prepare('SELECT * FROM contacts WHERE id = ?').bind(row.id).first<ContactRow>(), existing: true };
 }
 
 /** The caller's active company for this request, verified once and memoised. */
@@ -818,17 +851,16 @@ r.post('/', async (c) => {
     }
     const scope = await ownedProjectScope(c, user);
     if (scope !== 'all' && !scope.includes(projectId)) return c.json({ detail: 'Forbidden' }, 403);
-    await ingestContact(c.env, {
+    const { row, existing } = await addContactOnce(c.env, {
       projectId, email, name: body.name, audience: body.audience,
       cta: body.cta, message: body.message, source: body.source || 'manual',
     });
-    const row = await c.env.DB.prepare('SELECT * FROM contacts WHERE project_id = ? AND email = ? ORDER BY id DESC LIMIT 1').bind(projectId, email).first<ContactRow>();
-    return c.json(row, 201);
+    return existing ? c.json({ ...row, existing: true }) : c.json(row, 201);
   } catch (e) { return mapError(c, e); }
 });
 
 // POST /api/contacts/invite — founder sends an invitation (creates an 'invited'
-// contact AND delivers a real invitation email). Delivery failures are surfaced
+// contact, or uses the one already there (#11225), AND delivers a real invitation email). Delivery failures are surfaced
 // explicitly via `email_sent`/`email_error` on the response — never swallowed —
 // while the contact row is still created so the founder can retry from the hub.
 r.post('/invite', async (c) => {
@@ -847,11 +879,10 @@ r.post('/invite', async (c) => {
     const scope = await ownedProjectScope(c, user);
     if (scope !== 'all' && !scope.includes(projectId)) return c.json({ detail: 'Forbidden' }, 403);
     const message = body.message ? String(body.message).slice(0, 2000) : '';
-    await ingestContact(c.env, {
+    const { row, existing } = await addContactOnce(c.env, {
       projectId, email, name: body.name, audience: body.audience,
       cta: 'invite', message: message || null, source: 'invite', status: 'invited',
     });
-    const row = await c.env.DB.prepare('SELECT * FROM contacts WHERE project_id = ? AND email = ? ORDER BY id DESC LIMIT 1').bind(projectId, email).first<ContactRow>();
 
     // Deliver the invitation email. The founder is the sender (Reply-To) so the
     // recipient's reply reaches them directly; From stays on noreply@axal.vc.
@@ -875,7 +906,7 @@ r.post('/invite', async (c) => {
         .bind(row.id, 'outbound', message ? `Invitation email sent:\n${message}` : 'Invitation email sent.', user.id, nowIso()).run();
       await c.env.DB.prepare('UPDATE contacts SET last_activity_at=?, updated_at=? WHERE id=?').bind(nowIso(), nowIso(), row.id).run();
     }
-    return c.json({ ...row, email_sent: emailSent, ...(emailError ? { email_error: emailError } : {}) }, 201);
+    return c.json({ ...row, ...(existing ? { existing: true } : {}), email_sent: emailSent, ...(emailError ? { email_error: emailError } : {}) }, existing ? 200 : 201);
   } catch (e) { return mapError(c, e); }
 });
 
@@ -997,7 +1028,8 @@ r.get('/raise-prospects', async (c) => {
     const rows = await c.env.DB.prepare(
       `SELECT * FROM raise_prospects WHERE ${where} ORDER BY updated_at DESC LIMIT 500`,
     ).bind(...params).all<any>();
-    const items: any[] = rows.results || [];
+    // D6076: what a commitment dialog opened on this row sends back, so a stale save is refused.
+    const items: any[] = (rows.results || []).map((p) => ({ ...p, commitment_token: commitmentToken(p) }));
     // D6077 (#6077): a one-venture read also carries each investor's Fit, Source
     // (`via_call`) and last contact, derived as the Cycle table derives them, so
     // Pipeline can filter and sort on them. The venture is the one the scoped
@@ -1125,15 +1157,13 @@ r.get('/raise-round', async (c) => {
     const round = await c.env.DB.prepare(
       `SELECT * FROM raise_rounds WHERE project_id = ? AND status = 'active'`,
     ).bind(pid).first<any>();
-    const agg = await c.env.DB.prepare(
-      `SELECT COALESCE(SUM(amount), 0) AS raised, COUNT(*) AS n FROM raise_prospects WHERE project_id = ? AND stage = 'committed' AND commit_status IN ('signed','wired')`,
-    ).bind(pid).first<{ raised: number; n: number }>();
     // The legacy header and round funnel both count explicitly signed/wired allocations.
-    const allocations = await loadAllocations(c.env, pid);
+    const allocations = await loadAllocations(c.env, pid, round?.currency);
+    const firm = allocations.filter((a) => a.status === 'signed' || a.status === 'wired');
     return c.json({
       round: round || null,
-      raised: Number(agg?.raised || 0),
-      committed_count: Number(agg?.n || 0),
+      raised: firm.reduce((sum, a) => sum + (a.amount ?? 0), 0),
+      committed_count: firm.length,
       progress: computeRoundProgress(allocations, round?.target_amount ?? null),
     });
   } catch (e) { return mapError(c, e); }
@@ -1260,16 +1290,18 @@ function ymd(v: unknown): string | null {
  * Allocations for the round funnel. A prospect at stage='committed' IS
  * an allocation; only an explicitly recorded status contributes to totals.
  * Missing amounts remain null and are reported separately from zero.
+ * D6076: the amount is the saved commitment, or the check where none was ever
+ * saved; a commitment in another currency than the round is never added in.
  */
-async function loadAllocations(env: Env, projectId: number): Promise<Array<{
+async function loadAllocations(env: Env, projectId: number, currency: unknown): Promise<Array<{
   amount: number | null; status: 'soft' | 'signed' | 'wired' | null; close_id: number | null;
 }>> {
   const rows = await env.DB.prepare(
-    `SELECT amount, commit_status, close_id FROM raise_prospects
+    `SELECT ${commitmentColumns()}, commit_status, close_id FROM raise_prospects
       WHERE project_id = ? AND stage = 'committed'`,
   ).bind(projectId).all<any>();
   return (rows.results || []).map((x: any) => ({
-    amount: x.amount == null ? null : Number(x.amount),
+    amount: commitmentMajor(x, roundCurrency(currency) ?? 'USD'),
     status: (COMMIT_STATUSES.includes(String(x.commit_status)) ? x.commit_status : null) as 'soft' | 'signed' | 'wired' | null,
     close_id: x.close_id == null ? null : Number(x.close_id),
   }));
@@ -1296,7 +1328,7 @@ r.get('/raise-closes', async (c) => {
       c.env.DB.prepare(
         `SELECT * FROM raise_closes WHERE round_id = ? ORDER BY sequence, id`,
       ).bind(round.id).all<any>(),
-      loadAllocations(c.env, pid),
+      loadAllocations(c.env, pid, round.currency),
     ]);
     const { tranches, unassigned } = rollUpTranches(
       (closeRows.results || []).map((x: any) => ({

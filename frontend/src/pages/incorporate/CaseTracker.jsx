@@ -210,7 +210,9 @@ export function CaseTrackerView({
   const pick = (row) => { setSheet(row.uid); onSheet(row.request); };
   const close = useCallback(() => setSheet(null), []);
   const caseDocs = documents.read === 'ready' ? { read: 'ready', value: documentRows(documents.value) } : documents;
-  const primary = !closed && !registered && requests.read === 'ready' ? needed.primary : null;
+  // A rejection can leave the case open for another attempt; what it still asks then stays on the screen.
+  const ended = closed && !kase.closed?.case_open;
+  const primary = !ended && !registered && requests.read === 'ready' ? needed.primary : null;
   const companyName = shown?.case?.registration?.legal_name || null;
   const title = registered ? registeredTitle(companyName) : 'Your company · in formation';
 
@@ -242,7 +244,7 @@ export function CaseTrackerView({
       {state ? <CaseClosed state={state} onAction={state.key === 'answers_changed' ? onStateAction : null} actionLabel="Review my options" />
         : registered ? null : <TopLine line={line} duration={recordedDuration(kase.expected_days)} />}
 
-      {registered || closed ? null : <Needs read={requests.read} needed={needed} onOpen={pick} onRetry={() => onRetry('requests')} phone={phone} />}
+      {registered || ended ? null : <Needs read={requests.read} needed={needed} onOpen={pick} onRetry={() => onRetry('requests')} phone={phone} />}
 
       {phone ? (
         <>

@@ -12,8 +12,10 @@
  *   1. Mark the `orders` row paid (no-op if already paid).
  *   2. Insert `user_products` rows (one per line, carrying quantity).
  *   3. Record the promo redemption (reuse promo_redemptions).
- *   4. Render + store a PDF invoice.
+ *   4. Stamp the invoice number.
  *   5. Send a branded confirmation email (reuse sendBrandedInvoiceEmail).
+ * Steps 3 to 5 each have their own completion record in `order_effects`
+ * (D10430), and a later call runs again only the ones still missing.
  */
 import type { Env } from '../types';
 import { getCatalog, type CatalogProduct, type CatalogPrice } from './catalog';
@@ -69,6 +71,22 @@ export interface OrderLine {
 
 export type OrderStatus = 'pending' | 'paid' | 'failed';
 
+/** D10430 — the effects that follow payment and grant, each with its own record in `order_effects`. */
+export const ORDER_EFFECTS = ['promo_redemption', 'invoice_number', 'receipt_email'] as const;
+export type OrderEffect = (typeof ORDER_EFFECTS)[number];
+export type OrderEffectState = 'pending' | 'done' | 'not_applicable' | 'failed' | 'unconfirmed';
+
+export interface OrderFulfilment {
+  /**
+   * `complete`: every effect is done or does not apply. `partial`: `missing`
+   * names the ones that are not. `not_recorded`: paid before the records
+   * existed. `unreadable`: the records could not be read.
+   */
+  status: 'complete' | 'partial' | 'not_recorded' | 'unreadable';
+  missing: OrderEffect[];
+  effects: { effect: OrderEffect; state: OrderEffectState }[];
+}
+
 export interface Order {
   order_ref: string;
   status: OrderStatus;
@@ -81,6 +99,8 @@ export interface Order {
   total: number;
   promo_code: string | null;
   items: OrderLine[];
+  /** D10430: the secondary effects of a paid order. `status` above says the payment and the grant. */
+  fulfilment?: OrderFulfilment;
   ai_topup?: NonNullable<Awaited<ReturnType<typeof import('./aiCredits').orderTopUp>>> | { state: 'unreadable' };
 }
 
@@ -140,7 +160,8 @@ export async function ensureOrdersSchema(env: Env): Promise<void> {
       label        TEXT,
       quantity     INTEGER NOT NULL DEFAULT 1,
       activated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      expires_at   TEXT
+      expires_at   TEXT,
+      revoked_at   TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_user_products_user ON user_products(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_user_products_order ON user_products(order_ref)`,
@@ -311,6 +332,51 @@ function rowToOrder(row: OrderRow): Order {
   };
 }
 
+interface EffectRow {
+  order_ref: string;
+  effect: OrderEffect;
+  state: OrderEffectState;
+  attempts: number;
+}
+
+async function effectRows(env: Env, orderRefs: string[]): Promise<EffectRow[]> {
+  const res = await env.DB.prepare(
+    'SELECT order_ref, effect, state, attempts FROM order_effects WHERE order_ref IN (SELECT value FROM json_each(?))',
+  ).bind(JSON.stringify(orderRefs)).all<EffectRow>();
+  return res.results ?? [];
+}
+
+const SETTLED: ReadonlySet<OrderEffectState> = new Set(['done', 'not_applicable']);
+
+/** What an order's effect rows say. An effect with no row beside recorded ones is `pending`, never done. */
+export function orderFulfilment(rows: Pick<EffectRow, 'effect' | 'state'>[]): OrderFulfilment {
+  if (!rows.length) return { status: 'not_recorded', missing: [], effects: [] };
+  const effects = ORDER_EFFECTS.map((effect) => ({
+    effect,
+    state: rows.find((r) => r.effect === effect)?.state ?? ('pending' as const),
+  }));
+  const missing = effects.filter((e) => !SETTLED.has(e.state)).map((e) => e.effect);
+  return { status: missing.length ? 'partial' : 'complete', missing, effects };
+}
+
+/** Each paid order with its fulfilment. A failed read says so on the order rather than failing it. */
+async function withFulfilment(env: Env, orders: Order[]): Promise<Order[]> {
+  const paid = orders.filter((o) => o.status === 'paid');
+  if (!paid.length) return orders;
+  let rows: EffectRow[] | null = null;
+  try {
+    rows = await effectRows(env, paid.map((o) => o.order_ref));
+  } catch (e) {
+    console.warn('[orders] fulfilment records unreadable:', (e as Error).message);
+  }
+  for (const order of paid) {
+    order.fulfilment = rows
+      ? orderFulfilment(rows.filter((r) => r.order_ref === order.order_ref))
+      : { status: 'unreadable', missing: [], effects: [] };
+  }
+  return orders;
+}
+
 export async function getOrderRow(env: Env, orderRef: string): Promise<OrderRow | null> {
   await ensureOrdersSchema(env);
   return env.DB.prepare('SELECT * FROM orders WHERE order_ref = ?').bind(orderRef).first<OrderRow>();
@@ -331,7 +397,7 @@ export async function getOrderForUser(
 ): Promise<Order | null> {
   const row = await getOrderRow(env, orderRef);
   if (!row || row.user_id !== userId) return null;
-  const order = rowToOrder(row);
+  const [order] = await withFulfilment(env, [rowToOrder(row)]);
   const { orderTopUp } = await import('./aiCredits');
   const topup = await orderTopUp(env, userId, orderRef);
   if (topup) order.ai_topup = topup;
@@ -351,7 +417,7 @@ export async function listOrdersForUser(env: Env, userId: number): Promise<Order
   )
     .bind(userId)
     .all<OrderRow>();
-  return (res.results ?? []).map(rowToOrder);
+  return withFulfilment(env, (res.results ?? []).map(rowToOrder));
 }
 
 /**
@@ -501,12 +567,16 @@ export async function insertPaidFreeOrder(
  *   1. Mark orders.status='paid', paid_at=now (no-op if already paid), and
  *   2. insert user_products rows (one per line, carrying quantity), both in
  *      one batch, so a failed grant leaves the order pending (#9855).
- *   3. Record promo redemption if a promo was used.
- *   4. Render + store the PDF invoice (invoice_number).
- *   5. Send the branded confirmation email.
- * Returns the fulfilled Order view.
+ *   3. Run each secondary effect (promo redemption, invoice number, receipt
+ *      email) whose record is not settled, whoever marked the order paid (D10430).
+ * An effect that fails never fails the call: the returned Order view's
+ * `fulfilment` is then `partial` and names it.
+ *
+ * `paidBy` is the payment that succeeded. Each time the checkout opens, the
+ * order names a new payment, so the one that paid may be an earlier one. The
+ * paid order names the payment that paid it (D10440).
  */
-export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | null> {
+export async function fulfilOrder(env: Env, orderRef: string, paidBy: string | null = null): Promise<Order | null> {
   await ensureOrdersSchema(env);
   const row = await getOrderRow(env, orderRef);
   if (!row) return null;
@@ -528,14 +598,16 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
   //
   // The UPDATE only mutates a still-pending row, so a concurrent or
   // re-delivered fulfilment sees changes=0 and treats the order as already
-  // fulfilled. Its grant rows carry the same deterministic id per
+  // paid. Its grant rows carry the same deterministic id per
   // (order_ref + price_id), so INSERT OR IGNORE adds nothing. An order already
   // read as paid runs no batch at all, so a redelivery never re-grants a row
   // that was since removed.
   // D755 §6: a token pack is a balance, not a licence, so its line grants no
   // row; the payment webhook alone credits it.
+  // D10440: a payment event that arrives after the order's full refund or lost
+  // dispute records the payment, and its grant is written already removed. Only
+  // a reversal of the payment that paid counts, not one of another attempt.
   const { isTokenPackPrice } = await import('./aiCredits');
-  let wasPending = false;
   if (row.status !== 'paid') {
     const grants: D1PreparedStatement[] = [];
     for (const line of items) {
@@ -544,8 +616,9 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
       grants.push(
         env.DB.prepare(
           `INSERT OR IGNORE INTO user_products
-             (id, user_id, order_ref, product_id, price_id, kind, label, quantity)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, user_id, order_ref, product_id, price_id, kind, label, quantity, revoked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 
+             CASE WHEN EXISTS (SELECT 1 FROM order_reversals r WHERE r.order_ref = ? AND r.payment_intent_id = ? AND r.state IN ('full', 'lost')) THEN datetime('now') END)`,
         ).bind(
           upId,
           row.user_id,
@@ -555,98 +628,203 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
           line.kind,
           line.name,
           line.quantity,
+          orderRef,
+          paidBy ?? row.payment_intent_id,
         ),
       );
     }
-    const [upd] = await env.DB.batch([
+    // D10430: the three effect records start `pending` in the same transaction,
+    // so a crash straight after payment still leaves them named as missing.
+    await env.DB.batch([
       env.DB.prepare(
-        `UPDATE orders SET status = 'paid', paid_at = datetime('now')
+        `UPDATE orders SET status = 'paid', paid_at = datetime('now'), payment_intent_id = COALESCE(?, payment_intent_id)
            WHERE order_ref = ? AND status != 'paid'`,
-      ).bind(orderRef),
+      ).bind(paidBy, orderRef),
       ...grants,
+      ...ORDER_EFFECTS.map((effect) =>
+        env.DB.prepare('INSERT OR IGNORE INTO order_effects (order_ref, effect) VALUES (?, ?)').bind(orderRef, effect)),
     ]);
-    wasPending = (upd?.meta?.changes ?? 0) === 1;
   }
 
-  if (wasPending) {
-    // Step 3 — promo redemption (idempotent on the PI id / synthetic ref).
-    if (row.promo_code) {
+  const paid = await getOrderRow(env, orderRef);
+  if (!paid) return null;
+  await runMissingEffects(env, paid, items);
+  const [order] = await withFulfilment(env, [rowToOrder(paid)]);
+  return order;
+}
+
+interface EffectOutcome {
+  state: Exclude<OrderEffectState, 'pending'>;
+  reason?: string;
+}
+
+/**
+ * D10430 — run each effect whose record is `pending` or `failed`.
+ *
+ * The attempt is counted before the effect runs, so a crash inside one still
+ * counts, and the state is written only after the effect answered. No write
+ * replaces a settled state, so of two concurrent runs the one that saw the
+ * effect happen wins. Nothing here throws: the order is already paid.
+ *
+ * `unconfirmed` is not run again. The send may have been accepted, and D10393
+ * forbids sending it again under another identity.
+ */
+async function runMissingEffects(env: Env, row: OrderRow, items: OrderLine[]): Promise<void> {
+  let open: EffectRow[];
+  try {
+    open = (await effectRows(env, [row.order_ref])).filter((r) => r.state === 'pending' || r.state === 'failed');
+  } catch (e) {
+    console.warn('[orders] fulfilment records unreadable:', (e as Error).message);
+    return;
+  }
+  for (const effect of ORDER_EFFECTS) {
+    if (!open.some((r) => r.effect === effect)) continue;
+    try {
+      const claimed = await env.DB.prepare(
+        `UPDATE order_effects SET attempts = attempts + 1, updated_at = datetime('now')
+          WHERE order_ref = ? AND effect = ? AND state IN ('pending', 'failed')`,
+      ).bind(row.order_ref, effect).run();
+      if ((claimed.meta?.changes ?? 0) !== 1) continue;
+      let outcome: EffectOutcome | null;
       try {
-        const { getPromoByCode } = await import('./promos');
-        const promo = await getPromoByCode(env, row.promo_code);
-        if (promo) {
-          // D1274: a cart names its product and price only when it holds one.
-          const products = new Set(items.map((l) => l.product_id));
-          const prices = new Set(items.map((l) => l.price_id));
-          await recordPaidRedemption(env, {
-            promoId: promo.id,
-            userId: row.user_id,
-            paymentIntentId: row.payment_intent_id || `order:${orderRef}`,
-            detail: {
-              source: 'cart',
-              productId: products.size === 1 ? [...products][0] : null,
-              priceId: prices.size === 1 ? [...prices][0] : null,
-              amountBeforeCents: row.subtotal_cents,
-              discountCents: row.discount_cents,
-              currency: row.currency,
-            },
-          });
-        }
+        outcome = await EFFECTS[effect](env, row, items);
       } catch (e) {
-        console.warn('[orders] promo redemption failed:', (e as Error).message);
+        console.warn(`[orders] ${effect} failed:`, (e as Error).message);
+        outcome = { state: 'failed', reason: 'error' };
       }
-    }
-
-    // Step 4 — render + store the PDF invoice (invoice_number = order_ref).
-    try {
-      await env.DB.prepare('UPDATE orders SET invoice_number = ? WHERE order_ref = ?')
-        .bind(orderRef, orderRef)
-        .run();
+      if (!outcome) continue; // another call is still running this effect; the record stays open
+      await env.DB.prepare(
+        `UPDATE order_effects SET state = ?, reason = ?, updated_at = datetime('now')
+          WHERE order_ref = ? AND effect = ? AND state NOT IN ('done', 'not_applicable')`,
+      ).bind(outcome.state, outcome.reason ?? null, row.order_ref, effect).run();
     } catch (e) {
-      console.warn('[orders] invoice_number stamp failed:', (e as Error).message);
-    }
-
-    // Step 5 — branded confirmation email with the PDF attached (best-effort).
-    try {
-      const buyer = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?')
-        .bind(row.user_id)
-        .first<{ email: string; name: string | null }>();
-      if (buyer?.email) {
-        // D10439: a failed render is logged and the receipt names the download page instead.
-        const invoice = await renderInvoiceAttachment(orderRef, () => renderOrderInvoicePdf(env, orderRef), {
-          downloadUrl: orderInvoiceDownloadUrl(String(env.PUBLIC_BASE_URL || (env as any).APP_URL || 'https://axal.vc'), orderRef),
-        });
-        let topUp: { usageUrl: string } | null = null;
-        for (const line of items) {
-          if (await isTokenPackPrice(env, line.price_id)) {
-            const base = String(env.PUBLIC_BASE_URL || (env as any).APP_URL || 'https://axal.vc').replace(/\/$/, '');
-            topUp = { usageUrl: `${base}/account/usage#top-ups` };
-            break;
-          }
-        }
-        // D8536 — to the buyer the order row names, under the reference
-        // `billing:order_receipt:<order_ref>:1`: a re-run of this step for the
-        // same order is answered from the ledger instead of mailed again.
-        await sendBrandedInvoiceEmailBound(env, { flow: 'billing', subject: { kind: 'order_receipt', id: orderRef }, attempt: 1 }, {
-          name: buyer.name,
-          amountCents: row.total_cents,
-          currency: row.currency,
-          description: items.map((l) => `${l.name} ×${l.quantity}`).join(', ') || 'Axal StudioOS',
-          invoiceNumber: orderRef,
-          pdfBytes: invoice.pdfBytes,
-          invoiceDownloadUrl: invoice.downloadUrl,
-          paidAt: new Date(),
-          seller: AXAL_ENTITIES.management.name,
-          topUp,
-        });
-      }
-    } catch (e) {
-      console.warn('[orders] confirmation email failed:', (e as Error).message);
+      console.warn(`[orders] ${effect} not recorded:`, (e as Error).message);
     }
   }
+}
 
-  const fresh = await getOrderRow(env, orderRef);
-  return fresh ? rowToOrder(fresh) : null;
+const EFFECTS: Record<OrderEffect, (env: Env, row: OrderRow, items: OrderLine[]) => Promise<EffectOutcome | null>> = {
+  promo_redemption: recordOrderPromo,
+  invoice_number: stampInvoiceNumber,
+  receipt_email: sendOrderReceipt,
+};
+
+/** Idempotent on the PaymentIntent id, or on `order:<order_ref>` for a free order. */
+async function recordOrderPromo(env: Env, row: OrderRow, items: OrderLine[]): Promise<EffectOutcome> {
+  if (!row.promo_code) return { state: 'not_applicable' };
+  const { getPromoByCode } = await import('./promos');
+  const promo = await getPromoByCode(env, row.promo_code);
+  if (!promo) return { state: 'failed', reason: 'promo_not_found' };
+  // D1274: a cart names its product and price only when it holds one.
+  const products = new Set(items.map((l) => l.product_id));
+  const prices = new Set(items.map((l) => l.price_id));
+  await recordPaidRedemption(env, {
+    promoId: promo.id,
+    userId: row.user_id,
+    paymentIntentId: row.payment_intent_id || `order:${row.order_ref}`,
+    detail: {
+      source: 'cart',
+      productId: products.size === 1 ? [...products][0] : null,
+      priceId: prices.size === 1 ? [...prices][0] : null,
+      amountBeforeCents: row.subtotal_cents,
+      discountCents: row.discount_cents,
+      currency: row.currency,
+    },
+  });
+  return { state: 'done' };
+}
+
+/** The invoice number is the order reference; the PDF is rendered on request from the order. */
+async function stampInvoiceNumber(env: Env, row: OrderRow): Promise<EffectOutcome> {
+  await env.DB.prepare('UPDATE orders SET invoice_number = ? WHERE order_ref = ?')
+    .bind(row.order_ref, row.order_ref)
+    .run();
+  return { state: 'done' };
+}
+
+/** The branded confirmation email, with the PDF attached. */
+async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Promise<EffectOutcome | null> {
+  const orderRef = row.order_ref;
+  const buyer = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?')
+    .bind(row.user_id)
+    .first<{ email: string; name: string | null }>();
+  if (!buyer?.email) return { state: 'not_applicable', reason: 'no_email_on_file' };
+  // D10439: a failed render is logged and the receipt names the download page instead.
+  const invoice = await renderInvoiceAttachment(orderRef, () => renderOrderInvoicePdf(env, orderRef), {
+    downloadUrl: orderInvoiceDownloadUrl(String(env.PUBLIC_BASE_URL || (env as any).APP_URL || 'https://axal.vc'), orderRef),
+  });
+  const { isTokenPackPrice } = await import('./aiCredits');
+  let topUp: { usageUrl: string } | null = null;
+  for (const line of items) {
+    if (await isTokenPackPrice(env, line.price_id)) {
+      const base = String(env.PUBLIC_BASE_URL || (env as any).APP_URL || 'https://axal.vc').replace(/\/$/, '');
+      topUp = { usageUrl: `${base}/account/usage#top-ups` };
+      break;
+    }
+  }
+  // D8536 — to the buyer the order row names, under the reference
+  // `billing:order_receipt:<order_ref>:1`: a re-run of this step for the
+  // same order is answered from the ledger instead of mailed again.
+  const sent = await sendBrandedInvoiceEmailBound(env, { flow: 'billing', subject: { kind: 'order_receipt', id: orderRef }, attempt: 1 }, {
+    name: buyer.name,
+    amountCents: row.total_cents,
+    currency: row.currency,
+    description: items.map((l) => `${l.name} ×${l.quantity}`).join(', ') || 'Axal StudioOS',
+    invoiceNumber: orderRef,
+    pdfBytes: invoice.pdfBytes,
+    invoiceDownloadUrl: invoice.downloadUrl,
+    // The day it was paid, which on a retry is not today. `paid_at` is SQLite's UTC text.
+    paidAt: row.paid_at ? new Date(`${row.paid_at.replace(' ', 'T')}Z`) : new Date(),
+    seller: AXAL_ENTITIES.management.name,
+    topUp,
+  });
+  if (sent.state === 'accepted' || sent.state === 'delivered') return { state: 'done' };
+  if (sent.state === 'timed_out') {
+    // The ledger answers `timed_out` for a row another call is still sending, too. That call records
+    // the outcome; settling it here as `unconfirmed` would stop the retry of a send that was refused.
+    if (sent.reconciled) {
+      const ref = await env.DB.prepare('SELECT state FROM email_send_refs WHERE ref = ?').bind(sent.ref).first<{ state: string }>();
+      if (ref?.state !== 'timed_out') return null;
+    }
+    return { state: 'unconfirmed', reason: 'timed_out' };
+  }
+  return { state: 'failed', reason: sent.reason ?? sent.state };
+}
+
+/** D10430 — the retry's bounds: orders per call, runs per effect, and how long an effect rests between runs. */
+export const EFFECT_RETRY = { batch: 20, maxAttempts: 8, restMinutes: 10 } as const;
+
+/**
+ * Run `fulfilOrder` again for paid orders with an effect still `pending` or
+ * `failed`, oldest first. An effect run `maxAttempts` times no longer brings
+ * its order in; the order stays `partial`. Nothing calls this yet: wiring it
+ * into the scheduled handler is a follow-up (D10430).
+ */
+export async function retryMissingOrderEffects(
+  env: Env,
+  limit: number = EFFECT_RETRY.batch,
+): Promise<{ tried: number; complete: number; partial: string[] }> {
+  const due = await env.DB.prepare(
+    `SELECT e.order_ref AS order_ref FROM order_effects e JOIN orders o ON o.order_ref = e.order_ref
+      WHERE e.state IN ('pending', 'failed') AND e.attempts < ? AND o.status = 'paid'
+        AND datetime(e.updated_at) <= datetime('now', ?)
+      GROUP BY e.order_ref ORDER BY MIN(e.updated_at) LIMIT ?`,
+  )
+    .bind(EFFECT_RETRY.maxAttempts, `-${EFFECT_RETRY.restMinutes} minutes`, Math.max(1, Math.min(limit, EFFECT_RETRY.batch)))
+    .all<{ order_ref: string }>();
+  const out = { tried: 0, complete: 0, partial: [] as string[] };
+  for (const { order_ref } of due.results ?? []) {
+    out.tried += 1;
+    let status: string | undefined;
+    try {
+      status = (await fulfilOrder(env, order_ref))?.fulfilment?.status;
+    } catch (e) {
+      console.warn('[orders] effect retry failed:', (e as Error).message);
+    }
+    if (status === 'complete') out.complete += 1;
+    else out.partial.push(order_ref);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -717,4 +895,84 @@ export async function renderOrderInvoicePdf(env: Env, orderRef: string): Promise
     author: AXAL_ENTITIES.management.name,
   });
   return bytes;
+}
+
+// ---------------------------------------------------------------------------
+// Refunds and disputes (D10440).
+// ---------------------------------------------------------------------------
+// D10440 (#10440): what a refund or a dispute does to a one-time cart order's licences.
+//
+// The owner's rule: a full refund or a lost dispute removes the licence for good. An open dispute leaves it until it
+// is decided. A partial refund keeps it, and only the amount is recorded.
+//
+// ORDER DOES NOT MATTER. Each refunded charge and each dispute is one row that only moves forward (`partial` to `full`,
+// `open` to `won` or `lost`), so a repeat or a late event cannot undo a later one. The transaction that writes a grant
+// (`fulfilOrder`) and the one that writes a reversal both look for a full refund or a lost dispute, so whichever comes
+// second marks the grant removed.
+//
+// ONLY THE PAYMENT THAT PAID COUNTS. Opening the checkout again makes a second payment for the same order. Each row names
+// its payment, and only a reversal of the payment the paid order names removes the licences.
+//
+// Called only from the verified Stripe webhook (`routes/billing.ts`). Token packs are a balance, not a licence, and stay
+// with `aiCreditReversals.ts`.
+
+const refOf = (v: unknown, prefixes: readonly string[]) =>
+  typeof v === 'string' && /^[a-z]{2}_[A-Za-z0-9]+$/.test(v) && prefixes.includes(v.slice(0, 2)) ? v : null;
+const cents = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null);
+
+/**
+ * The cart order a charge or dispute belongs to, or null when it is another payment's. A pending order names only its
+ * newest payment; a charge also carries the metadata its payment was made with (`routes/orders.ts`), which finds the order
+ * for an earlier one.
+ */
+async function orderFor(env: Env, paymentIntent: unknown, meta?: any): Promise<{ orderRef: string; pi: string } | null> {
+  const pi = typeof paymentIntent === 'string' ? paymentIntent : (paymentIntent as { id?: unknown } | null)?.id;
+  if (typeof pi !== 'string' || !pi) return null;
+  const named = meta?.kind === 'cart_order' && typeof meta.order_ref === 'string' ? meta.order_ref.trim() : '';
+  const row = await getOrderRowByPi(env, pi) ?? (named ? await getOrderRow(env, named) : null);
+  if (!row) return null;
+  // The local webhook may accept an unsigned event. It cannot remove a licence.
+  if (!env.STRIPE_WEBHOOK_SECRET) throw new Error('order reversal webhook is not configured');
+  return { orderRef: row.order_ref, pi };
+}
+
+async function record(env: Env, { orderRef, pi }: { orderRef: string; pi: string }, kind: 'refund' | 'dispute', sourceRef: string, state: string, amount: number): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO order_reversals (order_ref, source_ref, payment_intent_id, kind, state, amount_cents) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (order_ref, source_ref) DO UPDATE SET
+         state = CASE WHEN excluded.state IN ('full', 'lost') OR (excluded.state = 'won' AND order_reversals.state = 'open')
+                      THEN excluded.state ELSE order_reversals.state END,
+         amount_cents = MAX(order_reversals.amount_cents, excluded.amount_cents), updated_at = datetime('now')`,
+    ).bind(orderRef, sourceRef, pi, kind, state, amount),
+    env.DB.prepare(`UPDATE user_products SET revoked_at = datetime('now') WHERE order_ref = ? AND revoked_at IS NULL
+        AND EXISTS (SELECT 1 FROM order_reversals r JOIN orders o ON o.order_ref = r.order_ref AND o.payment_intent_id = r.payment_intent_id
+          WHERE r.order_ref = user_products.order_ref AND r.state IN ('full', 'lost'))`)
+      .bind(orderRef),
+  ]);
+}
+
+/** `charge.refunded`. `amount_refunded` is the running total, so a second partial refund moves the same row. True when a cart order paid it. */
+export async function recordOrderRefund(env: Env, charge: any): Promise<boolean> {
+  const order = await orderFor(env, charge?.payment_intent, charge?.metadata);
+  if (!order) return false;
+  const id = refOf(charge?.id, ['ch', 'py']);
+  const total = cents(charge?.amount);
+  const refunded = cents(charge?.amount_refunded);
+  if (!id || !total || refunded === null) throw new Error('order refund unreadable');
+  if (refunded > 0) await record(env, order, 'refund', id, refunded >= total ? 'full' : 'partial', refunded);
+  return true;
+}
+
+/** `charge.dispute.created` and `charge.dispute.closed`. A warning that closed is a dispute won. True when a cart order paid it. */
+export async function recordOrderDispute(env: Env, dispute: any): Promise<boolean> {
+  const order = await orderFor(env, dispute?.payment_intent);
+  if (!order) return false;
+  const id = refOf(dispute?.id, ['dp', 'du']);
+  const amount = cents(dispute?.amount);
+  const status = dispute?.status;
+  if (!id || amount === null || typeof status !== 'string') throw new Error('order dispute unreadable');
+  const state = status === 'lost' ? 'lost' : status === 'won' || status === 'warning_closed' ? 'won' : 'open';
+  await record(env, order, 'dispute', id, state, amount);
+  return true;
 }
