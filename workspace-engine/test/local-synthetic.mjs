@@ -35,6 +35,14 @@ function repoFixture(name, { symlink = false, bomb = false } = {}) {
   git(path, ['bundle', 'create', bundle, 'HEAD']);
   return { sha, bundle: readFileSync(bundle).toString('base64') };
 }
+/** The same commit as D5566 part 4's broker sends it: every object of the tree, and no parent commit. */
+function withoutHistory(name) {
+  const path = join(dir, name); writeFileSync(join(path, 'src/value.cjs'), 'module.exports = 1; // second commit\n');
+  git(path, ['commit', '-qam', 'Synthetic second commit']);
+  const sha = git(path, ['rev-parse', 'HEAD']), objects = git(path, ['rev-list', '--objects', '--no-object-names', '-n1', sha]);
+  const pack = execFileSync('git', ['-C', path, 'pack-objects', '-q', '--stdout'], { input: `${objects}\n`, maxBuffer: 8 * 1024 * 1024 });
+  return { sha, bundle: Buffer.concat([Buffer.from(`# v2 git bundle\n${sha} HEAD\n\n`), pack]).toString('base64') };
+}
 let count = 0;
 const tag = `s39-${process.pid}`;
 const names = new Set();
@@ -99,6 +107,12 @@ try {
   console.log('PASS second tenant fresh checkout/scratch, no cloud credential and no privilege gain');
   const outside = await runCase('outside-scope', fixture, [['node', '-e', "require('node:fs').writeFileSync('outside.txt','not accepted')"]]);
   assert.equal(outside.code, 'scope_violation'); assert.notEqual(outside.exit, 0);
+
+  const shallow = withoutHistory('normal');
+  const single = await runCase('no-history', shallow, [['node', '-e', code], ['git', 'cat-file', '-e', shallow.sha]]);
+  assert.equal(single.exit, 0, JSON.stringify(single)); assert.equal(single.base_sha, shallow.sha); assert.deepEqual(single.changed.map(file => file.path), ['src/value.cjs']);
+  assert.equal((await runCase('parent-absent', shallow, [['git', 'cat-file', '-e', fixture.sha]])).code, 'command_failed');
+  console.log('PASS one commit without its history opens at the exact SHA; its parent is absent');
 
   const network = "const a=require('node:assert/strict'),n=require('node:net');let left=2;for(const host of ['127.0.0.1','169.254.169.254']){const s=n.connect({host,port:80});s.on('connect',()=>{throw Error('network escaped')});s.on('error',e=>{a.ok(['EACCES','EPERM','ENETUNREACH','EHOSTUNREACH','ECONNREFUSED'].includes(e.code),e.code);if(!--left)process.exit(0)})}";
   assert.equal((await runCase('network-denied', fixture, [['node', '-e', network]])).exit, 0);

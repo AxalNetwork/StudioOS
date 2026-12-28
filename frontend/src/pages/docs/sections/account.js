@@ -1,4 +1,5 @@
 import { LICENCE_CHARGE, LICENCE_SCOPE, ADDITIONAL_LICENCE, USAGE_SCOPE, INTRODUCTION_SCOPE, SERVICE_SCOPE, RESEARCH_SCOPE, MATCHING_SCOPE, SUPPORT_SCOPE, AVAILABILITY_SCOPE } from '../../../lib/pricingEntitlements.js';
+import { RESET_LINE } from '../../../lib/aiFunding.js';
 
 export default {
   id: 'account',
@@ -80,6 +81,7 @@ export default {
         INTRODUCTION_SCOPE,
         'Subscription/licence — the active plan controls paid features and eligibility. Compare the authoritative plan catalogue at /pricing/products and your purchased licence in Account → Billing.',
         'Included AI allowance — shown in Account → Usage → AI tokens (/account/usage/ai-tokens); it is calculated from the current paid-plan read. Without a paid plan there is no included monthly AI balance. An unreadable balance is not zero.',
+        `Included AI allowance timing — ${RESET_LINE}`,
         'Purchased AI tokens — the separate token balance on Account → Usage → AI tokens. A run uses eligible included allowance first and then tokens; purchased tokens do not expire. See /pricing?for=models for the currently offered packs, if configured.',
         'Introduction allowance — a separate quota enforced when requesting or accepting introductions. Consult the current introduction view for remaining capacity and its period; it does not purchase AI use.',
         'Perks credits — a partner-perk redemption mechanism, not AI tokens or introduction allowance. Check your Perks surface for its own balance and terms.',

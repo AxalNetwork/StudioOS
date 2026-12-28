@@ -19,7 +19,7 @@
  * PART 5 (D1139, #3019). The company lightbox at `/account/companies/<uid>`
  * (CMP2), the venture lightbox (CMP4, CMP4b) and the lifecycle dialogs
  * (CMP6–CMP8): their words and who may do what are below, under "lifecycle".
- * Archived waits on part 3's read (#3017).
+ * Archived (CMP20 to CMP24) is D9829: its words and rules are `archivedModel.js`'s.
  */
 
 import { NOT_RECORDED } from '../../../lib/absence.js';
@@ -61,8 +61,9 @@ export const TAB_PATHS = {
   funds: `${BASE_PATH}/funds`,
   engagements: `${BASE_PATH}/engagements`,
   invitations: `${BASE_PATH}/invitations`,
+  archived: `${BASE_PATH}/archived`,
 };
-export const TAB_LABELS = { companies: 'Companies', projects: 'Projects', funds: 'Funds', engagements: 'Engagements', invitations: 'Invitations' };
+export const TAB_LABELS = { companies: 'Companies', projects: 'Projects', funds: 'Funds', engagements: 'Engagements', invitations: 'Invitations', archived: 'Archived' };
 
 /**
  * The profile a member's board is drawn for (CMP1, CMP9–CMP13). A Super Admin
@@ -76,13 +77,13 @@ export function profileOf(role, superAdmin = false) {
 }
 
 const PROFILE_TABS = {
-  founder: ['companies', 'projects', 'invitations'],
-  partner: ['companies', 'projects', 'invitations'],
-  investor: ['companies', 'funds', 'invitations'],
-  advisor: ['companies', 'engagements', 'invitations'],
-  explorer: ['companies', 'invitations'],
-  admin: ['companies', 'invitations'],
-  hq: ['companies', 'invitations'],
+  founder: ['companies', 'projects', 'invitations', 'archived'],
+  partner: ['companies', 'projects', 'invitations', 'archived'],
+  investor: ['companies', 'funds', 'invitations', 'archived'],
+  advisor: ['companies', 'engagements', 'invitations', 'archived'],
+  explorer: ['companies', 'invitations', 'archived'],
+  admin: ['companies', 'invitations', 'archived'],
+  hq: ['companies', 'invitations', 'archived'],
 };
 export const tabsFor = (profile) => PROFILE_TABS[profile] || PROFILE_TABS.founder;
 
@@ -481,7 +482,7 @@ export const LIFECYCLE = {
   }),
   archive: (name) => ({
     title: `Archive ${name}?`,
-    body: ['It leaves the switcher for every member.', 'Its ventures, deals and files are kept.', 'The primary admin can restore it. Archived, where every member will see it, is not built yet.'],
+    body: ['It leaves the switcher for every member.', 'Its ventures, deals and files are kept.', 'Any member can see it under Archived; the primary admin can restore it.'],
     foot: 'Deleting a company is not self-serve. Ask the Axal VC team in the Help Center.',
     button: 'Archive', cancel: 'Cancel', danger: true,
   }),
@@ -512,7 +513,7 @@ export const LIFECYCLE = {
   }),
   trash: (name, until) => ({
     title: `Move ${name} to trash?`,
-    body: [`It is hidden at once and deleted for good after ${TRASH_DAYS} days.`, `It can be restored until ${until}. Archived, where you will restore it yourself, is not built yet.`],
+    body: [`It is hidden at once and deleted for good after ${TRASH_DAYS} days.`, `You can restore it from Archived until ${until}.`],
     button: 'Move to trash', cancel: 'Cancel', danger: true,
   }),
   removeMember: (name, venture) => ({

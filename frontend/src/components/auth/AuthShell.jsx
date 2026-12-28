@@ -52,6 +52,11 @@ export default function AuthShell({
    * shell and keep their own layout.
    */
   signInScene = false,
+  /**
+   * D7009 part 2 (WB-03): a band above the column, at its own wider measure. /register puts the Spin-Out Lab's
+   * application stages here; every other page leaves it out and is unchanged.
+   */
+  top = null,
 }) {
   if (signInScene) return <SignInScene platformNote={platformNote} backgroundSrc={backgroundSrc}>{children}</SignInScene>;
 
@@ -90,6 +95,8 @@ export default function AuthShell({
         )}
       </header>
       )}
+
+      {top && <div className="mx-auto w-full max-w-[1072px] px-4 pt-2 sm:pt-4">{top}</div>}
 
       <div className={`flex flex-1 justify-center px-4 ${embedded ? 'py-10 sm:py-14' : `pb-12 ${compact ? 'pt-4' : 'pt-6 sm:pt-10'}`}`}>
         <div className={`w-full ${wide ? 'max-w-[840px]' : 'max-w-[404px]'}`}>
