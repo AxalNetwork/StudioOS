@@ -156,6 +156,18 @@ test('twenty peers: twelve compared, two disputed, six left out, one for each fa
   assert.throws(() => f.db.exec('UPDATE research_estimate_benchmarks SET fingerprint = fingerprint'), /frozen/);
 });
 
+test('the file counts who was left out and says which observations are disputed', async () => {
+  const f = fixture();
+  const inputs: any = INPUTS(); inputs.terms[1].disputed = true;
+  const { estimate_uid: e, scenario_uid: s } = await ok(f, 'POST', '', NEW({ inputs }));
+  await ok(f, 'POST', `/${e}/benchmarks`, BENCH(TWENTY()));
+  const [head, ...lines] = (await (await raw(f, 'GET', `/${e}/scenarios/${s}/export.csv`)).text()).trim().split('\r\n').map((l) => l.split(','));
+  const cell = (metric: string, column: string) => lines.find((l) => l[3] === metric)![head.indexOf(column)];
+  const median = 'Gross margin · median of compared peers';
+  assert.deepEqual(['tracked', 'compared', 'excluded', 'disputed'].map((k) => cell(median, k)), ['20', '12', '6', '2']);
+  assert.deepEqual([cell('[adoption]', 'disputed'), cell('[accounts]', 'disputed'), cell('Bottom-up estimate', 'disputed')], ['1', '0', '']);
+});
+
 test('a pooled result is never a peer, and no comparable peer is not a zero', () => {
   const run = (peers: object[]) => compareBenchmark(readBenchmark(BENCH(peers), '2026-12-23'));
   const pooled = run([PEER(1, { pooled: true, value: '40' }), PEER(2, { pooled: true, value: '60' })]);
