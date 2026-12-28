@@ -7,7 +7,8 @@
  *
  * #4568 R2-04 — the inventory of runtime `ALTER TABLE … ADD COLUMN` in the
  * Worker: which file issues which, whether that file asks the table first
- * (`runSchemaBootstrap` / `tableColumns`, `util/schemaBootstrap.ts`) or ALTERs
+ * (`runSchemaBootstrap`, `runSchemaGroups` over it, or `tableColumns`,
+ * `util/schemaBootstrap.ts`) or ALTERs
  * blind and swallows the error, and whether the migrated schema already
  * declares the column.
  *
@@ -26,7 +27,7 @@ import { join, relative } from 'node:path';
 
 const ALTER = /ALTER\s+TABLE\s+["'`]?(\w+)["'`]?\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?(\w+)["'`]?/gi;
 /** A file asks first when it routes its statements through the bootstrap that reads the table's columns. */
-const ASKS = /\b(runSchemaBootstrap|tableColumns)\s*\(/;
+const ASKS = /\b(runSchemaBootstrap|runSchemaGroups|tableColumns)\s*\(/;
 
 function filesUnder(dir) {
   const out = [];

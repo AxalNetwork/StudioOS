@@ -66,6 +66,8 @@ export const AI_SURFACE = {
   growDistribution: '/grow/distribution',
   /** D8827: Team › Skills › Compare with Axal — Eadwyn's version summary and per-conflict proposals (`POST /api/teams/skills/:uid/proposals`). It writes nothing. */
   teamSkillCompare: '/account/companies/settings/team/skills',
+  /** D4537 part 6: HQ › AI agents › Skills library › a skill — Eadwyn's restore proposals (`POST /api/admin/ai-agents/skills/:uid/restore/proposals`). It writes nothing. */
+  hqSkillRestore: '/hq/ai-agents/skills',
   /** D9570: Team › Settings and People and agents — Eadwyn's capacity and recruit proposals (`/api/capacity-proposals/team/*`, `/recruits/*`). They write no setting. */
   teamCapacity: '/account/companies/settings/team',
   /** D9570: HQ › AI agents › Operations › Policies — Eadwyn's elastic-ceiling proposal (`/api/capacity-proposals/hq/*`). It writes no policy. */
