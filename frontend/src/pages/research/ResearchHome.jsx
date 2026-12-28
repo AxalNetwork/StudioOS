@@ -179,6 +179,7 @@ export default function ResearchHome() {
             <p className="rh-muted rh-note">{tracking.other}</p>
           </>
         ) : <Fallback card={tracking} what="Your fund list" onRetry={retryFunds} testid="rh-tracking" />}
+        <p className="rh-muted rh-note"><Link to="/research/prospects" data-testid="rh-prospects-link">Partnership prospects</Link></p>
       </Card>
     </div>
   );

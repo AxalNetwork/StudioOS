@@ -81,6 +81,7 @@ const MODE = process.argv.includes('--write') ? 'write' : process.argv.includes(
 // a newcomer's attention. Adding a folder here is the cheap part; the README
 // it then demands is the point.
 const DOCUMENTED = new Map([
+  ['frontend/src/pages/research/prospects', 'partnership prospects (D7857): the Track action, the list and one prospect'],
   ['frontend/src/pages/relationships', 'relationship intelligence, consent pickers and introduction records'],
   ['cloudflare-worker/src/services/eventSyndication', 'event syndication (D1490): the channel registry, eligibility, triggers, the job and the adapters'],
   ['cloudflare-worker/src/services/ai', 'shared model capabilities, shapes, prices and module connections'],

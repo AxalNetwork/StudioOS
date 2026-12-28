@@ -7,8 +7,12 @@
  * D7167: a fund names them "Add to research project" and "Compare in project"
  * (`addLabel`, `compareLabel`), and `beforeOpen` re-reads the fund first: the
  * panel opens only when it answers true (a withdrawn source answers false).
+ *
+ * D7857 (#7857): a company also offers Track as partnership prospect
+ * (`prospects/TrackProspect.jsx`). A fund never does.
  */
 import React, { lazy, Suspense, useRef, useState } from 'react';
+import TrackProspect from './prospects/TrackProspect.jsx';
 
 const AddToResearch = lazy(() => import('./AddToResearch.jsx'));
 
@@ -35,6 +39,7 @@ export default function ResearchActions({ kind, item, addLabel = 'Add to researc
     <div className="flex flex-wrap gap-2" data-testid={`research-actions-${kind}`}>
       <button type="button" ref={addRef} className={BUTTON} onClick={() => open('add')} disabled={checking} data-testid={`button-research-add-${kind}`}>{addLabel}</button>
       {compare ? <button type="button" ref={compareRef} className={BUTTON} onClick={() => open('compare')} disabled={checking} data-testid={`button-research-compare-${kind}`}>{compareLabel}</button> : null}
+      {kind === 'company' ? <TrackProspect uid={item.uid} name={item.name} /> : null}
       {mode ? (
         <Suspense fallback={null}>
           <AddToResearch kind={kind} items={[{ uid: item.uid, name: item.name }]} mode={mode} returnFocusTo={mode === 'compare' ? compareRef : addRef} onClose={() => setMode(null)} />
