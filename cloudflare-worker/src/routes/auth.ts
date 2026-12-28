@@ -12,7 +12,7 @@ import { issuanceOf } from '../services/email/deliveryContract';
 import { insertCanaryRows } from '../services/magicLinkInsertCanary';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { verifyTurnstile } from '../services/turnstile';
-import { persistNewTotpEnrolment, loadTotp, updateRecoveryHashes, markTotpUsed, hasTotpConfigured, clearTotp } from '../services/authTotp';
+import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, markTotpUsed, hasTotpConfigured, clearTotp } from '../services/authTotp';
 import { setUserFactor } from '../services/authSms';
 import { recordSecurityEvent, ipPrefix } from '../services/securityEvents';
 import smsRoutes from './auth_sms';
@@ -60,45 +60,11 @@ async function mintRecoveryCodes(): Promise<{ plain: string[]; hashes: string[] 
  * verify (the second writer's UPDATE is a no-op against the smaller array).
  */
 async function tryConsumeRecoveryCode(env: Env, userId: number, raw: string): Promise<boolean> {
-  const normalized = raw.replace(/[\s-]/g, '').toUpperCase();
-  if (normalized.length !== 12) return false;
-  const formatted = `${normalized.slice(0, 4)}-${normalized.slice(4, 8)}-${normalized.slice(8, 12)}`;
-  let candidateHash: string;
   try {
-    candidateHash = await hashToken(formatted);
-  } catch {
-    return false;
-  }
-  const sql = getSQL(env);
-  try {
-    const rows = await sql`SELECT totp_recovery_codes FROM users WHERE id = ${userId}`;
-    if (!rows.length) return false;
-    let stored: string[] = [];
-    try {
-      const json = rows[0].totp_recovery_codes;
-      stored = json ? JSON.parse(json) : [];
-      if (!Array.isArray(stored)) stored = [];
-    } catch {
-      return false;
-    }
-    const idx = stored.indexOf(candidateHash);
-    if (idx === -1) return false;
-    stored.splice(idx, 1);
-    // Task #33 — keep the new auth_totp.recovery_hashes column in lockstep
-    // with the legacy users.totp_recovery_codes column. updateRecoveryHashes
-    // batches both writes; if auth_totp has no row yet (legacy user),
-    // mirror the legacy update only.
-    try {
-      await updateRecoveryHashes(env, userId, stored);
-    } catch {
-      await sql`UPDATE users SET totp_recovery_codes = ${JSON.stringify(stored)} WHERE id = ${userId}`;
-    }
-    return true;
+    return await consumeRecoveryCode(env, userId, raw);
   } catch (e) {
     console.error('[AUTH:recovery-code] consume failed:', e);
     return false;
-  } finally {
-    try { await sql.end(); } catch {}
   }
 }
 
@@ -573,9 +539,13 @@ auth.post('/resend-verification', async (c) => {
   }
 });
 
+/** The setup token shares the verification token's column. Its purpose is part of what is hashed, so it is never a verification link. */
+const SETUP_TOKEN_PREFIX = 'setup:';
+
 auth.get('/verify-email', safe('verify-email', 'Could not verify your email link. Please try again or request a new verification email.', async (c) => {
   const token = c.req.query('token');
   if (!token) return c.json({ error: 'Token required' }, 400);
+  if (token.startsWith(SETUP_TOKEN_PREFIX)) return c.json({ error: 'Invalid or expired verification link.' }, 400);
 
   // T5 — IP-keyed brute-force cap. The verify-email link is a 32-byte secret,
   // so guessing is computationally infeasible — but enumerating against a
@@ -613,6 +583,7 @@ auth.post('/confirm-verify-email', safe('confirm-verify-email', 'Could not confi
   if (!parsed.ok) return parsed.res;
   const { token } = parsed.body;
   if (!token) return c.json({ error: 'Token required' }, 400);
+  if (String(token).startsWith(SETUP_TOKEN_PREFIX)) return c.json({ error: 'Invalid or expired verification link.' }, 400);
 
   // Task #11 — this endpoint now mints a session, so it carries the same
   // IP-keyed brute-force cap as GET /verify-email (shared bucket: both are
@@ -638,10 +609,12 @@ auth.post('/confirm-verify-email', safe('confirm-verify-email', 'Could not confi
   if (Number(user.is_active ?? 1) === 0) { await sql.end(); return c.json({ error: 'Account is inactive' }, 403); }
 
   const setupToken = generateToken();
-  const setupHash = await hashToken(setupToken);
+  const setupHash = await hashToken(SETUP_TOKEN_PREFIX + setupToken);
   const setupExpires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-  await sql`UPDATE users SET email_verified = true, verification_token = ${setupHash}, verification_token_expires = ${setupExpires} WHERE id = ${user.id}`;
+  const spent = await sql`UPDATE users SET email_verified = true, verification_token = ${setupHash}, verification_token_expires = ${setupExpires}
+                         WHERE id = ${user.id} AND verification_token = ${tokenHash} RETURNING id`;
+  if (!spent.length) { await sql.end(); return c.json({ error: 'Invalid or expired verification link.' }, 400); }
   // T22.1 — PII redaction: drop name/email from details; actor stores hash.
   const verifEmailHash = await hashEmail(user.email);
   await sql`INSERT INTO activity_logs (action, details, actor, user_id) VALUES ('email_verified', ${`email verified (email_hash=${verifEmailHash})`}, ${verifEmailHash}, ${user.id})`;
@@ -703,7 +676,7 @@ auth.post('/setup-totp', safe('setup-totp', 'Could not set up authenticator. Ple
   const user = users[0];
   if (!user.email_verified) { await sql.end(); return c.json({ error: 'Email not verified.' }, 403); }
 
-  const tokenHash = await hashToken(token);
+  const tokenHash = await hashToken(SETUP_TOKEN_PREFIX + token);
   if (user.verification_token !== tokenHash) { await sql.end(); return c.json({ error: 'Invalid setup token.' }, 403); }
   if (user.verification_token_expires && new Date() > new Date(user.verification_token_expires)) {
     await sql.end(); return c.json({ error: 'Setup token expired.' }, 403);

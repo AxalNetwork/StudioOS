@@ -31,6 +31,7 @@
  */
 import type { Env } from '../types';
 import { encryptColumn, decryptColumn } from './columnCipher';
+import { hashToken } from '../auth';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
 
 const BASE32_RE = /^[A-Z2-7]{16,64}$/;
@@ -112,7 +113,7 @@ export async function persistNewTotpEnrolment(
 
 /**
  * D430 — replace the recovery set in both stores at once, without touching
- * `last_used_at`. This is what a REGENERATE does; `updateRecoveryHashes`
+ * `last_used_at`. This is what a REGENERATE does; `consumeRecoveryCode`
  * below is what a CONSUMPTION does, and stamps `last_used_at` because a code
  * was used. Regenerate used to write `users.totp_recovery_codes` alone, which
  * left `auth_totp.recovery_hashes` holding the discarded set for the next
@@ -198,19 +199,30 @@ export async function loadTotp(
   return { secret: legacyPasswordHash, recoveryHashes: legacyHashes, source: 'legacy' };
 }
 
-/** Update the recovery_hashes array (after a single-use consumption). */
-export async function updateRecoveryHashes(
-  env: Env,
-  userId: number,
-  hashes: string[],
-): Promise<void> {
+/**
+ * Use one recovery code up. The list is swapped only if it is still the list that was read, so a code sent twice at
+ * once opens one session, and two codes sent at once are both spent. Every door that takes a recovery code uses this.
+ */
+export async function consumeRecoveryCode(env: Env, userId: number, raw: string): Promise<boolean> {
+  const normalized = raw.replace(/[\s-]/g, '').toUpperCase();
+  if (normalized.length !== 12) return false;
+  const hash = await hashToken(`${normalized.slice(0, 4)}-${normalized.slice(4, 8)}-${normalized.slice(8, 12)}`);
   await ensureSchema(env);
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE auth_totp SET recovery_hashes = ?, last_used_at = datetime('now') WHERE user_id = ?`)
-      .bind(JSON.stringify(hashes), userId),
-    env.DB.prepare(`UPDATE users SET totp_recovery_codes = ? WHERE id = ?`)
-      .bind(JSON.stringify(hashes), userId),
-  ]);
+  // One lost swap per code spent at the same moment; an account has ten.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const row = await env.DB.prepare('SELECT totp_recovery_codes AS codes FROM users WHERE id = ?').bind(userId).first<{ codes: string | null }>();
+    let stored: unknown = null;
+    try { stored = JSON.parse(row?.codes || '[]'); } catch { return false; }
+    if (!Array.isArray(stored) || !stored.includes(hash)) return false;
+    const left = JSON.stringify(stored.filter((h) => h !== hash));
+    const swapped = await env.DB.prepare('UPDATE users SET totp_recovery_codes = ? WHERE id = ? AND totp_recovery_codes = ? RETURNING id')
+      .bind(left, userId, row!.codes).first();
+    if (!swapped) continue;
+    await env.DB.prepare(`UPDATE auth_totp SET recovery_hashes = (SELECT totp_recovery_codes FROM users WHERE id = ?), last_used_at = datetime('now') WHERE user_id = ?`)
+      .bind(userId, userId).run();
+    return true;
+  }
+  return false;
 }
 
 export async function markTotpUsed(env: Env, userId: number): Promise<void> {

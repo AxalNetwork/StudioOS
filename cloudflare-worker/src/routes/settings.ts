@@ -25,7 +25,7 @@ import { TOTP, Secret } from 'otpauth';
 import * as QRCode from 'qrcode';
 import type { Env } from '../types';
 import { getSQL } from '../db';
-import { requireAuth, hashToken, generateToken, selectJwt, bumpJwtMinIat, jwtMinIatFloor } from '../auth';
+import { requireAuth, refuseSupportSession, hashToken, generateToken, selectJwt, bumpJwtMinIat, jwtMinIatFloor } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { projectInActiveCompany } from '../services/tenancyScope';
 import { hasTotpConfigured, loadTotp, loadTotpPairedAt, persistNewTotpEnrolment, replaceRecoveryHashes } from '../services/authTotp';
@@ -517,6 +517,8 @@ settings.get('/headshot/:uid', async (c) => {
 settings.post('/email-change/request', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   // D9043 — the new address is requested, checked and stored in its one normalised form.
   const newEmail = normalizeEmail(clampStr(body?.new_email, 254));
@@ -675,6 +677,8 @@ settings.post('/email-change/revoke', async (c) => {
 settings.post('/totp/re-enrol/start', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const sql = getSQL(c.env);
   const row = await sql`SELECT step_up_due_at FROM user_recovery_state WHERE user_id = ${user.id}`;
   await sql.end();
@@ -695,6 +699,8 @@ settings.post('/totp/re-enrol/start', async (c) => {
 settings.post('/totp/re-enrol/confirm', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const proposedSecret = clampStr(body?.totp_secret, 64);
   const code = clampStr(body?.totp_code, 12);
@@ -791,6 +797,8 @@ settings.post('/totp/re-enrol/confirm', async (c) => {
 settings.post('/totp/enrol/start', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   if (await hasTotpConfigured(c.env, user.id)) {
     return c.json({ error: 'already_configured', message: 'An authenticator is already set up on this account. Use re-pair instead.' }, 403);
   }
@@ -808,6 +816,8 @@ settings.post('/totp/enrol/start', async (c) => {
 settings.post('/totp/enrol/confirm', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const proposedSecret = clampStr(body?.totp_secret, 64);
   const code = clampStr(body?.totp_code, 12);
@@ -886,6 +896,8 @@ settings.post('/totp/enrol/confirm', async (c) => {
 settings.post('/totp/repair', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const code = clampStr(body?.totp_code, 12);
   if (!code) return c.json({ error: 'Current TOTP code required' }, 400);
@@ -1108,6 +1120,8 @@ function generateRecoveryCode(): string {
 settings.post('/totp/recovery-codes/regenerate', async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const code = clampStr(body?.totp_code, 12);
   if (!code) return c.json({ error: 'Current TOTP code required' }, 400);

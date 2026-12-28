@@ -28,6 +28,7 @@ import { recordSecurityEvent } from '../services/securityEvents';
 import {
   createJWT, requireAuth, setAuthCookies, generateCsrfToken,
   revokeStaleCrossIdentitySession,
+  refuseSupportSession,
 } from '../auth';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
@@ -88,6 +89,8 @@ passkey.get('/register-options', async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
     const existing = await c.env.DB.prepare(
       `SELECT credential_id, transports FROM passkeys WHERE user_id = ?`,
     ).bind(user.id).all<{ credential_id: string; transports: string | null }>();
@@ -121,6 +124,8 @@ passkey.post('/register-verify', async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
     const body = await readJson(c);
     const response = body?.response;
     const label = String(body?.label || '').trim().slice(0, 60) || 'Passkey';
@@ -349,6 +354,8 @@ passkey.delete('/:id', async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
     const id = Number(c.req.param('id'));
     if (!Number.isFinite(id)) return c.json({ error: 'Invalid passkey id' }, 400);
     const res = await c.env.DB.prepare(

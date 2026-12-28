@@ -58,12 +58,12 @@ import type { Env } from '../types';
 import { getSQL } from '../db';
 import {
   createJWT, requireAuth, requireAdmin, setAuthCookies, generateCsrfToken,
-  hashToken, generateToken,
+  hashToken, generateToken, refuseSupportSession,
 } from '../auth';
 import { hashEmail } from '../util/hashEmail';
 import { clientIp } from '../util/clientIp';
 import { recordSecurityEvent } from '../services/securityEvents';
-import { hasTotpConfigured } from '../services/authTotp';
+import { consumeRecoveryCode, hasTotpConfigured } from '../services/authTotp';
 import { hasSmsConfigured, loadSms, markSmsUsed } from '../services/authSms';
 import { isGcipConfigured, sendVerificationCode, signInWithPhoneNumber } from '../services/gcip';
 import { sendBound as sendEmailBound } from '../services/email/send';
@@ -272,6 +272,14 @@ async function createTicket(
   return { id: Number(r?.id || 0), lookup_token };
 }
 
+/** Claim a ticket for one request: of two that read it in the same state, one gets it, and none after a denial or its own expiry. */
+async function spendTicket(env: Env, ticketId: number, from: string): Promise<boolean> {
+  return !!(await env.DB.prepare(
+    `UPDATE auth_recovery_tickets SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = ? AND resolved_at IS NULL AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) RETURNING id`,
+  ).bind(ticketId, from).first());
+}
+
 /**
  * Atomic ticket-status transition that ALWAYS fans out an
  * all-channels notification. Centralised so admin/deny, cosign,
@@ -467,30 +475,7 @@ recover.post('/backup-code', async (c) => {
     return c.json({ error: 'invalid_code' }, 401);
   }
 
-  // Reuse the existing tryConsumeRecoveryCode helper. We inline a copy
-  // here to avoid a circular import with routes/auth.ts.
-  const normalized = code.replace(/[\s-]/g, '').toUpperCase();
-  if (normalized.length !== 12) { await recoveryRefusal(c, 'backup_code', 'invalid_code', { email, userId: Number(user.id) }); return c.json({ error: 'invalid_code' }, 401); }
-  const formatted = `${normalized.slice(0, 4)}-${normalized.slice(4, 8)}-${normalized.slice(8, 12)}`;
-  const candidateHash = await hashToken(formatted);
-  const sql = getSQL(c.env);
-  let consumed = false;
-  try {
-    let stored: string[] = [];
-    try { stored = JSON.parse(user.totp_recovery_codes || '[]'); } catch {}
-    if (!Array.isArray(stored)) stored = [];
-    const idx = stored.indexOf(candidateHash);
-    if (idx >= 0) {
-      stored.splice(idx, 1);
-      await sql`UPDATE users SET totp_recovery_codes = ${JSON.stringify(stored)} WHERE id = ${user.id}`;
-      try {
-        const { updateRecoveryHashes } = await import('../services/authTotp');
-        await updateRecoveryHashes(c.env, user.id, stored);
-      } catch {}
-      consumed = true;
-    }
-  } finally { try { await sql.end(); } catch {} }
-
+  const consumed = await consumeRecoveryCode(c.env, Number(user.id), code);
   if (!consumed) { await recoveryRefusal(c, 'backup_code', 'invalid_code', { email, userId: Number(user.id) }); return c.json({ error: 'invalid_code' }, 401); }
 
   // Layer 1a is FULL ASSURANCE and ALSO applies the 24h cool-off
@@ -664,7 +649,7 @@ recover.post('/email/start', async (c) => {
   const tokenHash = await hashToken(raw);
   const expires = inMin(EMAIL_MAGIC_TTL_MIN);
   const { id: ticketId } = await createTicket(c.env, user.id, 'email_magic',
-    { token_hash: tokenHash, expires_at: expires }, c);
+    { token_hash: tokenHash, expires_at: expires, email_hash: await hashToken(normalizeEmail(user.email)) }, c);
 
   const appUrl = stripTrailingSlashes(String((c.env as any).APP_URL || 'https://axal.vc'));
   // D10246: `next` goes after `ticket`, so the link's token and ticket keep their place.
@@ -722,6 +707,12 @@ recover.get('/email/verify', async (c) => {
   await sql.end();
   if (!users.length) { await recoveryRefusal(c, 'email', 'account_not_found', { userId: Number(row.user_id) }); return c.json({ error: 'Account not found' }, 401); }
   const user = users[0];
+  if (Number(user.is_active ?? 1) === 0) { await recoveryRefusal(c, 'email', 'account_inactive', { userId: Number(row.user_id) }); return c.json({ error: 'Account is inactive' }, 403); }
+  // The link proves the mailbox it was sent to. Once the account has another address, it proves nothing.
+  if (state.email_hash && state.email_hash !== await hashToken(normalizeEmail(user.email))) {
+    await recoveryRefusal(c, 'email', 'invalid_or_used', { userId: Number(row.user_id) }); return c.json({ error: 'invalid_or_used' }, 400);
+  }
+  if (!(await spendTicket(c.env, ticketId, String(row.status)))) { await recoveryRefusal(c, 'email', 'already_used', { userId: Number(row.user_id) }); return c.json({ error: 'invalid_or_used' }, 400); }
 
   await setCoolOffAndAssurance(c.env, user.id);
   await transitionTicket(c.env, ticketId, user,
@@ -813,17 +804,22 @@ recover.post('/trusted-contact/attest', async (c) => {
   }
 
   const ticket: any = await c.env.DB.prepare(
-    `SELECT * FROM auth_recovery_tickets WHERE id = ? AND layer = 'trusted_contact' AND status IN ('open','awaiting_contacts')`,
+    `SELECT * FROM auth_recovery_tickets WHERE id = ? AND layer = 'trusted_contact' AND status IN ('open','awaiting_contacts')
+        AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))`,
   ).bind(ticketId).first();
   if (!ticket) return c.json({ error: 'ticket_not_open' }, 400);
   if (Number(ticket.user_id) === Number(contact.id)) { await attestRefusal('cannot_attest_self'); return c.json({ error: 'cannot_attest_self' }, 403); }
 
   let state: any = {};
   try { state = JSON.parse(ticket.state_json || '{}'); } catch {}
-  const eligible = (state.contacts || []).some((r: any) =>
+  const invited = (state.contacts || []).some((r: any) =>
     Number(r.user_id) === Number(contact.id) ||
     String(r.email || '').toLowerCase() === String(contact.email).toLowerCase(),
   );
+  // Invited when the ticket opened, and still a contact now: a removed contact attests nothing.
+  const eligible = invited && !!(await c.env.DB.prepare(
+    `SELECT 1 FROM auth_trusted_contacts WHERE user_id = ? AND status = 'active' AND (contact_user_id = ? OR LOWER(contact_email) = ?) LIMIT 1`,
+  ).bind(ticket.user_id, contact.id, String(contact.email).toLowerCase()).first());
   if (!eligible) { await attestRefusal('not_a_trusted_contact'); return c.json({ error: 'not_a_trusted_contact' }, 403); }
 
   const atts: number[] = Array.isArray(state.attestations) ? state.attestations : [];
@@ -927,11 +923,7 @@ recover.post('/claim', async (c) => {
 
   // Spend the ticket in one statement, so a denial or a second claim that
   // lands between the read above and here wins or loses outright.
-  const spent = await c.env.DB.prepare(
-    `UPDATE auth_recovery_tickets SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND status = ?`,
-  ).bind(ticketId, row.status).run();
-  if (!spent.meta?.changes) {
+  if (!(await spendTicket(c.env, ticketId, String(row.status)))) {
     await recoveryRefusal(c, 'claim', 'invalid_or_used', { userId: Number(row.user_id) });
     return c.json({ error: 'invalid_or_used' }, 400);
   }
@@ -1149,6 +1141,8 @@ recover.get('/trusted-contacts', async (c) => {
 
 recover.post('/trusted-contacts', async (c) => {
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await readJson(c);
   const email = normalizeEmail(body?.contact_email);
   const displayName = String(body?.display_name || '').slice(0, 200);
@@ -1189,6 +1183,8 @@ recover.post('/trusted-contacts', async (c) => {
 
 recover.delete('/trusted-contacts/:id', async (c) => {
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const id = Number(c.req.param('id') || 0);
   if (!id) return c.json({ error: 'invalid' }, 400);
   await c.env.DB.prepare(
