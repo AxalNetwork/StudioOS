@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { readJsonObject } from '../util/jsonBody';
 import { holdsLicence, holdsOnlyLicence, heldLicences } from '../services/accountLicences';
 import { Hono } from 'hono';
@@ -407,8 +408,8 @@ async function listProjectsHandler(c: any) {
       }
     }
     if (memberIds.length) {
-      conds.push(`id IN (${memberIds.map(() => '?').join(',')})`);
-      params.push(...memberIds);
+      conds.push('id IN (SELECT value FROM json_each(?))');
+      params.push(jsonList(memberIds));
     }
     let where = `(${conds.join(' OR ')}) AND deleted_at IS NULL`;
     if (status) { where = `status = ? AND ${where}`; params.unshift(status); }

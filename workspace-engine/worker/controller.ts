@@ -1,18 +1,12 @@
 /** D5566: one disposable execution's persisted lifecycle; the existing Workflow owns task dispatch/retry/accounting. */
-import { executorEligibility, sameExecution, trustedWorkspaceSpec, workspacePath, workspaceReference, workspaceRefusal,
-  type ExecutionArtifacts, type ExecutionRef, type ExecutionStatus, type ExecutorCapabilities, type WorkspaceResult, type WorkspaceSpec, type WorkspaceState } from '../../cloudflare-worker/src/services/agents/workspaceSpec';
+import { executorEligibility, sameExecution, trustedWorkspaceSpec, workspaceReference, workspaceRefusal,
+  type ExecutionArtifacts, type ExecutionRef, type ExecutionStatus, type WorkspaceResult, type WorkspaceSpec, type WorkspaceState } from '../../cloudflare-worker/src/services/agents/workspaceSpec';
 import type { WorkspaceAudience } from '../../cloudflare-worker/src/services/agents/workspaceSecurity';
+import { validateWorkspaceOutput, workspaceExecutionId, type Admission, type Materialization, type SignedArtifacts, type WorkspaceBroker,
+  type WorkspaceOutput } from '../../cloudflare-worker/src/services/agents/workspaceBrokerContract';
 
-export type Materialization = { bundle_b64: string; commands: string[][] };
-export type WorkspaceOutput = { version: 1; run_id: string; execution_generation: number; base_sha: string;
-  changed: ({ path: string; sha256: string; bytes: string } | { path: string; deleted: true })[] };
-export type SignedArtifacts = ExecutionArtifacts & { signature_verified: boolean; manifest_sha256: string };
-export type Admission = { spec: WorkspaceSpec; capabilities: ExecutorCapabilities; image_ref: string; budget_ref: string; materialization?: Materialization };
-export interface WorkspaceBroker {
-  /** The real main-Worker bridge must redeem the audience grant and re-check current roles/run/policy. */
-  admit(ticket: string, audience: WorkspaceAudience, target: WorkspaceSpec | ExecutionRef): Promise<WorkspaceResult<Admission>>;
-  accept(spec: WorkspaceSpec, output: WorkspaceOutput): Promise<WorkspaceResult<SignedArtifacts>>;
-}
+export { validateWorkspaceOutput, workspaceExecutionId };
+export type { Admission, Materialization, SignedArtifacts, WorkspaceBroker, WorkspaceOutput };
 export type HostRow = { revision: number; spec: WorkspaceSpec; ref: ExecutionRef; state: WorkspaceState;
   deadline: number; cleaned: boolean; failure_code?: string; artifacts?: SignedArtifacts };
 export interface HostStore {
@@ -24,41 +18,6 @@ export type HostDeps = { store: HostStore; container?: Container; broker: Worksp
   pause(ms: number): Promise<void>; background(work: Promise<void>): void };
 const no = workspaceRefusal;
 const status = (row: HostRow): ExecutionStatus => ({ ref: row.ref, state: row.state, ...(row.failure_code ? { failure_code: row.failure_code } : {}) });
-const hash = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('');
-export async function workspaceExecutionId(spec: Pick<WorkspaceSpec, 'tenant_id' | 'run_id' | 'attempt' | 'execution_generation'>): Promise<string> {
-  return 'ws-' + await hash(new TextEncoder().encode(JSON.stringify([spec.tenant_id, spec.run_id, spec.attempt, spec.execution_generation])));
-}
-
-/** This check runs outside the untrusted sandbox, before any broker artifact/signature/publication step. */
-export async function validateWorkspaceOutput(spec: WorkspaceSpec, output: unknown): Promise<WorkspaceResult<WorkspaceOutput>> {
-  const data = output as WorkspaceOutput;
-  if (!data || data.version !== 1 || data.run_id !== spec.run_id || data.execution_generation !== spec.execution_generation || data.base_sha !== spec.base_sha
-    || Object.keys(data).some(key => !['version', 'run_id', 'execution_generation', 'base_sha', 'changed'].includes(key))
-    || !Array.isArray(data.changed) || data.changed.length > 100) return no('workspace_result_invalid', 422);
-  const paths = new Set<string>(); let total = 0, decodedTotal = 0;
-  for (const file of data.changed) {
-    if (!file || typeof file.path !== 'string' || !workspacePath(file.path) || paths.has(file.path) || !spec.scope_paths.some(scope => file.path === scope || file.path.startsWith(scope + '/'))) return no('workspace_scope_violation', 403);
-    paths.add(file.path);
-    if ('deleted' in file) {
-      if (file.deleted !== true || Object.keys(file).some(key => !['path', 'deleted'].includes(key))) return no('workspace_result_invalid', 422);
-      continue;
-    }
-    if (Object.keys(file).some(key => !['path', 'sha256', 'bytes'].includes(key)) || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)
-      || typeof file.bytes !== 'string') return no('workspace_result_invalid', 422);
-    total += file.bytes.length;
-    if (total > 3 * 1024 * 1024) return no('workspace_artifact_limit', 422);
-    if (file.bytes.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.bytes)) return no('workspace_result_invalid', 422);
-    let raw: string;
-    try { raw = atob(file.bytes); if (btoa(raw) !== file.bytes) return no('workspace_result_invalid', 422); }
-    catch { return no('workspace_result_invalid', 422); }
-    const decoded = Uint8Array.from(raw, char => char.charCodeAt(0));
-    decodedTotal += decoded.byteLength;
-    if (decodedTotal > 2 * 1024 * 1024) return no('workspace_artifact_limit', 422);
-    if (await hash(decoded) !== file.sha256) return no('workspace_artifact_hash_mismatch', 422);
-  }
-  return { ok: true, value: structuredClone(data) };
-}
-
 async function boundedOutput(stream: ReadableStream | null): Promise<Uint8Array> {
   if (!stream) throw Error('result_unavailable');
   const reader = stream.getReader(), chunks: Uint8Array[] = []; let length = 0;

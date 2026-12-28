@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { acceptanceInput } from '../../scripts/ci/runners/trace-export-8010/offer-validator.mjs';
 import { assessWorkerPilot, collectCapacity, hostedDemand, overlapMetrics, validateManifest } from '../../scripts/ci/runners/verify-capacity.mjs';
 
 import { buildPlan } from '../../scripts/test-drift-parts.mjs';
@@ -223,6 +224,11 @@ console.log(JSON.stringify(data[path]));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+// D7888-p3: what D8010's contract answers for one Linux part. `offer` is what `selectOffer` returned for it.
+const PASSED = { status: 'success', exitCode: 0 };
+const ADMITTED = { state: 'admitted', observedTest: PASSED };
+const traceAnswer = (offer = ADMITTED, outcome = {}, observedTest = PASSED) => acceptanceInput({ outcome: outcome && { result: 'success', category: 'success', code: 0, cleanupComplete: true, ...outcome }, observedTest, evidence: offer });
+
 function pilotFixture() {
   const f = fixture(); const root = mkdtempSync(join(tmpdir(), 'pilot-7974-'));
   mkdirSync(join(root, 'worker')); mkdirSync(join(root, 'front'));
@@ -235,7 +241,7 @@ function pilotFixture() {
   f.jobs.set(30, [linux, { ...structuredClone(linux), id: 302, runner_id: 1302 }]);
   f.jobs.set(10, Array.from({ length: 4 }, (_, i) => ({ ...structuredClone(hosted), id: 103 + i, runner_id: 1103 + i })));
   const levels = () => Object.fromEntries(['job', 'runner', 'provider'].map(level => [level, { state: 'complete', referenceDigest: 'd'.repeat(64) }]));
-  const records = f.spec.requests.map((r, i) => ({ logicalShard: r.shard, sourceSha: SOURCE, executorSha: EXECUTOR, planDigest: planDigest(planBytes), runId: r.run_id, jobId: r.job_id, attempt: 1, generation: 1, exitCode: 0, files: plan.parts.find(p => p.name === r.shard).files,
+  const records = f.spec.requests.map((r, i) => ({ logicalShard: r.shard, sourceSha: SOURCE, executorSha: EXECUTOR, planDigest: planDigest(planBytes), runId: r.run_id, jobId: r.job_id, attempt: 1, generation: 1, exitCode: 0, ...(i < 2 ? { traceEvidence: traceAnswer() } : {}), files: plan.parts.find(p => p.name === r.shard).files,
     machineEvidence: { digest: String(i + 1).repeat(64), source: 'provider_inventory', referenceDigest: 'e'.repeat(64) }, exercises: i ? [] : ['cancellation', 'host-loss'].map(kind => ({ kind, ...levels() })) }));
   const context = { root, scripts, planBytes, records, cleanup: records.map(r => ({ logicalShard: r.logicalShard, jobId: r.jobId, ...levels() })), evidenceKind: 'synthetic' };
   return { ...f, context, plan, assess() { return assessWorkerPilot(f.report(), context); }, close() { rmSync(root, { recursive: true, force: true }); } };
@@ -270,10 +276,34 @@ const pilotCases = [
   ['unknown', f => { f.jobs.get(30)[0].steps[0].conclusion = null; }, 'work_not_successful'],
   ...['job', 'runner', 'provider'].map(level => [`missing ${level} cleanup`, f => { delete f.context.cleanup[0][level]; }, 'cleanup_incomplete']),
   ['host-loss cleanup absent', f => { f.context.records[0].exercises.pop(); }, 'recovery_cleanup_unproved'],
+  ...[0, 1].flatMap(i => [
+    ['no trace evidence', f => { delete f.context.records[i].traceEvidence; }, 'trace_evidence_unavailable'],
+    ['an absent offer', f => { f.context.records[i].traceEvidence = traceAnswer({ state: 'unavailable', reason: 'evidence_unavailable' }); }, 'trace_evidence_unavailable'],
+    ['an incomplete offer', f => { f.context.records[i].traceEvidence = traceAnswer({ state: 'incomplete', reason: 'evidence_incomplete' }); }, 'trace_evidence_unavailable'],
+    ['a refused offer', f => { f.context.records[i].traceEvidence = traceAnswer({ state: 'refused', reason: 'offer_digest_mismatch' }); }, 'trace_evidence_unavailable'],
+    ['two producers for one part', f => { f.context.records[i].traceEvidence = traceAnswer({ state: 'refused', reason: 'evidence_conflicting' }); }, 'trace_evidence_unavailable'],
+    ['a sealed result the supervisor did not see', f => { f.context.records[i].traceEvidence = traceAnswer({ state: 'admitted', observedTest: { status: 'success', exitCode: 1 } }); }, 'trace_evidence_unavailable'],
+    ['a lost host', f => { f.context.records[i].traceEvidence = traceAnswer(ADMITTED, null); }, 'trace_evidence_unavailable'],
+    ['evidence whose cleanup is unproved', f => { f.context.records[i].traceEvidence = traceAnswer(ADMITTED, { cleanupComplete: false }); }, 'trace_evidence_unavailable'],
+    ['a bare yes', f => { f.context.records[i].traceEvidence = { acceptable: true }; }, 'trace_evidence_unavailable'],
+    ['a truthy string for yes', f => { f.context.records[i].traceEvidence.acceptable = 'true'; }, 'trace_evidence_unavailable'],
+    ['a yes that carries a refusal', f => { f.context.records[i].traceEvidence.evidenceReason = 'offer_truncated'; }, 'trace_evidence_contradictory'],
+    ['a yes for a failed test', f => { f.context.records[i].traceEvidence.testResult = 'failure'; }, 'trace_evidence_contradictory'],
+    ['a yes in a failure category', f => { f.context.records[i].traceEvidence.category = 'infrastructure'; }, 'trace_evidence_contradictory'],
+    ['a yes without cleanup', f => { f.context.records[i].traceEvidence.cleanupComplete = false; }, 'trace_evidence_contradictory'],
+    ['a yes with another exit code', f => { f.context.records[i].traceEvidence.exitCode = 1; }, 'trace_evidence_contradictory'],
+  ].map(([name, change, reason]) => [`${name} on Linux part ${i + 1}`, change, reason])),
   ['Mac placement', f => { f.spec.requests[0].profile = 'macos-arm64'; }, 'pilot_placement_mismatch'],
 ];
 for (const [name, breakEvidence, reason] of pilotCases) test(`7974 rejects ${name}`, () => {
   const f = pilotFixture(); try { breakEvidence(f); const result = f.assess(); assert.equal(result.structural_result, 'incomplete'); assert.ok(result.reasons.includes(reason), JSON.stringify(result)); } finally { f.close(); }
+});
+
+test('D7888: a hosted part needs no trace offer, since D8010 exports only from the self-hosted container', () => {
+  const f = pilotFixture(); try {
+    assert.ok(f.context.records.slice(2).every(r => !('traceEvidence' in r)));
+    assert.deepEqual(f.assess().reasons, []);
+  } finally { f.close(); }
 });
 
 test('7974: one millisecond is observed overlap, not an invented one-minute threshold', () => {

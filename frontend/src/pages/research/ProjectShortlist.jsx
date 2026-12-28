@@ -14,11 +14,15 @@
  * Loading, empty, unreadable with Retry and archived (read-only) are separate
  * states; a failed notes read keeps the subjects with their notes Unavailable.
  * The Comparisons tab's own subject list is not touched.
+ *
+ * D10633 (#10633): the foot sends the shortlisted entries to one named reviewer
+ * and shows the outcome once it took effect (`../inbox/cases/SendForReview.jsx`).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { StateChip, Unrecorded } from '../../ui/Honesty';
 import { researchProjectSubjectNotesApi } from '../../lib/api/researchProjectSubjectNotes.js';
+import SourceReview from '../inbox/cases/SendForReview.jsx';
 import { useProjectRead } from './MyResearch.jsx';
 import { shortDate } from './researchHome.js';
 import {
@@ -252,6 +256,7 @@ export default function ProjectShortlist({ projectUid, compared, retryCompared, 
             </ul>
           ) : <p className={MUTED} data-testid="shortlist-filter-empty">{COPY.filterEmpty}</p>}
           <p className={FAINT}>{COPY.foot}</p>
+          {notesOk ? <div className="border-t border-axal-hairline pt-3 dark:border-gray-700" data-testid="shortlist-review"><SourceReview key={version} query={{ kind: 'shortlist', project: projectUid }} title={COPY.title} canSend={!archived} /></div> : null}
         </>
       ) : null}
     </section>

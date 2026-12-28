@@ -497,7 +497,11 @@ test('a failure inside the batch leaves no invoice, no number used and an engage
   assert.equal(row(db, 'engagements', OUR_ENGAGEMENT).invoice_id, 'AX-2026-0001');
 });
 
-test('POST /invoice marks the engagement invoiced with the real number, and a retry is a 200 that issues nothing', async () => {
+// The route numbers an invoice by the year it is issued in, so these tests fix the clock (#7124).
+const ROUTE_CLOCK = Date.parse('2026-11-20T12:00:00Z');
+
+test('POST /invoice marks the engagement invoiced with the real number, and a retry is a 200 that issues nothing', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: ROUTE_CLOCK });
   const db = freshDb(); const e = env(db);
   markDelivered(db, OUR_ENGAGEMENT);
   const one = await callEng(e, 'POST', `/${OUR_ENGAGEMENT}/invoice`, ours);
@@ -511,7 +515,18 @@ test('POST /invoice marks the engagement invoiced with the real number, and a re
   assert.equal(seq(db), 1);
 });
 
-test('two POST /invoice at once for the same engagement: one invoice', async () => {
+test('POST /invoice either side of New Year: the last number of the old year, then the first of the new one', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T23:59:59Z') });
+  const db = freshDb(); const e = env(db);
+  markDelivered(db, OUR_ENGAGEMENT); markDelivered(db, THEIR_ENGAGEMENT);
+  const before = await callEng(e, 'POST', `/${OUR_ENGAGEMENT}/invoice`, ours);
+  t.mock.timers.setTime(Date.parse('2027-01-01T00:00:00Z'));
+  const next = await callEng(e, 'POST', `/${THEIR_ENGAGEMENT}/invoice`, { user: THEIRS_USER, role: 'partner' });
+  assert.deepEqual([before.body.invoice_id, next.body.invoice_id], ['AX-2026-0001', 'AX-2027-0001'], JSON.stringify([before.body, next.body]));
+});
+
+test('two POST /invoice at once for the same engagement: one invoice', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: ROUTE_CLOCK });
   const db = freshDb(); const e = env(db);
   markDelivered(db, OUR_ENGAGEMENT);
   const rs = await Promise.all([

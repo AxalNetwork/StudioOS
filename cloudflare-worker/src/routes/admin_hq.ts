@@ -51,6 +51,7 @@ import {
   weekAxis, weeklyKpi,
 } from '../services/activeAccounts';
 import { loadActiveAccountsByBranchWeek } from '../services/analyticsReports';
+import { acceptedWork, parseCutoff } from '../services/acceptedWork';
 import {
   APPROVAL_AGE_NOT_RECORDED, DECISION_WINDOW_DAYS, hqEscalationSpans, medianHours, medianOfHours,
   referralAges, type ReferralAges,
@@ -864,6 +865,18 @@ async function registryForAnalytics(env: Env): Promise<
 r.get('/analytics', async (c) => {
   await requireSuperAdmin(c);
   const env = c.env;
+  // D10615: `view=accepted-work` answers the Accepted work tab from D1's dated verdicts and reads nothing else, so
+  // either view still works when the other's store is down. `cutoff` is a UTC day, `cohorts` one or two week ids.
+  if (c.req.query('view') === 'accepted-work') {
+    const nowMs = Date.now();
+    const cutoff = parseCutoff(c.req.query('cutoff'), nowMs);
+    if (cutoff === null) return c.json({ error: 'bad_cutoff', message: 'cutoff must be a UTC day (YYYY-MM-DD), today or earlier.' }, 400);
+    const cohorts = [...new Set((c.req.query('cohorts') || '').split(',').filter(Boolean))];
+    if (cohorts.length > 2) return c.json({ error: 'bad_cohorts', message: 'Compare one or two cohorts.' }, 400);
+    const read = await acceptedWork(env, cutoff, nowMs, cohorts);
+    if (!read) return c.json({ error: 'bad_cohorts', message: 'This snapshot holds no such cohort. Choose one from its list.' }, 400);
+    return c.json({ view: 'accepted-work', accepted_work: read });
+  }
   const range = parseAnalyticsRange(c.req.query('range'));
   if (!range) {
     return c.json({
