@@ -1279,6 +1279,10 @@
     "on_retry": "waits 7 days for a person; silence is not approval"
    },
    {
+    "name": "step-failed",
+    "on_retry": "ends the run only while D1 says it is open, so a second pass changes nothing"
+   },
+   {
     "name": "after",
     "on_retry": "records the decision"
    }
