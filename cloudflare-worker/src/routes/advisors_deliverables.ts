@@ -8,7 +8,7 @@
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import type { Env } from '../types';
+import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { PracticeRefusal } from '../services/practiceRefusal';
 import { logAdminAction } from '../services/adminAudit';
@@ -83,7 +83,7 @@ type StoredFile = { key: string; name: string; type: string; size: number; sha25
  * outside those three is refused too). Each refusal is thrown before anything is stored, so a refused file leaves
  * nothing in R2 or D1. The caller writes the row only after this returns, and removes the object if that write fails.
  */
-async function storeVersionFile(c: Context<{ Bindings: Env }>, advisorId: number, file: NonNullable<Incoming['file']>): Promise<StoredFile> {
+async function storeVersionFile(c: Context<{ Bindings: Env }>, user: User, advisorId: number, file: NonNullable<Incoming['file']>): Promise<StoredFile> {
   const tooLarge = () => c.json({ detail: 'The file is larger than 10 MB.', code: 'file_too_large' }, 413);
   if (file.size > MAX_UPLOAD_BYTES) throw tooLarge();
   const bytes = await file.bytes();
@@ -96,9 +96,10 @@ async function storeVersionFile(c: Context<{ Bindings: Env }>, advisorId: number
   }
   if (!c.env.FILES) throw c.json({ detail: 'File storage is not configured on this deployment.', code: 'storage_unconfigured' }, 503);
   const key = `advisor-deliverables/${advisorId}/${crypto.randomUUID()}`;
-  // D1170: the advisor's own upload is weighed against their storage plan before it lands; a full plan
+  // D1170: the advisor's own upload is weighed against their storage plan before it lands (#11246: by their account,
+  // never `advisorId`, which is a profile's id and can be another person's account number); a full plan
   // answers 413 `storage_full` (thrown as a Response, like the checks above) and nothing is stored.
-  const room = await assertStorageRoom(c.env, { userId: advisorId }, bytes.length, { id: advisorId });
+  const room = await assertStorageRoom(c.env, { userId: user.id }, bytes.length, user);
   try {
     // D6651: a deliverable original is a record, written once.
     const stored = await putRecord(c.env.FILES, key, bytes, { httpMetadata: { contentType: sniffed }, customMetadata: { advisorId: String(advisorId) } });
@@ -198,7 +199,7 @@ advisors.post('/me/deliverables', async (c) => {
     if (file && trimOrNull(body.link_url, 2000)) return c.json({ detail: 'A version\'s document is a link or a file, not both.', code: 'two_documents' }, 422);
 
     // #5960: the bytes first, the rows only after the put succeeded.
-    const stored = file ? await storeVersionFile(c, m.id, file) : null;
+    const stored = file ? await storeVersionFile(c, user, m.id, file) : null;
     // The insert names the file columns, so a store adopted by baseline is healed first.
     await ensureAdvisorStoresSchema(c.env);
     const now = nowIso();
@@ -295,7 +296,7 @@ advisors.post('/me/deliverables/:id/versions', async (c) => {
     if (!file && (!link || !isHttpsLink(link))) {
       return c.json({ detail: 'Add the content as a file, or as a web link that starts with https://', code: 'empty_version' }, 422);
     }
-    const stored = file ? await storeVersionFile(c, m.id, file) : null;
+    const stored = file ? await storeVersionFile(c, user, m.id, file) : null;
     // The insert names the file columns, so a store adopted by baseline is healed first.
     await ensureAdvisorStoresSchema(c.env);
     try {

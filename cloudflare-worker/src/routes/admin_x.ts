@@ -33,6 +33,7 @@
  *     GET    /aggregator/preview?period_days=&kind=
  *     POST   /aggregator/run                      — { period_days?, account_id }
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireSuperAdmin } from '../auth';
@@ -523,8 +524,8 @@ r.get('/posts', async (c) => {
     if (parts.length === 1) {
       where.push('p.status = ?'); args.push(parts[0]);
     } else if (parts.length > 1) {
-      where.push(`p.status IN (${parts.map(() => '?').join(',')})`);
-      args.push(...parts);
+      where.push('p.status IN (SELECT value FROM json_each(?))');
+      args.push(jsonList(parts));
     }
   }
   if (accountId) { where.push('p.account_id = ?'); args.push(Number(accountId)); }

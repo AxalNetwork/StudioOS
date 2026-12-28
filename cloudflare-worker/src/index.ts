@@ -2257,6 +2257,18 @@ const studioos = {
             taskFailed('subprocessor notices', e);
           }
         }
+        // D9747 (#9747): signed Stripe events to the branches that own their customers. HQ only, and off unless
+        // BILLING_EVENT_FORWARDING is `on`.
+        if (hqCadences && env.BILLING_EVENT_FORWARDING === 'on') {
+          try {
+            const { deliverStripeForwards } = await import('./services/billingForward');
+            const r = await deliverStripeForwards(env, now.getTime());
+            if (r.delivered || r.waiting || r.refused) cronTasks.done('billing event forwards', `delivered=${r.delivered} waiting=${r.waiting} refused=${r.refused}`);
+            else cronTasks.skipped('billing event forwards', 'none due');
+          } catch (e) {
+            taskFailed('billing event forwards', e);
+          }
+        }
         // D1528 (#3847): the agent sweep. Its own minute (% 5 === 1), under
         // this lease. NOT GATED ON
         // `hqCadences`: each deployment's agents and runs are its own rows.

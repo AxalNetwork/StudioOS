@@ -16,6 +16,7 @@ import {
 import {
   DEFAULT_PRESET, PRESETS, ackNeeded, copyAnnouncement, exportingLine, ledgerSettings, parseReport, planOf, presetOf, recordedLine, reportLines,
 } from './exportDisclosureModel';
+import ShareDialog from './ShareDialog';
 import { CopyPicker, ExportCompleted, ExportHistory, ExportPreview, NotesAck } from './ExportDisclosure';
 import {
   SHOW_IN_DRAFT, confirmWords, confirmedIds, confirmedLine, draftDiffers, findingKey, inDraft, liveLinks, olderVersionsToRead, scopeLine, showInDraftLabel, stillSendLine,
@@ -83,6 +84,8 @@ import { cardUid } from './editorModel';
  * again. The venture's export history (`ExportHistory`) lists what each
  * export carried, Not recorded for an older row, and offers Try again when
  * it cannot be read. No file is kept (Q3, answered no by the owner).
+ * Part 4 (PTX05): the finished export can open Share in this dialog's place, on
+ * the version it made, to see what an investor link would send. That makes no link.
  */
 
 const BTN = 'inline-flex min-h-[36px] items-center justify-center gap-2 whitespace-nowrap rounded-[9px] px-3.5 text-[12.5px] font-bold';
@@ -105,6 +108,8 @@ function download(blob, name) {
 export default function ExportDialog({ versions, current, kit = null, refresh = null, draft = null, onShowInDraft = null, onClose, readLinks = readInvestorLinks }) {
   const rows = versionRows(versions);
   const [format, setFormat] = useState('pdf');
+  // D8771 part 4: the version whose investor link the finished export asked to see.
+  const [linkOf, setLinkOf] = useState(null);
   const [versionId, setVersionId] = useState(current?.id ?? rows[0]?.id ?? null);
   // D8771: the investor copy every time the dialog opens (Q2, drawn as A).
   const [notes, setNotes] = useState(PRESETS[DEFAULT_PRESET].notes);
@@ -269,6 +274,8 @@ export default function ExportDialog({ versions, current, kit = null, refresh = 
     : null;
   const showWords = showInDraft ? { word: SHOW_IN_DRAFT, label: showInDraftLabel, can: (r) => inDraft(draft, r, cards) } : null;
   const differs = send.ready && cards ? draftDiffers({ draft, version, rows: gate ? [...(gate.fix || []), ...(gate.look || [])] : [], slides: cards }) : null;
+  if (linkOf) return <ShareDialog projectId={linkOf.project_id} deck={linkOf} kit={kit} refresh={String(linkOf.id) === String(current?.id) ? refresh : null} onClose={onClose} onCreated={() => {}} />;
+
   return (
     <Lightbox
       label="Export"
@@ -412,7 +419,8 @@ export default function ExportDialog({ versions, current, kit = null, refresh = 
           </div>
         ) : null}
         {done ? (
-          <ExportCompleted done={done} recorded={ledger.status === 'ok' ? recordedLine(ledger.rows, done.hash) : null} onDownloadAgain={file ? () => download(file.blob, file.name) : null} presentTo={done.version?.id != null ? presentHref(done.version.project_id ?? null, done.version.id) : null} />
+          <ExportCompleted done={done} recorded={ledger.status === 'ok' ? recordedLine(ledger.rows, done.hash) : null} onDownloadAgain={file ? () => download(file.blob, file.name) : null} presentTo={done.version?.id != null ? presentHref(done.version.project_id ?? null, done.version.id) : null}
+            onPreviewLink={done.version?.id != null && done.version.project_id != null ? () => setLinkOf(done.version) : null} />
         ) : null}
       </div>
     </Lightbox>
