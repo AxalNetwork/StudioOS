@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SCAN_LIMIT, SKIP_STATUSES, TIP_WINDOW, fold, prerequisiteVerdict, readPrerequisites } from './releasePrerequisites.mjs';
+import { SCAN_LIMIT, SKIP_STATUSES, fold, prerequisiteVerdict, readPrerequisites } from './releasePrerequisites.mjs';
 import { D, MATRIX, P, Q, R, github, sha } from './releasePrerequisitesFixtures.mjs';
 import { MAX_BEHIND_COMMITS, verifyCandidate } from '../verify-production-candidate.mjs';
 
@@ -84,15 +84,16 @@ test('R1 a range the compare API cut short fails closed, never clear', async () 
   assert.deepEqual(await prerequisiteVerdict(R, D, listedShort), { state: 'unreadable', reason: 'range' });
 });
 
-test('R2 the deployed version unreadable: the candidate\'s own D8932 window is scanned', async () => {
-  const before = github(upTo(2), { pulls: { 902: { state: 'open' } } });
-  assert.equal((await prerequisiteVerdict(P, null, before.get)).state, 'held');
-  assert.ok(before.reads[0].endsWith(`/commits?sha=${P}&per_page=${TIP_WINDOW}`), before.reads[0]);
-  const after = github(upTo(3));
-  assert.deepEqual(await prerequisiteVerdict(Q, null, after.get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
-  // A window that does not start at the candidate is not the candidate's window.
-  const wrong = async path => (path.includes('/commits?') ? [{ sha: D, commit: { message: '' } }] : after.get(path));
-  assert.deepEqual(await prerequisiteVerdict(Q, null, wrong), { state: 'unreadable', reason: 'window' });
+test('R2 (owner answer 3) the deployed version unreadable: refused, with nothing read, even when no commit names a prerequisite', async () => {
+  for (const deployed of [null, undefined, '', 'c'.repeat(39), 'C'.repeat(40)]) {
+    for (const steps of [upTo(3), [{ id: 'd0', pr: 900 }, { id: 'a1', pr: 901 }, { id: 'b2', pr: 902 }]]) {
+      const { get, reads } = github(steps);
+      const verdict = await prerequisiteVerdict(Q, deployed, get);
+      assert.deepEqual(verdict, { state: 'unreadable', reason: 'deployed' }, String(deployed));
+      assert.equal(reads.length, 0);
+      assert.deepEqual(fold({ candidate: Q, status: 'verified' }, verdict), { candidate: Q, status: 'unreadable', reason: 'prerequisites deployed' });
+    }
+  }
 });
 
 test('Q1 queue recovery: P is held, then Q ships both; each decided once, five reads in all', async () => {
@@ -173,20 +174,17 @@ test('RV2 a revert of that revert brings the dependent, and its hold, back', asy
   assert.equal((await prerequisiteVerdict(sha('f6'), D, gh.get)).state, 'held');
 });
 
-test('N11 (owner decision) a prerequisite merged then reverted in the range: clear by ancestry, reported; hold only if chosen', async () => {
+test('N11 (owner answer 4) a prerequisite merged then reverted in the range holds its dependent', async () => {
   // #902 shipped first; P (needs #902) and a revert of #902 are both unshipped.
   const steps = [{ id: 'd0', pr: 900 }, { id: 'b2', pr: 902 }, { id: 'a1', pr: 901, requires: [902] },
     { id: 'e5', pr: 905, message: revertOf(Q, 'sha') }];
   const gh = github(steps);
-  // Default: S13's acceptance (clear by ancestry), with the revert named so the owner can see it.
   assert.deepEqual(await prerequisiteVerdict(sha('e5'), Q, gh.get),
-    { state: 'clear', satisfied: [{ by: P, pr: 902, reverted: true }] });
-  // The option the owner may choose instead; nothing selects it today.
-  assert.deepEqual(await prerequisiteVerdict(sha('e5'), Q, gh.get, { revertedPrerequisite: 'hold' }),
     { state: 'held', missing: [{ by: P, pr: 902, reason: 'reverted' }], satisfied: [] });
-  await assert.rejects(prerequisiteVerdict(sha('e5'), Q, gh.get, { revertedPrerequisite: 'ignore' }), /clear or hold/);
-  // Before the revert lands, the same record is plainly satisfied.
+  // Before the revert lands, the same record is plainly satisfied; once the revert is itself reverted, it is again.
   assert.deepEqual(await prerequisiteVerdict(P, Q, gh.get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
+  const restored = github([...steps, { id: 'f6', pr: 906, message: revertOf(sha('e5'), 'sha') }]);
+  assert.deepEqual(await prerequisiteVerdict(sha('f6'), Q, restored.get), { state: 'clear', satisfied: [{ by: P, pr: 902 }] });
 });
 
 test('N4 a pull request merged into another branch or repository refuses, never defers', async () => {
@@ -330,10 +328,10 @@ test('a change reverted twice, with a reland between that is not a revert, stays
     { id: 'c7', pr: 907, message: revertOf(P, 'sha') }];
   const gh = github(steps, { pulls: { 902: { state: 'open' } } });
   assert.deepEqual(await prerequisiteVerdict(sha('c7'), D, gh.get), { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] });
-  // The same for a prerequisite: reverted twice is reverted, so `hold` holds its dependent.
+  // The same for a prerequisite: reverted twice is reverted, so its dependent is held.
   const pre = [...upTo(3), { id: 'e5', pr: 905, message: revertOf(Q, 'sha') }, { id: 'f6', pr: 906 },
     { id: 'c7', pr: 907, message: revertOf(Q, 'sha') }];
-  assert.deepEqual(await prerequisiteVerdict(sha('c7'), D, github(pre).get, { revertedPrerequisite: 'hold' }),
+  assert.deepEqual(await prerequisiteVerdict(sha('c7'), D, github(pre).get),
     { state: 'held', missing: [{ by: P, pr: 902, reason: 'reverted' }], satisfied: [] });
 });
 
@@ -395,10 +393,4 @@ test('parsing: the key is read in any case, as git reads a trailer, so a miscase
   for (const line of ['Release-requires: #902', 'release-requires: #902', 'Release-Requires : #902']) {
     assert.deepEqual(readPrerequisites([{ sha: P, commit: { message: `x\n\n${line}` } }]).records, [{ by: P, pr: 902 }], line);
   }
-});
-
-test('RV7 with the deployed version unreadable, a revert in the window lifts the record as it does in a range', async () => {
-  const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(P, 'sha') }];
-  const v = await prerequisiteVerdict(sha('e5'), null, github(steps, { pulls: { 902: { state: 'open' } } }).get);
-  assert.deepEqual(v, { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] });
 });

@@ -1,5 +1,5 @@
 /**
- * #10139 (proposal, not wired): a release prerequisite recorded on a main commit and checked against a
+ * #10139 (decided by the owner 2026-12-26, not wired): a release prerequisite recorded on a main commit and checked against a
  * production candidate before admission. S13's acceptance matrix (#10139, issuecomment-7569587268) is the spec.
  *
  * A commit names the pull request it must not ship without as one whole line `Release-Requires: #<n>`. A
@@ -18,8 +18,6 @@ const VALUE = /^[ \t]*#([1-9][0-9]{0,6})[ \t]*$/;
 // commits. Past it the range is refused, and refuses every later candidate until production moves.
 export const SCAN_LIMIT = 2000;
 const PAGE = 100;
-// The deployed version unreadable at the tip: scan the candidate's own D8932 window (MAX_BEHIND_COMMITS + 1).
-export const TIP_WINDOW = 31;
 
 // The revert forms main carries: `git revert` ("This reverts commit <sha>.", or "<sha>, reversing" for a merge
 // commit) and GitHub's revert button, whose squash names the pull request it reverts ("Reverts AxalNetwork/StudioOS#<n>").
@@ -106,23 +104,19 @@ export function readPrerequisites(commits) {
 }
 
 /**
- * The commits (deployed, candidate]: none when production already serves the candidate (I1), the compare
- * list otherwise, and the candidate's own TIP_WINDOW when the deployed version is unreadable (R2).
+ * The commits (deployed, candidate]: none when production already serves the candidate (I1), and the compare
+ * list otherwise.
  */
 async function unshipped(candidate, deployed, get) {
   if (deployed === candidate) return [];
-  if (deployed && fullSha.test(deployed)) {
-    const path = `${apiRoot}/compare/${deployed}...${candidate}`;
-    const range = await get(path);
-    const total = range?.total_commits;
-    if (!Array.isArray(range?.commits) || !Number.isSafeInteger(total) || total > SCAN_LIMIT) return null;
-    if (total === range.commits.length) return range.commits;
-    const pages = await Promise.all(Array.from({ length: Math.ceil(total / PAGE) }, (_, i) => get(`${path}?per_page=${PAGE}&page=${i + 1}`)));
-    const commits = pages.flatMap(p => (p?.total_commits === total && Array.isArray(p.commits) ? p.commits : []));
-    return commits.length === total && new Set(commits.map(c => c?.sha)).size === total ? commits : null;
-  }
-  const window = await get(`${apiRoot}/commits?sha=${candidate}&per_page=${TIP_WINDOW}`);
-  return Array.isArray(window) && window[0]?.sha === candidate ? [...window].reverse() : null; // newest first; a revert is read after its target
+  const path = `${apiRoot}/compare/${deployed}...${candidate}`;
+  const range = await get(path);
+  const total = range?.total_commits;
+  if (!Array.isArray(range?.commits) || !Number.isSafeInteger(total) || total > SCAN_LIMIT) return null;
+  if (total === range.commits.length) return range.commits;
+  const pages = await Promise.all(Array.from({ length: Math.ceil(total / PAGE) }, (_, i) => get(`${path}?per_page=${PAGE}&page=${i + 1}`)));
+  const commits = pages.flatMap(p => (p?.total_commits === total && Array.isArray(p.commits) ? p.commits : []));
+  return commits.length === total && new Set(commits.map(c => c?.sha)).size === total ? commits : null;
 }
 
 /**
@@ -130,15 +124,14 @@ async function unshipped(candidate, deployed, get) {
  * A record is satisfied only when its pull request merged and the merge commit is the candidate or an ancestor.
  * Otherwise it is missing, with reason `not_merged`, `closed_unmerged` or `newer_than_candidate` (S13: M1, C1, M2),
  * or `reverted` when the range reverts the merged prerequisite. A dependent the range reverts is `lifted`, not held.
+ * Without a readable deployed version the range is unknown, so the candidate is refused (the owner's answer 3).
  */
-export const REVERTED_PREREQUISITE = Object.freeze(['clear', 'hold']);
-
-export async function prerequisiteVerdict(candidate, deployed, get, { revertedPrerequisite = 'clear' } = {}) {
-  if (!REVERTED_PREREQUISITE.includes(revertedPrerequisite)) throw new Error('revertedPrerequisite must be clear or hold');
+export async function prerequisiteVerdict(candidate, deployed, get) {
   if (!fullSha.test(candidate ?? '')) return { state: 'unreadable', reason: 'candidate' };
+  if (!fullSha.test(deployed ?? '')) return { state: 'unreadable', reason: 'deployed' };
   try {
     const commits = await unshipped(candidate, deployed, get);
-    if (!commits) return { state: 'unreadable', reason: deployed && fullSha.test(deployed) ? 'range' : 'window' };
+    if (!commits) return { state: 'unreadable', reason: 'range' };
     const { records, problems } = readPrerequisites(commits);
     const reverted = revertState(commits);
     // A malformed record refuses until its commit is reverted: main's history cannot be edited, so the revert is the way out.
@@ -164,11 +157,9 @@ export async function prerequisiteVerdict(candidate, deployed, get, { revertedPr
       const into = pull.merge_commit_sha === candidate ? { status: 'identical' }
         : await get(`${apiRoot}/compare/${pull.merge_commit_sha}...${candidate}`);
       if (['ahead', 'identical'].includes(into?.status)) {
-        // N11 is the owner's: a prerequisite reverted after it merged is still an ancestor. With the default
-        // ('clear', S13's acceptance) it stays satisfied and the revert is reported; 'hold' re-holds the dependent.
-        const gone = reverted(pull.merge_commit_sha, pr);
-        if (gone && revertedPrerequisite === 'hold') missing.push({ by, pr, reason: 'reverted' });
-        else satisfied.push(gone ? { by, pr, reverted: true } : { by, pr });
+        // N11: a prerequisite reverted after it merged is still an ancestor, but its change is gone, so it holds (answer 4).
+        if (reverted(pull.merge_commit_sha, pr)) missing.push({ by, pr, reason: 'reverted' });
+        else satisfied.push({ by, pr });
       }
       // N5: only a merge commit that is on main after the candidate is newer; one that diverged is not on main.
       else if (into?.status === 'behind') missing.push({ by, pr, reason: 'newer_than_candidate' });

@@ -63,8 +63,6 @@ export function github(steps, { pulls = {}, fail = () => false, main = steps.at(
         head_sha: candidate, head_branch: 'main', status: checks === 'green' ? 'completed' : 'in_progress',
         conclusion: checks === 'green' ? 'success' : null })) };
     }
-    const win = new RegExp(`^${apiRoot}/commits\\?sha=([0-9a-f]{40})&per_page=(\\d+)$`).exec(path);
-    if (win) return commits.slice(0, at(win[1]) + 1).reverse().slice(0, Number(win[2]));
     const pull = new RegExp(`^${apiRoot}/pulls/(\\d+)$`).exec(path);
     if (pull) {
       const n = Number(pull[1]);
