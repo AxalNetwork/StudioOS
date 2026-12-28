@@ -135,20 +135,21 @@ test('the Programs row is the Spin-Out Lab card alone, read from the cohort reco
   assert.match(src, /import \{ LabProgramSlot \} from '\.\.\/\.\.\/components\/site\/LabProgramCard'/);
   assert.match(src, /const cohort = useCohortRecord\(\);/, 'the cohort comes from the cohort record');
   const cardSrc = code(read('frontend/src/components/site/LabProgramCard.jsx'));
-  assert.match(cardSrc, /const COHORT_DAYS = COHORT_WEEKS \* 7;/, 'the duration is the cohort timing, not a typed 28');
+  assert.match(cardSrc, /A \{numberWord\(COHORT_WEEKS\)\}-week programme/, 'the length is the cohort timing, not a typed four');
 
   const read0 = { status: 'ok', cohort: { open: true, name: 'December 2026', startLabel: 'December 1, 2026', deadlineLabel: 'November 24, 2026', places: 25 } };
   const card = render(React.createElement(LabCard.LabProgramCard, { read: read0 }));
   assert.ok(card.includes('Spin-Out Lab · December 2026'), 'the card names the open cohort as the record does');
-  assert.ok(card.includes('Apply to December 2026'), 'the CTA names the open cohort');
-  assert.ok(card.includes('href="/spinout-lab/apply"'), 'the CTA goes to the Lab application');
+  // D7009 part 2 (WB-04): the card's action is the programme page, which holds the dates, the terms and Apply.
+  assert.match(card, /<a class="ax-btn ax-btn-md ax-btn-primary" href="\/spinout-lab"[^>]*>See the programme →<\/a>/);
+  assert.equal((card.match(/ax-btn-primary/g) || []).length, 1, 'one primary action');
   assert.ok(card.includes('href="/contact?topic=licence&amp;program=spinout-lab"'), 'a prospective operator can enquire about the same Lab');
-  assert.ok(card.includes('<dt>Starts</dt><dd class="ax-mono">December 1, 2026</dd>'), 'the start is the record\'s');
-  assert.ok(card.includes('<dt>Duration</dt><dd class="ax-mono">28 days</dd>'));
-  assert.ok(card.includes('<dt>Places</dt><dd class="ax-mono">25</dd>'), 'the places are the record\'s');
+  assert.ok(card.includes('A four-week programme for founders testing an idea or a new product. By application.'));
+  assert.ok(card.replace(/<\/?span[^>]*>/g, '').includes('Starts December 1, 2026 · Apply by November 24, 2026 · 25 places</p>'), 'the start, the deadline and the places are the record\'s');
 
   const page = renderAt('/events', '/events', events.default);
   const programs = page.slice(page.indexOf('id="ax-n2-programs"'), page.indexOf('id="ax-n2-events"'));
+  assert.ok(card.includes('class="ax-card ax-n2-program"'), 'the class the next line counts is the card\'s');
   assert.equal((programs.match(/class="ax-card ax-n2-program"/g) || []).length, 0, 'no card before the cohort record is read');
   assert.equal((programs.match(/class="ax-card/g) || []).length, 0, 'and no other program card: no advisor intake, no Fund I');
 });

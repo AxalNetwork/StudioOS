@@ -179,17 +179,19 @@ const ATTENDING = [
   { id: 2, registration_id: 12, title: 'Operators Social', starts_at: soon(4), timezone: 'UTC', location_kind: 'in_person', reg_status: 'confirmed', payment_status: 'none' },
   { id: 3, registration_id: 13, title: 'Climate Roundtable', starts_at: soon(4, 20), timezone: 'UTC', reg_status: 'waitlisted', reg_waitlist_position: 2 },
 ];
+// Past shows one year at a time, so every past fixture falls on one day: spread out, they straddle
+// New Year for part of each January and February (#7124).
 const HOSTING = [
   { id: 10, title: 'Open Demo Night', starts_at: soon(3), timezone: 'UTC', status: 'published', visibility: 'public', capacity: 60, counts: { seats_taken: 42, waitlisted: 6, pending_approvals: 3, invitations_open: 0, checked_in: 0 } },
   { id: 11, title: 'Office Hours', starts_at: soon(6), timezone: 'UTC', status: 'published', visibility: 'unlisted', capacity: null, counts: { seats_taken: 14, waitlisted: 0, pending_approvals: 2, invitations_open: 0, checked_in: 0 } },
-  { id: 12, title: 'Founder Breakfast', starts_at: soon(-40), timezone: 'UTC', status: 'published', visibility: 'public', counts: { seats_taken: 42, checked_in: 31 } },
+  { id: 12, title: 'Founder Breakfast', starts_at: soon(-20, 10), timezone: 'UTC', status: 'published', visibility: 'public', counts: { seats_taken: 42, checked_in: 31 } },
   { id: 13, title: 'Hiring Night', starts_at: soon(8), timezone: 'UTC', status: 'rejected', visibility: 'public', review_note: 'Add the venue address.' },
   { id: 14, title: 'Uncounted Meetup', starts_at: soon(9), timezone: 'UTC', status: 'published', visibility: 'public' },
 ];
 const PAST = { places: [
   { id: 20, registration_id: 21, title: 'Demo Day · Cohort 5', starts_at: soon(-20), timezone: 'UTC', outcome: 'attended' },
-  { id: 22, registration_id: 23, title: 'Founders’ Circle', starts_at: soon(-25), timezone: 'UTC', outcome: 'declined' },
-  { id: 24, registration_id: 25, title: 'SAFE basics', starts_at: soon(-30), timezone: 'UTC', outcome: 'cancelled' },
+  { id: 22, registration_id: 23, title: 'Founders’ Circle', starts_at: soon(-20, 16), timezone: 'UTC', outcome: 'declined' },
+  { id: 24, registration_id: 25, title: 'SAFE basics', starts_at: soon(-20, 14), timezone: 'UTC', outcome: 'cancelled' },
 ], total: 3 };
 // The invitation's own id differs from its event's, so answering by the wrong one is caught.
 const INVITATION = { invitation_id: 77, comp: true, host_name: 'Ada Host', event: { id: 70, slug: 'lp-briefing', title: 'LP Briefing', starts_at: soon(5), timezone: 'UTC', price_cents: 0 } };

@@ -22,6 +22,7 @@ import type { Env } from '../types';
 import { winAnsiSafe } from './legalDocFormat';
 import { formatMinorOrCount } from '../../../frontend/src/lib/money.js';
 import { serializeDeal } from '../routes/deals';
+import { TERMS_WITHHELD, termsWithheldFrom } from './dealDiscovery';
 import { stageRead } from '../routes/deal_context';
 import { investorView, investorsMaySee, latestReviews } from './ventureScoring/access';
 import { storedScorecard } from './ventureScoring/store';
@@ -62,11 +63,12 @@ function dealMoney(v: unknown, currency: string): string | null {
 }
 
 /** The key strip, as the deal page's (DE04): a figure the deal does not hold is Not recorded with why; one it cannot read, Unreadable. */
-export function keyStrip(deal: any): SummaryRow[] {
+export function keyStrip(deal: any, withheld = false): SummaryRow[] {
   const cur = String(deal?.currency || 'USD');
   const askRaw = !blank(deal?.target_raise) ? deal.target_raise : deal?.amount;
   const cell = (label: string, raw: unknown, shown: string | null, why: string, note: string | null = null): SummaryRow =>
-    blank(raw) ? { label, value: 'Not recorded', note: why }
+    withheld && label !== 'Instrument' ? { label, value: 'Not shared', note: TERMS_WITHHELD }
+      : blank(raw) ? { label, value: 'Not recorded', note: why }
       : shown == null ? { label, value: 'Unreadable', note: `The ${label.toLowerCase()} on this deal could not be read.` }
         : { label, value: shown, note };
   return [
@@ -79,14 +81,14 @@ export function keyStrip(deal: any): SummaryRow[] {
 }
 
 /** The terms at a glance (DL1); the strip's figures are not repeated. */
-export function termsRows(deal: any): SummaryRow[] {
+export function termsRows(deal: any, withheld = false): SummaryRow[] {
   const cur = String(deal?.currency || 'USD');
   const pct = (v: unknown) => (blank(v) ? null : `${v}%`);
   return ([
     ['Valuation cap', dealMoney(deal?.valuation_cap, cur)],
     ['Carry', pct(deal?.carry_pct)],
     ['Management fee', pct(deal?.management_fee_pct)],
-  ] as const).map(([label, value]) => (value == null ? { label, value: 'Not recorded', note: `No ${label.toLowerCase()} is recorded on this deal.` } : { label, value }));
+  ] as const).map(([label, value]) => (withheld ? { label, value: 'Not shared', note: TERMS_WITHHELD } : value == null ? { label, value: 'Not recorded', note: `No ${label.toLowerCase()} is recorded on this deal.` } : { label, value }));
 }
 
 const SCOPE_STATE: Record<string, string> = {
@@ -113,8 +115,10 @@ export function evidenceFigure(row: any): string {
 /** The deal row, as `GET /api/deals/:id` reads it for a member (staff-only fields dropped by `serializeDeal`). */
 async function dealRow(env: Env, dealId: number) {
   const row = await env.DB.prepare(`SELECT d.*, (SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed') AS capital_committed,
-      p.name AS project_name, p.sector AS project_sector FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.deleted_at IS NULL`).bind(dealId).first<any>();
-  return row ? serializeDeal(row, 'member') : null;
+      p.name AS project_name, p.sector AS project_sector, p.founder_id AS row_founder_id FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.deleted_at IS NULL`).bind(dealId).first<any>();
+  if (!row) return null;
+  const { row_founder_id: founderId, ...rest } = row;
+  return { row: serializeDeal(rest, 'member'), founderId: founderId as number | null };
 }
 
 /** "for Name, Firm": the signed-in investor and the firm the deal is read for. Never an email (no email reaches paper). */
@@ -131,15 +135,18 @@ export async function stampFor(env: Env, user: { id: number; name?: string | nul
  * open). The key strip is required: without the deal row nothing is made. Every other block stands alone.
  */
 export async function buildDealSummary(env: Env, x: { user: any; company: number | null; id: number; deal: any }, opts: { preparedOn: string }): Promise<DealSummary> {
-  const deal = await dealRow(env, x.id);
-  if (!deal) throw new DealSummaryError('deal_missing');
+  const read = await dealRow(env, x.id);
+  if (!read) throw new DealSummaryError('deal_missing');
+  const deal = read.row;
+  // D5458 part 7: a printed copy says no more than the deal page does.
+  const withheld = (await termsWithheldFrom(env, x.user, [{ id: x.id, founder_id: read.founderId }])).has(x.id);
   const projectId = Number(x.deal.project_id);
   const block = async (key: string, title: string, what: string, read: () => Promise<SummaryBlock>) => {
     try { return await read(); } catch { return unreadable(key, title, what); }
   };
   const blocks: SummaryBlock[] = [
-    { key: 'strip', title: 'Key figures', state: 'recorded', rows: keyStrip(deal) },
-    { key: 'terms', title: 'Terms', state: 'recorded', rows: termsRows(deal) },
+    { key: 'strip', title: 'Key figures', state: 'recorded', rows: keyStrip(deal, withheld) },
+    { key: 'terms', title: 'Terms', state: 'recorded', rows: termsRows(deal, withheld) },
   ];
   blocks.push(await block('stage', 'Your stage', 'Your stage on this deal', async () => {
     const s = await stageRead(env.DB, x);

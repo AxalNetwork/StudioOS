@@ -225,6 +225,16 @@ test('3. Accept lands each row in its module, with its ledger row; Dismiss write
   assert.equal(f.one(`SELECT COUNT(*) AS n FROM connector_fed_items WHERE kind = 'fund_mapping'`).n, 2);
 });
 
+test('3b. D6076: where a commitment was saved, Accept writes the credit to it and leaves the indicative check alone', async () => {
+  const f = await fixture();
+  f.db.prepare("UPDATE raise_prospects SET amount = 50000, commitment_minor = 5000000, commitment_currency = 'USD', commitment_revision = 1 WHERE id = 501").run();
+  assert.equal((await withFake(f, () => sync(f.env))).status, 200);
+  f.db.prepare('UPDATE raise_prospects SET amount = 70000 WHERE id = 501').run();
+  assert.equal((await accept(f.env, proposal(f, 'investor_credit', fakeTx(6)).id)).status, 200);
+  assert.deepEqual({ ...f.one('SELECT amount, commitment_minor, commitment_currency, commitment_revision, commit_status FROM raise_prospects WHERE id = 501') },
+    { amount: 70000, commitment_minor: 5000000, commitment_currency: 'USD', commitment_revision: 2, commit_status: 'wired' });
+});
+
 test('3c. D1018: once the record holds the cap table, Accept records the SAFE and writes no model entry', async () => {
   // Mutation checked: the model written whatever the reader says (a second, Modelled copy beside the record).
   const f = await fixture();

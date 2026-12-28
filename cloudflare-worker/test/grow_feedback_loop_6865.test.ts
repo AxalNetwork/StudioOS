@@ -29,6 +29,7 @@ import { SignJWT } from 'jose';
 import cycleGrow from '../src/routes/cycle_grow.ts';
 import { personKey } from '../src/services/feedbackLoop.ts';
 import { d1Over } from './_d1_sqlite.mjs';
+import { withBoundLimit } from './_d1_bound_limit.mjs';
 import { freshSchema } from './_schema_once.mjs';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
@@ -226,4 +227,15 @@ test('Mark told for several: refused without a choice or a way, and an advisor c
   assert.equal((await call(f, FOUNDER, 'POST', '/api/cycles/grow/feedback/told', { project: PA, uids: ['f1'] })).status, 400);
   assert.equal((await call(f, ADVISOR, 'POST', '/api/cycles/grow/feedback/told', { project: PA, via: 'call', uids: ['f1'] })).status, 403);
   assert.equal(row(f, 'f1').told_at, null);
+});
+
+test('100 people told at once, the most the page allows, binds within the D1 limit (D10431)', async () => {
+  const f = fixture();
+  const uids = Array.from({ length: 100 }, (_, i) => `many${i}`);
+  const add = f.db.prepare("INSERT INTO product_feedback (uid, project_id, body, source, status, from_name, notify_on_ship) VALUES (?, ?, 'Ask', 'customer', 'shipped', 'Asker', 1)");
+  for (const uid of uids) add.run(uid, PA);
+  const r = await call({ env: { ...f.env, DB: withBoundLimit(f.env.DB) } }, FOUNDER, 'POST', '/api/cycles/grow/feedback/told', { project: PA, via: 'call', uids });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.told.length, 100);
+  assert.deepEqual(r.body.refused, []);
 });

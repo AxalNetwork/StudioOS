@@ -31,7 +31,15 @@ const waitsOf = runs => runs.flatMap(r => (r.jobs || []).filter(ran).map(j => ga
  * count waiting as running.
  */
 export const slimJob = j => ({ name: j.name, status: j.status, conclusion: j.conclusion ?? null, created_at: j.created_at ?? null,
-  started_at: Number(j.runner_id) > 0 ? j.started_at ?? null : null, completed_at: j.completed_at ?? null });
+  started_at: Number(j.runner_id) > 0 ? j.started_at ?? null : null, completed_at: j.completed_at ?? null,
+  runner_id: Number(j.runner_id) > 0 ? Number(j.runner_id) : null });
+
+/**
+ * D5506 part 3: the scorecard times a job only when GitHub names its runner (D10252). A snapshot saved before
+ * `slimJob` kept the id says the same thing with `started_at`, which it kept only for a job that had a runner.
+ */
+const withRunner = run => (Array.isArray(run.jobs)
+  ? { ...run, jobs: run.jobs.map(j => ('runner_id' in j ? j : { ...j, runner_id: j.started_at ? 1 : null })) } : run);
 
 /**
  * One run as snapshot rows. `jobs` is the `filter=all` listing: the newest
@@ -72,12 +80,13 @@ function windowOf(snapshot, options) {
  */
 export function replay(snapshot, options = {}) {
   const { start, end } = windowOf(snapshot, options);
+  const saved = snapshot.runs.map(withRunner);
   const deadline = options.deadline ?? snapshot.settings?.deadlineMinutes ?? null;
   const inside = at => stamp(at) >= start && stamp(at) < end;
   const allPrs = snapshot.prs.map(p => ({ ...p, entries: p.allEntries }));
-  const rows = candidateRows({ runs: snapshot.runs, prs: allPrs, deadline }).filter(r => inside(r.requestedAt));
+  const rows = candidateRows({ runs: saved, prs: allPrs, deadline }).filter(r => inside(r.requestedAt));
   const shas = new Set(rows.map(r => r.headSha));
-  const runs = snapshot.runs.filter(r => shas.has(r.head_sha));
+  const runs = saved.filter(r => shas.has(r.head_sha));
   const numbers = new Set(rows.map(r => r.pr));
   const prs = allPrs.filter(p => numbers.has(p.number));
   const jobsAt = sha => runs.filter(r => !r.priorAttempt && r.head_sha === sha).flatMap(r => r.jobs || []);

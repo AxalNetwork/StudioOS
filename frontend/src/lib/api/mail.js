@@ -27,8 +27,9 @@ import { request } from '../api.js';
 // with a fresh `estimate` in the body, and nothing is run or held. A revision has its own estimate (`estimate: true`).
 //   saveEdit(uid, body)            PATCH  /mail/drafts/:uid { to?, subject, body, expected_revision } → { draft } (D4660: the member's own text of one
 //                                  version, no run and no charge; 409 `stale_edit` carries the current `draft`)
-//   drafts(person?)                GET    /mail/drafts?person= → { drafts }
+//   drafts(person?)                GET    /mail/drafts?person= → { drafts, more }
 //   get(uid)                       GET    /mail/drafts/:uid → { draft }
+//   draftFamily(uid)               GET    /mail/drafts/:uid/family → { family_uid, complete, versions } (D9830 part 2: every version of its draft)
 //   remove(uid)                    DELETE /mail/drafts/:uid → { ok }
 // A draft costs AI tokens; the estimate runs nothing. A ref the member cannot read is 404.
 // D1342 (#3550, part 3) — Network members' address shares, on
@@ -63,6 +64,7 @@ export const mailApi = {
   saveEdit: (uid, body) => request(`/mail/drafts/${id(uid)}`, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   drafts: (person) => request(`/mail/drafts${person ? `?person=${id(person)}` : ''}`),
   get: (uid) => request(`/mail/drafts/${id(uid)}`),
+  draftFamily: (uid) => request(`/mail/drafts/${id(uid)}/family`),
   remove: (uid) => request(`/mail/drafts/${id(uid)}`, { method: 'DELETE' }),
   shares: () => request('/mail/shares'),
   share: (uid, yes) => post(`/mail/shares/${id(uid)}`, { share: yes === true }),

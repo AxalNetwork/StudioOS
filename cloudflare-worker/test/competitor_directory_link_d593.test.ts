@@ -106,12 +106,12 @@ test('no name and no site means no read at all', async () => {
   assert.equal(out.byId.get('a'), null);
 });
 
-test('every full analysis read carries each competitor\'s directory uid and the read\'s status', () => {
+// D7836 (#7836) stores the link on the row; this read-time match is what a row stored before it still uses.
+test('a full analysis read checks each stored identity, and matches only the rows stored before D7836', () => {
   const at = routes.indexOf('async function loadAnalysis(');
   const body = routes.slice(at, routes.indexOf('\nfunction mapCandidate(', at));
-  assert.match(body, /linkCandidatesToDirectory\(env\.DB, candidates\)/);
-  assert.match(body, /directory_uid: directory\.byId\.get\(String\(row\.id\)\) \?\? null/);
-  assert.match(body, /directory_match: directory\.status/);
-  // Read, never stored: nothing in the loader writes.
+  assert.match(body, /return withIdentity\(env, \{/);
+  assert.match(body, /directory_uid: row\.directory_uid \?\? null/);
+  // Nothing in the loader writes.
   assert.doesNotMatch(body, /\b(INSERT|UPDATE|DELETE)\b/);
 });

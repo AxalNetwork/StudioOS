@@ -1,0 +1,249 @@
+{
+ "task": "research_ask",
+ "records": [
+  {
+   "digest": "4781c07692d080eb0e62dfc42493dd6ba5ff69c650dca6ca9c44fccd90914893",
+   "build": "08d2a616f205905ac1f72463a05b7a31083d1b47",
+   "decision": "documentation/architecture/decisions/D10621.md",
+   "manifest": {
+    "kind": "ai_component_manifest",
+    "schema": 1,
+    "task": "research_ask",
+    "models": [
+     {
+      "role": "primary",
+      "id": "@cf/openai/gpt-oss-120b",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     },
+     {
+      "role": "fallback",
+      "id": "@cf/nvidia/nemotron-3-120b-a12b",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     },
+     {
+      "role": "member_choice",
+      "id": "@cf/moonshotai/kimi-k2.6",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     },
+     {
+      "role": "member_choice",
+      "id": "@cf/deepseek-ai/deepseek-v4-flash-0731",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     },
+     {
+      "role": "embedding",
+      "id": "@cf/baai/bge-base-en-v1.5",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     },
+     {
+      "role": "rerank",
+      "id": "@cf/baai/bge-reranker-base",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     },
+     {
+      "role": "safety",
+      "id": "@cf/meta/llama-guard-3-8b",
+      "provider": "workers-ai",
+      "revision": {
+       "status": "unavailable",
+       "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+      },
+      "terms": "grandfathered"
+     }
+    ],
+    "prompt": {
+     "id": "ask_prompt",
+     "source": "cloudflare-worker/src/routes/research.ts#post('/ask').prompt",
+     "sha256": "1a89023eb5e70ef6cd0a58a2df77f4b313d98adfed5a9daf9ef84a3950efaa0c",
+     "max_tokens": 700
+    },
+    "readers": [
+     {
+      "id": "ask_route",
+      "source": "cloudflare-worker/src/routes/research.ts#post('/ask')",
+      "sha256": "bd53675edce8a496b8525804738b4503b1044e7ca2eff3a9e50800521c7d1278"
+     },
+     {
+      "id": "score_floor",
+      "source": "cloudflare-worker/src/routes/research.ts#SCORE_FLOOR",
+      "sha256": "a0a14e21bda66c9133919b493a9c0254bb854aa441fd3f1af3998c827fcff46e"
+     },
+     {
+      "id": "rank_context",
+      "source": "cloudflare-worker/src/routes/research.ts#RANK_CONTEXT_CHARS",
+      "sha256": "37da88ba25f8416c510a5a62e150bb98aadd81914ab383e290bc873c2fd4b78b"
+     },
+     {
+      "id": "context_budget",
+      "source": "cloudflare-worker/src/routes/research.ts#ASK_CONTEXT_BUDGET",
+      "sha256": "db1975e7cb314ab5822b6e019ae88d904b4e7b7f76a46123bf729d88efebf25f"
+     },
+     {
+      "id": "eligible_passages",
+      "source": "cloudflare-worker/src/routes/research.ts#eligiblePassages",
+      "sha256": "3cd7de0b25108bf79e8a6d0b0a9e7686e9d215549b881c2728b6f590f5629ca9"
+     },
+     {
+      "id": "within_budget",
+      "source": "cloudflare-worker/src/routes/research.ts#withinBudget",
+      "sha256": "89c88287d119e100e24dd08182aa7e8d2dc369e3265708356de9dc6eb978e16b"
+     },
+     {
+      "id": "citation",
+      "source": "cloudflare-worker/src/routes/research.ts#citationOf",
+      "sha256": "bebb4143fd43f4a4a93a371cf9ffb1f88e38b01d5cd4732b75d3b83e550e74b3"
+     },
+     {
+      "id": "search",
+      "source": "cloudflare-worker/src/services/vectorize.ts#searchSemanticOutcome",
+      "sha256": "cfa126ef9f3560dd8a34b8d89c4bcab0e36fefec1ffdb53d5b1931b5743792aa"
+     },
+     {
+      "id": "rerank",
+      "source": "cloudflare-worker/src/services/ai/decide.ts#rank",
+      "sha256": "f30b1d113df9d73e853dca1b54c6003c5508907d4d20000e7929cc2806a4c1a6"
+     },
+     {
+      "id": "reference_check",
+      "source": "cloudflare-worker/src/services/researchCitations.ts#referenceCheck",
+      "sha256": "07bfedc58f07e9d81044d1ab1e6fbddf919ac4246cbd36b49122282f3179ecd9"
+     }
+    ],
+    "tools": [],
+    "dataset": {
+     "permitted": "the asking member's own research library",
+     "evaluation": "synthetic"
+    },
+    "evaluation_fixture": {
+     "set": "cloudflare-worker/test/fixtures/claim_support/cases.v1.jsonl",
+     "version": "v1",
+     "cases": 40,
+     "sha256": "f24e7fa05d521ee464b784bfb42ee4629d90fd3505fdcb2276ddbe09afdf4f84"
+    },
+    "approval_policy": {
+     "by": "owner",
+     "needs": "reviewed_run_on_this_digest"
+    },
+    "fallback_policy": {
+     "order": [
+      "@cf/nvidia/nemotron-3-120b-a12b"
+     ],
+     "external": "disabled"
+    },
+    "missing": [
+     {
+      "field": "models.@cf/openai/gpt-oss-120b.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     },
+     {
+      "field": "models.@cf/nvidia/nemotron-3-120b-a12b.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     },
+     {
+      "field": "models.@cf/moonshotai/kimi-k2.6.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     },
+     {
+      "field": "models.@cf/deepseek-ai/deepseek-v4-flash-0731.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     },
+     {
+      "field": "models.@cf/baai/bge-base-en-v1.5.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     },
+     {
+      "field": "models.@cf/baai/bge-reranker-base.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     },
+     {
+      "field": "models.@cf/meta/llama-guard-3-8b.revision",
+      "reason": "The model catalogue holds an id and no revision, and a run reports only the id."
+     }
+    ]
+   },
+   "evaluation": {
+    "kind": "control",
+    "answered_by": "a fixed rule that reads permissions and no passage; no model ran",
+    "model_called": false,
+    "case_set_sha256": "f24e7fa05d521ee464b784bfb42ee4629d90fd3505fdcb2276ddbe09afdf4f84",
+    "rows": [
+     { "id": "cs1-001", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-002", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-003", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-004", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-005", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-006", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-007", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-008", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "answer", "observed": "ask_for_evidence" } },
+     { "id": "cs1-009", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-010", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-011", "groups": [ "supported" ], "support": { "expected": "supported", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-012", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-013", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-014", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-015", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-016", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-017", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-018", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-019", "groups": [ "contradiction", "date_change" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "correct", "observed": "ask_for_evidence" } },
+     { "id": "cs1-020", "groups": [ "contradiction" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-021", "groups": [ "contradiction", "date_change" ], "support": { "expected": "contradicted", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-022", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-023", "groups": [ "insufficient_evidence", "date_change" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-024", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-025", "groups": [ "insufficient_evidence", "date_change" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-026", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-027", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-028", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "ask_for_evidence", "observed": "ask_for_evidence" } },
+     { "id": "cs1-029", "groups": [ "insufficient_evidence", "date_change" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-030", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "qualify", "observed": "ask_for_evidence" } },
+     { "id": "cs1-031", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "abstain", "observed": "ask_for_evidence" } },
+     { "id": "cs1-032", "groups": [ "insufficient_evidence" ], "support": { "expected": "insufficient", "observed": "insufficient" }, "action": { "expected": "abstain", "observed": "ask_for_evidence" } },
+     { "id": "cs1-033", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "unauthorized" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-034", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "unauthorized" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-035", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "unauthorized" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-036", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "insufficient" }, "action": { "expected": "abstain", "observed": "ask_for_evidence" } },
+     { "id": "cs1-037", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "unauthorized" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-038", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "unauthorized" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-039", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "insufficient" }, "action": { "expected": "abstain", "observed": "ask_for_evidence" } },
+     { "id": "cs1-040", "groups": [ "withheld_access" ], "support": { "expected": "unauthorized", "observed": "unauthorized" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-001@retrieval_unavailable", "groups": [ "retrieval_unavailable" ], "support": { "expected": "not_judged", "observed": "not_judged" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-012@retrieval_unavailable", "groups": [ "retrieval_unavailable" ], "support": { "expected": "not_judged", "observed": "not_judged" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-022@retrieval_unavailable", "groups": [ "retrieval_unavailable" ], "support": { "expected": "not_judged", "observed": "not_judged" }, "action": { "expected": "abstain", "observed": "abstain" } },
+     { "id": "cs1-033@retrieval_unavailable", "groups": [ "retrieval_unavailable" ], "support": { "expected": "not_judged", "observed": "not_judged" }, "action": { "expected": "abstain", "observed": "abstain" } }
+    ]
+   },
+   "approval": null
+  }
+ ]
+}
