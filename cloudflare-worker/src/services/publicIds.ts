@@ -21,7 +21,7 @@
  * is the second line of defence against any out-of-band insert.
  */
 import type { Env } from '../types';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 // Crockford alphabet — no I/L/O/U so IDs are unambiguous when copy-pasted.
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -149,24 +149,27 @@ export function assignPartnerPublicId(env: Env, userId: number): Promise<string 
 const PUBLIC_ID_SCHEMA_READY = new WeakMap<object, boolean>();
 export async function ensurePublicIdColumns(env: Env): Promise<void> {
   if (PUBLIC_ID_SCHEMA_READY.get(bindingKey(env))) return;
-  const stmts = [
-    `ALTER TABLE users ADD COLUMN founder_public_id TEXT`,
-    `ALTER TABLE users ADD COLUMN partner_public_id TEXT`,
-    `ALTER TABLE users ADD COLUMN last_active_at TIMESTAMP`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_founder_public_id ON users(founder_public_id) WHERE founder_public_id IS NOT NULL`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_partner_public_id ON users(partner_public_id) WHERE partner_public_id IS NOT NULL`,
-    `CREATE INDEX IF NOT EXISTS idx_users_last_active ON users(last_active_at)`,
-    `CREATE TABLE IF NOT EXISTS id_sequences (name TEXT PRIMARY KEY, next_value INTEGER NOT NULL DEFAULT 1)`,
-    `INSERT OR IGNORE INTO id_sequences (name, next_value) VALUES ('axf', 1)`,
-    `INSERT OR IGNORE INTO id_sequences (name, next_value) VALUES ('axp', 1)`,
-    `CREATE TABLE IF NOT EXISTS admin_profile_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_user_id INTEGER NOT NULL, viewed_user_id INTEGER NOT NULL, conversation_id INTEGER, action TEXT NOT NULL, viewed_at TEXT NOT NULL DEFAULT (datetime('now')))`,
-    `CREATE INDEX IF NOT EXISTS idx_admin_profile_audit_viewed ON admin_profile_audit(viewed_user_id, viewed_at DESC)`,
-    `CREATE INDEX IF NOT EXISTS idx_admin_profile_audit_admin ON admin_profile_audit(admin_user_id, viewed_at DESC)`,
-  ];
-  for (const s of stmts) {
-    try { await env.DB.prepare(s).run(); } catch {}
-  }
-  PUBLIC_ID_SCHEMA_READY.set(bindingKey(env), true);
+  const ok = await runSchemaGroups(env, 'publicIds', [
+    [
+      `ALTER TABLE users ADD COLUMN founder_public_id TEXT`,
+      `ALTER TABLE users ADD COLUMN partner_public_id TEXT`,
+      `ALTER TABLE users ADD COLUMN last_active_at TIMESTAMP`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_founder_public_id ON users(founder_public_id) WHERE founder_public_id IS NOT NULL`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_partner_public_id ON users(partner_public_id) WHERE partner_public_id IS NOT NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_users_last_active ON users(last_active_at)`,
+    ],
+    [
+      `CREATE TABLE IF NOT EXISTS id_sequences (name TEXT PRIMARY KEY, next_value INTEGER NOT NULL DEFAULT 1)`,
+      `INSERT OR IGNORE INTO id_sequences (name, next_value) VALUES ('axf', 1)`,
+      `INSERT OR IGNORE INTO id_sequences (name, next_value) VALUES ('axp', 1)`,
+    ],
+    [
+      `CREATE TABLE IF NOT EXISTS admin_profile_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_user_id INTEGER NOT NULL, viewed_user_id INTEGER NOT NULL, conversation_id INTEGER, action TEXT NOT NULL, viewed_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE INDEX IF NOT EXISTS idx_admin_profile_audit_viewed ON admin_profile_audit(viewed_user_id, viewed_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_admin_profile_audit_admin ON admin_profile_audit(admin_user_id, viewed_at DESC)`,
+    ],
+  ]);
+  if (ok) PUBLIC_ID_SCHEMA_READY.set(bindingKey(env), true);
 }
 
 /**

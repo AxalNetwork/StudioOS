@@ -188,3 +188,73 @@ test('D8069 rule: a named deploy workflow grants nothing at the top and declares
   assert.deepEqual(problems('backup-d1.yml', missing), ['backup-d1.yml › a declares no permissions']);
   assert.deepEqual(problems('other.yml', topGrant), [], 'other workflows are not held to the per-job rule here (#8072 owns CI)');
 });
+
+// ── D10493: the two follow-ups of a release ────────────────────────────────
+
+/** The environment D10404 gives each follow-up job of the deploy workflow. */
+export const FOLLOW_UPS = Object.freeze({ 'schema-drift': 'production-monitoring', branches: 'production' });
+/** What publishes or migrates HQ, or starts something that does. The rollout touches registered branches only. */
+const HQ_RELEASE = [/\bwrangler\.toml\b/, /--env[= ]production\b/, /migrate-d1\.mjs(?![^\n]*--branch )/, /\bnpm run (?:pre)?deploy\b/, /\bgh (?:workflow|run|api)\b/];
+/** The schema comparison reads only: it publishes and migrates nothing at all. */
+const ANY_RELEASE = [/\bwrangler(?:\.js|@[\w.]+)?\s+(?:deploy|rollback|versions)\b/, /migrate-d1\.mjs/, /\bwrangler\b[^\n]*\bd1\b/];
+
+/** The problems in the follow-up jobs of a deploy workflow, given as its text. */
+export function followUpProblems(text) {
+  const { jobs = {} } = YAML.parse(text);
+  const out = [];
+  for (const [id, environment] of Object.entries(FOLLOW_UPS)) {
+    const job = jobs[id];
+    if (!job) { out.push(`${id} is missing`); continue; }
+    if (environmentName(job) !== environment) out.push(`${id} does not run in ${environment}`);
+    if (job.uses) out.push(`${id} calls another workflow`);
+    const steps = job.steps ?? [];
+    const runs = steps.map((s) => String(s.run ?? ''));
+    const verify = `node scripts/verify-production-environment.mjs${environment === 'production' ? '' : ` ${environment}`}`;
+    const policy = runs.findIndex((run) => run.trim() === verify);
+    const secret = steps.findIndex((s) => secretsRead(s).size > 0);
+    if (policy < 0 || policy > secret) out.push(`${id} does not verify the policy of ${environment} before it reads a credential`);
+    for (const re of id === 'schema-drift' ? [...HQ_RELEASE, ...ANY_RELEASE] : HQ_RELEASE) {
+      if (runs.some((run) => re.test(run))) { out.push(`${id} can publish or migrate`); break; }
+    }
+    if (!steps.some((s) => s.if === 'always()' && />> "\$GITHUB_STEP_SUMMARY"/.test(String(s.run ?? '')) && /passed/.test(s.run) && /failed/.test(s.run) && /not-run/.test(s.run))) out.push(`${id} has no status step that always runs`);
+    if (!steps.some((s) => s.if === 'always()' && /^actions\/upload-artifact@/.test(s.uses ?? '') && /^release-follow-up-/.test(s.with?.name ?? ''))) out.push(`${id} does not keep its status as evidence`);
+  }
+  return out;
+}
+
+// The proposed jobs. The owner lands the workflow lines, and with them the line that holds the live file to this rule.
+const PROPOSED = readFileSync(join(ROOT, 'frontend', 'test', 'fixtures', 'release_followups_10493.yml'), 'utf8');
+
+test('D10493: the proposed follow-ups run where D10404 says, cannot publish or migrate, and always leave a status', () => {
+  assert.deepEqual(followUpProblems(PROPOSED), []);
+  assert.deepEqual(problems('cloudflare-worker-deploy.yml', PROPOSED), []);
+});
+
+test('D10493 rule: each way a follow-up could go wrong is refused', () => {
+  const step = (run) => ({ name: 'added', run });
+  const status = (job) => job.steps.find((s) => /passed/.test(s.run ?? ''));
+  const cases = [
+    ['schema-drift does not run in production-monitoring', (j) => { j['schema-drift'].environment = 'production'; }],
+    ['branches does not run in production', (j) => { j.branches.environment = 'production-monitoring'; }],
+    ['branches does not run in production', (j) => { delete j.branches.environment; }],
+    ['schema-drift is missing', (j) => { delete j['schema-drift']; }],
+    ['schema-drift does not verify the policy of production-monitoring before it reads a credential', (j) => { j['schema-drift'].steps.find((s) => /verify-production/.test(s.run ?? '')).run = 'node scripts/verify-production-environment.mjs'; }],
+    ['branches does not verify the policy of production before it reads a credential', (j) => { const s = j.branches.steps; s.push(...s.splice(s.findIndex((x) => /verify-production/.test(x.run ?? '')), 1)); }],
+    ...['schema-drift', 'branches'].flatMap((id) => [
+      ...['npx --no-install wrangler deploy --config ../wrangler.toml --env production', 'npx wrangler deploy --env=production', 'node scripts/migrate-d1.mjs --remote', 'npm run deploy', 'gh workflow run cloudflare-worker-deploy.yml']
+        .map((run) => [`${id} can publish or migrate`, (j) => { j[id].steps.push(step(run)); }]),
+      [`${id} calls another workflow`, (j) => { j[id].uses = './.github/workflows/cloudflare-worker-deploy.yml'; }],
+      [`${id} has no status step that always runs`, (j) => { delete status(j[id]).if; }],
+      [`${id} has no status step that always runs`, (j) => { j[id].steps.splice(j[id].steps.indexOf(status(j[id])), 1); }],
+      [`${id} does not keep its status as evidence`, (j) => { j[id].steps.pop(); }],
+    ]),
+    ['schema-drift can publish or migrate', (j) => { j['schema-drift'].steps.push(step('npx wrangler deploy --config wrangler.branch.fr.toml')); }],
+    ['schema-drift can publish or migrate', (j) => { j['schema-drift'].steps.push(step('node scripts/migrate-d1.mjs --branch fr')); }],
+    ['schema-drift can publish or migrate', (j) => { j['schema-drift'].steps.push(step('npx wrangler d1 execute studioos-db --remote')); }],
+  ];
+  for (const [expected, change] of cases) {
+    const wf = YAML.parse(PROPOSED);
+    change(wf.jobs);
+    assert.deepEqual(followUpProblems(YAML.stringify(wf)), [expected], change.toString());
+  }
+});

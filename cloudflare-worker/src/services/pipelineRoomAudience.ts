@@ -39,7 +39,7 @@ export type SocketSession = { iat: number | null; jti: string | null; sid: numbe
 export type SocketAttachment = { userId?: string; role?: string; connectedAt?: number; session?: SocketSession | null };
 export type Delivery = 'send' | 'skip' | 'close';
 
-type Account = PipelinePrincipal & { is_active: number; jwt_min_iat: number | null };
+type Account = PipelinePrincipal & { is_active: number; jwt_min_iat: number | null; email_verified: number };
 
 export type AudienceCache = {
   accounts: Map<number, Promise<Account | null>>;
@@ -56,8 +56,8 @@ const memo = <K, V>(m: Map<K, Promise<V>>, k: K, f: () => Promise<V>): Promise<V
 };
 
 async function account(env: Env, userId: number): Promise<Account | null> {
-  const row = await env.DB.prepare('SELECT id, role, is_active, jwt_min_iat, founder_id FROM users WHERE id = ?')
-    .bind(userId).first<{ id: number; role: string; is_active: number; jwt_min_iat: number | null; founder_id: number | null }>();
+  const row = await env.DB.prepare('SELECT id, role, is_active, jwt_min_iat, founder_id, email_verified FROM users WHERE id = ?')
+    .bind(userId).first<{ id: number; role: string; is_active: number; jwt_min_iat: number | null; founder_id: number | null; email_verified: number }>();
   if (!row) return null;
   return { ...row, role: row.role as Account['role'], licences: await heldLicences(env.DB, row) };
 }

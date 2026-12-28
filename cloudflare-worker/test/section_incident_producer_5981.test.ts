@@ -20,12 +20,12 @@ const SECRETS = {
   email: 'member@example.test', tenant: 'tenant-marker-55e0', exception: 'exception-marker-c4d1', id: 'record-marker-0a9b',
 };
 const outboxSchema = ['202611141540_5979_section_incident_outbox', '202611160958_5984_section_incident_issue',
-  '202612051032_5987_section_incident_recovery']
+  '202612051032_5987_section_incident_recovery', '202612231540_5679_section_incident_version_order']
   .map(name => readFileSync(new URL(`../sql/migrations/${name}.sql`, import.meta.url), 'utf8')).join('\n');
 // Every column the producer may set. The rest must hold the table's defaults.
 // D5987: the outbox stamps opened_ms and last_seen_ms with the write time; they are checked below.
 const PRODUCER_FIELDS = new Set(['episode_id', 'fingerprint', 'section_slug', 'impacted_sections', 'occurrence_total',
-  'opened_ms', 'last_seen_ms']);
+  'opened_ms', 'last_seen_ms', 'version_ms']);
 const DEFAULTS: Record<string, unknown> = {
   checkpoint: 0, version: null, posted_version: null, recovered: 0, recovery_posted: 0, state: 'pending', attempts: 0,
   next_at: 0, lease_until: null, claim_token: null, channel_id: null, message_ts: null, last_reason: null,
@@ -113,6 +113,7 @@ test('an authenticated server failure becomes one triage episode, with an allowl
     }
     assert.equal(row.opened_ms, NOW.getTime());
     assert.equal(row.last_seen_ms, NOW.getTime());
+    assert.equal(row.version_ms, null); // D5679-p3: a request producer sends no version
     assert.match(String(row.episode_id), /^request-[0-9a-f]{24}-20261127$/);
     assert.match(String(row.fingerprint), /^server_operation-[0-9a-f]{32}$/);
     assert.equal(row.section_slug, TRIAGE);

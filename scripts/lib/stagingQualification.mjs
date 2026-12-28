@@ -12,6 +12,7 @@
 import { crc32 } from 'node:zlib';
 import { versionVerdict, VERSION_PATH } from './deployProvenance.mjs';
 import { SYNTHETIC_DOMAIN, runId } from './agentSyntheticFixtures.mjs';
+import { validateRecord } from './stagingShadow.mjs';
 
 /** The one result name the release reads (issue 6 of #7144 gates on it). */
 export const RESULT_NAME = 'staging qualification';
@@ -45,12 +46,17 @@ const VERSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  *     "d1_name": "studioos-db-preview",
  *     "fixture_run": <the RUN recorded on #7147, 6-20 [a-z0-9]> }
  *
+ * among the record's other fields (D7148 §4). The whole record goes through
+ * #7148's own `validateRecord`, never a copy of its rules, and only a
+ * `published` one is probed: a hand run must not probe a release that failed.
+ *
  * Returns `{ ok: true, release }` or `{ ok: false, problems }`, naming each
  * field that is missing or malformed. A field is never guessed.
  */
 export function readRelease(raw) {
-  const problems = [];
   const r = raw && typeof raw === 'object' ? raw : {};
+  const problems = validateRecord(r).map((why) => `record: ${why}`);
+  if (r.outcome !== 'published') problems.push(`outcome is ${JSON.stringify(r.outcome ?? null)}, not "published"`);
   const sha = String(r.sha ?? '').trim().toLowerCase();
   if (!SHA_RE.test(sha)) problems.push('sha is not a 40-character commit sha');
   const versionId = String(r.worker_version_id ?? '').trim().toLowerCase();
@@ -153,7 +159,7 @@ export function apiHealthVerdict({ health, version, sha }) {
   else if (!body || body.status !== 'ok') problems.push('/api/health did not answer status "ok"');
   const v = versionVerdict(version?.status, version?.body, sha);
   if (!v.ok) problems.push(`${VERSION_PATH}: ${v.reason}`);
-  return problems.length ? { ok: false, detail: problems.join('; ') } : { ok: true, detail: `health ok; serves ${sha.slice(0, 12)}` };
+  return problems.length ? { ok: false, servesCandidate: v.ok, detail: problems.join('; ') } : { ok: true, servesCandidate: true, detail: `health ok; serves ${sha.slice(0, 12)}` };
 }
 
 /**
@@ -183,8 +189,25 @@ export function driftVerdict({ status, stdout = '', stderr = '' }) {
   const text = `${stdout}\n${stderr}`;
   if (status === 0 && /✓ check-baseline-drift/.test(text)) return { ok: true, detail: 'fresh build of the committed files matches staging D1' };
   if (status === 2 || status == null) return { cannotRun: true, detail: 'check-baseline-drift could not read staging D1 (exit 2)' };
-  const counts = [...text.matchAll(/\((\d+)\)/g)].map((m) => Number(m[1]));
-  return { ok: false, detail: `check-baseline-drift exited ${status}${counts.length ? `; ${counts.reduce((a, b) => a + b, 0)} difference(s)` : ''}` };
+  const found = driftDifferences(text);
+  return { ok: false, detail: `check-baseline-drift exited ${status}${found.length ? `; ${found.join(', ')}` : ''}` };
+}
+
+/**
+ * The check's own section headings, each with its count, in staging's words. The script says "production" for
+ * whichever database it read. Only a heading counts: DDL it prints below one, such as `VARCHAR(255)`, does not.
+ */
+const DRIFT_HEADINGS = [
+  [/^ {2}On production, absent from .+ \((\d+)\):$/gm, 'object(s) on staging only'],
+  [/^ {2}In .+, absent from production \((\d+)\):$/gm, 'object(s) missing from staging'],
+  [/^ {2}Columns on production, absent from .+ \((\d+)\) —$/gm, 'column(s) on staging only'],
+  [/^ {2}Columns in .+, absent from production \((\d+)\):$/gm, 'column(s) missing from staging'],
+  [/^ {2}Columns whose declared type differs \((\d+)\):$/gm, 'column type(s) differ'],
+  [/^ {2}Production tables whose columns could not be read, so were not compared \((\d+)\):$/gm, 'table(s) not compared'],
+];
+
+export function driftDifferences(text) {
+  return DRIFT_HEADINGS.flatMap(([re, what]) => [...String(text).matchAll(re)].map((m) => `${m[1]} ${what}`));
 }
 
 /**
@@ -480,17 +503,27 @@ export async function storageReachability({
  * `storage` overrides the storage probe's waits (the tests pass zeros).
  */
 export async function runQualification({ release, production = {}, effects, retryMs = 5000, storage = {} }) {
-  const { fetch, d1, run, sha256Hex, randomToken, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = effects;
+  const { d1, run, sha256Hex, randomToken, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = effects;
   const startedAt = new Date(now()).toISOString();
   const refused = targetProblems(release, production);
   if (refused.length) return { refused, exit: 2, result: RESULT_NAME, verdict: 'cannot_run' };
   const base = release.base_url;
+  // A probe asks the staging host and nothing else. A followed redirect could carry the sign-in address to another
+  // host, or let another host answer as the release. The magic link's own redirect is read by hand (`manual`).
+  const fetch = (url, init = {}) => effects.fetch(url, { redirect: 'error', ...init });
   const opts = { now, sleep, retryMs };
   const rows = [];
+  // Whether staging named the candidate on the last health attempt. The two signed-in probes write to staging D1 and
+  // R2, so they run only against the build they would be recorded for.
+  let servesCandidate = false;
+  const NOT_CANDIDATE = { cannotRun: true, detail: 'staging does not serve the release\'s commit, so nothing was written to it' };
 
   rows.push(await withOneRetry('api_health', async () => {
     const read = async (path) => { const r = await fetch(`${base}${path}`); return { status: r.status, body: await r.text() }; };
-    return apiHealthVerdict({ health: await read('/api/health'), version: await read(VERSION_PATH), sha: release.sha });
+    servesCandidate = false;
+    const verdict = apiHealthVerdict({ health: await read('/api/health'), version: await read(VERSION_PATH), sha: release.sha });
+    servesCandidate = verdict.servesCandidate;
+    return verdict;
   }, opts));
 
   rows.push(await withOneRetry('shell_routes', async () => spaLiveVerdict(
@@ -500,6 +533,7 @@ export async function runQualification({ release, production = {}, effects, retr
   const address = probeAddress(release.fixture_run, release.sha);
   let session = null;
   rows.push(await withOneRetry('sign_in_round_trip', async () => {
+    if (!servesCandidate) return NOT_CANDIDATE;
     if (!d1) return { cannotRun: true, detail: 'no staging D1 credential (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)' };
     const out = await signInRoundTrip({ base, address, fetch, d1, sha256Hex, randomToken });
     if (out?.ok === true) session = out.session;
@@ -509,6 +543,7 @@ export async function runQualification({ release, production = {}, effects, retr
   // #10473: one baseline for both attempts; each attempt record says whether it stood (no address or stamp value).
   const baseline = { confirmed: false, attempt: null };
   rows.push(await withOneRetry('storage_reachability', async (attempt) => {
+    if (!servesCandidate) return NOT_CANDIDATE;
     if (!d1) return { cannotRun: true, detail: 'no staging D1 credential (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)' };
     let out;
     try { out = await storageReachability({ base, address, session, sha: release.sha, attempt, fetch, d1, sha256Hex, sleep, now, ...storage, baseline }); }
