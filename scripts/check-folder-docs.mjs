@@ -99,6 +99,7 @@ const DOCUMENTED = new Map([
   ['frontend/src/pages/work',         'Work and company compliance (D1614): the board, backlog, burn-up, run sheet, activity feed and Workload, and the one adapter seam'],
   ['frontend/src/pages/articles',     'writing an article (D1408): the library, the editor\'s parts, Publish… and the Review comments sheet (D9806)'],
   ['frontend/src/pages/wellbeing',    'the Wellbeing screens (D570) and the public Wellness presentation (D7121)'],
+  ['frontend/src/pages/network/directory', 'Network › People and Organizations: the shared directory\'s search, the Person Sheet and the viewer\'s private parts (D9025, D9071, D11297)'],
   ['frontend/src/pages/introOperator', 'the operator and reviewer desks (D9069) and HQ Network access administration (D10717)'],
   ['frontend/src/pages/hq',           'the Super Admin tier — one page per HQ sidebar row, and which canvas each draws'],
   ['frontend/src/pages/hq/security', 'HQ › Security v2 (D4800, D4801): the workspace registry, the shared state vocabulary, the Overview, and the Access workspace with its Scope → Review → Result dialogs'],
