@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, CheckCircle2, Loader2, ArrowRight, FileSignature, MessageSquare } from 'lucide-react';
+import { X, CheckCircle2, Loader2, ArrowRight, FileSignature, MailCheck, MessageSquare } from 'lucide-react';
 import { useEscapeClose } from './useEscapeClose';
 import { api } from '../lib/api';
 import { asksForFeedback, offersDealPack } from '../lib/shareDeckAudience';
@@ -13,14 +13,14 @@ import { loadTurnstile } from '../lib/turnstile';
 // undefined, and share_deck_cta_audience.test.mjs imports this module.
 const TURNSTILE_SITE_KEY = (import.meta.env && import.meta.env.VITE_TURNSTILE_SITE_KEY) || '';
 
-const STEPS = { SIGNUP: 'signup', NDA: 'nda', POST_NDA: 'post_nda', DONE: 'done' };
+const STEPS = { LOADING: 'loading', SIGNUP: 'signup', CHECK_EMAIL: 'check_email', NDA: 'nda', POST_NDA: 'post_nda', DONE: 'done' };
 
 export default function ShareViewerSignupModal({
   category, shareToken, deckId, viewId, projectId, projectName, methodId, onClose,
   slides,
 }) {
   useEscapeClose(onClose);
-  const [step, setStep] = useState(STEPS.SIGNUP);
+  const [step, setStep] = useState(STEPS.LOADING);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [requiresLogin, setRequiresLogin] = useState(false);
@@ -28,6 +28,24 @@ export default function ShareViewerSignupModal({
     email: '', name: '', role: asksForFeedback(category) ? 'partner' : 'investor',
   });
   const [user, setUser] = useState(null);
+  const [resent, setResent] = useState(false);
+  // Which email the link comes in: a new account's, or an existing one's.
+  const [linkPurpose, setLinkPurpose] = useState('signup');
+
+  // A viewer who is signed in, such as one back from the emailed link, starts
+  // at the NDA. When that cannot be read the signup form is drawn: an existing
+  // account is told to sign in there.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      let viewer = null;
+      try { viewer = (await api.deckShareContext(shareToken))?.viewer || null; } catch { /* drawn as signed out */ }
+      if (!live) return;
+      if (viewer) setUser(viewer);
+      setStep(viewer ? STEPS.NDA : STEPS.SIGNUP);
+    })();
+    return () => { live = false; };
+  }, [shareToken]);
   const [ndaDoc, setNdaDoc] = useState(null);
   const [dealPack, setDealPack] = useState([]);
   const [feedback, setFeedback] = useState({
@@ -116,11 +134,11 @@ export default function ShareViewerSignupModal({
     }
     setError(null); setRequiresLogin(false); setBusy(true);
     try {
-      const res = await api.deckShareSignup(shareToken, {
+      await api.deckShareSignup(shareToken, {
         email: form.email, name: form.name, role: form.role, view_id: viewId, turnstileToken,
       });
-      setUser(res);
-      setStep(STEPS.NDA);
+      // The account signs in through the emailed link; this page then carries on (below).
+      await sendLink('signup');
     } catch (err) {
       // 409 from the worker when the email already maps to an existing
       // account — we never auto-log-in across emails, so surface a
@@ -136,15 +154,62 @@ export default function ShareViewerSignupModal({
     } finally { setBusy(false); }
   }
 
+  // Ask for the emailed link and wait for it. A viewer who already has an account comes here too, such as one who
+  // closed this window before opening their first link.
+  async function sendLink(purpose) {
+    setError(null); setRequiresLogin(false); setResent(false); setBusy(true);
+    setLinkPurpose(purpose);
+    setStep(STEPS.CHECK_EMAIL);
+    try {
+      await api.magicStart(form.email.trim(), { purpose });
+      return true;
+    } catch (err) {
+      setError(err?.message || 'The sign-in link could not be sent. Send it again.');
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  // The emailed link signs in this browser, in another tab. This page stays the
+  // place to continue: a link that opens once cannot be opened again. It looks
+  // when the viewer comes back to it, and when they press Continue.
+  const checkSignedIn = useCallback(async (asked) => {
+    try {
+      const viewer = (await api.deckShareContext(shareToken))?.viewer;
+      if (viewer) {
+        setError(null); setUser(viewer);
+        // Only from a step that waits for sign-in: a late answer never moves a viewer who has gone on.
+        setStep((s) => (s === STEPS.CHECK_EMAIL || s === STEPS.SIGNUP ? STEPS.NDA : s));
+        return;
+      }
+      if (asked) setError('You are not signed in yet. Open the link in the email, then come back here.');
+    } catch (err) {
+      if (asked) setError(err?.message || 'We could not check. Try again.');
+    }
+  }, [shareToken]);
+
+  useEffect(() => {
+    if (step !== STEPS.CHECK_EMAIL && !requiresLogin) return undefined;
+    const onFocus = () => { checkSignedIn(false); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [step, requiresLogin, checkSignedIn]);
+
+  async function continueSignedIn() {
+    setError(null); setBusy(true);
+    await checkSignedIn(true);
+    setBusy(false);
+  }
+
+  async function resendLink() {
+    if (await sendLink(linkPurpose)) setResent(true);
+  }
+
   async function submitNda() {
     if (!user) return;
     setError(null); setBusy(true);
     try {
-      // user_id is no longer trusted server-side (auth comes from the
-      // session cookie minted by /signup) — passing it only for back-
-      // compat / dev FastAPI; the worker route ignores it.
       const res = await api.deckShareNda(shareToken, {
-        view_id: viewId, signed_by: form.name || user.email,
+        view_id: viewId, signed_by: user.name || user.email,
       });
       setNdaDoc(res);
       setStep(STEPS.POST_NDA);
@@ -189,7 +254,7 @@ export default function ShareViewerSignupModal({
     try {
       const result = await api.deckShareSignDealPack(shareToken, {
         view_id: viewId,
-        signed_by: form.name || user.email,
+        signed_by: user.name || user.email,
         document_ids: dealPack.map((d) => d.id).filter(Boolean),
       });
       const requested = dealPack.map(d => d.id).filter(Boolean);
@@ -213,7 +278,8 @@ export default function ShareViewerSignupModal({
         <div className="flex items-start justify-between border-b dark:border-slate-700 px-6 py-4 sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
-              {step === STEPS.SIGNUP && 'Join the Axal VC network'}
+              {(step === STEPS.LOADING || step === STEPS.SIGNUP) && 'Join the Axal VC network'}
+              {step === STEPS.CHECK_EMAIL && 'Check your email'}
               {step === STEPS.NDA && 'Review and accept the NDA'}
               {step === STEPS.POST_NDA && asksForFeedback(category) && 'Share your feedback'}
               {step === STEPS.POST_NDA && offersDealPack(category) && 'Review the deal pack'}
@@ -238,7 +304,7 @@ export default function ShareViewerSignupModal({
           {step === STEPS.SIGNUP && (
             <form onSubmit={submitSignup} className="space-y-3">
               <p className="text-sm text-gray-600 dark:text-slate-400 mb-2">
-                Create your Axal VC account to continue. We'll send a verification email later.
+                Create your Axal VC account to continue. We'll email you a link to sign in, then you continue here.
               </p>
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Email</label>
@@ -286,14 +352,55 @@ export default function ShareViewerSignupModal({
                 {busy ? 'Creating account…' : 'Continue'}
               </button>
               {requiresLogin && (
-                <a
-                  href={`/login?next=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/')}&email=${encodeURIComponent(form.email)}`}
-                  className="block w-full mt-2 text-center bg-white border border-violet-300 text-violet-700 hover:bg-violet-50 dark:hover:bg-violet-900/30 text-sm font-medium px-4 py-2.5 rounded-lg dark:bg-gray-900"
-                >
-                  Sign in to your existing account
-                </a>
+                <>
+                  <button
+                    type="button" onClick={() => sendLink('signin')} disabled={busy}
+                    className="block w-full min-h-[44px] mt-2 text-center bg-white border border-violet-300 text-violet-700 hover:bg-violet-50 dark:hover:bg-violet-900/30 text-sm font-medium px-4 rounded-lg disabled:opacity-50 dark:bg-gray-900 dark:text-violet-300"
+                  >
+                    Email me a sign-in link
+                  </button>
+                  {/* A new tab: this deck link may not open a second time. */}
+                  <a
+                    href={`/login?email=${encodeURIComponent(form.email.trim())}`} target="_blank" rel="noopener noreferrer"
+                    className="flex min-h-[44px] items-center justify-center text-sm text-violet-700 underline dark:text-violet-300"
+                  >
+                    Sign in another way (opens a new tab)
+                  </a>
+                </>
               )}
             </form>
+          )}
+
+          {step === STEPS.LOADING && (
+            <div className="py-6 text-center" role="status">
+              <Loader2 className="w-5 h-5 animate-spin mx-auto text-gray-400" />
+              <span className="sr-only">Loading</span>
+            </div>
+          )}
+
+          {step === STEPS.CHECK_EMAIL && (
+            <div className="space-y-3" data-testid="share-signup-check-email">
+              <p className="text-sm text-gray-700 dark:text-slate-300">
+                <MailCheck className="inline w-4 h-4 mr-1" />
+                Open the sign-in link we email to <strong className="break-all">{form.email.trim()}</strong> in this browser, then come back to this page to continue. The link works for 15 minutes. Keep this page open: some deck links open only once.
+              </p>
+              {resent && <p className="text-sm text-gray-600 dark:text-slate-400" role="status">We sent a new link. The earlier one no longer works.</p>}
+              <div className="flex flex-wrap gap-2">
+              <button
+                type="button" onClick={continueSignedIn} disabled={busy}
+                className="inline-flex min-h-[44px] items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium px-4 rounded-lg disabled:opacity-50"
+              >
+                I&apos;ve signed in, continue
+              </button>
+              <button
+                type="button" onClick={resendLink} disabled={busy}
+                className="inline-flex min-h-[44px] items-center gap-2 border border-gray-300 dark:border-slate-700 text-gray-700 dark:text-slate-200 text-sm font-medium px-4 rounded-lg disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                Send the link again
+              </button>
+              </div>
+            </div>
           )}
 
           {step === STEPS.NDA && (

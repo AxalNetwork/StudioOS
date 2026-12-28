@@ -29,6 +29,7 @@ import { requireBranchTier } from '../util/branch';
 import { refuse } from '../util/refusal';
 import { normalizeEmail } from '../util/accountEmail';
 import { sha256Hex } from '../rpc/secret';
+import { clearBeforeFirstEmailProof } from '../services/firstEmailProof';
 import { mapError } from './_t13t14t15_helpers';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -73,8 +74,8 @@ function displayName(email: string, name: string | null): string {
 
 async function userByEmail(env: Env, email: string) {
   return env.DB.prepare(
-    'SELECT id, role, is_active FROM users WHERE lower(trim(email)) = ? ORDER BY id LIMIT 1',
-  ).bind(normalizeEmail(email)).first<{ id: number; role: string; is_active: number }>();
+    'SELECT id, role, is_active, email_verified FROM users WHERE lower(trim(email)) = ? ORDER BY id LIMIT 1',
+  ).bind(normalizeEmail(email)).first<{ id: number; role: string; is_active: number; email_verified: number }>();
 }
 
 /**
@@ -102,6 +103,7 @@ async function ensureAccount(env: Env, row: Claimed): Promise<{
     };
   }
   if (existing) {
+    if (!Number(existing.email_verified)) await clearBeforeFirstEmailProof(env, Number(existing.id));
     const upd = await env.DB.prepare(
       `UPDATE users
           SET is_active = 1, email_verified = 1, role = ?,

@@ -44,7 +44,9 @@ export function lpStanding({ state, holdings, funds }) {
   return { lp: state === 'pending' ? 'applied' : 'none' };
 }
 
-const accessState = () => import('./spinoutFundModel.js').then((m) => m.lpAccessState);
+const fundModel = () => import('./spinoutFundModel.js');
+/** Whether one of the member's seats is in the fund Axal VC runs (Fund I, by its slug). A fund with no slug is not said to be Axal's. */
+const axalSeat = (slugs, model) => slugs.some((slug) => slug === model.SPINOUT_FUND_SLUG);
 
 /** Read the member's standing. Never throws: a failed read is `unread` on the row it answers. */
 export async function readFundStanding(client) {
@@ -60,16 +62,17 @@ export async function readFundStanding(client) {
     if (!Array.isArray(portal?.lp_holdings)) return { ...gp, lp: 'unread' };
     // A seat recorded under the member's email and not claimed yet: the list names it, the read-only view only flags it.
     if (!portal.lp_holdings.length && (listedLp.length || portal.unlinked_commitment === true)) {
-      return { ...gp, lp: 'lp', lpFund: named(listedLp) };
+      return { ...gp, lp: 'lp', lpFund: named(listedLp), lpAxal: axalSeat(listedLp.map((f) => f.slug), await fundModel()) };
     }
   }
   const holdings = portal?.lp_holdings?.length || 0;
   const application = app.status === 'fulfilled' ? (app.value?.application ?? null) : null;
   if (!holdings && app.status !== 'fulfilled') return { ...gp, lp: 'unread' };
-  const lpAccessState = await accessState();
-  const { state } = lpAccessState(portal, application);
+  const model = await fundModel();
+  const { state } = model.lpAccessState(portal, application);
   const funds = distinct((portal?.lp_holdings || []).map((h) => ({ id: h.fund_id, name: h.fund_name })));
-  return { ...gp, ...lpStanding({ state, holdings, funds }) };
+  const lp = lpStanding({ state, holdings, funds });
+  return { ...gp, ...lp, ...(holdings ? { lpAxal: axalSeat(portal.lp_holdings.map((h) => h.fund_slug), model) } : {}) };
 }
 
 const TAGS = Object.freeze({
@@ -80,12 +83,12 @@ const TAGS = Object.freeze({
   unread: { tone: 'unread', label: 'Unavailable' },
 });
 
-function axalRow({ lp, lpFund }) {
+function axalRow({ lp, lpFund, lpAxal }) {
   switch (lp) {
     case 'lp':
       return { tag: TAGS.lp, sub: lpFund?.count > 1 ? `Your LP seats in ${lpFund.count} funds.` : lpFund?.name ? `Your LP seat in ${lpFund.name}.` : 'Your LP seat.' };
     // A position is recorded with nothing committed and no signed LPA. The canvas draws no board for it.
-    case 'unsigned': return { tag: TAGS.applied, sub: 'Axal’s own fund. Your LP position is not signed yet.' };
+    case 'unsigned': return { tag: TAGS.applied, sub: `${lpAxal ? 'Axal’s own fund. ' : ''}Your LP position is not signed yet.` };
     case 'applied': return { tag: TAGS.applied, sub: 'Axal’s own fund. Your application is in review.' };
     case 'none': return { tag: null, sub: 'Axal’s own fund. You are not an LP in it.' };
     case 'unread': return { tag: TAGS.unread, sub: 'Your standing could not be read.' };
@@ -113,8 +116,13 @@ export function standingRow(which, standing, { locked = false } = {}) {
   return which === 'own-fund' ? ownRow(standing || IDLE, locked) : axalRow(standing || IDLE);
 }
 
-/** The line under the Axal VC Fund heading (LPV-3 A). It never claims a standing that was not read. */
-export function axalOwnershipLine({ lp } = IDLE) {
+/**
+ * The line under the Axal VC Fund heading (LPV-3 A). It never claims a standing that was not read, nor that Axal VC
+ * runs a fund another GP runs: this page also shows a seat in one (D8683-p3, Q4).
+ */
+export function axalOwnershipLine({ lp, lpAxal } = IDLE) {
+  if (lp === 'lp' && !lpAxal) return 'This page is your relationship as an LP with the funds you hold a seat in: your standing, commitment, documents and reports.';
+  if (lp === 'unsigned' && !lpAxal) return 'This page is your relationship as an LP. Your position is recorded and not signed yet.';
   if (lp === 'lp') return 'Axal VC runs this fund. This page is your relationship with it as an LP: your standing, commitment, documents and reports.';
   if (lp === 'none') return 'Axal VC runs this fund. You are not an LP in it. Fund and terms are open to you, and you can apply.';
   if (lp === 'applied') return 'Axal VC runs this fund. Your application to become an LP is in review.';

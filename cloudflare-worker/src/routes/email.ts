@@ -1,4 +1,5 @@
 /** `/api/email`: referral invite sends and reminders, each under a per-sender daily cap (Task #4). */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -142,10 +143,9 @@ email.post('/send-referral-invites', async (c) => {
   }
 
   // Dedupe vs registered users
-  const placeholders = cleaned.map(() => '?').join(',');
   const existingUsers: any = await c.env.DB.prepare(
-    `SELECT LOWER(email) AS email FROM users WHERE LOWER(email) IN (${placeholders})`
-  ).bind(...cleaned.map(c => normalizeEmail(c.email))).all();
+    `SELECT LOWER(email) AS email FROM users WHERE LOWER(email) IN (SELECT value FROM json_each(?))`
+  ).bind(jsonList(cleaned.map(c => normalizeEmail(c.email)))).all();
   const existingSet = new Set<string>((existingUsers?.results || []).map((r: any) => r.email));
 
   // Task #4 — permanent dedupe: any prior SUCCESSFUL invite from this
@@ -160,8 +160,8 @@ email.post('/send-referral-invites', async (c) => {
     `SELECT LOWER(recipient_email) AS email FROM referral_invites
      WHERE sender_user_id = ?
        AND status != 'failed'
-       AND LOWER(recipient_email) IN (${placeholders})`
-  ).bind(user.id, ...cleaned.map(c => c.email)).all();
+       AND LOWER(recipient_email) IN (SELECT value FROM json_each(?))`
+  ).bind(user.id, jsonList(cleaned.map(c => c.email))).all();
   const priorSet = new Set<string>((priorInvites?.results || []).map((r: any) => r.email));
 
   // Surface the dedupe-hit emails as their own arrays so the import preview

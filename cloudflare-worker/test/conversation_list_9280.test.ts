@@ -5,6 +5,7 @@
  *   - newest first, conversations only: a customer interview's session is never listed, nor a draft never started;
  *     one the notetaker is joining is;
  *   - the caller's own: another founder's venture answers 404, and another writer's recording is not listed;
+ *   - ten at a time (part 2): `more` says older ones wait, and `before` reads them without a gap or a repeat;
  *   - the allowance is the count the cap refuses on, with no limit for a member the cap does not apply to.
  *
  * Every name and id is synthetic.
@@ -80,6 +81,31 @@ test('another founder is answered 404, another writer of the venture is listed n
   assert.deepEqual(admin.body.items, []);
   assert.deepEqual(titles(await list(w)), ['Private notes']);
   for (const q of ['', '?project_id=0', '?project_id=x']) assert.equal((await list(w, FOUNDER, q)).status, 400, q);
+});
+
+test('ten at a time: the older page starts after the last one shown, and the last page says no more', async () => {
+  const w = world();
+  await open(w, 'S1');
+  const cols = (w.db.prepare("SELECT name FROM pragma_table_info('interview_sessions')").all() as any[]).map((c) => c.name).filter((c) => !['id', 'uid', 'client_key', 'conversation_title'].includes(c));
+  const has = (w.db.prepare("SELECT name FROM pragma_table_info('interview_sessions') WHERE name = 'uid'").all() as any[]).length > 0;
+  for (let i = 2; i <= 21; i += 1) {
+    w.db.exec(`INSERT INTO interview_sessions (${has ? 'uid, ' : ''}client_key, conversation_title, ${cols.join(', ')}) SELECT ${has ? `'u${i}', ` : ''}'k${i}', 'S${i}', ${cols.join(', ')} FROM interview_sessions WHERE conversation_title = 'S1'`);
+  }
+  w.db.exec("UPDATE interview_sessions SET status = 'transcribed'");
+  const seen: string[] = []; const more: boolean[] = [];
+  let q = `?project_id=${PROJECT}`;
+  for (let page = 0; page < 3; page += 1) {
+    const r = await list(w, FOUNDER, q);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    seen.push(...titles(r)); more.push(r.body.more);
+    q = `?project_id=${PROJECT}&before=${r.body.items.at(-1).session.id}`;
+  }
+  assert.deepEqual(seen, Array.from({ length: 21 }, (_, i) => `S${21 - i}`));
+  assert.deepEqual(more, [true, true, false]);
+  w.db.exec("DELETE FROM interview_sessions WHERE conversation_title = 'S1'");
+  const second = await list(w, FOUNDER, `?project_id=${PROJECT}&before=${(await list(w)).body.items.at(-1).session.id}`);
+  assert.deepEqual([second.body.items.length, second.body.more], [10, false], 'exactly ten left is the last page');
+  for (const b of ['0', '-1', 'x', '1.5', '']) assert.equal((await list(w, FOUNDER, `?project_id=${PROJECT}&before=${b}`)).status, 400, b);
 });
 
 test('the allowance is the count the cap refuses on, and a member it does not cover has no limit', async () => {
