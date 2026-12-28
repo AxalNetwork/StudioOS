@@ -20,6 +20,11 @@ The tabs of the Due diligence desk under `/admin/due-diligence` and `/due-dilige
 | `DdCaseDeal.jsx` | D1251: the deal team's tabs — Requests (DDL6), Documents (DDL7), Cross-checks (DDL8), Team (DDL9) and Sign-off with the memo, IC and the reports (DDL10) |
 | `useDiligenceInvolvement.js` | D1252/D6292: eligible investors always get the door; partners/advisors need case involvement, for the sidebar's "Diligence" row (`withDiligenceRow` in `../../sidebarConfig.js`) |
 | `DdCaseDialogs.jsx` | D1251: the case's dialogs — verdict, raise and update a flag, the decision, notify founder, report, widen (DDL14 A–H), compose, due date, withdraw, assign (DDL9b) and the checklist's bulk changes. #6290: Add evidence (a file or a link) and Edit item (note, severity, owner, due date), for who works the item's section. Evidence is never removed here: no Worker route does it (D1248 §8) |
+| `DdEadwyn.jsx` | D6885: Eadwyn's proposals beside the record each is about — the case summary, request drafts, the memo's four drafts, and a reviewer's or observer's own section (DDL20 to DDL23) |
+| `DdHelpAnswer.jsx` | D6885: Help me answer on the subject's own request (DDL24) |
+| `DdEadwynCard.jsx` | D6885: the card they share, apart so the subject's page imports no rail |
+| `ddEadwynModel.js` | D6885: their rules, pure — which run stands, where a summary line sits, sources in words, an out-of-date draft, the memo's limit, and what the rail lists |
+| `useDdEadwyn.js` | D6885: one card's stored proposals, its run and each decision |
 | `ddDealContextModel.js` | D6293: exact native-unit money, changed-field-only deal context patches and recorded prior-review count words |
 | `DdDealContextDialog.jsx` | D6293: permitted in-page round, cheque and subject-linked deal edits through the existing case PATCH |
 
