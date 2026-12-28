@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useAuth } from '../../../hooks/useAuthSync';
 import { branchOfUser } from '../../../lib/shellRole';
 import { adminFormationCasesApi } from '../../../lib/api/adminFormationCases.js';
@@ -6,20 +6,18 @@ import { AdminPageHeader, DataState, HeaderTab } from '../../../ui';
 import { useRead } from '../lab/labParts';
 import { dataOf, isFailed } from '../lab/labDesksModel';
 import { viewCount } from './formationConsoleModel';
+import { Crumbs } from './formationEditorParts';
 
 /**
  * D6701 (#6701) — the frame every Programs › Formation page sits in: the
  * breadcrumb, the title, the one line, the page's one primary action and the
  * tab bar.
  *
- * ADDING A TAB (#6702: Partners, Catalogue, Rules). Three edits, no other:
- *   1. one literal `<HeaderTab to="/admin/formation/…">` in `Tabs` below
- *      (literal, so the reachability walk reads the door);
- *   2. one `<Route>` line in `frontend/src/routes/formation.jsx`;
- *   3. the page as `<FormationShell heading={false}>…</FormationShell>`:
- *      `heading={false}` keeps the crumb and the tabs and leaves the `h1` to
- *      the editor, which draws its own (`PageHead`).
- * A tab is added with the page it opens, never before it.
+ * Partners, Catalogue and Rules (D6702, #6702) draw their own `h1`
+ * (`PageHead`), so `FormationEditorPages.jsx` passes `heading={false}`: the
+ * crumb and the tabs stay. A `record` (one partner, one form) draws its own
+ * longer crumb. A tab's address is a literal, so the reachability
+ * walk reads the door, and it stays open on the pages under it.
  *
  * WHO. The Worker answers HQ admins only (`requireHqAdmin`). A branch's admin
  * is told so here and no read is sent.
@@ -38,18 +36,27 @@ function tabCount(read, value) {
   return value === null ? { kind: 'dash', tip: 'The count was not on the read' } : { kind: 'num', value };
 }
 
-function Tabs({ cases, filings }) {
+function Tabs({ cases, filings, bar }) {
   // A page that already holds one of the two reads passes it; the other is read here, on its own.
   const casesRead = useRead('formation-tab-cases', 0, () => (cases ? {} : adminFormationCasesApi.list({ limit: 1 })));
   const filingsRead = useRead('formation-tab-filings', 0, () => (filings ? {} : adminFormationCasesApi.filings()));
   const c = cases || casesRead;
   const f = filings || filingsRead;
+  // Five tabs are wider than a phone: bring the open one into the bar, again when a count changes the widths, and
+  // without moving the page. `bar` is empty where AdminPageHeader draws the tabs.
+  useEffect(() => {
+    const open = bar.current?.querySelector?.('[aria-current="page"]');
+    if (open) bar.current.scrollLeft = open.offsetLeft - bar.current.offsetLeft;
+  }, [bar, c, f]);
   const lists = OPEN_FILINGS.map((s) => dataOf(f)?.by_state?.[s]);
   const open = lists.every(Array.isArray) ? lists.reduce((n, l) => n + l.length, 0) : null;
   return (
     <>
       <HeaderTab to="/admin/formation" count={tabCount(c, viewCount(dataOf(c), 'all'))} data-testid="formation-tab-cases">Cases</HeaderTab>
       <HeaderTab to="/admin/formation/filings" count={tabCount(f, open)} data-testid="formation-tab-filings">Filings</HeaderTab>
+      <HeaderTab to="/admin/formation/partners" end={false} data-testid="formation-tab-partners">Partners</HeaderTab>
+      <HeaderTab to="/admin/formation/catalogue" end={false} data-testid="formation-tab-catalogue">Catalogue</HeaderTab>
+      <HeaderTab to="/admin/formation/rules" data-testid="formation-tab-rules">Rules</HeaderTab>
     </>
   );
 }
@@ -68,13 +75,14 @@ export function FormationRefused({ branch = false }) {
 /** True when this account's admin belongs to a branch, so the Worker would refuse every read. */
 export const useBranchRefusal = () => Boolean(branchOfUser(useAuth()?.user));
 
-export default function FormationShell({ actions = null, cases = null, filings = null, heading = true, children }) {
-  const tabs = <Tabs cases={cases} filings={filings} />;
+export default function FormationShell({ actions = null, cases = null, filings = null, heading = true, record = false, children }) {
+  const bar = useRef(null);
+  const tabs = <Tabs cases={cases} filings={filings} bar={bar} />;
   return (
     <div className={PAGE} data-testid="formation-shell">
       {heading
         ? <AdminPageHeader crumb={CRUMB} title="Formation" line={FORMATION_LINE} actions={actions} tabs={tabs} />
-        : <nav aria-label="Formation" className="flex gap-5 overflow-x-auto border-b border-axal-hairline dark:border-gray-700" data-testid="formation-tabs">{tabs}</nav>}
+        : <>{record ? null : <Crumbs items={[{ label: 'Programs', to: '/admin/programs' }, { label: 'Formation' }]} testId="formation-shell-crumb" />}<nav ref={bar} aria-label="Formation" className="flex gap-5 overflow-x-auto border-b border-axal-hairline dark:border-gray-700" data-testid="formation-tabs">{tabs}</nav></>}
       {children}
     </div>
   );
