@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { heldLicences, holdsLicence } from '../services/accountLicences';
 import { investorPreviewRefusal } from '../util/investorPreview';
 import { mayReadTrustScores } from '../services/scoreAccess';
@@ -244,12 +245,11 @@ trust.post('/score/batch', async (c) => {
   await ensureTrustSchema(c.env);
   // D1074: the single read's rule, for every id; one the caller may not read refuses the batch.
   if (!await mayReadTrustScores(c.env, caller, ids)) return c.json({ error: 'forbidden' }, 403);
-  const placeholders = ids.map(() => '?').join(',');
   const rows: any = await c.env.DB.prepare(
     `SELECT user_id, obligation_key, required, status
        FROM legal_obligations
-      WHERE user_id IN (${placeholders})`,
-  ).bind(...ids).all();
+      WHERE user_id IN (SELECT value FROM json_each(?))`,
+  ).bind(jsonList(ids)).all();
   const grouped = new Map<number, any[]>();
   for (const id of ids) grouped.set(id, []);
   for (const r of (rows?.results || []) as any[]) {
@@ -763,15 +763,14 @@ trust.get('/pairwise-ndas', async (c) => {
   const uuids = items.map(i => i.nda_envelope_uuid).filter(Boolean);
   if (uuids.length > 0) {
     try {
-      const placeholders = uuids.map(() => '?').join(',');
       const recRows: any = await c.env.DB.prepare(
         `SELECT e.envelope_uuid, r.recipient_email, r.recipient_name,
                 r.status, r.signed_at
            FROM esign_recipients r
            JOIN esign_envelopes e ON e.id = r.envelope_id
-          WHERE e.envelope_uuid IN (${placeholders})
+          WHERE e.envelope_uuid IN (SELECT value FROM json_each(?))
           ORDER BY r.signed_at`,
-      ).bind(...uuids).all();
+      ).bind(jsonList(uuids)).all();
       const byUuid: Record<string, any[]> = {};
       for (const r of (recRows?.results || []) as any[]) {
         const k = r.envelope_uuid;

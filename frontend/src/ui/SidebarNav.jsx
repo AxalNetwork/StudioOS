@@ -7,6 +7,7 @@ import { defaultOpenGroups, hasTier, hasInvestorTier } from '../sidebarConfig';
 import { safeReadJSON } from '../lib/storage';
 import { hqRowFor } from '../lib/hqStrips.js';
 import CompanySwitcher from './CompanySwitcher';
+import FundRow from './FundRow';
 import { useActiveCompany } from '../contexts/ActiveCompanyContext';
 import { settingsActive, settingsEntry, useScopeInView } from '../lib/settingsScope.js';
 import { useActiveProject } from '../lib/activeProject.js';
@@ -230,6 +231,12 @@ export default function SidebarNav({ groups: roleGroups, role, onNavigate, user,
               const founderLocked = !!requiredTier && !hasTier(user, requiredTier);
               const investorLocked = !!requiredInvestorTier && !hasInvestorTier(user, requiredInvestorTier);
               const locked = founderLocked || investorLocked;
+              // D8683: locked, "My fund" still links to /funds, which draws the one locked page.
+              if (item.standing) {
+                const row = { item, locked, collapsed, onNavigate, label: highlightMatch(label, q), accent: role,
+                  active: derivedRow !== null ? to === derivedRow : (manualActive ?? navLocation.pathname === to) };
+                return <FundRow key={to} {...row} user={user} companyUid={activeCompany?.uid} pathname={navLocation.pathname} />;
+              }
               if (locked) {
                 const lockTier = investorLocked ? requiredInvestorTier : requiredTier;
                 const lockLabel = lockTier === 'institutional' ? 'Institutional'

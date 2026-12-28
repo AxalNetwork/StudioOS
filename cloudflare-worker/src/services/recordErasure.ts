@@ -73,6 +73,7 @@ export const RECORD_FILE_CLASSES: ReadonlyArray<readonly [prefix: string, id: st
   ['dd-ndas/', 'files-dd-ndas'],
   ['deck-reviews/', 'files-deck-reviews'],
   ['esign/signed/', 'files-esign-signed'],
+  ['formation-evidence/', 'files-formation-evidence'],
   ['fund-notices/', 'files-fund-notices'],
   ['governance/', 'files-governance'],
   ['grow-minutes/', 'files-grow-minutes'],
@@ -91,6 +92,7 @@ export const RECORD_FILE_CLASSES: ReadonlyArray<readonly [prefix: string, id: st
   ['validate-evidence/', 'files-validate-evidence'],
   ['wellbeing/credentials/', 'files-wellbeing-credentials'],
   ['wg/v1/', 'files-wg-v1'],
+  ['workspace-artifacts/', 'files-workspace-artifacts'],
 ];
 
 /** The inventory class of `key`: the longest matching record prefix, or `unclassified`. */

@@ -667,6 +667,14 @@ export function ProductsRedirect() {
 
 
 
+// D7009 part 2 (WB-03): a signed-out visitor at /spinout-lab/apply signs up first and comes back to it. The address,
+// with its `?track=` starting point, rides as `next`, which RegisterPage keeps through the email link.
+function SpinoutApplySignUp() {
+  const loc = useLocation();
+  const next = encodeURIComponent(`/spinout-lab/apply${loc.search}`);
+  return <Navigate to={{ pathname: '/register', search: `?lane=founder&product=spinout-lab&next=${next}` }} replace />;
+}
+
 function DashboardRedirect() {
   const loc = useLocation();
   return <Navigate to={{ pathname: '/studio', search: loc.search, hash: loc.hash }} replace />;
@@ -1188,6 +1196,9 @@ const FULL_BLEED_BY_ROLE = {
   partner: PARTNER_FULL_BLEED,
 };
 
+/** #11314: what the page area shows until the first memberships answer. */
+const COMPANY_WAIT = <p role="status" data-testid="page-waits-for-company" className="py-16 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</p>;
+
 function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange, isImpersonating, onExitImpersonation, realUser, onImpersonate, primaryPersonaId, hqView = true, supportLeftMs = null, onExtendImpersonation, supportReason = null }) {
   const location = useLocation();
   // ONE TYPE FACE FOR THE SIGNED-IN PRODUCT: the investor Fund page's
@@ -1215,6 +1226,10 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
   // switcher confirms this id against the caller's memberships once they load
   // and corrects it if it is stale.
   const [savedCompanyId] = useState(() => initActiveCompanyId());
+  // #11314: with none saved, the page waits for the first memberships answer. Mounting it before that asked for every
+  // company's rows together, then mounted it again on the answer and lost what had been typed.
+  const [companyAnswered, setCompanyAnswered] = useState(savedCompanyId !== null);
+  const markAnswered = useCallback(() => setCompanyAnswered(true), []);
   // D153 / H12 — the view-as scope. See the provider below.
   const [viewAsBranch, setViewAsBranch] = useState(null);
   const [companyList, setCompanyList] = useState([]);
@@ -1306,6 +1321,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
   // licence — including `/research/*`, which was carved out of both lists
   // precisely because the shell had no padding of its own.
   const pitchFocused = pitchFocusMode(location.pathname);
+  const pageReady = companyAnswered || pitchFocused; // Pitch focus draws no sidebar, so no switcher is there to answer.
   const appScroll = useRef(null);
   useLayoutEffect(() => {
     if (pitchFocused && appScroll.current) appScroll.current.scrollTop = 0;
@@ -1460,7 +1476,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
   };
 
   return (
-    <ActiveCompanyContext.Provider value={{ company: activeCompany, setCompany: setActiveCompany, companies: companyList, setCompanies: setCompanyList }}>
+    <ActiveCompanyContext.Provider value={{ company: activeCompany, setCompany: setActiveCompany, companies: companyList, setCompanies: setCompanyList, markAnswered }}>
     <ViewModeProvider value={viewModeContextValue}>
     <ViewAsBranchContext.Provider value={viewAsBranchContextValue}>
       {/* D504 — `viewport-fit=cover` is live (D425), so the installed app draws
@@ -1742,7 +1758,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             <RailStripSlot.Provider value={railStrip}>
               <div key={activeCompany?.id ?? savedCompanyId ?? 'none'} data-app-main className={`${flushSurface ? 'p-0 edge-to-edge-surface' : 'p-4 md:p-6'} ${fullWidthSurface ? '' : 'max-w-7xl mx-auto w-full'}${onboardingCanvas ? ' flex w-full min-h-full flex-1 flex-col' : ''}`}>
                 {identityUnread && <SessionNotice kind="unreadable" refresh={refreshIdentity} />}
-                {children}
+                {pageReady ? children : COMPANY_WAIT}
               </div>
             </RailStripSlot.Provider>
             </RailPageProvider>
@@ -2961,7 +2977,7 @@ function AppInner() {
       {/* Cohort application form — signed-in founders only (contact info
           comes from the account); logged-out visitors are sent to register
           with the spinout-lab product intent. */}
-      <Route path="/spinout-lab/apply" element={user ? authOnly(<SpinoutLabApplyPage />) : <Navigate to="/register?lane=founder&product=spinout-lab" replace />} />
+      <Route path="/spinout-lab/apply" element={user ? authOnly(<SpinoutLabApplyPage />) : <SpinoutApplySignUp />} />
       {/* Printable Program Brief — deliberately rendered OUTSIDE the app
           shell (even when logged in) so "Save as PDF" prints a clean
           brochure with no sidebar/nav. Public: it's marketing collateral. */}

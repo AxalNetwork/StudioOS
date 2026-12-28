@@ -13,7 +13,7 @@
  */
 import type { Env } from '../types';
 import { resolveReferralCode, normaliseReferralCode } from './referrals/resolveCode';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { attachHandleReferral, parseHandleRef } from './referrals/handleAttribution';
 
 // Mirrors the payouts approval window so a purchase attributed today is still
@@ -50,8 +50,7 @@ export async function ensureAttributionSchema(env: Env): Promise<void> {
     `ALTER TABLE referral_attributions ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
     `ALTER TABLE referral_attributions ADD COLUMN refused_reason TEXT`,
   ];
-  for (const s of stmts) { try { await env.DB.prepare(s).run(); } catch { /* idempotent */ } }
-  SCHEMA_READY.set(bindingKey(env), true);
+  if (await runSchemaGroups(env, 'referralAttribution', [stmts])) SCHEMA_READY.set(bindingKey(env), true);
 }
 
 export interface ResolvedAttribution {

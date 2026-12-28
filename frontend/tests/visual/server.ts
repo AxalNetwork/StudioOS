@@ -105,13 +105,19 @@ for (const name of ['datetime', 'date', 'time', 'julianday', 'strftime', 'unixep
 const venture = seedOneClickVenture(db);
 // The founder finished onboarding, so the app's wizard gate lets them into the editor.
 db.prepare("INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at) VALUES (?, 'founder', 3, 3, '2026-09-01 09:00:00')").run(venture.founderUserId);
+const packetFiles = new Map<string, string>();
 const env: any = {
   JWT_SECRET, ENVIRONMENT: 'development', DB: d1Over(db), AI: fakeAI(),
   RATE_LIMITS: noLimits(), TOKENS: memKV(), OAUTH_KV: memKV(), AI_SPEND: memKV(),
   // D4803 (#4803): the backup and drill markers the Security pass reads.
   BACKUPS: securityBackups(NOW),
   // D8527 (#8527): the data room's download mints a link and reads nothing from storage.
-  FILES: { async put() {}, async delete() {}, async get() { return null; } },
+  // D10613 (#10613): a packet's frozen summary is kept, so its recipient can read it back.
+  FILES: {
+    async put(k: string, v: unknown) { if (k.includes('/packets/')) packetFiles.set(k, String(v)); return { key: k }; },
+    async delete(k: string) { packetFiles.delete(k); },
+    async get(k: string) { return packetFiles.has(k) ? { text: async () => packetFiles.get(k) } : null; },
+  },
 };
 const ctx: any = { waitUntil() {}, passThroughOnException() {} };
 // D8529 (#8529): the mailer runs, and its messages land in this outbox (`_outbox.ts`), never in a real inbox.

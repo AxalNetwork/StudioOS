@@ -15,7 +15,9 @@ The owner performs the initial deployment in D5618; the kill switch defaults on.
 `npm run test:merge-control` runs focused tests and typechecking inside the drift
 suite. The deployed entrypoint is `src/index.ts`. Owner routes use a dedicated
 Bearer token: GET /status, POST /switch {on}, POST /claims
-{issue, operation, holder, fence?, ttlSeconds?}, POST /signoff {pr, head_sha, actor} (D8834). Leases last at most 24 hours.
+{issue, operation, holder, fence?, ttlSeconds?}, GET /claims?issues=1,2 (at most
+50; read only, D5580-p9; the separate LEASE_READ_TOKEN opens this route and no
+other), POST /signoff {pr, head_sha, actor} (D8834). Leases last at most 24 hours.
 Save the returned fence and present it on renew/release. If the service cannot
 be reached, use the claim ref CLI from #5617 and record the fallback in STATUS.
 Ref mirrors are observation only; they never replace a live server lease.

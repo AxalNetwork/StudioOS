@@ -297,7 +297,8 @@ export const SHELLS = {
       // section heading. Fund Ops' Accounting (`/funds/accounting`) and LP
       // Reporting (`/lp-reports`) tabs were removed on the owner's instruction
       // (2026-10-20), so neither zone names a legacy route any more.
-      { kind: 'bucket', label: 'Fund', prefix: '/funds', tagline: 'Run my fund',
+      // D8683 (#8683): "My fund", the same words as its sidebar row and its heading; every zone's crumb follows.
+      { kind: 'bucket', label: 'My fund', prefix: '/funds', tagline: 'Run my fund',
         requiredInvestorTier: 'institutional',
         zones: [
           { slug: 'lps', label: 'LPs', archetype: A.COLLECTION },
