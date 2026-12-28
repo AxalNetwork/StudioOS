@@ -23,6 +23,7 @@ import { openAddTokens } from '../../lib/aiTokens.js';
 import Sheet from '../../ui/Sheet.jsx';
 import AddToResearch from './AddToResearch.jsx';
 import AnswerConclusions from './AnswerConclusions.jsx';
+import ReviewRequests from './ReviewRequests.jsx';
 import { canAddToResearch } from './researchComparisons.js';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
 import { citationRoom, withheldPassage, withheldWhy } from './roomLibraryModel.js';
@@ -273,6 +274,11 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
       setOlderFailed(true);
     } finally { setLoadingOlder(false); }
   };
+
+  // D10614 part 4: the request just sent, shown under its answer without reading the thread again.
+  const showReviews = (uid, reviews) => setThread((c) => (c.payload ? {
+    ...c, payload: { ...c.payload, items: (c.payload.items || []).map((x) => (x.uid === uid ? { ...x, reviews } : x)) },
+  } : c));
 
   useEffect(() => { loadLib(); }, [loadLib]);
   // The scope is what changes the READ. A narrowing chip must not refetch —
@@ -705,6 +711,7 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
               </p>
 
               {t.reason === 'answered' ? <AnswerConclusions answer={t} busy={busy} onAskAgain={() => setQuestion(t.question)} /> : null}
+              <ReviewRequests answer={t} onSent={(reviews) => showReviews(t.uid, reviews)} />
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {(t.citations || []).length ? (

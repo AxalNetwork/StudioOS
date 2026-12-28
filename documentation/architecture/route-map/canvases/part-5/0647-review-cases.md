@@ -1,0 +1,5 @@
+| Review cases (`design/incoming/notifications-review-decisions/`) | founder (the sender owns the study or the data room); the venture's founder and accepted co-founders for the reviewer | One named reviewer accepts, returns or reassigns a shortlist or a diligence request: the inbox's Waiting on me and Assigned to others, the case with what changed since the link was made, and the send sheet, each under `frontend/src/pages/inbox/cases/` | no route of its own: `/inbox?view=mine`, `/inbox?view=others` and `/inbox?case=…&rev=…`; sent from `/research/projects/:uid` and `/raise/data-room/requests` | {backend} | UPGRADE | Canvas landed 2026-12-19 (D10633, #10633, boards NRD-01 to NRD-07), approved by the owner the same day. Built 2026-12-24 by #10633 (D10633 part 2): all boards; the departures are listed in D10633-p2. `/inbox` with no query stays All notifications. Notices are in the app only. |
+
+backend:
+- `partner_office_hours.ts` (an action item's link to the case it led to)
+- `review_cases.ts` (the cases, their revisions, decisions and effects, D10633)

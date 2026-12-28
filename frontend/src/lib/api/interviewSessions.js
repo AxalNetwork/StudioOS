@@ -11,6 +11,9 @@
 //   sessionAction    POST   /sessions/:id/{start,pause,resume,stop}
 //   uploadChunk      PUT    /sessions/:id/chunks/:seq   one audio chunk; a repeat is `duplicate`
 //   active           GET    /sessions/active            the caller's recordings in flight, for recovery on load (D685 §5.6)
+//   conversations    GET    /sessions/conversations     ?project_id= the caller's own chat recordings there, newest first (D9280):
+//                                                       { items: [{ session, processing }], more, allowance: { used, limit|null } };
+//                                                       ten at a time, `before` the last id shown
 //   markMoment       POST   /sessions/:id/marks
 //   tickPoint        PUT    /sessions/:id/points/:pointId  { covered } → { points, points_covered } (D685 §5.2)
 //   liveSocketUrl    GET    /sessions/:id/live          WebSocket, linear16 at 16 kHz
@@ -51,6 +54,7 @@ export const interviewSessionsApi = {
   models: () => request(`${P}/sessions/models`),
   /** The caller's recordings in flight (D685 §5.6.1): restored on app load. */
   active: () => request(`${P}/sessions/active`),
+  conversations: (projectId, { before = null } = {}) => request(`${P}/sessions/conversations?project_id=${enc(projectId)}${before == null ? '' : `&before=${enc(before)}`}`),
   open: (body) => request(`${P}/sessions`, { method: 'POST', body: JSON.stringify(body) }),
   create: (interviewId, data) => request(`${P}/interviews/${enc(interviewId)}/sessions`, {
     method: 'POST', body: JSON.stringify(data),

@@ -28,6 +28,7 @@ import {
 import {
   D5457_CONTRACT_VERSION, PACKAGE_POLICY_VERSION, type ManifestResult, type ReleaseAudience, candidateDigest, parseManifest,
 } from './dealPackageManifest';
+import { pickPreparationInvestors } from './dealPreparationPickers';
 import {
   RECIPIENT_QUERY_MAX, RESOLVE_QUERY_MAX, type RecipientFacts, type ResolvedItem, type SourceStatus,
   admitsAudience, readRecipientFacts, resolveManifestSources, retrievalDecision, sourcesDigest,
@@ -126,7 +127,8 @@ export type ReadinessInput = {
   current_company: { company_id: unknown } | null | 'unreadable';
   manifest: ManifestResult;
   sources: readonly ResolvedItem[];
-  recipients: readonly RecipientFacts[];
+  /** `licensed: false` is an active account without the investor licence (D5458 part 8); absent means not asked. */
+  recipients: readonly (RecipientFacts & { licensed?: boolean })[];
   dependencies: { terms: ExternalFact; review: ExternalFact; legal: LegalFact; distribution_policy: ExternalFact; representative_authority: ExternalFact };
   candidate_digest: string;
   sources_digest: string;
@@ -262,12 +264,12 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessResult {
   const outcome = { full: 0, partial: 0, none: 0, ineligible: 0, unreadable: 0 };
   for (const r of input.recipients) {
     if (r.state === 'unreadable') { outcome.unreadable += 1; continue; }
-    if (r.state !== 'recorded') { outcome.ineligible += 1; continue; }
+    if (r.state !== 'recorded' || r.licensed === false) { outcome.ineligible += 1; continue; }
     const delivered = audience ? input.sources.filter((s) => retrievalDecision(s, audience, r, input.now) === 'deliver').length : 0;
     if (delivered === input.sources.length) outcome.full += 1; else if (delivered === 0) outcome.none += 1; else outcome.partial += 1;
   }
   if (outcome.unreadable) checks.push(check('recipient_access', m.recipient_access, 'unreadable', 'recipients_unreadable', word.unreadable, 'edit_audience', outcome));
-  else if (outcome.ineligible) checks.push(check('recipient_access', m.recipient_access, 'fail', 'recipient_ineligible', 'Some recipients have no active account.', 'edit_audience', outcome));
+  else if (outcome.ineligible) checks.push(check('recipient_access', m.recipient_access, 'fail', 'recipient_ineligible', 'Some recipients have no active investor account.', 'edit_audience', outcome));
   // Withheld items are the stores' rules working, so this is advisory: the release still grants nothing.
   else if (outcome.partial || outcome.none) checks.push(check('recipient_access', m.recipient_access === 'not_applicable' ? 'not_applicable' : 'advisory', 'fail', 'sources_withheld_for_recipients', 'Some recipients would not receive every source under their current grants; they are withheld, not granted.', 'data_room', outcome));
   else checks.push(check('recipient_access', m.recipient_access, 'pass', 'ok', word.pass, 'none', outcome));
@@ -339,11 +341,27 @@ export const UNINTEGRATED_DEPENDENCIES: ReadinessInput['dependencies'] = Object.
 }) as ReadinessInput['dependencies'];
 
 /** Statements `readPackageReadiness` may run: preparation, revision, the issuer pair (two), sources, recipients. */
-export const READINESS_QUERY_MAX = 2 + 2 + RESOLVE_QUERY_MAX + RECIPIENT_QUERY_MAX;
+export const READINESS_QUERY_MAX = 2 + 2 + RESOLVE_QUERY_MAX + RECIPIENT_QUERY_MAX + 1; // + 1: the recipients' licences
 
 export type ReadinessRead =
   | { ok: true; result: ReadinessResult; sources: Array<ResolvedItem & { admission: string }> }
   | { ok: false; code: 'not_found' | 'no_revision' | 'unreadable' };
+
+/**
+ * D5458 part 8 (owner, 2026-12-23): a recipient without the investor licence fails readiness, by the investor picker's
+ * own rule. Asked here only, so who reads a release that is already out is unchanged. A failed read is unreadable.
+ */
+async function withLicence(env: Env, facts: RecipientFacts[]): Promise<Array<RecipientFacts & { licensed?: boolean }>> {
+  const ids = facts.filter((f) => f.state === 'recorded').map((f) => f.user_id);
+  if (!ids.length) return facts;
+  try {
+    const listed = new Set((await pickPreparationInvestors(env, { ids: ids.join(',') })).items.map((i) => i.id));
+    return facts.map((f) => (f.state === 'recorded' ? { ...f, licensed: listed.has(f.user_id) } : f));
+  } catch {
+    console.warn('[deal_package] recipient licences unreadable', ids.length);
+    return facts.map((f) => (f.state === 'recorded' ? { ...f, state: 'unreadable' as const } : f));
+  }
+}
 
 /**
  * Gathers the facts for one preparation's working or submitted revision and evaluates them. Only a caller holding
@@ -401,7 +419,7 @@ export async function readPackageReadiness(
   const manifest = parseManifest(content);
   const items = manifest.ok ? manifest.manifest.items : [];
   const sources = await resolveManifestSources(env, projectId, items, now);
-  const recipients = manifest.ok && manifest.manifest.audience ? await readRecipientFacts(env, projectId, manifest.manifest.audience.recipients) : [];
+  const recipients = manifest.ok && manifest.manifest.audience ? await withLicence(env, await readRecipientFacts(env, projectId, manifest.manifest.audience.recipients)) : [];
   const candidate = await candidateDigest({
     preparation_uid: String(prep.uid), revision_id: Number(rev.id), content_sha256: String(rev.content_sha256),
     company_id: Number(rev.company_id), project_id: Number(rev.project_id), manifest: manifest.ok ? manifest.manifest : { items: [], audience: null },

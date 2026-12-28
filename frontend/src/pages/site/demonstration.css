@@ -1,0 +1,52 @@
+/*
+ * The worked examples of `/platform` and `/intelligence` (D7010, #7010), from
+ * boards SITE-01, SITE-02, SITE-05 and SITE-07 (D6980). Three panels across,
+ * two then one at tablet width, one column on a phone.
+ */
+.ax-site .ax-demo { padding: 56px 0; border-bottom: 1px solid var(--ax-line-2); scroll-margin-top: var(--ax-nav-h); }
+.ax-site .ax-demo.is-band { background: var(--ax-wash); }
+.ax-site .ax-demo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.ax-site .ax-demo-t { font-size: 28px; line-height: 1.14; font-weight: 800; letter-spacing: -.03em; }
+.ax-site .ax-demo-chip {
+  display: inline-flex; align-items: center; padding: 3px 11px; border-radius: 99px; font-size: 12px; font-weight: 700;
+  background: #f4f0fe; color: var(--ax-violet-hover); border: 1px solid #ddd2fb;
+}
+.ax-site .ax-demo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.ax-site .ax-demo-panel { display: flex; flex-direction: column; gap: 12px; padding: 20px; font-size: 14.5px; line-height: 1.55; color: var(--ax-body); min-width: 0; }
+.ax-site .ax-demo-panel p { margin: 0; }
+.ax-site .ax-demo-panel-t { font-family: inherit; font-size: 13px; font-weight: 800; }
+.ax-site .ax-demo-quote { margin: 0; padding: 12px 14px; border-radius: 11px; background: #f4f0fe; color: var(--ax-ink); font-weight: 600; }
+
+/* The slide, drawn. */
+.ax-site .ax-demo-slide { display: flex; flex-direction: column; gap: 12px; aspect-ratio: 16 / 9; padding: 18px; border: 1px solid var(--ax-line-3); border-radius: 11px; background: #fff; }
+.ax-site .ax-demo-slide.is-spread { justify-content: space-between; }
+.ax-site .ax-demo-slide-t { font-size: 19px; line-height: 1.15; font-weight: 800; letter-spacing: -.03em; color: var(--ax-ink); }
+.ax-site .ax-demo-slide-s { font-size: 12px; color: var(--ax-muted); }
+.ax-site .ax-demo-split { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; font-size: 14px; }
+.ax-site .ax-demo-split dd { margin: 0; color: var(--ax-ink); }
+.ax-site .ax-demo-bar { display: flex; height: 14px; border-radius: 99px; overflow: hidden; }
+.ax-site .ax-demo-bar span:nth-child(1) { background: var(--ax-violet); }
+.ax-site .ax-demo-bar span:nth-child(2) { background: var(--ax-lavender); }
+.ax-site .ax-demo-bar span:nth-child(3) { background: #ddd2fb; }
+.ax-site .ax-demo-parts { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 13px; color: var(--ax-ink); }
+
+/* The interview summary. */
+.ax-site .ax-demo-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ax-site .ax-demo-notes li { padding: 10px 12px; border: 1px solid var(--ax-line-2); border-radius: 11px; }
+.ax-site .ax-demo-lines { margin: 0; padding-left: 18px; list-style: decimal; display: flex; flex-direction: column; gap: 4px; color: var(--ax-ink); }
+.ax-site .ax-demo-ctls { display: flex; gap: 8px; padding-top: 4px; }
+.ax-site .ax-demo-ctls span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--ax-line-3); font-size: 12.5px; font-weight: 700; color: var(--ax-ink); background: #fff; }
+
+@media (max-width: 1060px) {
+  .ax-site .ax-demo { padding: 40px 0; }
+  .ax-site .ax-demo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .ax-site .ax-demo-grid > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .ax-site .ax-demo { padding: 32px 0; }
+  .ax-site .ax-demo-t { font-size: 24px; }
+  .ax-site .ax-demo-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ax-site .ax-demo-panel { padding: 16px; }
+  .ax-site .ax-demo-slide { aspect-ratio: auto; padding: 14px; }
+  .ax-site .ax-demo-slide-t { font-size: 17px; }
+}

@@ -1,6 +1,6 @@
 # cloudflare-worker/src/durable-objects
 
-The Worker's own Durable Object classes. Each is named by a `[[durable_objects.bindings]]` entry in
+The Worker's own Durable Object classes. Each, except `WorkspaceBrokerState` (see its row), is named by a `[[durable_objects.bindings]]` entry in
 `wrangler.toml` (in the top-level, `[env.production]` and `[env.preview]` tables, with an append-only
 `[[migrations]]` tag) and re-exported from `cloudflare-worker/src/index.ts`, because the Workers runtime finds a
 class only among the entry's module exports. Each file's header comment says what one instance is and who reaches it.
@@ -16,6 +16,7 @@ class only among the entry's module exports. Each file's header comment says wha
 | `deck-remote.ts` | `DeckRemote` | `DECK_REMOTE` | deck version's phone remote (D1581) |
 | `work-graph-lease.ts` | `WorkGraphLease` | `WORK_GRAPH_LEASE` | tenant, company and WorkGraph asset (D5581 part 2) |
 | `workspace-admission.ts` | `WorkspaceAdmission` | `WORKSPACE_ADMISSION` | provider quota shared by every tenant: #5570's admission coordinator and the audited swarm (D5586 part 3); caps from D1 and an alarm only while there is work (D5586 part 6) |
+| `workspace-broker.ts` | `WorkspaceBrokerState` | `WORKSPACE_BROKER_STATE`, in no `wrangler.toml` table: exported, not bound | tenant's coding-host broker: its keys, grants and execution ledger (D5566 part 3) |
 
 The agent engine's objects (`AgentScope`, `ScopeAgent`) live in `cloudflare-worker/src/agents/`.
 

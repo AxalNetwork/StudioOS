@@ -1,0 +1,4 @@
+| Public Site Platform | public | `/platform`, `/intelligence`, `/demo` (no new route) | same set | {backend} | CURRENT | Canvas landed 2026-12-15, revised 2026-12-19 (D6980, #6980), boards SITE-01 to SITE-08 and SITE-03B in `design/incoming/public-site-platform/`. **Built (D7010, #7010):** `/platform` (`pages/site/PlatformPage.jsx`) opens on two examples labelled Demonstration, then the twelve tools in the owner's four groups as cards that do not link, each "Members only", with the module count printed once; `/intelligence` (`pages/site/IntelligencePage.jsx`) opens on Eadwyn's worked example, then Research, then the model list with Unavailable and Try again on a failed read; `/demo` (`pages/DemoPage.jsx`) is Request a walkthrough, with three subjects, the Sending, Sent and Failed states, and the form in the calendar's place when the calendar does not load. |
+
+backend:
+- `public.ts`

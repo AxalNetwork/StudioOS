@@ -246,6 +246,8 @@ test('the CSV export: one venture, a cell never read as a formula, no email for 
   const line = r.text.split('\r\n').find((l) => l.startsWith('"\'=HYPERLINK'))!;
   assert.equal(line.split(',')[3], '1', 'shares come from the issuance, not the missing register count');
   assert.ok(one(f, "SELECT 1 AS x FROM activity_logs WHERE action = 'cap_table_register_exported' AND project_id = 10 AND user_id = 4"));
+  assert.equal((await call(f, ADVISOR, '/register/10/export.csv')).status, 403, 'D10628: no file until the founder sets a level');
+  f.db.exec(`INSERT INTO cap_table_access_grants (project_id, user_id, level, granted_by) VALUES (10, ${ADVISOR}, 'full', 4)`);
   const advisor = await call(f, ADVISOR, '/register/10/export.csv');
   assert.equal(advisor.status, 200);
   assert.doesNotMatch(advisor.text, /@example\.invalid/, 'no email for a reader who may not write');

@@ -7,6 +7,7 @@ They do not change production application state.
 | File | Purpose |
 | --- | --- |
 | `download-test-timings.sh` | Load timing evidence only from an eligible main artifact. |
+| `apt-install.sh` | Install Ubuntu packages with three attempts; when the mirror fails, say so and name the tests left unverified (D7124). |
 | `install-age-linux.sh` | Install the pinned and verified age CLI used by encryption tests. |
 | `install-scanner.mjs` | Expose reviewed scanner metadata and job-private installation without caller-controlled versions or URLs (D5531). |
 | `compare-shard-strategies.mjs` | D10231: offline, read-only comparison of shard assignment strategies (equal-weight, stable path hash, timing-weighted) over recorded test-timings artifacts: files moved when one file is added, each part's recorded load and the spread. Refuses timings from another commit unless told; ci.yml does not call it. Tests: `scripts/lib/shardPlan.test.mjs`. |

@@ -92,11 +92,11 @@ test('every frontend file the browser-built section cites exists', () => {
   assert.deepEqual(cited.filter((f) => !existsSync(join(ROOT, f))), []);
 });
 
-test('the interchange rows are the three the issue names, and nothing claims a supported re-import', () => {
+test('the interchange rows are the three #10402 names and the member\'s contacts (#10555), and nothing claims a supported re-import', () => {
   const md = readFileSync(MATRIX, 'utf8');
   const interchange = rows(md.split('## Supported interchange')[1].split('\n## ')[0]);
   assert.deepEqual(interchange.map((r) => r.route).sort(), [
-    '/api/captable/record/:projectId/export.csv', '/api/captable/register/:projectId/export.csv', '/api/financials/:projectId/export.csv',
+    '/api/captable/record/:projectId/export.csv', '/api/captable/register/:projectId/export.csv', '/api/contacts/book/export.csv', '/api/financials/:projectId/export.csv',
   ]);
   for (const line of md.split('\n').filter((l) => l.startsWith('| `'))) {
     const cells = line.split(' | ');

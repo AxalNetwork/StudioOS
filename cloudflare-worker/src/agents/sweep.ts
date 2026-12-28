@@ -36,6 +36,9 @@
  * own steps still stop at the checks below. A failed resume read is logged
  * and the sweep goes on. It never resumes any other pause reason.
  *
+ * #11203: `sweepLostRuns` runs there too, for the same reason: it ends a run whose Workflow instance is dead, which
+ * would otherwise hold its agent and one of its team's places until a person cancelled it.
+ *
  * D1530 (#3849, E5): `sweepAgentDuties`, called from the same block, claims
  * the duties that are due (claim before act, `services/agents/duties.ts`).
  * Each claim makes a task for its agent and tells the sponsor; with
@@ -45,10 +48,10 @@
  */
 import type { Env } from '../types';
 import type { AgentRow } from '../services/agents/teams';
-import { scopeOfRow } from './engine';
+import { moveTask, scopeOfRow, type RunRow } from './engine';
 import { ELASTIC_RUNS_MAX, capacityCeilings, lanesOffered } from './capacity';
 import { autonomy, engineMode, haltedAll, type AgentRuntime } from './runtime';
-import { enqueueAgentRun, recordRepairMetrics, repairExhaustedRun } from './agentQueue';
+import { REPAIRED_REFUSALS, STEP_FAILED, endLostRun, enqueueAgentRun, recordRepairMetrics, repairExhaustedRun } from './agentQueue';
 import { defaultTokensLeft, sweepDuties, type DutyDeps } from '../services/agents/duties';
 import { notify } from '../services/notify';
 import { purgeExpired } from '../services/agents/memory';
@@ -258,23 +261,31 @@ export const REPAIR_MAX = 20;
  * can leave behind; `repairExhaustedRun` reopens the task only from `in_progress` and never beside a
  * newer attempt or live run, so this and the DLQ consumer can race harmlessly. It changes state only:
  * it admits, starts, refunds and charges nothing, so it runs even when the engine is off or halted.
- * Reports pending count and age as low-cardinality metrics.
+ * Reports pending count and age as low-cardinality metrics. #11203: the same for a run that ended `step_failed` or
+ * `run_lost` with its task left behind. A task still `waiting_decision` was decided and its effects failed, so it is
+ * blocked for a person, as `closeFailedStep` does, and never opened.
  */
 export async function sweepStrandedRuns(env: Env, now: Date): Promise<{ repaired: number; pending: number }> {
   const out = { repaired: 0, pending: 0 };
   try {
     const rows = (await env.DB.prepare(
-      `SELECT r.uid AS uid, r.ended_at AS ended_at FROM agent_task_runs r
+      `SELECT r.uid AS uid, r.ended_at AS ended_at, r.task_id AS task_id, t.status AS task_status FROM agent_task_runs r
          JOIN scope_tasks t ON t.id = r.task_id
-        WHERE r.status = 'failed' AND r.refusal = 'queue_exhausted' AND t.status = 'in_progress'
+        WHERE r.status = 'failed' AND r.refusal IN (SELECT value FROM json_each(?))
+          AND (t.status = 'in_progress' OR (r.refusal = ? AND t.status = 'waiting_decision'))
           AND NOT EXISTS (SELECT 1 FROM agent_task_runs n WHERE n.task_id = r.task_id AND n.id <> r.id
                             AND (n.attempt > r.attempt OR n.status IN ('admitted', 'running', 'waiting_decision')))
         ORDER BY r.id LIMIT ?`,
-    ).bind(REPAIR_MAX).all<{ uid: string; ended_at: string | null }>()).results ?? [];
+    ).bind(JSON.stringify(REPAIRED_REFUSALS), STEP_FAILED, REPAIR_MAX).all<{ uid: string; ended_at: string | null; task_id: number; task_status: string }>()).results ?? [];
     const ends = rows.map((r) => (r.ended_at ? sqlTime(r.ended_at) : null)).filter((v): v is number => v != null);
     let ambiguous = 0;
     for (const r of rows) {
-      try { if ((await repairExhaustedRun(env, r.uid)) === 'repaired') out.repaired += 1; }
+      try {
+        const done = r.task_status === 'waiting_decision'
+          ? await moveTask(env, r.task_id, 'blocked', ['waiting_decision'], { blockedReason: STEP_FAILED })
+          : (await repairExhaustedRun(env, r.uid)) === 'repaired';
+        if (done) out.repaired += 1;
+      }
       catch { ambiguous += 1; console.warn('[agents] repair_failed'); }
     }
     out.pending = ambiguous;
@@ -288,12 +299,64 @@ export async function sweepStrandedRuns(env: Env, now: Date): Promise<{ repaired
   return out;
 }
 
+/**
+ * #11203: how long a run goes without a write before its Workflow instance is asked about. One step can take 43.5
+ * minutes (`STEP_CONFIG`: 4 attempts of 10 minutes, and pauses of 30 s, 1 min and 2 min between them). Age alone never
+ * ends a run: a compute run waits longer than this, and its live instance keeps it.
+ */
+export const LOST_AFTER_MIN = 45;
+/** At most this many instances are asked about in one sweep. */
+export const LOST_MAX = 20;
+/** An instance in one of these never writes again. `complete` too: the loop's last write was lost. */
+const DEAD_INSTANCE: readonly string[] = ['errored', 'terminated', 'complete'];
+
+/** `gone` only on the platform's own code for an id that does not exist; any other failure to read proves nothing. */
+async function instanceState(env: Env, uid: string): Promise<'dead' | 'gone' | 'live' | 'unreadable'> {
+  if (!env.AGENT_TASK) return 'unreadable';
+  try {
+    const { status } = await (await env.AGENT_TASK.get(uid)).status();
+    return DEAD_INSTANCE.includes(status) ? 'dead' : 'live';
+  } catch (e) {
+    return /instance\.not_found/.test(String((e as Error)?.message ?? '')) ? 'gone' : 'unreadable';
+  }
+}
+
+/**
+ * #11203: a run still `admitted` or `running` whose Workflow instance is dead holds its agent's lane and one of its
+ * team's places until someone cancels it. This ends it `failed` / `run_lost` and opens its task. An `admitted` run with
+ * no instance is not lost: its message is, and the resend step sends it again. A run whose draft was saved is kept for the
+ * draft's decision instead (`keepLostDraft`), and counts as ended: it holds no lane. Like `sweepStrandedRuns` it changes
+ * state only (nothing is admitted, started, refunded or charged), so it runs while the engine is off or halted.
+ */
+export async function sweepLostRuns(env: Env, now: Date): Promise<{ ended: number; unreadable: number }> {
+  const out = { ended: 0, unreadable: 0 };
+  try {
+    const before = new Date(now.getTime() - LOST_AFTER_MIN * 60_000).toISOString().slice(0, 19).replace('T', ' ');
+    const rows = (await env.DB.prepare(
+      "SELECT uid, status, step FROM agent_task_runs WHERE status IN ('admitted', 'running') AND updated_at <= ? ORDER BY updated_at, id LIMIT ?",
+    ).bind(before, LOST_MAX).all<Pick<RunRow, 'uid' | 'status' | 'step'>>()).results ?? [];
+    for (const r of rows) {
+      const is = await instanceState(env, r.uid);
+      if (is === 'unreadable') out.unreadable += 1;
+      if (is !== 'dead' && !(is === 'gone' && r.status === 'running')) continue;
+      try {
+        const { defaultLoopDeps, keepLostDraft } = await import('./loop');
+        if (await keepLostDraft(defaultLoopDeps(env), r.uid) || (await endLostRun(env, r)) === 'repaired') out.ended += 1;
+      }
+      catch { out.unreadable += 1; console.warn('[agents] lost_run_repair_failed'); }
+    }
+    if (rows.length) await recordRepairMetrics(env, [['agent_lost_runs_ended', out.ended], ['agent_lost_runs_unreadable', out.unreadable]]);
+  } catch { console.warn('[agents] lost_runs_unreadable'); }
+  return out;
+}
+
 export async function sweepAgents(env: Env, now: Date, deps?: Partial<SweepDeps>): Promise<{ resent: number; admitted: number; cap_resumed: number }> {
   const out = { resent: 0, admitted: 0, cap_resumed: 0 };
   const stats: SweepStats = { examined: 0, eligible: 0, refused: 0, oldestEligibleAgeSeconds: null, cursorReset: false, scanned: false };
   const finish = async () => { await recordSweepMetrics(env, now, out, stats); return out; };
   try { out.cap_resumed = await resumeCapPauses(env, now); } catch { console.warn('[agents] cap_resume_failed'); }
   await sweepStrandedRuns(env, now);
+  await sweepLostRuns(env, now);
   await pruneModelBuckets(env, now);
   if (await haltedAll(env)) return finish();
   const mode = await engineMode(env);
