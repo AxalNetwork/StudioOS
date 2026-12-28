@@ -712,6 +712,11 @@ recover.get('/email/verify', async (c) => {
   if (state.email_hash && state.email_hash !== await hashToken(normalizeEmail(user.email))) {
     await recoveryRefusal(c, 'email', 'invalid_or_used', { userId: Number(row.user_id) }); return c.json({ error: 'invalid_or_used' }, 400);
   }
+  // Signing out everywhere ends a link sent before it, as it ends every session.
+  const sentAt = Date.parse(`${String(row.created_at).replace(' ', 'T')}Z`) / 1000;
+  if (!(sentAt >= Number(user.jwt_min_iat ?? 0))) {
+    await recoveryRefusal(c, 'email', 'signed_out', { userId: Number(row.user_id) }); return c.json({ error: 'invalid_or_used' }, 400);
+  }
   if (!(await spendTicket(c.env, ticketId, String(row.status)))) { await recoveryRefusal(c, 'email', 'already_used', { userId: Number(row.user_id) }); return c.json({ error: 'invalid_or_used' }, 400); }
 
   await setCoolOffAndAssurance(c.env, user.id);

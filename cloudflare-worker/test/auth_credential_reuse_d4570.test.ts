@@ -164,3 +164,99 @@ test('a Google link finishes only while the session that started it stands', asy
   }
   assert.doesNotMatch(String(await link(() => {})), /google_error/); assert.equal(all('SELECT * FROM user_google_links').length, 1);
 });
+
+const HANA = { email: 'hana@example.test' };
+/** One 30-second step per code, whatever the clock does while a test runs. */
+const step = (n: number, s = secret) => new TOTP({ secret: Secret.fromBase32(s) }).generate({ timestamp: BASE + n * 30_000 });
+const BASE = Date.UTC(2027, 0, 4, 12, 0, 5);
+const at = async (n: number, fn: () => Promise<any>) => { const now = Date.now; Date.now = () => BASE + n * 30_000; try { return await fn(); } finally { Date.now = now; } };
+const lastStep = () => all('SELECT last_used_step s FROM auth_totp WHERE user_id = 1')[0]?.s;
+const passkeyOn = (id = 1) => db.prepare("INSERT INTO passkeys (user_id,credential_id,public_key,counter,name) VALUES (?,?,'k',0,'Key')").run(id, `cred-${id}`);
+const passkeys = () => Number(all('SELECT count(*) n FROM passkeys WHERE user_id = 1')[0].n);
+
+test('an authenticator code is accepted once, at whichever door it comes first', async () => {
+  await enrolTotp();
+  assert.equal((await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(0) }))).status, 200);
+  const again = await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(0) }));
+  assert.deepEqual([again.status, again.json.code], [401, 'code_already_used']); assert.match(again.json.error, /already used/);
+  assert.equal((await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(-1) }))).status, 401, 'an earlier code is not accepted after a later one');
+  assert.equal(sessions(), 1);
+  // The same code at the step-up and settings doors, then the next one.
+  const t = await sess(1, 'magic', 'email_only');
+  assert.equal((await at(0, () => call('POST', 'auth/step-up', { totp_code: step(0) }, auth(t)))).json.code, 'code_already_used');
+  assert.equal(all("SELECT last_step_up_at s FROM user_sessions WHERE factor = 'magic'")[0].s, null);
+  for (const path of ['settings/totp/recovery-codes/regenerate', 'settings/totp/repair']) {
+    const r = await at(0, () => call('POST', path, { totp_code: step(0) }, auth(t)));
+    assert.deepEqual([r.status, r.json.error], [400, 'code_already_used'], path);
+  }
+  assert.equal((await at(1, () => call('POST', 'settings/totp/recovery-codes/regenerate', { totp_code: step(1) }, auth(t)))).status, 200);
+  assert.equal((await at(2, () => call('POST', 'auth/step-up', { totp_code: step(2) }, auth(t)))).status, 200);
+  // A wrong code is still a wrong code, and spends nothing.
+  const kept = lastStep(); const wrong = await at(3, () => call('POST', 'auth/step-up', { totp_code: step(40) }, auth(t)));
+  assert.deepEqual([wrong.status, wrong.json.error, lastStep()], [401, 'Invalid authenticator code', kept]);
+});
+
+test('one code sent twice at the same moment opens one session', async () => {
+  await enrolTotp(); together(/SELECT secret_ct, recovery_hashes/);
+  const r = await at(0, () => Promise.all([1, 2].map(() => call('POST', 'auth/login', { ...HANA, totp_code: step(0) })))); env.DB = d1Over(db);
+  assert.deepEqual(statuses(r), [200, 401]); assert.equal(sessions(), 1);
+});
+
+test('the code that confirms a new authenticator does not also sign in, and a new pairing starts afresh', async () => {
+  const t = await sess(1, 'magic', 'email_only');
+  assert.equal((await at(0, () => call('POST', 'settings/totp/enrol/confirm', { totp_secret: secret, totp_code: step(0) }, auth(t)))).status, 200);
+  assert.equal((await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(0) }))).status, 401);
+  assert.equal((await at(1, () => call('POST', 'auth/login', { ...HANA, totp_code: step(1) }))).status, 200);
+  await enrolTotp(); assert.equal(lastStep(), null);
+});
+
+test('a session that only read an email cannot change the factors of an account that has a strong one', async () => {
+  const added = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
+  const doors: Array<[string, string, any?]> = [['GET', 'auth/passkey/register-options'], ['POST', 'auth/passkey/register-verify'], ['DELETE', 'auth/passkey/1'],
+    ['POST', 'settings/totp/enrol/start'], ['POST', 'settings/totp/enrol/confirm', { totp_secret: added, totp_code: code(added) }]];
+  const magic = await sess(1, 'magic', 'email_only');
+  // An account with no strong factor adds its first one as before.
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(magic))).status, 200);
+  assert.equal((await call('POST', 'settings/totp/enrol/start', {}, auth(magic))).status, 200);
+  // A passkey-only account: every door asks for the passkey.
+  passkeyOn();
+  for (const [m, p, b] of doors) { const r = await call(m, p, b, auth(magic)); assert.deepEqual([r.status, r.json.error], [403, 'passkey_sign_in_required'], p); assert.match(r.json.message, /passkey/); }
+  assert.equal(passkeys(), 1); assert.equal(all('SELECT count(*) n FROM auth_totp')[0].n, 0);
+  const strong = await sess(1, 'passkey', 'full');
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(strong))).status, 200);
+  db.exec("UPDATE user_sessions SET created_at = datetime('now','-20 minutes') WHERE factor = 'passkey'");
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(strong))).status, 403, 'an old passkey sign-in is not a recent one');
+  // An account with an authenticator: the prompt every page already answers, and then the change goes ahead.
+  await enrolTotp();
+  for (const [m, p] of doors.slice(0, 3)) assert.equal((await call(m, p, undefined, auth(magic))).json.code, 'step_up_required', p);
+  assert.equal((await call('POST', 'auth/step-up', { totp_code: code() }, auth(magic))).status, 200);
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(magic))).status, 200);
+  assert.equal((await call('DELETE', 'auth/passkey/1', undefined, auth(magic))).status, 200); assert.equal(passkeys(), 0);
+});
+
+test('an account in recovery can add a factor without the one it lost; another session of it cannot', async () => {
+  passkeyOn(); const magic = await sess(1, 'magic', 'email_only');
+  await call('POST', 'auth/recover/email/start', HANA); const m = linkOf(/token=([^&"\s]+)&(?:amp;)?ticket=(\d+)/)!;
+  const back = (await call('GET', `auth/recover/email/verify?token=${m[1]}&ticket=${m[2]}`)).json.token;
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(back))).status, 200);
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(magic))).status, 403);
+  db.exec('UPDATE user_recovery_state SET step_up_due_at = NULL');
+  assert.equal((await call('GET', 'auth/passkey/register-options', undefined, auth(back))).status, 403, 'recovery is over');
+});
+
+test('signing out everywhere ends a recovery link sent before it, and not one sent after', async () => {
+  const link = async () => { mail = []; await call('POST', 'auth/recover/email/start', HANA); const m = linkOf(/token=([^&"\s]+)&(?:amp;)?ticket=(\d+)/)!; return `auth/recover/email/verify?token=${m[1]}&ticket=${m[2]}`; };
+  const u = await link(); await bumpJwtMinIat(env, 1);
+  const r = await call('GET', u); assert.deepEqual([r.status, r.json.error], [400, 'invalid_or_used']); assert.equal(sessions(), 0);
+  db.exec("UPDATE users SET jwt_min_iat = CAST(strftime('%s','now') AS INTEGER) - 60 WHERE id = 1");
+  assert.equal((await call('GET', await link())).status, 200); assert.equal(sessions(), 1);
+});
+
+test('a verification link goes to the address and never into the answer, sent or not', async () => {
+  const body = { email: 'uma@example.test', name: 'Uma', role: 'founder' };
+  for (const up of [true, false]) for (const [path, b] of [['auth/register', body], ['auth/register', { ...body, email: `new-${up}@example.test` }], ['auth/resend-verification', { email: body.email }]] as const) {
+    mailUp = up; const r = await call('POST', path, b);
+    assert.deepEqual([r.status, r.json.email_sent], [200, up], path); assert.doesNotMatch(r.text, /verify-email|token|http/i, path);
+  }
+  assert.equal(mail.length, 3);
+});
