@@ -402,8 +402,9 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
   // this cycle's modules; otherwise (a deep link, or the interview log) the overview.
   const slug = lightbox ? underModule(def?.modules, location.state?.under, cycle, def?.path) : suppliedSlug ?? routeSlug;
   const companyRoleReadOnly = cycle === 'grow' && slug === 'durable-company-building' && ['advisor','partner'].includes(user?.role);
-  const distribution = cycle === 'grow' && slug === 'distribution' && !record && !lightbox && !adding;
-  const distributionTab = tab || 'overview';
+  // D6106 (#6106): Add channel (`/grow/distribution/new`) is drawn over Channels, whose table it adds to.
+  const distribution = cycle === 'grow' && slug === 'distribution' && !record && !lightbox;
+  const distributionTab = tab || (distribution && adding ? 'channels' : 'overview');
   const [searchParams, setSearchParams] = useSearchParams();
   const [projectsKey, setProjectsKey] = useState(0);
   // D1464 (#4021): a per-open support read of the Data room or Capital relationships is showing; the rail goes read only.
@@ -590,7 +591,8 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
   };
   const recordState = useCycleRecord({ fillFor, enabled: record && known && validRecord && !narrativeTab && !capTableTab && !dataRoomTab && !dataRoomOldFile && !uofTab && !capRelTab && !!projectId && !!def,
     cycle, projectId, slug, id: recordId, reload, edit, navigate, back: `/${cycle}/${slug}${q}` });
-  useScrollToHash(record ? recordState.status !== 'ready' : moduleStatus !== 'ready');
+  // D6106 (#6106): Distribution's tabs land on their own parts (`useLandOnPart`), which draw after this read or without it.
+  useScrollToHash(distribution || (record ? recordState.status !== 'ready' : moduleStatus !== 'ready'));
   // The page re-reads once the lightbox is gone, however it went: ×, Escape and
   // a finish navigate away from the action route, and so does the browser's
   // Back, which never calls `closeAction`. The route keeps this component
@@ -639,9 +641,11 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
     return () => { alive = false; };
   }, [record, cycle, slug, reporting, buildPlan, projectId, reload, def]);
 
+  // D6106 (#6106): Distribution's tabs that draw this read share it, so an old `#from-…` link, whose tab replaces the
+  // Overview, asks for it once; the tabs with their own reads do not ask.
+  const readsModule = !distribution || ['overview', 'channels', 'newsletter'].includes(distributionTab);
   useEffect(() => {
-    if (record || !slug || !known || !projectId || !def) return undefined;
-    if (distribution && !['overview', 'newsletter'].includes(distributionTab)) return undefined;
+    if (record || !slug || !known || !projectId || !def || !readsModule) return undefined;
     let alive = true;
     const refresh = partRefresh.current;
     partRefresh.current = null;
@@ -667,7 +671,7 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
         } else setModuleStatus('unreadable');
       });
     return () => { alive = false; };
-  }, [record, cycle, slug, known, projectId, query, reload, def, distribution, distributionTab]);
+  }, [record, cycle, slug, known, projectId, query, reload, def, readsModule]);
 
   // One card re-read: the module read returns that card on its own, so the
   // others stay drawn (D656: a failing source leaves the others alone).
@@ -714,7 +718,7 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
     const params = new URLSearchParams(searchParams);
     params.delete('form');
     const rest = params.toString();
-    navigate(`/${cycle}/${slug}${rest ? `?${rest}` : ''}`, { replace: true });
+    navigate(`/${cycle}/${slug}${distribution ? '/channels' : ''}${rest ? `?${rest}` : ''}`, { replace: true });
   };
   const closeEdit = () => {
     if (location.key !== 'default') navigate(-1);
@@ -1095,23 +1099,30 @@ export default function CycleRoute({ cycle, tab = null, campaignNew = false, lig
       </ModulePage>
     );
   }
-  // D4485: DS1 cards sit above the existing channels, draft and connector tools.
+  // D6106 (#6106): the Overview is DS1 alone; each part of the old module body is on the one tab DS13 names for it.
+  // `partsRead` is that body's own read, handed to the tabs that now draw its parts.
+  const partsRead = { status: moduleStatus, message: moduleMessage, module, onRetry: () => setReload((n) => n + 1), search: q };
   if (distribution && distributionTab === 'overview' && projectStatus === 'ready') {
-    body = <OverviewTab key={projectId} projectId={projectId} search={q} refresh={reload}>{body}</OverviewTab>;
+    body = <OverviewTab key={projectId} projectId={projectId} search={q} refresh={reload} summary={partsRead} />;
   }
-  // D4484: Overview keeps the existing module body; unlanded tabs read no campaign data.
   // D4487: new campaigns are full pages; a campaign uid is a sheet over its list.
   if (distribution) {
-    if (distributionTab === 'overview' && projectStatus === 'ready') body = <><InboxNeedsYou reading={inboxUnread} search={q} /><SequenceNeedsYou projectId={projectId} search={q} />{body}</>;
     if (distributionTab === 'calendar' && projectStatus === 'ready') body = <CalendarTab projectId={projectId} key={projectId} aiOff={!fillsOn} />;
-    if (distributionTab === 'channels' && projectStatus === 'ready') body = <ChannelsTab projectId={projectId} refresh={reload} onChanged={() => setReload((n) => n + 1)} fillFor={fillFor} />;
+    if (distributionTab === 'channels' && projectStatus === 'ready') body = <ChannelsTab projectId={projectId} refresh={reload} onChanged={() => setReload((n) => n + 1)} fillFor={fillFor} sources={{ ...partsRead, reload: reloadPart }} />;
     if (distributionTab === 'prospects' && projectStatus === 'ready') body = <ProspectsPage key={projectId} projectId={projectId} />;
     if (distributionTab === 'inbox' && projectStatus === 'ready') body = <InboxTab projectId={projectId} DraftIntent={DistributionAskIntent} onUnreadChange={inboxUnread.acceptRead} />;
     // D4490 integration (#4484): Ads was built in #4510 but never mounted; it reads its own campaign list and Ask.
     if (distributionTab === 'ads' && projectStatus === 'ready') body = <AdsTab projectId={projectId} aiOff={!fillsOn} />;
     body = campaignNew ? (projectStatus === 'ready' ? <NewCampaignPage key={`${projectId}:${location.search}`} projectId={projectId} role={user?.role} search={q} aiOff={!fillsOn} /> : body) : <DistributionTabs projectId={projectStatus==='ready'?projectId:null} tab={distributionTab} search={q} action={action} aiOff={!fillsOn} inboxCount={inboxUnread.count}
-      loading={projectStatus === 'loading' || (distributionTab === 'overview' && projectStatus === 'ready' && moduleStatus === 'loading')}>
-      {['channels', 'inbox', 'calendar', 'prospects', 'ads'].includes(distributionTab) && projectStatus === 'ready' ? body : distributionTab === 'overview' || projectStatus !== 'ready' ? body : distributionTab === 'campaigns' ? <CampaignsTab key={projectId} projectId={projectId} role={user?.role} search={q} campaignUid={campaignUid}/> : distributionTab === 'results' ? <ResultsTab key={projectId} projectId={projectId} /> : distributionTab === 'newsletter' ? <NewsletterTab key={projectId} projectId={projectId} part={moduleStatus === 'ready' ? module?.parts?.from_beehiiv || {state:'unreadable',reason:'The Beehiiv figures could not be read.'} : moduleStatus === 'loading' ? null : moduleStatus === 'refused' ? {state:'refused',reason:moduleMessage || 'This venture’s Beehiiv cannot be read by this account.'} : {state:'unreadable',reason:'The Beehiiv figures could not be read.'}} publish={moduleStatus === 'ready' ? module?.parts?.publish : null} reload={() => setReload((n) => n + 1)} /> : <ComingSoon />}
+      loading={projectStatus === 'loading'}
+      // DS1 draws Publish to… in the header; Working here is every Grow module's header control.
+      more={distributionTab === 'overview' && projectStatus === 'ready' ? <>
+        <PublishTo part={module?.parts?.publish} projectId={projectId} module={slug} />
+        <ModuleWorkingHere key={`${projectId}:${slug}`} projectId={projectId} module={slug} moduleLabel={moduleName} readOnly={Boolean(supportOpen)} />
+      </> : null}>
+      {/* MK1, MK14: what waits for the founder is on Campaigns, above the campaigns that need them. */}
+      {distributionTab === 'campaigns' && projectStatus === 'ready' && <><InboxNeedsYou reading={inboxUnread} search={q} /><SequenceNeedsYou projectId={projectId} search={q} /></>}
+      {['channels', 'inbox', 'calendar', 'prospects', 'ads'].includes(distributionTab) && projectStatus === 'ready' ? body : distributionTab === 'overview' || projectStatus !== 'ready' ? body : distributionTab === 'campaigns' ? <CampaignsTab key={projectId} projectId={projectId} role={user?.role} search={q} campaignUid={campaignUid}/> : distributionTab === 'results' ? <ResultsTab key={projectId} projectId={projectId} /> : distributionTab === 'newsletter' ? <NewsletterTab key={projectId} projectId={projectId} part={moduleStatus === 'ready' ? module?.parts?.from_beehiiv || {state:'unreadable',reason:'The Beehiiv figures could not be read.'} : moduleStatus === 'loading' ? null : moduleStatus === 'refused' ? {state:'refused',reason:moduleMessage || 'This venture’s Beehiiv cannot be read by this account.'} : {state:'unreadable',reason:'The Beehiiv figures could not be read.'}} publish={moduleStatus === 'ready' ? module?.parts?.publish : null} reload={() => setReload((n) => n + 1)} sources={{ module, reload: reloadPart }} /> : <ComingSoon />}
     </DistributionTabs>;
   }
 

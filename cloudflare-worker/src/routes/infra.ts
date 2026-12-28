@@ -40,10 +40,13 @@ async function ensureInfraSchema(env: Env) {
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       started_at TIMESTAMP,
       completed_at TIMESTAMP,
-      dead_at TIMESTAMP
+      dead_at TIMESTAMP,
+      idempotency_key TEXT,
+      payload_digest TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_qj_status ON queue_jobs(status, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_qj_type ON queue_jobs(job_type, status)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_queue_jobs_idempotency_key ON queue_jobs(idempotency_key) WHERE idempotency_key IS NOT NULL`,
     `CREATE TABLE IF NOT EXISTS dead_letter_queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       original_job_id INTEGER,
@@ -206,7 +209,10 @@ infra.post('/enqueue', async (c) => {
     max_retries: body.max_retries,
     idempotency_key,
   });
-  return c.json({ ok: true, job: result.job, transport: result.transport, idempotency_key: result.idempotency_key });
+  if (result.outcome === 'conflict') {
+    return c.json({ error: 'idempotency_key_conflict', message: 'This idempotency key was already used for a different job. Nothing was queued. Use a new key.' }, 409);
+  }
+  return c.json({ ok: true, outcome: result.outcome, job: result.job, transport: result.transport, idempotency_key: result.idempotency_key });
 });
 
 // POST /api/infra/cleanup — purge old completed/failed jobs (>7 days) and old DLQ (>30 days)
@@ -352,6 +358,8 @@ infra.post('/dlq/:id/retry', async (c) => {
     result = await enqueueJob(c.env, jobType as JobType, payload, {
       idempotency_key: dlqReplayKey(source, id, row.idempotency_key),
     });
+    // D10434: nothing was queued, so the dead letter goes back below.
+    if (result.outcome === 'conflict') throw new Error('idempotency_key_conflict');
   } catch (e) {
     console.error('[infra] dlq replay enqueue failed', source, id, (e as Error)?.name);
     try {

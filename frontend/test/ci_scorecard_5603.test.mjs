@@ -5,7 +5,7 @@ import * as m from '../../scripts/lib/ciScorecard.mjs';
 
 const at = n => `2026-11-11T00:${String(n).padStart(2, '0')}:00Z`;
 const job = (name, start, end, conclusion = 'success', step = 'Run tests') => ({
-  name, created_at: at(0), started_at: at(start), completed_at: at(end), conclusion,
+  name, runner_id: 1, created_at: at(0), started_at: at(start), completed_at: at(end), conclusion,
   steps: [{ name: step, conclusion }],
 });
 const run = (event, sha, jobs, options = {}) => ({
@@ -52,7 +52,7 @@ test('failure classes distinguish infra, later success, inherited, PR-specific, 
     run('pull_request', 'p', [red('shared'), red('own'), red('flaky'), job('infra', 1, 2, 'failure', 'Install age')],
       { created_at: at(10), conclusion: 'failure', laterJobs: [job('flaky', 2, 3)] }),
   ]);
-  assert.deepEqual(results, { n: 5, counts: { pr: 1, inherited: 1, unknown: 1, infra: 1, flaky: 1 } });
+  assert.deepEqual(results, { n: 5, counts: { pr: 1, inherited: 1, unknown: 1, infra: 1, flaky: 1, 'lost-ref': 0, assertion: 0, setup: 0, other: 0 } });
 });
 
 test('empty report has eleven unavailable metrics and excludes untrusted job names', () => {

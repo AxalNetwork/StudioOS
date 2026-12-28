@@ -367,9 +367,16 @@ export function testExecution(command) {
   return null;
 }
 
+/** The words after `npm` when a command runs npm, past any `NAME=value` in front of it; null when it runs something else. */
+export function npmWords(command) {
+  const words = command.trim().split(/\s+/);
+  const at = words.findIndex((w) => w.indexOf('=', 1) < 0);
+  return words[at] === 'npm' && words.length > at + 1 ? words.slice(at + 1) : null;
+}
+
 /** Test files one command collects: the tests it executes, its playwright config, unittest discovery, a runner, or the npm script it runs. */
 function collectCommand(ctx, command, dir, depth) {
-  const { root, tests, packages } = ctx;
+  const { root, tests } = ctx;
   const hit = new Set();
   // A pipeline runs each part; `find … | xargs node --test` runs what the parts before it print.
   const parts = splitShell(command, 'pipe');
@@ -406,10 +413,9 @@ function collectCommand(ctx, command, dir, depth) {
     const re = globToRegExp(pattern);
     for (const f of tests) if (base != null && (base === '.' || f.startsWith(`${base}/`)) && re.test(posix.basename(f))) hit.add(f);
   }
-  const npm = /^\s*(?:\S+=\S*\s+)*npm\s+(.*)/.exec(programWords(command).join(' '));
-  if (npm && depth < 8) {
-    const words = npm[1].trim().split(/\s+/);
-    const prefix = /--prefix[ =](\S+)/.exec(npm[1])?.[1];
+  const words = npmWords(programWords(command).join(' '));
+  if (words && depth < 8) {
+    const prefix = /--prefix[ =](\S+)/.exec(words.join(' '))?.[1];
     const pkgDir = repoPath(dir, prefix ?? '.');
     const at = words.findIndex((w) => ['run', 'run-script', 'test', 't', 'ci', 'install', 'i'].includes(w));
     if (at >= 0) {

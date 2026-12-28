@@ -98,9 +98,7 @@ let seq = 0;
 const key = (tag = 'op') => `${tag}-${String(++seq).padStart(6, '0')}`;
 const row = (db: DatabaseSync, sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
 const lock = (db: DatabaseSync, uid: string) => Number(row(db, 'SELECT lock_version AS n FROM deal_preparations WHERE uid = ?', uid).n);
-const working = (db: DatabaseSync, uid: string) => String(row(db, 'SELECT r.uid AS u FROM deal_preparations p JOIN deal_preparation_revisions r ON r.id = p.working_revision_id WHERE p.uid = ?', uid).u);
 const revisions = (db: DatabaseSync) => Number(row(db, 'SELECT COUNT(*) AS n FROM deal_preparation_revisions').n);
-const releases = (db: DatabaseSync) => Number(row(db, 'SELECT COUNT(*) AS n FROM deal_preparation_releases').n);
 
 /** A private draft with complete terms and no audience yet, created and saved by `who` through the router. */
 async function draft(db: DatabaseSync, who = AUTHOR) {
@@ -110,10 +108,6 @@ async function draft(db: DatabaseSync, who = AUTHOR) {
 }
 const saveAudience = (db: DatabaseSync, who: number, uid: string, audience: unknown, expected = lock(db, uid)) =>
   call(db, who, `/${uid}`, { method: 'PATCH', body: { expected_revision: expected, operation_key: key('a'), changes: { audience_manifest: audience } } });
-const submit = (db: DatabaseSync, uid: string, who = AUTHOR) => call(db, who, `/${uid}/submit`, { body: { expected_revision: lock(db, uid), operation_key: key('s') } });
-const approve = (db: DatabaseSync, uid: string, who = REVIEWER, revision_uid = working(db, uid)) =>
-  call(db, who, `/${uid}/review`, { body: { decision: 'approve', revision_uid, operation_key: key('r') } });
-const publish = (db: DatabaseSync, uid: string, revision_uid = working(db, uid)) => call(db, SUPER, `/${uid}/publish`, { body: { revision_uid, operation_key: key('p') } });
 
 const pick = (db: DatabaseSync, who: number, qs = '', failInvestorRead = false) => call(db, who, `/pickers/investors${qs}`, { failInvestorRead });
 

@@ -43,6 +43,8 @@ function fixture(state = 'indexed', indexedAt: string | null = REV) {
   db.exec(sql('migrations/221_research_ask_sessions.sql'));
   db.exec(sql('migrations/202611151315_6272_ask_history_cleared.sql'));
   db.exec(sql('migrations/385_research_disposition_collections.sql'));
+  db.exec(sql('migrations/202611161204_6869_room_library.sql')); // Ask and findings check each source (D10614)
+  db.exec(sql('migrations/202612230359_10614_research_document_versions.sql'));
   db.exec(`INSERT INTO users (id,email,name,role) VALUES (${OWNER},'owner@example.test','Owner','founder')`);
   db.prepare(`INSERT INTO research_documents (id,uid,owner_user_id,title,r2_key,index_state,indexed_at,chunk_count) VALUES (1,'doc-1',?,'Interviews','r/1',?,?,1)`).run(OWNER, state, indexedAt);
   db.exec(`INSERT INTO research_ask_sessions (id,uid,owner_user_id) VALUES (1,'s-1',${OWNER})`);
@@ -164,6 +166,7 @@ function indexEnv(body: string, failChunk: number | null = null) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, role TEXT);`);
   db.exec(sql('migrations/213_research_library.sql'));
+  db.exec(sql('migrations/202612230359_10614_research_document_versions.sql'));
   db.exec(`INSERT INTO users (id, email, role) VALUES (1, 'a@example.test', 'advisor')`);
   db.prepare(`INSERT INTO research_documents (uid, owner_user_id, title, r2_key, content_type) VALUES ('u1', 1, 'Doc', 'research/1/u1.md', 'text/markdown')`).run();
   const id = (db.prepare(`SELECT id FROM research_documents WHERE uid='u1'`).get() as any).id;

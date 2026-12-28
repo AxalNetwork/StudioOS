@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { experimental_readRawConfig, unstable_readConfig } from 'wrangler';
 
-import worker from '../src/index.ts';
 import { isMcpPath } from '../src/mcp/oauth.ts';
 import { bumpJwtMinIat } from '../src/auth.ts';
 

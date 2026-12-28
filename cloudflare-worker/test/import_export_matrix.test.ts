@@ -18,7 +18,10 @@ const MATRIX = join(ROOT, 'documentation/architecture/IMPORT_EXPORT_MATRIX.md');
 /** The CSV helpers in `services/csv.ts`; a handler that calls one, or an exporter built on one, answers a CSV. */
 const HELPERS = ['csvResponse', 'toCsv', 'toSafeCsv', 'csvRow'];
 const HANDLER = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|all)\(\s*(['"`])([^'"`]*)\3/g;
-const callsAny = (names: Iterable<string>) => new RegExp(`\\b(${[...names].join('|')})\\(`);
+const callsAny = (names: Iterable<string>) => {
+  const wanted = new Set(names);
+  return { test: (text: string) => [...text.matchAll(/\b(\w+)\(/g)].some((m) => wanted.has(m[1])) };
+};
 
 type Found = { file: string; method: string; path: string };
 
@@ -89,11 +92,11 @@ test('every frontend file the browser-built section cites exists', () => {
   assert.deepEqual(cited.filter((f) => !existsSync(join(ROOT, f))), []);
 });
 
-test('the interchange rows are the three the issue names, and nothing claims a supported re-import', () => {
+test('the interchange rows are the three #10402 names and the member\'s contacts (#10555), and nothing claims a supported re-import', () => {
   const md = readFileSync(MATRIX, 'utf8');
   const interchange = rows(md.split('## Supported interchange')[1].split('\n## ')[0]);
   assert.deepEqual(interchange.map((r) => r.route).sort(), [
-    '/api/captable/record/:projectId/export.csv', '/api/captable/register/:projectId/export.csv', '/api/financials/:projectId/export.csv',
+    '/api/captable/record/:projectId/export.csv', '/api/captable/register/:projectId/export.csv', '/api/contacts/book/export.csv', '/api/financials/:projectId/export.csv',
   ]);
   for (const line of md.split('\n').filter((l) => l.startsWith('| `'))) {
     const cells = line.split(' | ');

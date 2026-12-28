@@ -1,0 +1,5 @@
+{
+  "gp.sql @ routes/fund_simulator.ts": 1,
+  "manage.sql @ routes/fund_simulator.ts": 1,
+  "mine.sql @ routes/fund_simulator.ts": 2
+}

@@ -1,0 +1,429 @@
+{
+  "schema": "thesis-coverage-results-v1",
+  "build": "none",
+  "slots": [
+    {
+      "slot": "P1",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C05",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C09",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C17",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C01",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C15",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C23",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C03",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C07",
+          "variant": "B",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P2",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C17",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C04",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C09",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C23",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C02",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C16",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C08",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C24",
+          "variant": "A",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P3",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C23",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C07",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C14",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C11",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C01",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C12",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C05",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C20",
+          "variant": "B",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P4",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C02",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C11",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C15",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C20",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C19",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C22",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C13",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C05",
+          "variant": "A",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P5",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C18",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C21",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C01",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C10",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C17",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C07",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C12",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C14",
+          "variant": "B",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P6",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C13",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C03",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C24",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C06",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C08",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C18",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C04",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C10",
+          "variant": "A",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P7",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C21",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C19",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C06",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C15",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C16",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C04",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C24",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C09",
+          "variant": "B",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P8",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C10",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C18",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C22",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C08",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C11",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C20",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C14",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C03",
+          "variant": "A",
+          "status": "unrun"
+        }
+      ]
+    },
+    {
+      "slot": "P9",
+      "status": "unrun",
+      "access": null,
+      "views": [
+        {
+          "case": "C12",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C13",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C02",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C22",
+          "variant": "A",
+          "status": "unrun"
+        },
+        {
+          "case": "C21",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C06",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C19",
+          "variant": "B",
+          "status": "unrun"
+        },
+        {
+          "case": "C16",
+          "variant": "B",
+          "status": "unrun"
+        }
+      ]
+    }
+  ]
+}

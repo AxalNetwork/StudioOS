@@ -14,7 +14,8 @@ import { CONNECT_HREF, ENGAGEMENT_NOTE, NOT_COUNTED, POSTS_FIRST, POST_FIGURES, 
  *   - Revenue and traction: "From X · audience" in its own band, followers and
  *     months, marked as never counted in MRR, a KPI or the ledger.
  *
- * It sits after From Facebook on both pages (`defs/grow.jsx`). Sync and Delete
+ * It sits after From Facebook on both: on Distribution's Channels tab
+ * (`distribution/ChannelSources.jsx`, D6106) and in `defs/grow.jsx`. Sync and Delete
  * are drawn only when the read allows them. Each action and Try again re-reads
  * the module with the page left standing (`keepParts`), so a failure here takes
  * nothing else down. The posts and months come from X; no post text is stored.

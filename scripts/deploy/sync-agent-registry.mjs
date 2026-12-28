@@ -26,6 +26,8 @@ import { checkFolder, readManifest } from '../check-agent-manifests.mjs';
 export const DEFAULT_SYNC_URL = 'https://axal.vc/api/internal/agent-registry/sync';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
+const LIMITS = ['runtime', 'tokens', 'parallel_tasks', 'child_agents', 'prs'];
+
 /** One manifest file's bytes → the sync entry. Only fields the manifest schema records; nothing is invented. */
 export function entryFor(text) {
   const { doc, error } = readManifest(text);
@@ -40,6 +42,8 @@ export function entryFor(text) {
     manifest_sha: createHash('sha256').update(text).digest('hex'),
     capabilities: [...(doc.capabilities ?? [])],
     models: [...(doc.models?.allowed ?? [])],
+    // D8913: `none` (nothing caps it) is null, so it is never mistaken for a zero.
+    limits: Object.fromEntries(LIMITS.map((k) => [k, Number.isSafeInteger(doc.limits?.[k]) ? doc.limits[k] : null])),
   };
 }
 

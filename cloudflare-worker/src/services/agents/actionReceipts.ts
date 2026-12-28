@@ -64,4 +64,3 @@ export async function policyRevision(parts: Record<string, unknown>): Promise<st
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical({ ...parts, v: ACTION_POLICY_VERSION })));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
 }
-

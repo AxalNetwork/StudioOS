@@ -233,6 +233,7 @@ export function evalRow(r) {
   return {
     role_key: r?.role_key,
     rated,
+    yield: evalYield(r),
     note: rated ? null : (r?.note || `Too few decisions to rate (${Number(r?.decided) || 0})`),
     accepted: pct(r?.acceptance), edited: pct(r?.edit), discarded: pct(r?.discard),
     median: unavailable(r?.median_decision_h) ? MEDIAN_UNAVAILABLE : hours(r?.median_decision_h),
@@ -243,6 +244,28 @@ export function evalRow(r) {
     refused: Array.isArray(r?.refused) ? r.refused.map((x) => ({ text: REFUSALS[x?.reason] || String(x?.reason || '').replace(/_/g, ' '), n: Number(x?.n) || 0 })) : [],
   };
 }
+/** D10410: why an edit size cannot be given, in words; never a number and never 0. */
+const EFFORT_WORDS = { no_edited_proposals: 'No edited proposals', payload_not_recorded: NOT_RECORDED, row_cap_reached: 'Not available: too many edits to read' };
+const many = (n, one, more = `${one}s`) => `${Number(n || 0).toLocaleString('en-US')} ${Number(n) === 1 ? one : more}`;
+/**
+ * D10410: the second line of a role's row. Each cell is `{ key, label, value, of }`: `value` is a percentage or words,
+ * `of` is what it is out of. Null when the Worker sent none of them.
+ */
+export function evalYield(r) {
+  const u = r?.accepted_unchanged; const y = r?.task_yield; const e = r?.editing_effort; const b = r?.reopened;
+  if (!u || !y || !e || !b) return null;
+  const extra = [Number(y.pending) ? `${Number(y.pending).toLocaleString('en-US')} still open` : null].filter(Boolean);
+  return [
+    { key: 'unchanged', label: 'Accepted unchanged', value: u.rate == null ? `Too few decisions to rate (${Number(u.n) || 0})` : pct(u.rate), of: u.rate == null ? '' : `of ${many(u.n, 'decision')}` },
+    { key: 'effort', label: 'Words changed per edit', value: e.available === true ? pct(e.median) : e.reason === 'too_few_decisions' ? `Too few decisions to rate (${Number(r?.decided) || 0})` : EFFORT_WORDS[e.reason] || NOT_RECORDED,
+      of: e.available === true ? `median of ${many(e.n, 'edit')}${Number(e.not_read) ? `, ${Number(e.not_read)} not recorded` : ''}` : '' },
+    { key: 'yield', label: 'Tasks accepted', value: y.rate == null ? `Too few finished tasks to rate (${Number(y.n) || 0})` : pct(y.rate), of: [y.rate == null ? null : `of ${many(y.n, 'finished task')}`, ...extra].filter(Boolean).join(', ') },
+    { key: 'reopened', label: 'Reopened', value: String(Number(b.count) || 0), of: `of ${many(b.n, 'task')}` },
+    ...(Number(r?.unlinked_proposals) ? [{ key: 'unlinked', label: 'Proposals with no task', value: String(Number(r.unlinked_proposals)), of: '' }] : []),
+  ];
+}
+/** D10410: what the second line counts, under the table. */
+export const YIELD_BASIS = 'Accepted unchanged is out of decided proposals. Tasks accepted is out of finished tasks, refused and failed ones included. The board is read live: a later decision or reopened task changes it.';
 /**
  * D10406: what the board read. Null when the Worker sent no coverage. `partial` when a population was cut, with
  * the sentence that says which figures are partial and why.

@@ -235,12 +235,14 @@ test('the four calls go to the Worker’s mounted routes, and both modules mount
   }
   const route = cycleRouteText();
   assert.match(route, /<GrowFromFacebook slug=\{slug\} part=\{data\?\.parts\?\.from_facebook\} loading=\{!data\}/, 'loading until the module read arrives');
-  for (const slug of ['distribution', 'revenue-and-traction']) {
+  for (const slug of ['revenue-and-traction']) {
     const t = route.indexOf(`fromTiktok('${slug}', data, ctx)`);
     const f = route.indexOf(`fromFacebook('${slug}', data, ctx)`);
     assert.ok(t >= 0 && f > t, `${slug}: From Facebook after From TikTok`);
   }
-  for (const slug of ['partner-network', 'team-expansion', 'durable-company-building', 'product-improvement']) {
+  // D6106 (#6106): Distribution's is on Channels, in DS2's order: From Mercury, From Facebook, From TikTok.
+  assert.match(readFileSync(new URL('../src/pages/cycles/distribution/ChannelSources.jsx', import.meta.url), 'utf8'), /GrowFromMercury\],[^]*'from_facebook', GrowFromFacebook\],[^]*GrowFromTiktok\]/);
+  for (const slug of ['distribution', 'partner-network', 'team-expansion', 'durable-company-building', 'product-improvement']) {
     assert.ok(!route.includes(`fromFacebook('${slug}'`), `${slug} holds no Facebook figure`);
   }
 });

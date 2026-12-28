@@ -6,6 +6,7 @@ import { cyclesWrite } from '../../../lib/api/cycles';
 import FormLightbox from '../FormLightbox';
 import Lightbox from '../../../ui/Lightbox';
 import { formFor, editFor } from '../forms';
+import ChannelSources from './ChannelSources.jsx';
 import { CHANNEL_COLUMNS, CHANNEL_DOORS, CHANNEL_PILLS, CONNECTION_PILLS, activityLabel, channelOptions, connectionAction, recorded } from './channelsModel';
 
 const BUTTON = 'rounded-lg border border-axal-hairline px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700';
@@ -38,7 +39,15 @@ export function ChannelConnectionCard({ connection, onAction }) {
   </article>;
 }
 
-export default function ChannelsTab({ projectId, refresh, onChanged, fillFor = () => null }) {
+/**
+ * D6106 (#6106): DS2's own blocks, then the parts of the old Overview body DS13 sends here. The two reads are separate,
+ * so either can wait or fail and the other still draws. `sources` is the page's Distribution module read.
+ */
+export default function ChannelsTab({ sources = null, ...props }) {
+  return <><ChannelsTable {...props} />{sources && <ChannelSources projectId={props.projectId} {...sources} />}</>;
+}
+
+function ChannelsTable({ projectId, refresh, onChanged, fillFor = () => null }) {
   const navigate = useNavigate();
   const [data, setData] = useState(null); const [status, setStatus] = useState('loading');
   const [retry, setRetry] = useState(0); const [editing, setEditing] = useState(null); const [confirm, setConfirm] = useState(null);

@@ -20,6 +20,7 @@
  * called "Source not recorded".
  */
 import { NOT_RECORDED, answerabilityOf, indexStateOf } from './researchStates.js';
+import { withheldWhy } from './roomLibraryModel.js';
 
 /** The Worker's limit on typed finding text. */
 export const FINDING_TEXT_LIMIT = 4000;
@@ -154,6 +155,8 @@ export function citationPanel(c) {
     answer: live ? answerabilityOf({ in_ask: c.in_ask }) : null,
     page: c?.page ?? null,
     passage: c?.passage || null,
+    // D10614: the Worker withheld the recorded passage, and why.
+    withheld: withheldWhy(c),
     inEvidence: Boolean(c?.in_evidence),
     openHref: live && c.document_uid ? `/research/library#document-${encodeURIComponent(c.document_uid)}` : null,
     // D7817: an attached source's frozen link and retrieval date.
@@ -161,7 +164,7 @@ export function citationPanel(c) {
     retrievedAt: fromAttachment ? (c.retrieved_at || null) : null,
     note: c?.availability === 'attachment_removed'
       ? 'The analysis copy this source came from was detached from the project. The link, title and retrieval date recorded with this finding remain.'
-      : c?.availability === 'removed'
+      : c?.availability === 'removed' && !withheldWhy(c)
       ? 'This document is no longer in your Library, so only the passage recorded with this finding remains.'
       : c?.availability === 'not_recorded'
         ? 'This citation was recorded before Ask kept the document it came from, so its source cannot be opened.'
@@ -196,6 +199,7 @@ export function findingDraftBody(draft) {
 export const FINDING_ERRORS = {
   project_archived: 'This project is archived, so its findings cannot change until you restore it.',
   citation_not_in_project: 'That source is not in this project’s evidence any more.',
+  source_unreadable: 'We could not check whether you can still read that source. Nothing was saved. Try again.',
   passage_required: 'A source fact needs the passage it stands on.',
   text_unchanged: 'The edit is the same as Eadwyn’s words. Use Accept instead.',
   nothing_to_interpret: 'That Ask answer has no words to decide on.',

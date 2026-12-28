@@ -72,7 +72,8 @@ function PassageBody({ c }) {
       </dl>
       {p.passage ? (
         <blockquote className="border-l-2 border-violet-500 pl-3 text-[13px] leading-relaxed text-axal-ink dark:border-violet-400 dark:text-gray-200" data-testid="citation-panel-passage">{p.passage}</blockquote>
-      ) : <p className={MUTED} data-testid="citation-panel-no-passage">No passage was recorded with this citation; it names the document only.</p>}
+      ) : p.withheld ? <p className={MUTED} data-testid="citation-panel-withheld">Passage withheld. {p.withheld}</p>
+        : <p className={MUTED} data-testid="citation-panel-no-passage">No passage was recorded with this citation; it names the document only.</p>}
       {p.note ? <p className={MUTED} data-testid="citation-panel-note">{p.note}</p> : null}
       {p.availability.label === 'Available' && !p.inEvidence ? <p className={MUTED}>This document is not in the project’s evidence.</p> : null}
       {p.openHref ? <Link to={p.openHref} className={`${SECONDARY} self-start`} data-testid="citation-panel-open">Open in Library →</Link> : null}

@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { d1Over } from './_d1_sqlite.mjs';
 import { readFileSync } from 'node:fs';
 import { MAX_BLOCKS, MAX_BLOCK_CHARS, MAX_MD_CHARS, extractionFrom } from '../src/services/deckExtract.ts';
 import { cutCoverageNote, embedAndUpsertById } from '../src/services/vectorize.ts';
@@ -84,30 +85,18 @@ test('empty conversion stays empty, with no coverage claim', () => {
 // ---------- the Research library -------------------------------------------------------------------------------
 
 const MIGRATION = readFileSync(new URL('../sql/migrations/213_research_library.sql', import.meta.url), 'utf8');
+const VERSIONS = readFileSync(new URL('../sql/migrations/202612230359_10614_research_document_versions.sql', import.meta.url), 'utf8');
 const coerce = (a: any[]) => a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));
 
 function libraryEnv(body: string) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, role TEXT);`);
   db.exec(MIGRATION);
+  db.exec(VERSIONS);
   db.exec(`INSERT INTO users (id, email, role) VALUES (1, 'a@example.test', 'advisor')`);
   const upserted: any[] = [];
   const env: any = {
-    DB: {
-      prepare(sql: string) {
-        const st = () => db.prepare(sql);
-        return {
-          bind: (...args: any[]) => ({
-            all: async () => ({ results: st().all(...coerce(args)) }),
-            first: async () => st().get(...coerce(args)) ?? null,
-            run: async () => ({ meta: st().run(...coerce(args)) }),
-          }),
-          all: async () => ({ results: st().all() }),
-          first: async () => st().get() ?? null,
-          run: async () => ({ meta: st().run() }),
-        };
-      },
-    },
+    DB: d1Over(db),
     FILES: { get: async () => ({ arrayBuffer: async () => new TextEncoder().encode(body).buffer }) },
     VECTORIZE: { upsert: async (vs: any[]) => { upserted.push(...vs); }, deleteByIds: async () => {}, query: async () => ({ matches: [] }) },
     AI: { run: async () => ({ data: [Array.from({ length: 768 }, () => 0.02)] }) },

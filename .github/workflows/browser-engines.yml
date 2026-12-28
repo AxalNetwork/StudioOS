@@ -1,0 +1,63 @@
+name: Browser engines (Firefox and WebKit)
+
+# D10248 (#10248): sign-in, the four sign-up lanes, recovery and one dashboard
+# in Playwright's Firefox and WebKit, against the built SPA and the synthetic
+# local Worker of frontend/tests/e2e/_helpers.js. Desktop engine emulation on
+# Linux: not Safari, not a phone. No secret, no deployment, no email.
+#
+# Owner answer C on #10248: pushes to main, daily and by hand. Never on a pull
+# request or in the merge queue, so it is not a required check and holds no PR.
+#
+# The engines come from `playwright install`, pinned by frontend/package-lock.json
+# (each Playwright drives only the Firefox and WebKit it was built for). The
+# v1.56.1 image the Chromium jobs run in holds older builds this runner refuses.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/browser-engines.yml'
+  schedule:
+    - cron: '53 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The newest main commit is the one worth testing: a newer push replaces an older run.
+concurrency:
+  group: browser-engines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engines:
+    name: sign-in in Firefox and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '22'
+      - name: Install root deps
+        run: npm ci
+      - name: Install worker deps
+        working-directory: cloudflare-worker
+        run: npm ci
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+      - name: Build the SPA
+        run: npm run build
+      - name: Install Firefox and WebKit
+        working-directory: frontend
+        run: npx --no-install playwright install --with-deps firefox webkit
+      - name: Both engines exist, and their versions
+        working-directory: frontend
+        run: node tests/engines/versions.mjs
+      - name: Sign-in, sign-up, recovery and the dashboard in both engines
+        working-directory: frontend
+        run: npx --no-install playwright test -c tests/engines/playwright.config.mjs

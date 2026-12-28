@@ -6,7 +6,8 @@
 //
 //   node scripts/ci/agent-provenance.mjs --base origin/main --head HEAD [--branch <name>]
 //        [--out provenance.json] [--source base|pr] [--pr-merges <file>] [--linked-tasks <file>]
-//   node scripts/ci/agent-provenance.mjs --shadow --candidate <sha> [--previous <sha>] [--summary <file>]
+//   node scripts/ci/agent-provenance.mjs --shadow --candidate <sha> [--previous <sha> | --baseline served]
+//        [--summary <file>] [--inventory <file.json>]
 //   node scripts/ci/agent-provenance.mjs --bind --base <sha> --head <sha> --candidate <sha>
 //
 // --bind (D8692, #8692) is the merge queue's proof that the pull request head it is about to check
@@ -16,6 +17,9 @@
 // --shadow (D8517, #8517) is the production release's report: for each pull request merged between
 // the last production deploy and the candidate, its slot, its task and whether this check passes on
 // its head. It never fails: it always exits 0, and what it cannot read it prints as such.
+// D10490 (#10490): `--baseline served` starts the range at the commit production serves, read from
+// both hosts and held to the last commit the deploy workflow published. The report counts every
+// change, names every migration file the range adds, and --inventory writes all of it as JSON.
 //
 // With --branch, a branch outside `agent/**` is skipped (verdict `skipped`, exit 0). Without
 // it, the range is always checked, which is how an agent checks its own commits locally.
@@ -26,7 +30,8 @@
 // Exit 0 on pass or skip, 1 on fail, 2 on a usage or git error.
 //
 // The file is self-contained (node: built-ins only) because the workflow runs the copy on
-// the pull request's base commit, so a branch cannot edit the check that judges it.
+// the pull request's base commit, so a branch cannot edit the check that judges it. Only
+// `--baseline served` loads anything else, when it runs, from the checkout the release job uses.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -266,7 +271,7 @@ export function report(doc) {
 
 // ---- D8517 (#8517): the shadow report the production admission prints -------------------------
 
-/** The most merged changes one report reads; a longer range is reported as cut short. */
+/** The most merged changes the summary table lists. Totals and the inventory cover the whole range. */
 export const SHADOW_MAX_CHANGES = 100;
 const PR_SUBJECT = /\(#([1-9][0-9]{0,6})\)\s*$|^Merge pull request #([1-9][0-9]{0,6}) /;
 const IDENTITY_KEYS = [...Object.keys(TRAILERS), LEGACY_SESSION];
@@ -295,11 +300,12 @@ export function classifyPr({ number, commits }) {
  * whose pull request cannot be read, or that names none (a direct push), is printed as such.
  * `resolvePr(number, sha)` returns the pull request head's commits; it may throw.
  */
-export function shadowRows({ changes, resolvePr }) {
+export function shadowRows({ changes, resolvePr, expired = () => false }) {
   return changes.map(({ sha, subject }) => {
     const m = PR_SUBJECT.exec(subject);
     const number = m ? Number(m[1] ?? m[2]) : null;
     if (number === null) return { pr: null, sha, status: 'no-pr', slot: null, task: null, forms: [], commits: 0, problems: ['no pull request number in the subject'] };
+    if (expired()) return { sha, pr: number, status: 'unavailable', slot: null, task: null, forms: [], commits: 0, problems: ['not read within the time limit'] };
     try {
       return { sha, ...classifyPr({ number, commits: resolvePr(number, sha) }) };
     } catch (e) {
@@ -311,19 +317,33 @@ export function shadowRows({ changes, resolvePr }) {
 
 const cell = (v) => String(v ?? '').replace(/[^\x20-\x7e]/g, '?').replace(/[|`<>]/g, '?').slice(0, 120) || '-';
 
-/** The job-summary section: a header line, one table row per change, and the totals. */
-export function renderShadow({ candidate, previous, rows, note = null, truncated = false }) {
+/** How many of `rows` have each verdict. `unavailable` includes a change that names no pull request. */
+export function shadowTotals(rows) {
+  const count = (s) => rows.filter((r) => r.status === s).length;
+  return { pass: count('pass'), fail: count('fail'), human: count('human'), unavailable: count('unavailable') + count('no-pr') };
+}
+
+/**
+ * The job-summary section: a header line, how many changes the range holds, a table of the newest
+ * SHADOW_MAX_CHANGES (oldest first), the totals over all of `rows`, and every migration file.
+ * `baseline` is `--baseline served`'s answer; without it, `previous` is the previous deploy as given.
+ */
+export function renderShadow({ candidate, previous, rows, note = null, baseline = null, migrations = null }) {
+  const from = baseline
+    ? `production serves ${baseline.sha ? `\`${cell(baseline.sha).slice(0, 12)}\`` : `unknown (${cell(baseline.reason)})`}`
+    : `previous production deploy ${previous ? `\`${cell(previous).slice(0, 12)}\`` : 'not found'}`;
   const lines = ['### Agent provenance (shadow mode)', '',
-    `Candidate \`${cell(candidate).slice(0, 12)}\`, previous production deploy ${previous ? `\`${cell(previous).slice(0, 12)}\`` : 'not found'}. ` +
-    'Shadow mode: this report never fails the release.'];
+    `Candidate \`${cell(candidate).slice(0, 12)}\`, ${from}. Shadow mode: this report never fails the release.`];
   if (note) lines.push('', cell(note));
-  if (truncated) lines.push('', `Only the newest ${SHADOW_MAX_CHANGES} changes are listed.`);
+  const listed = rows.slice(-SHADOW_MAX_CHANGES);
+  if (previous) lines.push('', `${rows.length} changes in the range: ${listed.length} listed, ${rows.length - listed.length} not shown.`);
   lines.push('', '| PR | Slot | Task | Provenance | Session trailer | Detail |', '| --- | --- | --- | --- | --- | --- |');
-  for (const r of rows) {
+  for (const r of listed) {
     lines.push(`| ${r.pr === null ? cell(r.sha).slice(0, 12) : `#${r.pr}`} | ${cell(r.slot)} | ${cell(r.task)} | ${r.status} | ${cell(r.forms.join(', '))} | ${cell(r.problems.slice(0, 2).join('; '))} |`);
   }
-  const count = (s) => rows.filter((r) => r.status === s).length;
-  lines.push('', `pass ${count('pass')}, fail ${count('fail')}, human ${count('human')}, unavailable ${count('unavailable') + count('no-pr')}.`);
+  const t = shadowTotals(rows);
+  lines.push('', `pass ${t.pass}, fail ${t.fail}, human ${t.human}, unavailable ${t.unavailable}.`);
+  if (migrations) lines.push('', `Migration files added: ${migrations.length}.`, ...migrations.map((file) => `- ${cell(file)}`));
   return lines.join('\n');
 }
 
@@ -338,35 +358,174 @@ export function gitResolvePr({ cwd = process.cwd(), fetchRef = (n) => execFileSy
   };
 }
 
+// D10490: the release step has five minutes, so pull request heads are fetched together and reading stops in time.
+const PULL_REFS = 'refs/agent-provenance/pull';
+const FETCH_BATCH = 40;
+const SHADOW_READ_MS = 200_000;
+
+/** A `fetchRef` for gitResolvePr over heads fetched in batches; a head no batch brought is fetched alone. */
+export function batchedFetch(numbers, { cwd = process.cwd(), remote = 'origin', head = (n) => `refs/pull/${n}/head` } = {}) {
+  const git = (...a) => execFileSync('git', a, { cwd, stdio: 'ignore', timeout: 60_000 });
+  const have = new Set();
+  for (let i = 0; i < numbers.length; i += FETCH_BATCH) {
+    const batch = numbers.slice(i, i + FETCH_BATCH);
+    // One missing head fails its whole batch, whose members then go one by one.
+    try { git('fetch', '--no-tags', '--quiet', remote, ...batch.map((n) => `+${head(n)}:${PULL_REFS}/${n}`)); batch.forEach((n) => have.add(n)); } catch { /* one by one */ }
+  }
+  return (n) => (have.has(n) ? git('fetch', '--no-tags', '--quiet', '.', `${PULL_REFS}/${n}`) : git('fetch', '--no-tags', '--quiet', remote, head(n)));
+}
+
+/** The files a range adds under the D1 migrations folder, by name, with no cap. */
+export function addedMigrations(previous, candidate, { cwd = process.cwd() } = {}) {
+  return execFileSync('git', ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', previous, candidate, '--', 'cloudflare-worker/sql/migrations/'],
+    { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean).sort();
+}
+
 /** The shadow report for a range. Never throws, and always returns the exit status 0. */
-export function shadowMain(argv, { cwd = process.cwd(), log = console.log, resolvePr = null, summaryFile = process.env.GITHUB_STEP_SUMMARY } = {}) {
+export function shadowMain(argv, { cwd = process.cwd(), log = console.log, resolvePr = null, summaryFile = process.env.GITHUB_STEP_SUMMARY, baseline = null } = {}) {
   try {
     const opts = {};
     for (let i = 0; i < argv.length; i += 2) {
       const key = argv[i];
-      if (!['--shadow', '--candidate', '--previous', '--summary'].includes(key)) throw new Error(`unknown argument ${shown(key)}`);
+      if (!['--shadow', '--candidate', '--previous', '--summary', '--inventory'].includes(key)) throw new Error(`unknown argument ${shown(key)}`);
       if (key === '--shadow') { i -= 1; continue; }
       opts[key.slice(2)] = argv[i + 1] ?? '';
     }
     const candidate = opts.candidate ?? '';
-    const previous = opts.previous ?? '';
+    const previous = baseline ? baseline.sha ?? '' : opts.previous ?? '';
     if (!REV.test(candidate)) throw new Error('--candidate takes a sha');
     if (previous && !REV.test(previous)) throw new Error('--previous takes a sha');
     const git = (...a) => execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const range = previous ? `${previous}..${candidate}` : candidate;
-    const listing = git('rev-list', '--first-parent', `--max-count=${previous ? SHADOW_MAX_CHANGES + 1 : 1}`, range, '--').split('\n').filter(Boolean);
-    const truncated = listing.length > SHADOW_MAX_CHANGES;
-    const note = previous ? null : 'No earlier successful production deploy was found, so only the candidate commit is reported.';
-    const changes = listing.slice(0, SHADOW_MAX_CHANGES).reverse().map((sha) => ({ sha, subject: git('log', '-1', '--format=%s', sha).trim() }));
-    const rows = shadowRows({ changes, resolvePr: resolvePr ?? gitResolvePr({ cwd }) });
-    const text = renderShadow({ candidate, previous, rows, note, truncated });
+    const changes = (previous
+      ? git('log', '--first-parent', '--reverse', '--format=%H %s', `${previous}..${candidate}`, '--')
+      : git('log', '-1', '--format=%H %s', candidate, '--')).split('\n').filter(Boolean)
+      .map((line) => ({ sha: line.slice(0, line.indexOf(' ')), subject: line.slice(line.indexOf(' ') + 1).trim() }));
+    const note = previous ? null : baseline
+      ? 'The baseline is unknown, so only the candidate commit is reported.'
+      : 'No earlier successful production deploy was found, so only the candidate commit is reported.';
+    const started = Date.now();
+    const numbers = changes.map(({ subject }) => PR_SUBJECT.exec(subject)).filter(Boolean).map((m) => Number(m[1] ?? m[2]));
+    const rows = shadowRows({ changes, resolvePr: resolvePr ?? gitResolvePr({ cwd, fetchRef: batchedFetch([...new Set(numbers)], { cwd }) }),
+      expired: () => Date.now() - started > SHADOW_READ_MS });
+    const migrations = previous ? addedMigrations(previous, candidate, { cwd }) : null;
+    const text = renderShadow({ candidate, previous, rows, note, baseline, migrations });
     log(text);
     if (opts.summary || summaryFile) appendFileSync(opts.summary || summaryFile, `${text}\n`);
+    if (opts.inventory) {
+      const listed = Math.min(rows.length, SHADOW_MAX_CHANGES);
+      writeFileSync(opts.inventory, `${JSON.stringify({ candidate, baseline: baseline ?? { state: previous ? 'given' : 'unknown', sha: previous || null, reason: null },
+        counts: { changes: rows.length, listed, omitted: rows.length - listed }, totals: shadowTotals(rows), changes: rows, migrations }, null, 2)}\n`);
+    }
   } catch (e) {
     // Shadow mode: an unreadable range is a line in the log, never a failed release.
     log(`agent-provenance: shadow report unavailable (${shown(String(e.message).split('\n')[0])})`);
   }
   return 0;
+}
+
+// ---- D10490 (#10490): the commit production serves, as the start of the range ------------------
+
+export const PRODUCTION_HOSTS = Object.freeze(['axal.vc', 'app.axal.vc']);
+const DEPLOY_RUNS = '/actions/workflows/cloudflare-worker-deploy.yml/runs?branch=main&per_page=100';
+/**
+ * How far back the last publish is looked for. Every push to main starts a run, so days without a publish leave more
+ * than a hundred newer ones (111 on 2026-12-25). Pages of 100, jobs read a few at a time, and a time limit.
+ */
+export const MAX_RUN_PAGES = 5;
+const JOB_READS_AT_ONCE = 10;
+const BASELINE_READ_MS = 60_000;
+
+/**
+ * Where the range starts: `{ state: 'served', sha }`, or `{ state: 'unknown', sha: null, reason }`.
+ * Both hosts must answer the same commit, it must be the candidate's ancestor, and it must be the
+ * last commit the deploy workflow published by the release record's own rule (D10489). Any doubt is
+ * `unknown`, never a guess. `readVersion(host)` gives `{ status, body }` and `get(path)` parsed JSON
+ * under the repository; either may throw.
+ */
+export async function servedBaseline({ candidate, readVersion, get, cwd = process.cwd() }) {
+  const unknown = (reason) => ({ state: 'unknown', sha: null, reason });
+  try {
+    const [{ versionVerdict }, { lastPublished }] = await Promise.all([import('../lib/deployProvenance.mjs'), import('../lib/releaseRecord.mjs')]);
+    const served = [];
+    for (const host of PRODUCTION_HOSTS) {
+      let sha = null;
+      try { const { status, body } = await readVersion(host); sha = versionVerdict(status, body).sha ?? null; } catch { /* unreadable */ }
+      if (!FULL_SHA.test(sha ?? '')) return unknown(`${host} did not say which commit it serves`);
+      served.push(sha);
+    }
+    if (new Set(served).size !== 1) return unknown(`the hosts serve different commits: ${served.map((sha) => sha.slice(0, 12)).join(' and ')}`);
+    const [sha] = served;
+    const ancestry = spawnSync('git', ['merge-base', '--is-ancestor', sha, candidate], { cwd, stdio: 'ignore' });
+    if (ancestry.status !== 0) return unknown(`the served commit ${sha.slice(0, 12)} is not an ancestor of the candidate`);
+    // Read jobs from the newest run back, until the resolver has its answer.
+    const started = Date.now();
+    const runs = [], jobsByRun = {};
+    const readJobs = async (run) => {
+      try {
+        const body = await get(`/actions/runs/${run.id}/jobs?filter=all&per_page=100`);
+        if (Array.isArray(body?.jobs) && body.total_count === body.jobs.length) jobsByRun[run.id] = body.jobs;
+      } catch { /* unreadable */ }
+    };
+    let last = { state: 'unreadable' };
+    for (let page = 1; page <= MAX_RUN_PAGES; page += 1) {
+      let rows = null;
+      try { rows = (await get(`${DEPLOY_RUNS}${page > 1 ? `&page=${page}` : ''}`))?.workflow_runs; } catch { /* unreadable */ }
+      if (!Array.isArray(rows)) return unknown('the deploy runs could not be read');
+      runs.push(...rows);
+      const queue = rows.filter((run) => !(run.id in jobsByRun)).sort((x, y) => Date.parse(y?.created_at) - Date.parse(x?.created_at));
+      for (let i = 0; i < queue.length; i += JOB_READS_AT_ONCE) {
+        if (Date.now() - started > BASELINE_READ_MS) return unknown('the last published run was not found within the time limit');
+        await Promise.all(queue.slice(i, i + JOB_READS_AT_ONCE).map(readJobs));
+        last = lastPublished({ runs, jobsByRun });
+        if (last.state === 'found' || queue.slice(i, i + JOB_READS_AT_ONCE).some((run) => !(run.id in jobsByRun))) break;
+      }
+      if (last.state !== 'none' || rows.length < 100) break;
+    }
+    if (last.state !== 'found') return unknown(last.state === 'none' ? 'no recent deploy run published' : 'the last published run could not be read');
+    if (last.sha !== sha) return unknown(`production serves ${sha.slice(0, 12)}, but the last published run is ${String(last.sha).slice(0, 12)}`);
+    return { state: 'served', sha, reason: null };
+  } catch (e) {
+    return unknown(`the baseline could not be read (${shown(String(e?.message).split('\n')[0])})`);
+  }
+}
+
+/** The two reads servedBaseline makes, over the network: the version route and the Actions API. */
+export function liveReads({ env = process.env, fetchImpl = fetch } = {}) {
+  return {
+    async readVersion(host) {
+      const [{ VERSION_PATH }, { VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT }] =
+        await Promise.all([import('../lib/deployProvenance.mjs'), import('../verify-production-candidate.mjs')]);
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const response = await fetchImpl(`https://${host}${VERSION_PATH}`, { signal: AbortSignal.timeout(10_000), headers: { 'User-Agent': VERSION_READ_USER_AGENT } });
+          if (response.status === 200 || attempt >= VERSION_READ_ATTEMPTS) return { status: response.status, body: await response.text() };
+        } catch (e) {
+          if (attempt >= VERSION_READ_ATTEMPTS) throw e;
+        }
+        await new Promise((done) => { setTimeout(done, VERSION_READ_RETRY_MS); });
+      }
+    },
+    async get(path) {
+      const response = await fetchImpl(`https://api.github.com/repos/${env.REPO || env.GITHUB_REPOSITORY}${path}`, { redirect: 'error', signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: `Bearer ${env.GH_TOKEN || env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } });
+      if (!response.ok) throw new Error(`GitHub GET failed (${response.status})`);
+      return response.json();
+    },
+  };
+}
+
+/** `--shadow` as the CLI runs it: `--baseline served` is resolved first. Never throws, always 0. */
+export async function shadowRelease(argv, { reads = null, ...options } = {}) {
+  const at = argv.indexOf('--baseline');
+  if (at < 0) return shadowMain(argv, options);
+  const rest = [...argv.slice(0, at), ...argv.slice(at + 2)];
+  if (argv[at + 1] !== 'served' || rest.includes('--previous')) {
+    (options.log ?? console.log)('agent-provenance: shadow report unavailable ("--baseline takes `served`, without --previous")');
+    return 0;
+  }
+  const candidate = rest[rest.indexOf('--candidate') + 1] ?? '';
+  const baseline = await servedBaseline({ candidate, cwd: options.cwd, ...(reads ?? liveReads()) });
+  return shadowMain(rest, { ...options, baseline });
 }
 
 // ---- D8692 (#8692): a merge-queue range is bound to the candidate it reports on ----------------
@@ -493,5 +652,5 @@ export function main(argv, { cwd = process.cwd(), log = console.log } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const argv = process.argv.slice(2);
-  process.exitCode = argv[0] === '--shadow' ? shadowMain(argv) : argv[0] === '--bind' ? bindMain(argv) : main(argv);
+  process.exitCode = argv[0] === '--shadow' ? await shadowRelease(argv) : argv[0] === '--bind' ? bindMain(argv) : main(argv);
 }

@@ -28,7 +28,7 @@ export const REPORT_PARTS = Object.freeze([
 /** The Worker's withheld reason codes, in words. An unknown code is shown as the code itself, never dropped. */
 const WITHHELD_WORDS = Object.freeze({
   venture_gone: 'the linked venture was deleted',
-  venture_not_readable: 'you can no longer read the linked venture',
+  venture_not_readable: 'you cannot read this part of the linked venture',
 });
 export const withheldReason = (code) => (code ? WITHHELD_WORDS[code] ?? String(code).replace(/_/g, ' ') : 'no reason given');
 

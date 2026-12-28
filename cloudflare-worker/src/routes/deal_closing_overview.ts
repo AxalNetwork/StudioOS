@@ -25,6 +25,7 @@ import type { RouteMount } from '../util/routeRegistry';
 import deals, { closingChecklistForDeal } from './deals';
 import { openConditionsOnDeal } from './ic';
 import { dealAudiences, readableWorkspaceDealIds } from '../services/dealAccess';
+import { termsWithheldFrom } from '../services/dealDiscovery';
 import { hiddenDealIds } from '../services/dealPreparation';
 import { esignEnvelopeScope } from '../services/tenancyScope';
 import { listClosings, readClosing } from '../services/closings';
@@ -152,6 +153,7 @@ async function closingPart(env: Env, user: User, closings: any[], dealId: number
 r.get('/closing-overview', async (c) => {
   const user = await requireAuth(c);
   // The deal record is the list itself: without it there are no rows to draw, so it alone fails the read.
+  let withheld: Set<number>;
   let rows: Array<{ id: number; project_id: number; name: string | null; founder_id: number | null; currency: string | null; capital_committed: number }>;
   try {
     const funded = await c.env.DB.prepare(
@@ -165,6 +167,8 @@ r.get('/closing-overview', async (c) => {
     const readable = await readableWorkspaceDealIds(c.env, user, all.map((d: any) => Number(d.id)));
     const hidden = await hiddenDealIds(c.env, 'transactional');
     rows = all.filter((d: any) => readable.has(Number(d.id)) && !hidden.has(Number(d.id)));
+    // D5458 part 7: the round's confirmed total waits for the venture's NDA; a check that fails is never the total.
+    withheld = await termsWithheldFrom(c.env, user, rows);
   } catch (e) {
     console.error('[deal_closing_overview] the deal record could not be read:', (e as Error)?.name);
     return c.json({ error: 'closing_overview_unreadable', message: 'The deals at closing could not be read. Try again.' }, 503);
@@ -194,7 +198,7 @@ r.get('/closing-overview', async (c) => {
       project_id: d.project_id,
       name: d.name,
       currency: d.currency ?? null,
-      capital_committed: Number(d.capital_committed) || 0,
+      ...(withheld.has(id) ? { capital_committed: null, nda_required: true } : { capital_committed: Number(d.capital_committed) || 0 }),
       checklist: await part(OVERVIEW_REASONS.checklistUnreadable, async () => checklistPart(await closingChecklistForDeal(c.env, id))),
       envelopes: envelopes ? envelopesPart(envelopes.get(id) || []) : unreadable(OVERVIEW_REASONS.envelopesUnreadable),
       conditions: await part(OVERVIEW_REASONS.conditionsUnreadable, async () => {

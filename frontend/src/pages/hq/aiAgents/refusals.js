@@ -112,6 +112,10 @@ export const POLICY_REFUSALS = {
   // D8070: the capability matrix.
   capability_ungrantable: 'That capability is done by a person. No agent can be granted it.',
   capability_unknown: 'Name capabilities from the catalogue, such as research.read or research.*.',
+  // D8913: the agent was deployed from the registry, so it stays within its manifest.
+  beyond_manifest: (d) => (d?.capability ? `This agent was deployed from the registry. Its manifest does not allow ${d.capability}.`
+    : Number.isFinite(d?.limit) ? `This agent was deployed from the registry. Its manifest allows at most ${d.limit} pull requests a day.`
+      : 'This agent was deployed from the registry. That is more than its manifest allows.'),
   capability_not_offered: 'The platform does not offer that capability to agents this month. Change the ceiling first.',
   capability_unreadable: 'The capability policy could not be read. Nothing was changed; try again.',
   agent_not_found: 'That agent is not on the roster any more.',
