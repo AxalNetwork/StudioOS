@@ -66,6 +66,8 @@ export const AI_SURFACE = {
   growDistribution: '/grow/distribution',
   /** D8827: Team › Skills › Compare with Axal — Eadwyn's version summary and per-conflict proposals (`POST /api/teams/skills/:uid/proposals`). It writes nothing. */
   teamSkillCompare: '/account/companies/settings/team/skills',
+  /** D4537 part 6: HQ › AI agents › Skills library › a skill — Eadwyn's restore proposals (`POST /api/admin/ai-agents/skills/:uid/restore/proposals`). It writes nothing. */
+  hqSkillRestore: '/hq/ai-agents/skills',
   /** D9570: Team › Settings and People and agents — Eadwyn's capacity and recruit proposals (`/api/capacity-proposals/team/*`, `/recruits/*`). They write no setting. */
   teamCapacity: '/account/companies/settings/team',
   /** D9570: HQ › AI agents › Operations › Policies — Eadwyn's elastic-ceiling proposal (`/api/capacity-proposals/hq/*`). It writes no policy. */
@@ -86,6 +88,8 @@ export const AI_SURFACE = {
   growPartnerNetwork: '/grow/partner-network',
   /** Partner · Pipeline · Leads — the firm's press ranks its open leads against its audience fit (`POST /api/partner/pipeline/leads/rank`), #3938 IN10. */
   partnerLeads: '/pipeline/leads',
+  /** Partner · Pipeline · Negotiations — Eadwyn's suggested lane limits (`POST /api/partner/pipeline/limit-drafts/run`), #9817. It writes no limit. */
+  partnerNegotiations: '/pipeline/negotiations',
   /** Spin-Out Lab · Co-founder match — the founder's press ranks the browse cards against what they look for (`POST /api/cofounder/browse/rank`), #3938 NE1. */
   cofounderMatch: '/spinout-lab/cofounder-match',
   /** Build · Team › Advisors — the founder's press ranks the matched advisors against a need (`POST /api/advisors/match/rank`), #3938 NE1. */

@@ -17,6 +17,7 @@ page belongs in that page instead.
 | `useInactivityTimeout.js` | Session idle handling. |
 | `useEscapeClose.js` | Escape-to-close for drawers and modals. |
 | `useFocusRequest.js` | Focus the app moves for the person. `useFocusRequest` focuses once on request (#9912, the register role step). `useArrivalFocus` (#10245, D10245) puts focus on a public page's `<h1>` or first field on arrival — a full load or an in-app link — without scrolling and never out of a field being typed in; `SitePage`, the landing page and `/register` use it. |
+| `useFundStanding.js` | #8683 (D8683): the member's standing in the investor's two fund rows, read once per member and company and shared by the sidebar and the pages the rows open. `refreshFundStanding` reads again. |
 | `useScrollToHash.js` | Scrolls to the section a URL hash names once it has rendered (D571: the Practice zones' redirected sections). |
 | `useCookieChoiceSettled.js` | #9201 — true once a cookie choice is stored and the cookie banner or dialog is closed (`isChoiceSettled()` in `../lib/cookieConsent.js`). The product tour waits on it so it never covers the chooser. |
 | `useForcedLightTheme.js` | Opts a surface out of dark mode (print and PDF views). |

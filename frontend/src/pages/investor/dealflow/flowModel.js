@@ -171,6 +171,8 @@ export function flowRows(scope, { flow, deals }) {
     roundStatus: f?.round_status || d?.status || null,
     round: roundWord(f?.round_status || d?.status),
     ask: f ? num(f.ask) : roundAsk(d),
+    // D5458 part 7: the ask waits for the venture's NDA; it is not a round with none recorded.
+    askHeld: (f ?? d)?.nda_required === true,
     currency: d?.currency || null,
     instrument: d?.instrument || null,
     inFlow: !!f,
@@ -603,7 +605,7 @@ function cellText(id, r) {
     case 'round': return r.round || 'Not recorded';
     case 'ask': {
       const m = csvMoney(r.ask, r.currency);
-      return m ? `${m}${r.instrument ? ` · ${r.instrument}` : ''}` : 'Ask not recorded';
+      return m ? `${m}${r.instrument ? ` · ${r.instrument}` : ''}` : r.askHeld ? 'Ask after the NDA' : 'Ask not recorded';
     }
     case 'scorecard': return scorecardWord(r.scores);
     case 'fit': return fitWord(r.fit);

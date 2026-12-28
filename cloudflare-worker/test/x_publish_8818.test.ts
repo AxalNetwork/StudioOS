@@ -17,12 +17,17 @@
  *  5. After the request: X's refusal (401, 403, 429 with its wait) is
  *     `failed`; a 5xx, no answer or no post id is `unknown`, never re-sent.
  *  6. Retract deletes the post at X, once; the target row and the record agree.
+ *  7. Held back from #10213 (D8818-p2): a draft changed after its preview posts nothing; the privacy check blocks a
+ *     founder and has no override; retract reads the grant as it is now and only takes a post id; a timeout is
+ *     `unknown` and a 429 keeps X's wait; only the provider imports `services/x/publish.ts`; the daily cap is the
+ *     only limit on posts, and no post touches the monthly X read budget.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/x_publish_8818.test.ts
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
@@ -31,9 +36,9 @@ import publishRoutes from '../src/routes/publish.ts';
 import '../src/integrations/providers/x.ts';
 import { encryptCredentials } from '../src/integrations/secrets.ts';
 import { getProviderImpl, CONNECTOR_METADATA, PUBLISHERS } from '../src/integrations/registry.ts';
-import { publishTarget } from '../src/integrations/publishTargets.ts';
+import { PUBLISH_DAILY_CAP, publishTarget } from '../src/integrations/publishTargets.ts';
 import { PUBLISH_MODULES } from '../src/integrations/publishSources.ts';
-import { X_AUDIENCE, X_PROBLEMS, X_TEXT_LIMIT, previewPost, publishPost } from '../src/services/x/publish.ts';
+import { X_AUDIENCE, X_PROBLEMS, X_TEXT_LIMIT, previewPost, publishPost, retractPost } from '../src/services/x/publish.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 test.after(() => removeMigratedDatabases());
@@ -51,7 +56,7 @@ const app = new Hono<any>();
 app.route('/api/publish', publishRoutes);
 app.onError((err, c) => c.json({ error: err.message }, (AUTH_ERROR_STATUSES[err.message] || 500) as any));
 
-type Mode = 'accept' | 'unauthorized' | 'duplicate' | 'rate_limited' | 'server_error' | 'network' | 'no_id';
+type Mode = 'accept' | 'unauthorized' | 'duplicate' | 'rate_limited' | 'server_error' | 'network' | 'timeout' | 'no_id';
 
 /** The fake X API: records every request; `mode` answers the post as X would refuse or fail it. */
 function xApi() {
@@ -64,6 +69,7 @@ function xApi() {
     if (method === 'POST' && url.pathname === '/2/tweets') {
       s.posts.push({ auth: (init.headers as any)?.authorization, body: JSON.parse(String(init.body)) });
       if (s.mode === 'network') throw new TypeError('fetch failed');
+      if (s.mode === 'timeout') throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
       if (s.mode === 'unauthorized') return new Response('{}', { status: 401 });
       if (s.mode === 'duplicate') return new Response(JSON.stringify({ detail: 'You are not allowed to create a Tweet with duplicate content.' }), { status: 403 });
       if (s.mode === 'rate_limited') return new Response('{}', { status: 429, headers: { 'retry-after': '120' } });
@@ -232,13 +238,14 @@ test('4. refused before any request: publishing not granted, a tampered envelope
 test('5. after the request: a refusal or a 429 is failed; a 5xx, no answer or no post id is unknown and never re-sent', async () => {
   for (const [mode, status, code] of [
     ['unauthorized', 'failed', 'unauthorized'], ['duplicate', 'failed', 'duplicate'], ['rate_limited', 'failed', 'rate_limited'],
-    ['server_error', 'unknown', 'outcome_unknown'], ['network', 'unknown', 'outcome_unknown'], ['no_id', 'unknown', 'outcome_unknown'],
+    ['server_error', 'unknown', 'outcome_unknown'], ['network', 'unknown', 'outcome_unknown'], ['timeout', 'unknown', 'outcome_unknown'], ['no_id', 'unknown', 'outcome_unknown'],
   ] as const) {
     const f = await fixture();
     f.x.s.mode = mode;
     const { dest, draft, preview } = await ready(f);
     const r = await confirm(f, draft, dest, preview.envelope_hash, `key-x-${mode}`);
     assert.deepEqual([r.body.send.status, r.body.send.error_code], [status, code], mode);
+    assert.equal(r.body.send.retry_after, mode === 'rate_limited' ? '120' : null, `${mode}: only a 429 carries X's wait`);
     if (status === 'unknown') {
       const retry = await f.call(FOUNDER, 'POST', `/api/publish/sends/${r.body.send.uid}/retry`);
       assert.equal(retry.body.error, 'outcome_unknown', `${mode}: an unknown outcome is never sent again`);
@@ -268,4 +275,78 @@ test('6. retract deletes the post at X once; only the founder\'s confirm posts; 
   assert.deepEqual(CONNECTOR_METADATA.x.sends, [], 'a post is never a sends row');
   const impl = getProviderImpl('x')!;
   assert.equal(impl.findPublished, undefined, 'no Check: X is not searched for the post');
+});
+
+test('7. a draft changed after its preview posts nothing; a preview of the new text posts it', async () => {
+  const f = await fixture();
+  const { dest, draft, preview } = await ready(f);
+  assert.equal((await f.call(FOUNDER, 'PUT', `/api/publish/drafts/${draft.uid}`, { text: 'Shipped: CSV import, with column mapping.' })).status, 200);
+  const stale = await confirm(f, draft, dest, preview.envelope_hash, 'key-x-chg01');
+  assert.deepEqual([stale.status, stale.body.error], [409, 'content_changed']);
+  assert.deepEqual(f.x.s.requests, [], 'X is never called');
+  const next = (await f.call(FOUNDER, 'POST', `/api/publish/drafts/${draft.uid}/preview`, { destination_uids: [dest.uid] })).body.previews[0];
+  assert.equal((await confirm(f, draft, dest, next.envelope_hash, 'key-x-chg02')).status, 201);
+  assert.deepEqual(f.x.s.posts.map((p) => p.body), [{ text: 'Shipped: CSV import, with column mapping.' }]);
+});
+
+test('8. the privacy check blocks the founder too, and nothing in the request overrides it (owner answer 5)', async () => {
+  const f = await fixture();
+  const { dest, draft, preview } = await ready(f, 'We are hiring. Write to person@example.invalid to apply.');
+  assert.deepEqual([preview.sendable, preview.lint.ok, preview.lint.kinds], [false, false, ['email']]);
+  const r = await f.call(FOUNDER, 'POST', `/api/publish/drafts/${draft.uid}/confirm`,
+    { destination_uid: dest.uid, envelope_hash: preview.envelope_hash, idempotency_key: 'key-x-pii01', override: true, override_lint: true, force: true });
+  assert.deepEqual([r.status, r.body.error], [422, 'lint_blocked']);
+  assert.deepEqual(f.x.s.requests, [], 'X is never called');
+  assert.equal((f.db.prepare('SELECT COUNT(*) AS n FROM publish_sends').get() as any).n, 0, 'no send is recorded');
+});
+
+test('9. retract reads the grant as it is now, and takes only a post id', async () => {
+  const f = await fixture();
+  const { dest, draft, preview } = await ready(f);
+  const sent = (await confirm(f, draft, dest, preview.envelope_hash, 'key-x-rtr01')).body.send;
+  assert.equal(sent.status, 'sent');
+  f.setScopes(READ);
+  await f.call(FOUNDER, 'POST', `/api/publish/sends/${sent.uid}/retract`, { reason: 'too early' });
+  const kept = f.db.prepare('SELECT status, retract_error FROM publish_sends WHERE uid = ?').get(sent.uid) as any;
+  assert.deepEqual([kept.status, kept.retract_error], ['sent', 'x_publish_not_granted'], 'the row stays sent, with why');
+  assert.deepEqual(f.x.s.deletes, [], 'no delete without the grant');
+  f.setScopes(WRITE);
+  assert.equal((await f.call(FOUNDER, 'POST', `/api/publish/sends/${sent.uid}/retract`, { reason: 'too early' })).status, 200);
+  assert.deepEqual(f.x.s.deletes, [POST_ID]);
+
+  let tokens = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = f.x.fetch as any;
+  try {
+    for (const bad of ['', '../users/me', `${POST_ID}/x`, `${POST_ID}x`, '1'.repeat(26)]) {
+      await assert.rejects(retractPost({ id: f.id }, bad, async () => { tokens += 1; return 'fixture-access'; }),
+        (e: any) => e.kind === 'not_created' && e.code === 'not_a_post', bad);
+    }
+  } finally { globalThis.fetch = real; }
+  assert.equal(tokens, 0, 'refused before the token is read');
+  assert.deepEqual(f.x.s.deletes, [POST_ID], 'no request for anything that is not a post id');
+});
+
+test('10. only the X provider imports services/x/publish.ts: no sync, cron or Eadwyn path reaches it', () => {
+  const walk = (dir: URL): URL[] => readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(new URL(`${e.name}/`, dir)) : /\.ts$/.test(e.name) ? [new URL(e.name, dir)] : []));
+  const root = new URL('../src/', import.meta.url);
+  // `x/publish` from anywhere, or `./publish` from beside it.
+  const names = (u: URL) => (u.pathname.includes('/services/x/') ? /['"](?:\.\/|[^'"]*\/x\/)publish(?:\.ts)?['"]/ : /['"][^'"]*\/x\/publish(?:\.ts)?['"]/);
+  const importers = walk(root).filter((u) => names(u).test(readFileSync(u, 'utf8'))).map((u) => u.pathname.slice(root.pathname.length));
+  assert.deepEqual(importers, ['integrations/providers/x.ts']);
+});
+
+test('11. owner answer A: the daily cap is the only limit on posts; no post is counted against the X read budget', async () => {
+  const f = await fixture();
+  const { dest, draft, preview } = await ready(f);
+  const usage = () => (f.db.prepare('SELECT COUNT(*) AS n FROM x_founder_usage').get() as any).n;
+  assert.equal((await confirm(f, draft, dest, preview.envelope_hash, 'key-x-cap01')).body.send.status, 'sent');
+  assert.equal(usage(), 0, 'a post reserves nothing from the monthly reads');
+  assert.equal(PUBLISH_DAILY_CAP, 10);
+  assert.equal((await f.call(FOUNDER, 'PUT', `/api/publish/destinations/${dest.uid}?project=${P}`, { enabled: true, daily_cap: 1 })).status, 200);
+  const second = await confirm(f, draft, dest, preview.envelope_hash, 'key-x-cap02');
+  assert.deepEqual([second.status, second.body.error], [429, 'daily_cap_reached']);
+  assert.equal(f.x.s.posts.length, 1, 'the founder\'s lower cap holds and X is not called again');
+  assert.equal((await f.call(FOUNDER, 'PUT', `/api/publish/destinations/${dest.uid}?project=${P}`, { enabled: true, daily_cap: PUBLISH_DAILY_CAP + 1 })).body.error, 'invalid', 'no cap above ten');
 });

@@ -14,6 +14,7 @@ import {
 } from './ddCaseModel.js';
 import { dueOf } from './ddReviewModel.js';
 import { Block, DecisionStrip, OpenLink, Severity, Table, Td, Tile, CaseUnreadable, Who } from './DdCaseWork.jsx';
+import { MemoDraft, MemoDraftsCard, RequestDrafts, draftsOffered, useMemoDrafts } from './DdEadwyn.jsx';
 import { Note, btnCls, dangerCls, fieldCls, inputCls, muted, primaryCls } from './DdUi.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -24,7 +25,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const ACTION_LABEL = { review: 'Mark reviewed', remind: 'Send a reminder', due: 'Change due date', withdraw: 'Withdraw…' };
 
-export function RequestsTab({ data, open }) {
+export function RequestsTab({ uid, data, open, onSent }) {
   const [actionRequest, setActionRequest] = useState(null);
   const requests = data.requests || [];
   const writes = may(data, 'requests') && data.case.status !== 'archived';
@@ -32,6 +33,7 @@ export function RequestsTab({ data, open }) {
   return (
     <div className="flex flex-col gap-4" data-testid="dd-case-requests">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{requestTiles(requests, today()).map((t) => <Tile key={t.key} tile={t} />)}</div>
+      {draftsOffered(data) ? <RequestDrafts uid={uid} data={data} open={open} onSent={onSent} /> : null}
       <Block title="Requests to the subject" testId="dd-requests"
         action={writes ? <button type="button" className={primaryCls} onClick={() => open('compose')} data-testid="dd-compose-open">Compose request</button> : <Who text={data.case.status === 'archived' ? WHO.archived : WHO.requests} testId="dd-who-requests" />}>
         {!requests.length ? <p className={`m-0 text-[13px] ${muted}`}>No request has been sent on this case.</p> : (
@@ -231,6 +233,7 @@ function Memo({ uid, data, open, version }) {
   const [draft, setDraft] = useState({});
   const [saved, setSaved] = useState(null);
   const writes = may(data, 'decide');
+  const drafts = useMemoDrafts({ uid, off: !may(data, 'memo_read') });
   const load = () => {
     setState({ memo: null, failed: false, read: false });
     ddLifecycleApi.memo(uid).then((r) => { setState({ memo: r?.memo || null, failed: false, read: true }); setDraft(Object.fromEntries(MEMO_PARTS.map((p) => [p.key, r?.memo?.[p.key] || '']))); })
@@ -249,12 +252,17 @@ function Memo({ uid, data, open, version }) {
   };
   return (
     <div className="flex flex-col gap-3" data-testid="dd-memo">
+      <MemoDraftsCard ead={drafts} writes={writes} />
       {MEMO_PARTS.map((p) => (
-        <label key={p.key} className="block">
+        <div key={p.key}>
+        <label className="block">
           <span className={fieldCls}>{p.label}</span>
           {writes ? <textarea rows={3} className={inputCls} value={draft[p.key] || ''} onChange={(e) => setDraft((d) => ({ ...d, [p.key]: e.target.value }))} data-testid={`dd-memo-${p.key}`} />
             : <p className="m-0 whitespace-pre-wrap text-[13px]">{state.memo?.[p.key] || NOT_RECORDED}</p>}
         </label>
+        <MemoDraft ead={drafts} part={p.key} label={p.label} data={data} writes={writes} current={writes ? draft[p.key] : state.memo?.[p.key]} savedAt={state.memo?.updated_at || null}
+          onPut={(text) => setDraft((d) => ({ ...d, [p.key]: text }))} />
+        </div>
       ))}
       {state.memo?.updated_at ? <p className={`m-0 text-[12px] ${muted}`}>Last saved {fmtDay(state.memo.updated_at)}{state.memo.updated_by_name ? ` by ${state.memo.updated_by_name}` : ''}.</p> : null}
       {writes ? (

@@ -172,7 +172,7 @@ function AddRegionSheet({ regions, api, opener, onClose, onUse, readRegions }) {
           {(props) => <input {...props} disabled={busy} className={fieldInput} maxLength={40} value={form.id} onChange={set('id')} />}
         </LicenceField>
         <LicenceActionUnavailable>Propose a code with Eadwyn</LicenceActionUnavailable>
-        <LicenceField id={`${id}-parent`} label="Parent region (optional)" hint="The parent must contain these countries.">
+        <LicenceField id={`${id}-parent_region_id`} label="Parent region (optional)" error={errors.parent_region_id} hint="The parent must contain these countries.">
           {(props) => <select {...props} disabled={busy} className={fieldInput} value={form.parent_region_id} onChange={set('parent_region_id')}>
             <option value="">No parent</option>
             {regions.filter((item) => !item.retired_at).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id}</option>)}

@@ -11,8 +11,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pairs, render, summary, MARKER } from './lib/prOverlap.mjs';
-import { annotate, baseAge, dedupe, isStale, mergeStatus, queueDelay, requiredChecks, requiredFromRules, snapshot, UNMEASURED } from './lib/prRisk.mjs';
+import { annotate, baseAge, dedupe, isStale, mergeStatus, queueDelay, requiredChecks, requiredFromRules, reviewDelay, snapshot, UNMEASURED } from './lib/prRisk.mjs';
 import { canonicalSlot } from './lib/notificationRouting.mjs';
+import { joinLeases, readLeases } from './lib/leaseRead.mjs';
 import { dependenciesOf, deriveIntents, recommend, unreadableWork, walkClaim, workInFlightText } from './lib/workIntent.mjs';
 
 export function mergeTree(a, b, { cwd = process.cwd(), spawn = spawnSync } = {}) {
@@ -39,6 +40,8 @@ export function makeApi(repo, { maxRequests = 750, minRemaining = 100, exec = ex
     if (start < 0) throw new Error('missing API headers');
     return JSON.parse(raw.slice(start).trim() || 'null');
   };
+  /** Requests this run may still make before either cap refuses one. */
+  api.left = () => Math.min(maxRequests - count, remaining - minRemaining);
   return api;
 }
 export async function upsert(api, number, body, { dryRun = false, create = true, author = 'github-actions[bot]' } = {}) {
@@ -58,7 +61,7 @@ export async function upsert(api, number, body, { dryRun = false, create = true,
 const SHA = /^[a-f0-9]{40}$/;
 const REF = /^(?!.*\.\.)[\w][\w./-]{0,199}$/;
 const gone = error => error?.status === 404 || error?.status === 410;
-/** D5580: the four evidence fields for one fresh PR. Each read fails to its own named unknown state. */
+/** D5580: the merge, checks, queue and base evidence for one fresh PR. Each read fails to its own named unknown state. */
 export async function evidence(api, pr, { required, now = Date.now() } = {}) {
   const e = UNMEASURED();
   e.merge = mergeStatus(pr.detail);
@@ -163,8 +166,34 @@ export async function readWork(api, { maxRequests = 150, maxIssues = 40, maxDeps
   }
   return { records, knownSlots, depStates, partial, notes };
 }
+/**
+ * D5580 part 9: each evidence-read PR's review delay from its issue timeline, oldest PR first. It runs after every
+ * other read and spends only what they left: `reserve` requests stay for the comments, so a busy hour loses review
+ * delay, never a comment. A PR it does not reach is `not measured` with that reason.
+ */
+export async function readReviews(api, prs, { now = Date.now(), reserve = 2 * prs.length + 32, maxRequests = 120, maxPages = 3 } = {}) {
+  let used = 0, unread = 0;
+  const room = () => used < maxRequests && (api.left?.() ?? Infinity) > reserve;
+  for (const pr of [...prs].sort((a, b) => a.number - b.number)) {
+    if (!pr.evidence) continue;
+    let events = [], reason = null;
+    const draft = pr.detail?.draft ?? pr.draft;
+    for (let page = 1; !draft; page++) {
+      if (page > maxPages) { reason = `more than ${maxPages * 100} timeline events`; break; }
+      if (!room()) { reason = 'review read budget reached'; unread++; break; }
+      used++;
+      let rows = null;
+      try { rows = await api('GET', `issues/${pr.number}/timeline?per_page=100&page=${page}`); } catch { /* unreadable below */ }
+      if (!Array.isArray(rows)) { events = null; break; }
+      events.push(...rows);
+      if (rows.length < 100) break;
+    }
+    pr.evidence.review = reason ? { ...UNMEASURED().review, reason } : reviewDelay(pr, events, now);
+  }
+  return unread ? [`review delay not read for ${unread} PR(s): review read budget reached`] : [];
+}
 const writeSnapshot = (path, body) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, body); };
-export async function report({ api, dryRun = true, checkPair, maxPairs = 30, author = 'github-actions[bot]', log = console.log, blobAt, now = Date.now(), snapshotPath, repo = 'AxalNetwork/StudioOS', write = writeSnapshot, readClaims = true, isAncestor = () => null } = {}) {
+export async function report({ api, dryRun = true, checkPair, maxPairs = 30, author = 'github-actions[bot]', log = console.log, blobAt, now = Date.now(), snapshotPath, repo = 'AxalNetwork/StudioOS', write = writeSnapshot, readClaims = true, isAncestor = () => null, leasesFor = readLeases } = {}) {
   let prs = []; let partial = false; const notes = [];
   try {
     for (let page = 1; page <= 10; page++) {
@@ -223,10 +252,12 @@ export async function report({ api, dryRun = true, checkPair, maxPairs = 30, aut
     try {
       const raw = await readWork(api);
       const derived = deriveIntents({ ...raw, prs, isAncestor, now, scanPartial: partial });
+      const leases = joinLeases(derived.intents, await leasesFor(derived.intents.map(i => i.issue)));
       recommend(derived.intents, { prs, overlaps });
-      work = { status: 'read', partial: raw.partial, intents: derived.intents, refused: derived.refused, notes: [...raw.notes, ...derived.notes] };
+      work = { status: 'read', partial: raw.partial, leases, intents: derived.intents, refused: derived.refused, notes: [...raw.notes, ...derived.notes] };
     } catch (error) { work = unreadableWork(error?.partial ? 'request cap reached before the claim refs were read' : 'claim refs unreadable'); }
   }
+  notes.push(...await readReviews(api, prs, { now }));
   const body = summary(overlaps, { partial, notes, sections: work ? [workInFlightText(work)] : [] }); log(body);
   if (snapshotPath) {
     try {
@@ -277,6 +308,8 @@ export async function main(argv = process.argv.slice(2)) {
     const r = spawnSync('git', ['merge-base', '--is-ancestor', sha, 'HEAD'], { timeout: 30000 });
     return r.status === 0 ? true : r.status === 1 ? false : null;
   };
-  return report({ api: makeApi(repo), dryRun: argv.includes('--dry-run'), checkPair, author, blobAt, snapshotPath, repo, isAncestor });
+  return report({ api: makeApi(repo), dryRun: argv.includes('--dry-run'), checkPair, author, blobAt, snapshotPath, repo, isAncestor,
+    // D5580 part 9: read-only #5618 leases. With either setting unset no request is made and the scan says so.
+    leasesFor: issues => readLeases(issues, { url: process.env.MERGE_CONTROL_URL, token: process.env.MERGE_CONTROL_LEASE_READ_TOKEN }) });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(() => { console.log('Partial overlap report: GitHub or git unavailable.'); process.exitCode = 0; });
