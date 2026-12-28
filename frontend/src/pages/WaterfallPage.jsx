@@ -119,8 +119,12 @@ function TierTable({ result }) {
   );
 }
 
-function LpRows({ result, readOnly, onExport, onPrint }) {
+function LpRows({ result, isLp, onExport, onPrint }) {
   const { rows, total } = lpRowsOf(result);
+  // The Worker's answer says whose rows these are; an LP's are drawn only when it says they are the LP's own.
+  const own = result.lp_scope === 'own';
+  const readOnly = isLp || own;
+  const unscoped = isLp && !own;
   return (
     <section className="pf-card pf-table-card" aria-labelledby="pew-lp-title" data-testid="waterfall-lp-rows">
       <div className="pf-card-head">
@@ -131,9 +135,9 @@ function LpRows({ result, readOnly, onExport, onPrint }) {
           {!readOnly ? <span className="pf-sm">Pro-rated by commitment share · GP of record and admin see every row</span> : null}
         </div>
       </div>
-      {readOnly ? (
+      {unscoped ? (
         <p className="pf-note" data-testid="waterfall-lp-not-recorded">
-          <b>Your row: not recorded.</b> The simulation does not say which LP row is yours, and other LPs’ rows are not yours to read, so none is shown. Your own row and the other LPs combined need a scoped answer from the Worker.
+          <b>Your row: not recorded.</b> The simulation did not say which LP row is yours, so none is shown.
         </p>
       ) : rows.length ? (
         <div className="pf-table-wrap">
@@ -164,11 +168,16 @@ function LpRows({ result, readOnly, onExport, onPrint }) {
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : own ? null : (
         <div className="pew-pad" data-testid="waterfall-no-lp-rows">
           <p className="pf-note"><b>No LP rows recorded.</b> Totals come from the fund’s committed and deployed figures; per-LP rows appear when LPs are added.</p>
         </div>
       )}
+      {own && !isLp ? (
+        <p className="pf-note" data-testid="waterfall-lp-rows-withheld">
+          <b>Other LPs’ rows not shown.</b> Every LP’s row needs the institutional investor tier and the fund’s own company selected. The split above is for the whole fund.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -273,7 +282,7 @@ function HowItWorks({ fund, body, carry, result, onClose }) {
             <div><dt>Carry {body ? `${Math.round(body.carry_pct * 10000) / 100}%` : ''}</dt><dd>{carry?.chip}</dd></div>
             <div><dt>Hurdle, years, catch-up</dt><dd>{ASSUMPTION_CHIP}</dd></div>
             <div><dt>Exit value</dt><dd>Typed by you{body ? ` · ${dollars(body.exit_value)}` : ''}</dd></div>
-            <div><dt>Committed, invested</dt><dd>{lps ? `Summed from ${lps} LP rows` : 'The fund’s committed and deployed figures'}{result ? ` · ${dollars(t.total_committed)} · ${dollars(t.total_invested)}` : ''}</dd></div>
+            <div><dt>Committed, invested</dt><dd>{result?.lp_scope === 'own' ? 'Every LP row of the fund, or its committed and deployed figures' : lps ? `Summed from ${lps} LP rows` : 'The fund’s committed and deployed figures'}{result ? ` · ${dollars(t.total_committed)} · ${dollars(t.total_invested)}` : ''}</dd></div>
           </dl>
         </section>
         <section>
@@ -646,7 +655,7 @@ export default function WaterfallPage() {
                 </section>
               </div>
 
-              {result && exitTyped ? <LpRows result={result} readOnly={isLp} onExport={exportLps} onPrint={print} /> : null}
+              {result && exitTyped ? <LpRows result={result} isLp={isLp} onExport={exportLps} onPrint={print} /> : null}
               {showScenarios ? (
                 <Scenarios read={scenarioRead?.fundId === fundId ? scenarioRead : null} items={scenarios} me={user?.id} loadedUid={loaded?.uid}
                   onRetry={() => setScenarioRetry((n) => n + 1)} onLoad={loadScenario} onCompare={openCompare} onDelete={(s) => { setDeleteError(null); setDeleteTarget(s); }} busy={saving || deleting} />

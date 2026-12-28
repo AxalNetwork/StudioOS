@@ -9,7 +9,8 @@
  * with no company or a company with no primary admin, to the venture's founder
  * (`projects.founder_id` → `users.founder_id`, the id-space bridge migration
  * 189 documents). Personal stores (research, messages, diligence uploads, deck
- * reviews, profile photos and logos, imports) count to their own owner column.
+ * reviews, profile photos and logos, imports) count to their own owner column; an
+ * advisor's work product files (#11246) count to that advisor's account (`advisors.user_id`).
  * This replaces D642's uploader rule for the data room.
  *
  * WHAT NEVER COUNTS: identity documents, signed legal copies (including a data
@@ -34,7 +35,7 @@ import { storagePlan, storagePlanKey } from './storagePlans';
 export type StorageAreaKey =
   | 'data_room' | 'diligence_files' | 'research_library' | 'interview_recordings'
   | 'data_room_versions' | 'session_audio' | 'grow_voice_notes' | 'deck_reviews' | 'deck_rehearsals' | 'deck_recordings' | 'validate_evidence' | 'build_proofs'
-  | 'grow_minutes' | 'brand_files' | 'csv_imports' | 'articles' | 'agent_compute' | 'work_graph_media';
+  | 'grow_minutes' | 'brand_files' | 'csv_imports' | 'articles' | 'agent_compute' | 'work_graph_media' | 'advisor_deliverables';
 export type StorageKindKey = 'data_room' | 'documents' | 'recordings' | 'decks_exports' | 'brand' | 'other';
 export type StorageState = 'ok' | 'near_80' | 'near_95' | 'full' | 'over' | 'no_allowance';
 export type StorageArea = {
@@ -323,6 +324,19 @@ const AREAS: ReadonlyArray<Def> = [
       ORDER BY b.byte_length DESC, b.digest LIMIT 10`,
     owners: `SELECT quota_owner_user_id AS user_id, COUNT(*) AS files, SUM(byte_length) AS bytes, 0 AS unknown_size_files
       FROM ` + WORK_GRAPH_OWNERS + ` WHERE object_class <> 'generic' AND deleted_at IS NULL GROUP BY quota_owner_user_id` },
+  // #11246: an advisor's own upload, one file per version. `advisor_id` is a profile's id, so the account comes from `advisors.user_id`.
+  { key: 'advisor_deliverables', kind: 'documents', scope: 'personal',
+    groups: `SELECT NULL AS project_id, COUNT(*) AS files, SUM(v.file_size) AS bytes,
+      SUM(CASE WHEN v.file_size IS NULL THEN 1 ELSE 0 END) AS unknown_size_files
+      FROM advisors a JOIN advisor_deliverables d ON d.advisor_id = a.id JOIN advisor_deliverable_versions v ON v.deliverable_id = d.id
+      WHERE a.user_id = ? AND v.file_key IS NOT NULL`,
+    largest: `SELECT COALESCE(v.file_name, d.title) AS name, v.version AS version, v.file_size AS bytes, v.created_at AS added_at, NULL AS project_id, v.uid AS ref
+      FROM advisors a JOIN advisor_deliverables d ON d.advisor_id = a.id JOIN advisor_deliverable_versions v ON v.deliverable_id = d.id
+      WHERE a.user_id = ? AND v.file_key IS NOT NULL AND v.file_size IS NOT NULL ORDER BY v.file_size DESC, v.id DESC LIMIT 10`,
+    owners: `SELECT a.user_id AS user_id, COUNT(*) AS files, SUM(v.file_size) AS bytes,
+      SUM(CASE WHEN v.file_size IS NULL THEN 1 ELSE 0 END) AS unknown_size_files
+      FROM advisors a JOIN advisor_deliverables d ON d.advisor_id = a.id JOIN advisor_deliverable_versions v ON v.deliverable_id = d.id
+      WHERE v.file_key IS NOT NULL GROUP BY a.user_id` },
 
 ];
 
