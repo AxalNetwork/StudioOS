@@ -1,10 +1,10 @@
 /** D10626 part 3 (#10626, RMC-02, RMC-05, RMC-06): the forms an estimate is made with. Each saves one record; a refusal stays in the form with everything typed. */
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Sheet } from '../../../ui';
 import { DT, INPUT, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from './StudyParts.jsx';
 import { CURRENCY_CODES } from '../../../lib/money.js';
 import {
-  FACTS, blankChange, blankComparison, blankEstimate, blankPeer, blankTerm, changeBody, changeHold, comparisonBody, estimateBody, resultText, termValue,
+  FACTS, blankChange, blankComparison, blankEstimate, blankPeer, blankTerm, changeBody, changeHold, comparisonBody, estimateBody, linkable, resultText, termValue,
 } from './estimateModel.js';
 
 const LABEL = 'grid min-w-0 content-start gap-1 text-[12px] font-bold text-axal-ink dark:text-gray-100';
@@ -14,6 +14,33 @@ function F({ label, hint = null, value, onChange, testId, children, ...rest }) {
   return <label className={LABEL}>{label}{hint ? <span className={`font-normal ${MUTED}`}>{hint}</span> : null}{children ? <select {...p}>{children}</select> : rest.rows ? <textarea {...p} /> : <input {...p} />}</label>;
 }
 const Check = ({ label, checked, onChange }) => <label className="flex min-h-[44px] items-center gap-2 text-[12.5px] text-axal-ink sm:min-h-0 dark:text-gray-100"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
+/** The Library read once for a form. Not being able to read it never stops a save: a source may name no document. */
+function useLibrary(api) {
+  const [n, again] = useState(0);
+  const [state, set] = useState({});
+  useEffect(() => {
+    let live = true;
+    set({});
+    Promise.resolve().then(() => api.library()).then((r) => { if (live) set(Array.isArray(r?.items) ? { docs: linkable(r.items) } : { failed: true }); }, () => { if (live) set({ failed: true }); });
+    return () => { live = false; };
+  }, [api, n]);
+  return { ...state, retry: () => again((x) => x + 1) };
+}
+/** Part 4: which Library document a source is, if it is one. */
+function LibraryPick({ library, value, onChange, testId }) {
+  const { docs, failed, retry } = library;
+  const known = !value || docs?.some((d) => d.uid === value);
+  return (
+    <div className="grid min-w-0 content-start gap-1">
+      <F label="Library document, if it is one" hint={docs && !docs.length && !value ? 'Your Library holds no document you can link.' : 'Linked, it is marked here when the document changes or is withdrawn.'} value={value} onChange={onChange} testId={testId}>
+        <option value="">{docs || failed ? 'Not linked' : 'Reading your Library…'}</option>
+        {known ? null : <option value={value}>The document linked now</option>}
+        {(docs ?? []).map((d) => <option key={d.uid} value={d.uid}>{d.title}</option>)}
+      </F>
+      {failed ? <span role="status" className={MUTED} data-testid={`${testId}-failed`}>Your Library could not be read, so no other document can be linked now. You can still save. <button type="button" className={TEXT_BTN} onClick={retry}>Try again</button></span> : null}
+    </div>
+  );
+}
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** One sheet that saves once. `hold` says why it cannot yet. */
@@ -41,8 +68,9 @@ export function SaveSheet({ title, sub, action, hold = null, onSave, onClose, wi
 }
 
 /** RMC-02: one assumption changed. The scenario it starts from is never touched. */
-export function ChangeSheet({ scenario, term, next, api, project, onClose, onSaved }) {
-  const [f, set] = useState(() => ({ ...blankChange(), value: '' }));
+export function ChangeSheet({ scenario, term, start = null, next, api, project, onClose, onSaved }) {
+  const [f, set] = useState(() => ({ ...blankChange(), ...start }));
+  const library = useLibrary(api);
   const put = (k) => (v) => set((x) => ({ ...x, [k]: v }));
   const was = resultText(termValue(term), term.percent ? '%' : term.unit);
   return (
@@ -53,6 +81,7 @@ export function ChangeSheet({ scenario, term, next, api, project, onClose, onSav
       <div className="grid gap-3 sm:grid-cols-2"><F label="Source’s low, if stated" inputMode="decimal" value={f.low} onChange={put('low')} /><F label="Source’s high, if stated" inputMode="decimal" value={f.high} onChange={put('high')} /></div>
       <F label="Source (required)" maxLength={300} value={f.source} onChange={put('source')} testId="estimate-change-source" />
       <F label="Its address, if any" type="url" placeholder="https://" value={f.url} onChange={put('url')} />
+      <LibraryPick library={library} value={f.doc} onChange={put('doc')} testId="estimate-change-doc" />
       <F label="The day you read it (required)" type="date" max={today()} value={f.read_on} onChange={put('read_on')} testId="estimate-change-read" />
       <F label="Rationale (required)" rows={3} maxLength={1000} value={f.rationale} onChange={put('rationale')} testId="estimate-change-why" />
     </SaveSheet>
@@ -64,6 +93,7 @@ const setAt = (list, i, patch) => list.map((x, n) => (n === i ? { ...x, ...patch
 /** A new estimate: its assumptions multiply to the market size, over three periods, with a top-down figure beside each. */
 export function NewEstimateSheet({ api, project, onClose, onSaved }) {
   const [f, set] = useState(blankEstimate);
+  const library = useLibrary(api);
   const put = (k) => (v) => set((x) => ({ ...x, [k]: v }));
   const term = (i, patch) => set((x) => ({ ...x, terms: setAt(x.terms, i, patch) }));
   const top = (i, patch) => set((x) => ({ ...x, top: setAt(x.top, i, patch) }));
@@ -89,6 +119,7 @@ export function NewEstimateSheet({ api, project, onClose, onSaved }) {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <F label="Source’s low, if stated" inputMode="decimal" value={t.low} onChange={(v) => term(i, { low: v })} /><F label="Source’s high, if stated" inputMode="decimal" value={t.high} onChange={(v) => term(i, { high: v })} />
             <F label="Source" maxLength={300} value={t.source} onChange={(v) => term(i, { source: v })} testId={`estimate-term-source-${i}`} /><F label="Its address, if any" type="url" placeholder="https://" value={t.url} onChange={(v) => term(i, { url: v })} />
+            <LibraryPick library={library} value={t.doc} onChange={(v) => term(i, { doc: v })} testId={`estimate-term-doc-${i}`} />
             <F label="The day you read it" type="date" max={today()} value={t.read_on} onChange={(v) => term(i, { read_on: v })} testId={`estimate-term-read-${i}`} />
             <Check label="This figure is disputed" checked={t.disputed} onChange={(v) => term(i, { disputed: v })} />
           </div>

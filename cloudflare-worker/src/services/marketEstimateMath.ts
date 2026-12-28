@@ -11,12 +11,26 @@
 export const FORMULA = 'product/1';
 export type Kind = 'value' | 'zero' | 'not_recorded' | 'withdrawn' | 'no_comparable_peers';
 export type Result = { kind: Kind; value: string | null };
-export type Source = { label: string; url: string | null };
+/** Part 4: the caller's own Library document, as it stood when the source was given. `version` is null when no edition was known. */
+export type LibraryLink = { document_uid: string; version: number | null; data_room: boolean };
+/** `library` is present only on a source that names one, so an estimate saved before it keeps its fingerprint. */
+export type Source = { label: string; url: string | null; library?: LibraryLink };
+/** Part 4: what a linked source is now. Read each time, never stored. */
+export type SourceState = {
+  state: 'current' | 'stale' | 'withdrawn' | 'not_recorded' | 'not_read' | 'unreadable';
+  /** Why the document can no longer be read, and since when; the day is null when it is not known. */
+  reason: string | null; withdrawn_on: string | null;
+  cited: { version: number; read_at: string } | null; current: { version: number; read_at: string } | null;
+};
 export type Term = {
   key: string; label: string; unit: string; percent: boolean; grain: string; geography: string; window: string; source: Source; read_on: string; rationale: string;
   /** One value per period, in the order of `periods`; null when none was recorded. */
   values: (string | null)[]; low: string | null; high: string | null; disputed: boolean; withdrawn_on: string | null;
+  /** Only on a term as it is served, and only when its source is a Library document. */
+  source_state?: SourceState;
 };
+/** Recorded as withdrawn, or its Library document can no longer be read. Either way its value is not used. */
+export const isWithdrawn = (t: Term) => Boolean(t.withdrawn_on) || t.source_state?.state === 'withdrawn';
 export type TopDown = { total: string | null; share_percent: string | null; source: Source | null; read_on: string | null };
 /** The periods run oldest to newest; the last is the one the estimate is for. */
 export type Inputs = { formula: string; periods: string[]; terms: Term[]; top_down: TopDown[] };
@@ -43,7 +57,7 @@ const has = (r: Result): r is Result & { value: string } => r.value !== null;
 // ─────────────────────────────────────────────────────────────── the estimate
 
 function product(terms: Term[], valueOf: (t: Term) => string | null): Result {
-  if (terms.some((t) => t.withdrawn_on)) return missing('withdrawn');
+  if (terms.some(isWithdrawn)) return missing('withdrawn');
   let total: Dec = { n: 1n, scale: 0 };
   for (const t of terms) {
     const v = valueOf(t);
@@ -86,7 +100,7 @@ export function calculate(inputs: Inputs) {
         within_range: i === last && widest && has(top_down) ? compareText(top_down.value, widest.low) >= 0 && compareText(top_down.value, widest.high) <= 0 : null };
     }),
     warnings: windows.length > 1 ? [{ code: 'windows_differ', windows }] : [],
-    report_blocked_by: inputs.terms.flatMap((t) => (t.withdrawn_on ? [{ term: t.key, reason: 'withdrawn' }] : t.disputed ? [{ term: t.key, reason: 'disputed' }] : [])),
+    report_blocked_by: inputs.terms.flatMap((t) => (isWithdrawn(t) ? [{ term: t.key, reason: 'withdrawn' }] : t.disputed ? [{ term: t.key, reason: 'disputed' }] : [])),
   };
 }
 export type Calculation = ReturnType<typeof calculate>;
@@ -132,20 +146,21 @@ export function compareBenchmark(b: Benchmark) {
 // ─────────────────────────────────────────────────────────────── the report and its export
 
 export type Row = { metric: string; period: string | null; value: string | null; unit: string; result: Kind; source: string | null; read_on: string | null; tracked: number | null; compared: number | null; excluded: number | null;
-  /** Peers in dispute on a comparison; 1 or 0 on an assumption; null on a calculated row. */ disputed: number | null };
+  /** Peers in dispute on a comparison; 1 or 0 on an assumption; null on a calculated row. */ disputed: number | null;
+  /** An assumption's Library source now; null when it names none, and on every other row. */ source_state: SourceState['state'] | null };
 /** One list for the report and the file, so the two cannot disagree. A row with no value says why in `result`. */
 export function reportRows(inputs: Inputs, calc: Calculation, unit: string, benchmarks: ReturnType<typeof compareBenchmark>[]): Row[] {
-  const none = { tracked: null, compared: null, excluded: null, disputed: null };
+  const none = { tracked: null, compared: null, excluded: null, disputed: null, source_state: null };
   const last = inputs.periods.length - 1;
   return [
     ...inputs.terms.map((t): Row => {
-      const r: Result = t.withdrawn_on ? missing('withdrawn') : t.values[last] === null ? missing('not_recorded') : resultOf(dec(t.values[last]!));
-      return { metric: t.label, period: inputs.periods[last], value: r.value, unit: t.unit, result: r.kind, source: t.source.label, read_on: t.withdrawn_on ?? t.read_on, ...none, disputed: t.disputed ? 1 : 0 };
+      const r: Result = isWithdrawn(t) ? missing('withdrawn') : t.values[last] === null ? missing('not_recorded') : resultOf(dec(t.values[last]!));
+      return { metric: t.label, period: inputs.periods[last], value: r.value, unit: t.unit, result: r.kind, source: t.source.label, read_on: t.withdrawn_on ?? t.source_state?.withdrawn_on ?? t.read_on, ...none, disputed: t.disputed ? 1 : 0, source_state: t.source_state?.state ?? null };
     }),
     ...calc.periods.flatMap((p, i): Row[] => [
       { metric: 'Bottom-up estimate', period: p.period, value: p.bottom_up.value, unit, result: p.bottom_up.kind, source: null, read_on: null, ...none },
       { metric: 'Top-down total', period: p.period, value: p.top_down.value, unit, result: p.top_down.kind, source: inputs.top_down[i].source?.label ?? null, read_on: inputs.top_down[i].read_on, ...none },
     ]),
-    ...benchmarks.map((b): Row => ({ metric: `${b.metric} · median of compared peers`, period: b.terms.period, value: b.median.value, unit: b.unit, result: b.median.kind, source: null, read_on: null, tracked: b.counts.tracked, compared: b.counts.compared, excluded: b.counts.excluded, disputed: b.counts.disputed })),
+    ...benchmarks.map((b): Row => ({ metric: `${b.metric} · median of compared peers`, period: b.terms.period, value: b.median.value, unit: b.unit, result: b.median.kind, source: null, read_on: null, tracked: b.counts.tracked, compared: b.counts.compared, excluded: b.counts.excluded, disputed: b.counts.disputed, source_state: null })),
   ];
 }

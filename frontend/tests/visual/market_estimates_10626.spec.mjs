@@ -1,6 +1,6 @@
 /**
- * #10626 part 3 (D10626-p3, boards RMC-01 to RMC-07 and RMC-09): a study's market estimate as a founder at 1440 and 390, light and
- * dark: the list, the sheet, a changed scenario, the change form, and the peer drawer as a table and as a chart. Axe finds no
+ * #10626 parts 3 and 4 (D10626-p3, D10626-p4, boards RMC-01 to RMC-07 and RMC-09): a study's market estimate as a founder at 1440 and 390, light and
+ * dark: the list, the sheet, a changed scenario, the change form, a stale and a withdrawn source, and the peer drawer as a table and as a chart. Axe finds no
  * fault, nothing runs past the screen, and on a phone no control is under 44px. Every name and figure is made up.
  */
 import { test, expect } from '@playwright/test';
@@ -21,12 +21,21 @@ const CHANGE = { term: 'adoption', old: '18', value: '22', low: '12', high: '24'
 const top = { estimate: { uid: 'e1', title: 'Example market in Region A', currency: 'EUR', unit: 'EUR per year' }, author: 'Example Analyst', created_at: '2026-09-04 10:00:00', input: { uid: 'i1', version: 1 }, reproduced: true, rows: [], fingerprint: '4f1c9a7be0d25a6b'.repeat(4) };
 const S1 = { ...top, uid: 's1', number: 1, parent: null, change: null, ...make('18', '2232000', '1488000', '2976000', true) };
 const S2 = { ...top, uid: 's2', number: 2, parent: { uid: 's1', number: 1 }, change: CHANGE, ...make('22', '2728000', '1488000', '2976000', false) };
+// Part 4: S-3 rests on a data-room survey that was replaced (stale) and a filing whose room was closed (withdrawn).
+const now = (state, o = {}) => ({ state, reason: null, withdrawn_on: null, cited: { version: 1, read_at: '2026-09-02T09:00:00Z' }, current: { version: 2, read_at: '2026-12-10T09:00:00Z' }, ...o });
+const linkedTo = (t, uid, source_state) => ({ ...t, source: { ...t.source, library: { document_uid: uid, version: 1, data_room: true } }, source_state });
+const plainSet = make('18', '2232000', '1488000', '2976000', false);
+const [accounts, adoption, revenue] = plainSet.inputs.terms;
+const S3 = { ...top, uid: 's3', number: 3, parent: null, change: null, ...plainSet,
+  inputs: { ...plainSet.inputs, terms: [linkedTo(accounts, 'd2', now('current')), linkedTo(adoption, 'd1', now('stale')), linkedTo(revenue, 'd3', now('withdrawn', { reason: 'revoked', withdrawn_on: '2026-12-20', cited: null, current: null }))] },
+  calculation: { ...plainSet.calculation, base: { kind: 'withdrawn', value: null }, sensitivity: null, report_blocked_by: [{ term: 'revenue', reason: 'withdrawn' }] } };
+const DOCS = [{ uid: 'd1', title: 'Example survey.pdf', source: 'own', room: { project_name: 'Example', lost_at: null } }, { uid: 'd2', title: 'Example registry extract.pdf', source: 'own', room: null }];
 const FACT = { vintage: '2026', region: 'Region A', basis: 'Basis A', currency: 'EUR', period: 'FY2025', scope: 'net' };
 const peer = (name, value, result, differs = [], more = {}) => ({ name, value, ...FACT, pooled: false, disputed: result === 'disputed', source: src('Example filing'), read_on: '2026-09-05', result, differs, ...more });
 const PEERS = { uid: 'b1', metric: 'Gross margin', unit: '%', terms: FACT, median: val('45'), excluded_by: { pooled: 1, vintage: 1, region: 0, basis: 0, currency: 0, period: 0, scope: 0, value: 0 }, counts: { tracked: 5, compared: 2, disputed: 1, excluded: 2 },
   peers: [peer('Example peer 1', '40', 'compared'), peer('Example peer 2', '50', 'compared'), peer('Example peer 3', '90', 'disputed'), peer('Example peer 4', '70', 'not_compared', ['vintage'], { vintage: '2023' }), peer('Example group', '60', 'not_compared', ['pooled'], { pooled: true })] };
 const head = ({ uid, number, parent, change, input }) => ({ uid, number, parent, change, input });
-const EST = { uid: 'e1', title: S1.estimate.title, currency: 'EUR', unit: 'EUR per year', created_at: S1.created_at, inputs: [{ uid: 'i1', version: 1, frozen_at: '2026-09-04 10:00:00' }], scenarios: [head(S1), head(S2)], benchmarks: [{ uid: 'b1', metric: 'Gross margin', unit: '%', terms: FACT, median: PEERS.median, counts: PEERS.counts }] };
+const EST = { uid: 'e1', title: S1.estimate.title, currency: 'EUR', unit: 'EUR per year', created_at: S1.created_at, inputs: [{ uid: 'i1', version: 1, frozen_at: '2026-09-04 10:00:00' }], scenarios: [head(S1), head(S2), head(S3)], benchmarks: [{ uid: 'b1', metric: 'Gross margin', unit: '%', terms: FACT, median: PEERS.median, counts: PEERS.counts }] };
 const BASE = '/research/projects/p1/study/size';
 const API = '/api/research/projects/p1/study';
 
@@ -44,6 +53,8 @@ async function open(page, request, { width, theme, at }) {
     if (p === `${API}/estimates/e1`) return json({ estimate: EST });
     if (p === `${API}/estimates/e1/scenarios/s1`) return json({ scenario: S1 });
     if (p === `${API}/estimates/e1/scenarios/s2`) return json({ scenario: S2 });
+    if (p === `${API}/estimates/e1/scenarios/s3`) return json({ scenario: S3 });
+    if (p === '/api/research/documents') return json({ items: DOCS });
     if (p === `${API}/estimates/e1/benchmarks/b1`) return json({ benchmark: PEERS });
     return json({ items: [], events: [], proposals: [], companies: [], projects: [] });
   });
@@ -52,6 +63,7 @@ async function open(page, request, { width, theme, at }) {
 const SCREENS = [
   ['list', BASE, 'estimate-list'], ['sheet', `${BASE}?estimate=e1`, 'estimate-sheet', 'estimate-cross'], ['scenario', `${BASE}?estimate=e1&scenario=s2`, 'estimate-sheet', 'estimate-recipe'],
   ['change', `${BASE}?estimate=e1`, 'estimate-change', null, 'estimate-change-adoption'], ['new', BASE, 'estimate-new', null, 'estimate-new-open'], ['peers', `${BASE}?estimate=e1&peers=b1`, 'estimate-drawer', 'estimate-drawer-median'],
+  ['sources', `${BASE}?estimate=e1&scenario=s3`, 'estimate-sheet', 'estimate-source-notices'], ['renew', `${BASE}?estimate=e1&scenario=s3`, 'estimate-change', 'estimate-change-doc', 'estimate-renew-adoption'],
 ];
 for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
   test(`the market estimate at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {
@@ -71,6 +83,7 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
           expect.soft((await b.boundingBox()).height, `${shot}: ${await b.textContent()}`).toBeGreaterThanOrEqual(44);
         }
       };
+      if (name === 'sources') await page.getByTestId('estimate-source-notices').scrollIntoViewIfNeeded();
       await look(name);
       if (name === 'peers') { await el.getByRole('button', { name: 'Chart' }).click(); await expect(page.getByTestId('peer-dots')).toBeVisible(); await look('peers-chart'); }
       if (name === 'sheet') { await page.getByTestId('estimate-cross').getByRole('button', { name: 'Chart' }).click(); await page.getByTestId('estimate-cross').scrollIntoViewIfNeeded(); await look('sheet-chart'); }

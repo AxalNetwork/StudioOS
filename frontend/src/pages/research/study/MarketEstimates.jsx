@@ -12,7 +12,7 @@ import { CARD, DT, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from './StudyParts.
 import { studyHref } from './studyModel.js';
 import { ChangeSheet, NewComparisonSheet, NewEstimateSheet } from './EstimateForms.jsx';
 import EstimateDrawer from './EstimateDrawer.jsx';
-import { RESULTS, crossSummary, estimateHref, gapWords, periodResult, reportHold, resultText, scenarioName, termState, termValue } from './estimateModel.js';
+import { RESULTS, crossSummary, estimateHref, gapWords, newerEdition, periodResult, reportHold, resultText, scenarioName, sourceNotices, termState, termValue } from './estimateModel.js';
 
 const INK = 'text-axal-ink dark:text-gray-100';
 const PILL = 'inline-flex w-fit items-center gap-1 rounded-full border px-2 py-px text-[11.5px] font-bold';
@@ -62,6 +62,18 @@ function Sensitivity({ s }) {
         <dl className="m-0 grid gap-2">{[['Low', x.low], ['Base', s.calculation.base.value], ['High', x.high]].map(([k, v]) => <div key={k} className={`flex flex-wrap items-baseline justify-between gap-2 rounded-lg border px-3 py-2 ${k === 'Base' ? 'border-axal-violet dark:border-violet-400' : 'border-axal-hairline dark:border-gray-700'}`}><dt className={DT}>{k}</dt><dd className={`m-0 font-mono text-[14px] font-bold ${INK}`}>{resultText({ kind: 'value', value: v })}</dd></div>)}</dl>
         <p className={`m-0 ${MUTED}`}>{s.estimate.unit}. Driven most by <b className={INK}>{term?.label}</b> ({resultText({ kind: 'value', value: term?.low })} to {resultText({ kind: 'value', value: term?.high })}{term?.percent ? ' %' : ''}, the source’s stated range). Other terms held at base.</p></>)}
     </section>
+  );
+}
+/** RMC-04 and RMC-05: what happened to a linked source since. The scenario keeps its edition; only a new one can use another. */
+function SourceNotices({ s, canEdit, onNew }) {
+  const list = sourceNotices(s);
+  if (!list.length) return null;
+  return (
+    <div role="status" data-testid="estimate-source-notices"><ul className="m-0 grid list-none gap-2 p-0">{list.map((n) => (
+      <li key={n.key} className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-[13px] ${n.kind === 'stale' ? TONE.change : `${TONE.withdrawn} bg-white dark:bg-gray-900`}`}>
+        <span aria-hidden="true">{n.kind === 'stale' ? '◷' : '⊖'}</span><span className="min-w-0 flex-1 basis-60"><b>{n.lead}</b> {n.text}</span>
+        {canEdit ? <button type="button" className={SECONDARY} onClick={() => onNew(n)} aria-label={`New scenario: ${n.term.label}`} data-testid={`estimate-renew-${n.key}`}>New scenario</button> : null}
+      </li>))}</ul></div>
   );
 }
 const SourceLine = ({ source, on }) => <span>{source?.url ? <a className="underline" href={source.url} target="_blank" rel="noreferrer noopener">{source.label}</a> : source?.label ?? 'No edition for this period'}{on ? <span className={`block font-mono text-[11.5px] ${MUTED}`}>read {on}</span> : null}</span>;
@@ -136,6 +148,7 @@ function EstimateSheetPage({ project, uid, scenarioUid, peersUid, archived, api,
       <nav aria-label="Scenarios" className="flex flex-wrap items-center gap-2"><span className={DT}>Scenario</span>{e.scenarios.map((x) => <Link key={x.uid} to={estimateHref(project, uid, { scenario: x.uid })} aria-current={x.uid === at ? 'page' : undefined} className={x.uid === at ? `${SECONDARY} border-2 border-axal-violet dark:border-violet-400` : SECONDARY} data-testid={`estimate-scenario-${x.number}`}>{scenarioName(x, s?.inputs.terms)}</Link>)}<span className={MUTED}>Changing any assumption creates a new scenario. No scenario is overwritten.</span></nav>
       {sc.error ? <section className={CARD} data-testid="estimate-scenario-unreadable"><Problem read={sc} what="This calculation" /></section> : !s ? <section className={CARD}><DataState state="loading" size="block" what="This calculation" /></section> : (<>
         {hold ? <p className="m-0 flex items-start gap-2 rounded-lg border border-dashed border-red-700 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:bg-red-950 dark:text-red-200" data-testid="estimate-hold"><span aria-hidden="true">⊘</span>{hold}</p> : null}
+        <SourceNotices s={s} canEdit={!archived} onNew={(n) => setOpen({ kind: 'change', term: n.term, start: n.kind === 'stale' ? newerEdition(n.term) : null })} />
         <div className="grid gap-4 lg:grid-cols-3"><Equation s={s} /><Sensitivity s={s} /></div>
         {s.change ? <Recipe s={s} parent={parent} /> : null}
         <Assumptions s={s} phone={phone} canEdit={!archived} onChange={(t) => setOpen({ kind: 'change', term: t })} />
@@ -143,7 +156,7 @@ function EstimateSheetPage({ project, uid, scenarioUid, peersUid, archived, api,
       </>)}
       <section className={CARD} data-testid="estimate-benchmarks"><div className="flex flex-wrap items-center justify-between gap-2"><h4 className={H2}>Peer comparisons</h4>{archived ? null : <button type="button" className={SECONDARY} onClick={() => setOpen({ kind: 'peers' })} data-testid="estimate-new-comparison">Compare with peers</button>}</div>
         {e.benchmarks.length ? <ul className="m-0 list-none p-0">{e.benchmarks.map((b) => <li key={b.uid} className={`flex flex-wrap items-center justify-between gap-2 border-t border-axal-hairline py-2 text-[13px] dark:border-gray-800 ${INK}`}><span>{b.metric} · {b.counts.compared} of {b.counts.tracked} compared</span><span className="flex flex-wrap items-center gap-3"><span>Median <Figure result={b.median} unit={b.unit} /></span><Link className={SECONDARY} to={estimateHref(project, uid, { scenario: at, peers: b.uid })}>Open peers</Link></span></li>)}</ul> : <p className={`m-0 ${MUTED}`}>No peer comparison yet.</p>}</section>
-      {open?.kind === 'change' ? <ChangeSheet scenario={s} term={open.term} next={Math.max(...e.scenarios.map((x) => x.number)) + 1} api={api} project={project} onClose={() => setOpen(null)} onSaved={saved(`New scenario created. S-${s.number} is unchanged.`)} /> : null}
+      {open?.kind === 'change' ? <ChangeSheet scenario={s} term={open.term} start={open.start} next={Math.max(...e.scenarios.map((x) => x.number)) + 1} api={api} project={project} onClose={() => setOpen(null)} onSaved={saved(`New scenario created. S-${s.number} is unchanged.`)} /> : null}
       {open?.kind === 'peers' ? <NewComparisonSheet api={api} project={project} estimateUid={uid} onClose={() => setOpen(null)} onSaved={saved('Comparison saved.')} /> : null}
       {peersUid ? <EstimateDrawer read={peers} phone={phone} inputVersion={s?.input.version} onClose={() => go(estimateHref(project, uid, { scenario: at }))} onExport={exportCsv} /> : null}
     </div>
