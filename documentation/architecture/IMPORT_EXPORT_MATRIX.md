@@ -128,6 +128,7 @@ Network is not in this list: its scoped export is #10555.
 | `POST /api/decks/imports` | import | upload | requireAuth | — | — | `cloudflare-worker/src/routes/deck_imports.ts` |
 | `POST /api/decks/templates/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/deck_layouts.ts` |
 | `POST /api/founder/validate/interviews/:id/meetings/:refUid/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/founder_validate_meetings.ts` |
+| `POST /api/grow/opportunities/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/grow_opportunities.ts` |
 | `POST /api/grow/prospects/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/grow_prospects.ts` |
 | `POST /api/metrics/:projectId/import-stripe` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/metrics.ts` |
 | `POST /api/progress/metrics/:projectId/import-csv` | import | upload | requireAuth | — | — | `cloudflare-worker/src/routes/progress.ts` |
@@ -221,6 +222,7 @@ These answer a file, but the file is not a data export, so the matrix lists them
 | `GET /api/mark-requests/:uid/evidence` | stored file | octet-stream | requireAuth canRequesterOrHqRead | — | unsupported | `cloudflare-worker/src/routes/mark_requests.ts` |
 | `GET /api/market-intel-public/publications/download/:token` | stored file | file | verifyPublicationToken | — | unsupported | `cloudflare-worker/src/routes/market_intel_public.ts` |
 | `GET /api/monitoring/analytics/download/:token` | stored file | octet-stream | verifyDownloadToken | — | unsupported | `cloudflare-worker/src/routes/monitoring_analytics.ts` |
+| `GET /api/partner/formation/cases/:uid/evidence/:documentUid/file` | stored file | pdf | requireAuth, then the accepted partner's own case; refused while partner access is off | — | unsupported | `cloudflare-worker/src/routes/partner_formation_evidence.ts` |
 | `GET /api/reporting/documents/:uid` | stored file | pdf | requireAuth canAccessProject | — | unsupported | `cloudflare-worker/src/routes/reporting_reports.ts` |
 | `GET /api/research/projects/:uid/attachments/:attachmentUid` | stored file | file | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_project_attachments.ts` |
 | `GET /api/trust/accreditation/admin/accreditation/:id/file / /api/kyc/admin/accreditation/:id/file` | stored file | file | requireAdmin | — | unsupported | `cloudflare-worker/src/routes/trust_accreditation.ts` |
