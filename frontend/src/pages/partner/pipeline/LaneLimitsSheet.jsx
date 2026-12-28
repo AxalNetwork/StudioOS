@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import Sheet from '../../../ui/Sheet';
 import { ghostButtonClass } from '../kit';
-import { parseLaneLimit } from './negotiationLaneLimits';
+import { laneLimitAttribution, parseLaneLimit } from './negotiationLaneLimits';
 
 const INVALID = 'Use a whole number, 0 or more, or Clear for no limit.';
 const button = `${ghostButtonClass} min-h-[44px] disabled:opacity-50`;
@@ -17,6 +17,8 @@ function LimitRow({ lane, limit, change, count, locked, readOnly, saving, onSave
   const failed = status?.kind === 'failed';
   const pendingClear = failed && status.limit === null;
   const steppedValue = parseLaneLimit(input) ?? limit ?? 0;
+  // A lane whose limit could not be read (`undefined`) says nothing about who set it.
+  const attribution = limit === undefined ? null : laneLimitAttribution(change, limit);
 
   const changeDraft = (value) => {
     setDraft(value);
@@ -74,10 +76,15 @@ function LimitRow({ lane, limit, change, count, locked, readOnly, saving, onSave
         ) : null}
       </div>
       {input === '0' && <p className="col-span-2 text-xs text-axal-muted">0 means this lane should be empty.</p>}
-      {change && (
-        <p className="col-span-2 text-xs text-axal-muted">
-          Set by {change.set_by_name || 'Not recorded'} · Set on{' '}
-          <time dateTime={change.set_at}>{new Date(change.set_at).toLocaleDateString(undefined, { timeZone: 'UTC' })}</time>
+      {attribution && (
+        <p className="col-span-2 text-xs text-axal-muted" data-testid={`lane-limit-attribution-${key}`} data-kind={attribution.kind}>
+          {attribution.text}
+          {attribution.at ? (
+            <>
+              {' · '}{attribution.verb} on{' '}
+              <time dateTime={attribution.at}>{new Date(attribution.at).toLocaleDateString(undefined, { timeZone: 'UTC' })}</time>
+            </>
+          ) : null}
         </p>
       )}
       {(invalid || failed) && (

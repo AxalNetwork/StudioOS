@@ -3,6 +3,9 @@
  * D5987 (#5987): no observation recovers an episode; `sectionIncidentRecovery.ts` alone does, after a
  * later deploy and fresh healthy evidence. An occurrence after recovery reopens the same row.
  * D10447 (#10447): one episode per operation while one exists, so one thread and one issue across days.
+ * D5679-p3 (#5679): events may arrive out of order. Only an occurrence opens an episode, and the version kept is
+ * the one observed last, not the one written last. An occurrence observed before the healthy evidence of a recovery is counted and does not
+ * reopen the episode.
  */
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
@@ -26,6 +29,7 @@ type Episode = {
   checkpoint: number;
   version: string | null;
   posted_version: string | null;
+  is_open: number;
   recovered: number;
   recovery_posted: number;
   recovered_version: string | null;
@@ -73,28 +77,31 @@ async function storeObservation(env: Env, event: Observation) {
   const impacted = [...new Set(event.impactedSections ?? [])]
     .filter(section => section !== event.section && validSection(section)).slice(0, 12);
   const operation = [event.fingerprint, event.section] as const;
+  const version = event.kind === 'version' ? event.version : null;
   await env.DB.batch([
     // D10447: the check for an existing episode and the insert are one statement, so two first
     // occurrences arriving together leave one row. Every statement below resolves the episode again.
     env.DB.prepare(`INSERT INTO section_incident_outbox (episode_id, fingerprint, section_slug, impacted_sections, opened_ms)
       SELECT ?, ?, ?, ?, ?
-      WHERE NOT EXISTS (SELECT 1 FROM section_incident_outbox WHERE fingerprint = ? AND section_slug = ?)
+      WHERE ? = 1 AND NOT EXISTS (SELECT 1 FROM section_incident_outbox WHERE fingerprint = ? AND section_slug = ?)
       ON CONFLICT (episode_id) DO NOTHING`)
-      .bind(event.episodeId, ...operation, JSON.stringify(impacted), at, ...operation),
+      .bind(event.episodeId, ...operation, JSON.stringify(impacted), at, occurrence, ...operation),
     // A 'recovery' observation is recorded and nothing more (D5987). An occurrence on a recovered
-    // row reopens it from now: any recovery reply not yet sent is dropped, since it is no longer true.
+    // row, observed since its healthy evidence, reopens it (`recovery_check` keeps the
+    // evidence the recovery was granted on, D5987): any recovery reply not yet sent is dropped, since it is no longer true.
     env.DB.prepare(`UPDATE section_incident_outbox
-      SET version = CASE WHEN ? IS NULL THEN version ELSE ? END,
+      SET version = CASE WHEN ? IS NOT NULL AND ? >= COALESCE(version_ms, 0) THEN ? ELSE version END,
+          version_ms = CASE WHEN ? IS NOT NULL THEN MAX(COALESCE(version_ms, 0), ?) ELSE version_ms END,
           impacted_sections = CASE WHEN ? = '[]' THEN impacted_sections ELSE ? END,
           last_seen_ms = CASE WHEN ? = 1 THEN MAX(COALESCE(last_seen_ms, 0), ?) ELSE last_seen_ms END,
-          opened_ms = CASE WHEN ? = 1 AND is_open = 0 THEN ? ELSE opened_ms END,
-          recovery_posted = CASE WHEN ? = 1 AND is_open = 0 THEN recovered ELSE recovery_posted END,
-          is_open = CASE WHEN ? = 1 THEN 1 ELSE is_open END
+          opened_ms = CASE WHEN ? = 1 AND is_open = 0 AND ? >= COALESCE(json_extract(recovery_check, '$.evidenceMs'), recovered_ms, 0) THEN ? ELSE opened_ms END,
+          recovery_posted = CASE WHEN ? = 1 AND is_open = 0 AND ? >= COALESCE(json_extract(recovery_check, '$.evidenceMs'), recovered_ms, 0) THEN recovered ELSE recovery_posted END,
+          is_open = CASE WHEN ? = 1 AND ? >= COALESCE(json_extract(recovery_check, '$.evidenceMs'), recovered_ms, 0) THEN 1 ELSE is_open END
       WHERE episode_id = ${EPISODE_OF}
         AND NOT EXISTS (SELECT 1 FROM section_incident_observations o
           WHERE o.episode_id = section_incident_outbox.episode_id AND o.event_id = ?)`)
-      .bind(event.kind === 'version' ? event.version : null, event.kind === 'version' ? event.version : null,
-        JSON.stringify(impacted), JSON.stringify(impacted), occurrence, at, occurrence, at, occurrence, occurrence,
+      .bind(version, at, version, version, at,
+        JSON.stringify(impacted), JSON.stringify(impacted), occurrence, at, occurrence, at, at, occurrence, at, occurrence, at,
         ...operation, event.eventId),
     env.DB.prepare(`INSERT INTO section_incident_observations (episode_id, event_id, kind)
       SELECT episode_id, ?, ? FROM section_incident_outbox WHERE episode_id = ${EPISODE_OF}
@@ -118,6 +125,7 @@ function nextMessage(episode: Episode) {
     return { text: `Incident opened. Recorded occurrences: ${episode.occurrence_total}.${other}`, checkpoint: episode.occurrence_total };
   }
   if (episode.checkpoint < episode.occurrence_total) {
+    if (!episode.is_open) return { text: `Earlier occurrence reported after the recovery. Recorded occurrences: ${episode.occurrence_total}.`, checkpoint: episode.occurrence_total };
     return { text: `Incident recurred. Recorded occurrences: ${episode.occurrence_total}.`, checkpoint: episode.occurrence_total };
   }
   if (episode.version !== episode.posted_version) return { text: `Version: ${episode.version}.`, version: episode.version };
@@ -146,7 +154,7 @@ export async function drainSectionIncidents(env: Env, now = new Date()) {
       WHERE episode_id = ? AND state = 'pending' AND next_at <= ?
         AND NOT EXISTS (SELECT 1 FROM section_incident_outbox WHERE last_reason = 'rate_limited' AND next_at > ?)
       RETURNING episode_id, section_slug, impacted_sections, occurrence_total, checkpoint, version, posted_version,
-        recovered, recovery_posted, recovered_version, attempts, channel_id, message_ts`)
+        is_open, recovered, recovery_posted, recovered_version, attempts, channel_id, message_ts`)
       .bind(token, instant + 10 * 60 * 1000, episode_id, instant, instant).first<Episode>();
     if (!episode) continue;
     const message = nextMessage(episode);

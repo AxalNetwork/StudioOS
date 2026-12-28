@@ -5,8 +5,8 @@
  */
 import type { Env } from '../../types';
 import {
-  classifyGithubResponse, intentDigest, planAgentPublish, publisherEnabled, publishIntentProblem,
-  type PublishIntent, type PublisherObservations, type PublisherRefusal,
+  classifyGithubResponse, intentDigest, intersectAllowedPaths, planAgentPublish, publisherEnabled, publishIntentProblem,
+  type InstallationObservation, type PublishIntent, type PublisherObservations, type PublisherRefusal,
 } from './agentPublisher';
 import { agentOfProvenance, requireCapability, type CapabilityCode } from '../agentCapabilities';
 import { inspectVentureGitPublisher, type VentureGitScope } from './ventureGitInstallation';
@@ -41,7 +41,7 @@ export type PublisherBrokerPorts = {
 export type BrokerResult =
   | { ok: true; number: number; url: string; commit_sha: string; replayed: boolean }
   | PublisherRefusal
-  | { ok: false; code: 'not_authorized' | 'work_intent_required' | 'candidate_mismatch' | 'queue_full'
+  | { ok: false; code: 'venture_git_publisher_disabled' | 'not_authorized' | 'work_intent_required' | 'candidate_mismatch' | 'queue_full'
       | 'publication_pending' | 'github_unavailable';
       retryable: boolean }
   | { ok: false; code: CapabilityCode; retryable: false; capability: string }
@@ -114,16 +114,25 @@ const hash = async (text: string) => {
   return 'sha256:' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 };
 
-/** Disabled by default. No route, queue handler or Env binding enables this entry point. */
+/**
+ * What the trusted evidence observed, under the canonical installation's scope and approval. D9023: the evidence may
+ * narrow the stored allowed paths, never widen them.
+ */
+function underStored<T extends { allowed_paths: string[] }>(observed: InstallationObservation | null, stored: T) {
+  return observed && {
+    ...observed, ...stored, allowed_paths: intersectAllowedPaths(stored.allowed_paths, observed.allowed_paths),
+  };
+}
+
+/** Off unless `AGENT_PUBLISHER` is exactly `on` (D9023). No route or queue handler calls this entry point. */
 export async function executeAgentPublication(
-  env: Pick<Env, 'DB'>,
+  env: Pick<Env, 'DB' | 'AGENT_PUBLISHER'>,
   scope: VentureGitScope,
   intent: PublishIntent,
   candidateSha: string,
-  flag: unknown,
   ports: PublisherBrokerPorts,
 ): Promise<BrokerResult> {
-  if (!publisherEnabled(flag)) return { ok: false, code: 'publisher_disabled', retryable: false };
+  if (!publisherEnabled(env.AGENT_PUBLISHER)) return { ok: false, code: 'venture_git_publisher_disabled', retryable: false };
   const invalid = publishIntentProblem(intent);
   if (invalid) return { ok: false, code: 'invalid_intent', retryable: false, field: invalid };
   if (!await ports.authorize(scope, intent)) return { ok: false, code: 'not_authorized', retryable: false };
@@ -141,8 +150,8 @@ export async function executeAgentPublication(
     if (!budget.ok) return { ok: false, code: budget.code, retryable: false, cap: budget.cap };
   }
 
-  const inspection = await inspectVentureGitPublisher(env.DB, scope, intent.installation_uid);
-  if (inspection.code !== 'venture_git_publisher_disabled' || !('installation' in inspection)) {
+  const inspection = await inspectVentureGitPublisher(env.DB, scope, intent.installation_uid, env.AGENT_PUBLISHER);
+  if (!inspection.ok) {
     return { ok: false, code: 'installation_not_found', retryable: false };
   }
   const installation = inspection.installation;
@@ -153,10 +162,7 @@ export async function executeAgentPublication(
   }
   if (evidence.candidate_sha !== candidateSha) return { ok: false, code: 'candidate_mismatch', retryable: false };
   const observations = evidence.observations;
-  // The trusted evidence may narrow paths, but never replace the canonical installation's scope or approval.
-  observations.installation = observations.installation && {
-    ...observations.installation, ...installation,
-  };
+  observations.installation = underStored(observations.installation, installation);
   observations.now_ms = ports.now();
   observations.enabled = true;
   const decision = await planAgentPublish(intent, observations);
@@ -272,8 +278,8 @@ export async function executeAgentPublication(
       return { ok: false, code: 'candidate_mismatch', retryable: false };
     }
     // Recheck current scope, WorkIntent, checks and base immediately before a write.
-    const current = await inspectVentureGitPublisher(env.DB, scope, intent.installation_uid);
-    if (current.code !== 'venture_git_publisher_disabled' || !('installation' in current)
+    const current = await inspectVentureGitPublisher(env.DB, scope, intent.installation_uid, env.AGENT_PUBLISHER);
+    if (!current.ok
         || current.installation.app_id !== installation.app_id
         || current.installation.installation_id !== installation.installation_id
         || current.installation.repository_id !== installation.repository_id
@@ -286,7 +292,7 @@ export async function executeAgentPublication(
     }
     const finalPlan = await planAgentPublish(intent, {
       ...fresh.observations, enabled: true, now_ms: ports.now(),
-      installation: fresh.observations.installation && { ...fresh.observations.installation, ...current.installation },
+      installation: underStored(fresh.observations.installation, current.installation),
     });
     if (!finalPlan.ok) return finalPlan;
     if (finalPlan.plan.intent_digest !== plan.intent_digest) return { ok: false, code: 'candidate_mismatch', retryable: false };

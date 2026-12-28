@@ -8,6 +8,8 @@
  *   · only the owning advisor and the version's recorded recipient download it; anyone else, and an unsent
  *     version for the recipient, get the list's 404;
  *   · a failed R2 read is an error, never an empty file; no response carries the R2 key or the hash.
+ *   · #11246: a file counts to the storage plan of the advisor's own account (`advisors.user_id`), never to the account
+ *     whose number is the profile's id: the refusal, the notice and the bytes used all follow it.
  *
  * On the migrated schema with an in-memory R2. Synthetic rows only.
  *
@@ -21,6 +23,8 @@ import { SignJWT } from 'jose';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import advisors from '../src/routes/advisors.ts';
+import { storagePlan, storagePlanKey } from '../src/services/storagePlans.ts';
+import { storageUsedBytes } from '../src/services/storageUsage.ts';
 
 const SECRET = 'test'.repeat(16);
 test.after(() => removeMigratedDatabases());
@@ -92,7 +96,7 @@ function fixture() {
     return d.body;
   };
   const versions = () => db.prepare('SELECT COUNT(*) AS n FROM advisor_deliverable_versions').get() as any;
-  return { db, r2, raw, call, form, deliverable, versions };
+  return { db, env, r2, raw, call, form, deliverable, versions };
 }
 
 const pdf = { bytes: PDF, name: 'Q4-strategy-memo-v2.pdf', type: 'application/pdf' };
@@ -205,4 +209,74 @@ test('#5960 no response carries the R2 key or the hash', async () => {
     assert.ok(text.includes('Q4-strategy-memo-v2.pdf'), `${path} names the file`);
     for (const secret of [row.file_key, row.file_sha256, 'file_key', 'sha256']) assert.ok(!text.includes(secret), `${path} carries ${secret}`);
   }
+});
+
+// ── #11246: whose storage plan a file counts to ─────────────────────────────
+
+/**
+ * `advisors.id` 201 is the advisor's profile; `users.id` 201 is another person's account. `fill` puts one research file
+ * of their own on an account's plan, leaving `room` bytes free.
+ */
+async function plans() {
+  const f = fixture();
+  f.db.exec("INSERT INTO users(id,name,email,role,is_active) VALUES (201,'Same Number','n@example.test','founder',1);");
+  const user = (id: number) => f.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any;
+  const allowance = async (id: number) => storagePlan(await storagePlanKey(f.env, user(id)))!.allowance_bytes!;
+  const fill = async (id: number, room: number) => {
+    f.db.prepare('INSERT INTO research_documents(uid,owner_user_id,title,r2_key,size_bytes) VALUES (?,?,?,?,?)')
+      .run(`fill-${id}`, id, 'Filler', `research/${id}/fill`, await allowance(id) - room);
+  };
+  const upload = {
+    first: () => f.call(ADVISOR, 'POST', '/me/deliverables', f.form({ title: 'Deck review', engagement_id: '301', summary: 'v1' }, pdf)),
+    next: (id: number) => f.call(ADVISOR, 'POST', `/me/deliverables/${id}/versions`, f.form({ summary: 'Next' }, pdf)),
+  };
+  const notices = () => (f.db.prepare("SELECT user_id FROM notifications_inbox WHERE type = 'storage_threshold'").all() as any[]).map((r) => r.user_id);
+  return { ...f, allowance, fill, upload, notices };
+}
+
+test('#11246 a full plan refuses the advisor whose plan it is, for a first version and a later one, and stores nothing', async () => {
+  const f = await plans();
+  const d = await f.deliverable();
+  const before = f.versions().n;
+  await f.fill(ADVISOR, PDF.length - 1);
+  for (const r of [await f.upload.first(), await f.upload.next(d.id)]) {
+    assert.deepEqual([r.status, r.body?.error, r.body?.counts_to, r.body?.allowance_bytes], [413, 'storage_full', 'you', await f.allowance(ADVISOR)], r.text);
+  }
+  assert.deepEqual([f.r2.objects.size, f.versions().n], [0, before]);
+});
+
+test('#11246 the full plan of the account that shares the profile\'s number blocks nothing and hears nothing', async () => {
+  const f = await plans();
+  await f.fill(201, 0);
+  const first = await f.upload.first();
+  assert.equal(first.status, 201, first.text);
+  assert.equal((await f.upload.next(first.body.id)).status, 201);
+  assert.deepEqual(f.notices(), []);
+});
+
+test('#11246 the threshold notice goes to the advisor', async () => {
+  const f = await plans();
+  await f.fill(ADVISOR, PDF.length);
+  assert.equal((await f.upload.first()).status, 201);
+  assert.deepEqual(f.notices(), [ADVISOR]);
+});
+
+test('#11246 a stored file counts to its advisor from then on, and to no one else', async () => {
+  const f = await plans();
+  await f.fill(ADVISOR, PDF.length * 2);
+  const first = await f.upload.first();
+  assert.equal(first.status, 201, first.text);
+  assert.equal((await f.upload.next(first.body.id)).status, 201);
+  assert.equal((await storageUsedBytes(f.env, ADVISOR))?.measured_bytes, await f.allowance(ADVISOR));
+  const third = await f.upload.next(first.body.id);
+  assert.deepEqual([third.status, third.body?.error], [413, 'storage_full'], 'the first two files filled the plan');
+  for (const id of [201, OTHER_ADVISOR, CLIENT]) assert.equal((await storageUsedBytes(f.env, id))?.measured_bytes, 0, `account ${id}`);
+});
+
+test('#11246 a studio admin with an advisor profile passes, as staff do on every upload', async () => {
+  const f = await plans();
+  await f.fill(ADVISOR, 0);
+  f.db.exec("UPDATE users SET role = 'admin' WHERE id = 21");
+  const r = await f.upload.first();
+  assert.equal(r.status, 201, r.text);
 });

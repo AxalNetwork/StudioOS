@@ -17,6 +17,7 @@
  * signals; this worker port focuses on producing a deterministic score so the
  * dashboard can render — operators can call /recompute to refresh.
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
@@ -177,8 +178,7 @@ r.get('/health', async (c) => {
         not_measured: [], population: { projects_visible: 0, filtered: false },
       });
     } else {
-      const ph = visible.map(() => '?').join(',');
-      projects = ((await c.env.DB.prepare(`SELECT * FROM projects WHERE id IN (${ph}) AND deleted_at IS NULL`).bind(...visible).all<any>()).results || []) as any[];
+      projects = ((await c.env.DB.prepare(`SELECT * FROM projects WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL`).bind(jsonList(visible)).all<any>()).results || []) as any[];
     }
     const items: any[] = [];
     let asOf: string | null = null;
@@ -430,11 +430,10 @@ async function projectTeamUserIds(env: Env, project: { id: number; founder_id: n
   // Expand with active cofounder connections of the founding user(s).
   if (ids.size > 0) {
     const seed = [...ids];
-    const ph = seed.map(() => '?').join(',');
     const conns = await env.DB.prepare(
       `SELECT user_a_id, user_b_id FROM cofounder_connections
-       WHERE status = 'active' AND (user_a_id IN (${ph}) OR user_b_id IN (${ph}))`
-    ).bind(...seed, ...seed).all<{ user_a_id: number; user_b_id: number }>().catch(() => ({ results: [] as any[] }));
+       WHERE status = 'active' AND (user_a_id IN (SELECT value FROM json_each(?)) OR user_b_id IN (SELECT value FROM json_each(?)))`
+    ).bind(jsonList(seed), jsonList(seed)).all<{ user_a_id: number; user_b_id: number }>().catch(() => ({ results: [] as any[] }));
     for (const cc of (conns.results || [])) {
       ids.add(Number(cc.user_a_id));
       ids.add(Number(cc.user_b_id));

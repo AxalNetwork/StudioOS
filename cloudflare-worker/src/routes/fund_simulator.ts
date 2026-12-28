@@ -1,10 +1,11 @@
 /**
  * T3 — Reserve allocation + waterfall simulator (port of FastAPI Task #46).
  *
- * Mounted at `/api/fund-sim`. RBAC: admin or investor (mirrors
- * `canViewLpData` — same gate as `/api/capital` / `/api/funds`) for the reads
- * and the two pure simulations; the two writes under a fund (PUT reserves,
- * POST scenarios) are the fund's GP of record or an admin (D370).
+ * Mounted at `/api/fund-sim`. A fund's reserve plan (read, write, simulate)
+ * and saving a scenario are its GP of record's or an admin's (D370). An LP of
+ * the fund, or its GP below the Institutional tier, may also simulate its
+ * waterfall and read their own scenarios (`fundForReader`), with their own LP
+ * rows only. Any other fund is a 404.
  *
  * Routes:
  *   GET    /funds/:fund_id/reserves
@@ -23,7 +24,9 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth, canViewLpData } from '../auth';
 import { isAdmin, mapError, newUid, nowIso, jload } from './_t13t14t15_helpers';
-import { requireFundGp } from '../services/fundGpAccess';
+import { fundManageScope, requireFundGp } from '../services/fundGpAccess';
+import { claimLpRowsByEmail } from '../services/lpClaim';
+import { fundGpScope, lpSelfScope } from '../services/tenancyScope';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -248,10 +251,30 @@ async function requireFundOps(c: any): Promise<User> {
   return user;
 }
 
-async function loadFund(env: Env, fund_id: number): Promise<any> {
-  const f = await env.DB.prepare('SELECT * FROM vc_funds WHERE id = ?').bind(fund_id).first<any>();
-  if (!f) throw new Error('Fund not found');
-  return f;
+/**
+ * A fund this caller reads here, and as whom: its GP of record or an admin
+ * (`manages`), or an investor who is one of its LPs or its GP outside the
+ * manage gate (tier or active company), who runs the model without other LPs'
+ * rows. Anyone else gets the same 404 as for a fund that does not exist.
+ */
+async function fundForReader(c: any, fundId: number): Promise<{ user: User; fund: any; manages: boolean }> {
+  const user = await requireAuth(c);
+  if (Number.isSafeInteger(fundId) && fundId > 0) {
+    const manage = await fundManageScope(c, user);
+    const managed = await c.env.DB.prepare(`SELECT f.* FROM vc_funds f WHERE f.id = ? AND ${manage.sql}`)
+      .bind(fundId, ...manage.binds).first();
+    if (managed) return { user, fund: managed, manages: true };
+    if (canViewLpData(user)) {
+      await claimLpRowsByEmail(c.env, Number(user.id), user.email, fundId);
+      const gp = fundGpScope(user, null, 'f');
+      const mine = lpSelfScope(user, 'lp');
+      const held = await c.env.DB.prepare(
+        `SELECT f.* FROM vc_funds f WHERE f.id = ? AND (${gp.sql} OR EXISTS (SELECT 1 FROM limited_partners lp WHERE lp.fund_id = f.id AND ${mine.sql}))`,
+      ).bind(fundId, ...gp.binds, ...mine.binds).first();
+      if (held) return { user, fund: held, manages: false };
+    }
+  }
+  throw new Response(JSON.stringify({ error: 'Fund not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
 }
 
 async function portfolioProjects(env: Env): Promise<any[]> {
@@ -289,6 +312,12 @@ function scenarioDto(s: any): any {
     created_at: s.created_at || null,
     updated_at: s.updated_at || null,
   };
+}
+
+/** A stored scenario for its reader: a saved result keeps every LP's row, so only the fund's manager reads those. */
+function scenarioFor(s: any, manages: boolean): any {
+  const dto = scenarioDto(s);
+  return manages ? dto : { ...dto, result: { ...dto.result, lp_rows: [] } };
 }
 
 function fundDto(f: any): any {
@@ -370,8 +399,7 @@ async function buildReservesResponse(env: Env, fund: any) {
 
 r.get('/funds/:fund_id/reserves', async (c) => {
   try {
-    await requireFundOps(c);
-    const fund = await loadFund(c.env, Number(c.req.param('fund_id')));
+    const { fund } = await requireFundGp(c, Number(c.req.param('fund_id')));
     return c.json(await buildReservesResponse(c.env, fund));
   } catch (e) { return mapError(c, e); }
 });
@@ -447,8 +475,7 @@ r.put('/funds/:fund_id/reserves', async (c) => {
 // ---------------------------------------------------------------------------
 r.post('/funds/:fund_id/reserves/simulate', async (c) => {
   try {
-    await requireFundOps(c);
-    const fund = await loadFund(c.env, Number(c.req.param('fund_id')));
+    const { fund } = await requireFundGp(c, Number(c.req.param('fund_id')));
     const body = (await c.req.json().catch(() => ({}))) as any;
     const projects = await portfolioProjects(c.env);
     const nameById = new Map<number, string>();
@@ -488,8 +515,7 @@ r.post('/funds/:fund_id/reserves/simulate', async (c) => {
 // ---------------------------------------------------------------------------
 r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
   try {
-    await requireFundOps(c);
-    const fund = await loadFund(c.env, Number(c.req.param('fund_id')));
+    const { user, fund, manages } = await fundForReader(c, Number(c.req.param('fund_id')));
     const body = (await c.req.json().catch(() => ({}))) as any;
     const exit_value = Math.max(0, Number(body?.exit_value || 0));
     const carry_pct = Math.max(0, Math.min(0.50, Number(body?.carry_pct ?? 0.20)));
@@ -497,12 +523,14 @@ r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
     const years_held = Math.max(0, Math.min(20, Number(body?.years_held ?? 5.0)));
     const gp_catchup = body?.gp_catchup !== false;
 
+    const mine = lpSelfScope(user, 'lp');
     const lpsRs = await c.env.DB.prepare(
-      `SELECT lp.commitment_amount, lp.invested_amount, COALESCE(u.name, u.email, '—') AS name
+      `SELECT lp.commitment_amount, lp.invested_amount, COALESCE(u.name, u.email, '—') AS name,
+              CASE WHEN ${mine.sql} THEN 1 ELSE 0 END AS mine
          FROM limited_partners lp
          LEFT JOIN users u ON u.id = lp.user_id
-        WHERE lp.fund_id = ?`
-    ).bind(fund.id).all<any>();
+        WHERE lp.fund_id = ? ORDER BY lp.id`
+    ).bind(...mine.binds, fund.id).all<any>();
     const lps = lpsRs.results || [];
 
     const sumCommit = lps.reduce((s: number, lp: any) => s + Number(lp.commitment_amount || 0), 0);
@@ -516,8 +544,8 @@ r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
         ? Math.max(0, Number(body.total_invested))
         : (sumInvested || Number(fund.deployed_capital || 0));
 
-    return c.json(
-      simulateWaterfall({
+    // Every LP's commitment sets each share, so the model runs over all of them; an LP is answered their own row.
+    const result = simulateWaterfall({
         exit_value,
         total_committed,
         total_invested,
@@ -530,8 +558,9 @@ r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
           commitment_amount: lp.commitment_amount,
           invested_amount: lp.invested_amount,
         })),
-      }),
-    );
+      });
+    const lp_rows = manages ? result.lp_rows : result.lp_rows.filter((_: unknown, i: number) => Number(lps[i].mine) === 1);
+    return c.json({ ...result, lp_rows, lp_scope: manages ? 'all' : 'own' });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -540,8 +569,7 @@ r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
 // ---------------------------------------------------------------------------
 r.get('/funds/:fund_id/scenarios', async (c) => {
   try {
-    const user = await requireFundOps(c);
-    const fund = await loadFund(c.env, Number(c.req.param('fund_id')));
+    const { user, fund, manages } = await fundForReader(c, Number(c.req.param('fund_id')));
     const kind = c.req.query('kind');
     const parts = ['SELECT * FROM fund_scenarios WHERE fund_id = ?'];
     const binds: any[] = [fund.id];
@@ -553,9 +581,11 @@ r.get('/funds/:fund_id/scenarios', async (c) => {
       parts.push('AND created_by_user_id = ?');
       binds.push(user.id);
     }
+    // A reserves scenario holds the reserve plan, which is the manager's.
+    if (!manages) parts.push("AND kind = 'waterfall'");
     parts.push('ORDER BY created_at DESC');
     const rs = await c.env.DB.prepare(parts.join(' ')).bind(...binds).all<any>();
-    return c.json({ items: (rs.results || []).map(scenarioDto) });
+    return c.json({ items: (rs.results || []).map((s: any) => scenarioFor(s, manages)) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -596,7 +626,9 @@ r.get('/scenarios/:uid', async (c) => {
     if (!isAdmin(user) && s.created_by_user_id !== user.id) {
       return c.json({ detail: 'Not your scenario' }, 403);
     }
-    return c.json(scenarioDto(s));
+    const { manages } = await fundForReader(c, Number(s.fund_id));
+    if (!manages && s.kind !== 'waterfall') return c.json({ detail: 'Scenario not found' }, 404);
+    return c.json(scenarioFor(s, manages));
   } catch (e) { return mapError(c, e); }
 });
 

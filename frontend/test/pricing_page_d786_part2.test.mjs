@@ -69,8 +69,8 @@ test('Founder: the catalogue\'s prices, the canvas\'s names, and the AI each pla
   assert.equal(byId(cards, 'growth').price, '$79');
   assert.equal(byId(cards, 'studio').price, '$249');
   // D4653 part 3: a founder card's AI allowance is one of its limits, shown above its button.
-  assert.ok(byId(cards, 'growth').limits.includes('$19.75 of AI tokens a month'), '25% of $79');
-  assert.ok(byId(cards, 'studio').limits.includes('$62.25 of AI tokens a month'), '25% of $249');
+  assert.ok(byId(cards, 'growth').limits.includes('$19.75 monthly AI allowance'), '25% of $79');
+  assert.ok(byId(cards, 'studio').limits.includes('$62.25 monthly AI allowance'), '25% of $249');
   assert.equal(byId(cards, 'growth').lead, 'Everything in Free, plus:');
   assert.equal(byId(cards, 'free').lead, '');
 });
@@ -95,7 +95,7 @@ test('Yearly: the yearly price per month and what is billed; a missing yearly pr
   const inv = cardsOf('investor', { billing: 'yearly' });
   assert.equal(byId(inv, 'professional').price, '$119', '$1,428 ÷ 12');
   assert.equal(byId(inv, 'professional').note, '$1,428 billed yearly');
-  assert.ok(byId(inv, 'professional').feats.includes('$29.75 of AI tokens a month'), '25% of $1,428 ÷ 12');
+  assert.ok(byId(inv, 'professional').feats.includes('$29.75 monthly AI allowance'), '25% of $1,428 ÷ 12');
   const founder = cardsOf('founder', { billing: 'yearly' });
   assert.equal(byId(founder, 'growth').price, '$79', 'the monthly price stays: no computed yearly price');
   assert.equal(byId(founder, 'growth').note, 'Yearly not offered yet');
