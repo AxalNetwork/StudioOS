@@ -299,7 +299,7 @@ orders.post('/confirm', async (c) => {
     return c.json({ error: 'not_paid', status: pi.status }, 409);
   }
 
-  const order = await fulfilOrder(c.env, orderRef);
+  const order = await fulfilOrder(c.env, orderRef, pi.id);
   if (!order) return c.json({ error: 'order_not_found' }, 404);
   return c.json({ order });
 });

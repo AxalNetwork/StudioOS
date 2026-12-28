@@ -45,6 +45,19 @@ export const AUDIENCE_LABELS = {
 // D1517 (#3769): Sand, Ocean and Forest are served by GET /api/decks/model beside the first three.
 export const THEME_LABELS = { brand: 'From your brand kit', neutral_light: 'Neutral light', neutral_dark: 'Neutral dark', sand: 'Sand', ocean: 'Ocean', forest: 'Forest' };
 
+/**
+ * D8770-p5 (#8770, Q5 = A, board PTP06): "Kitchen Table · Neutral light" and "From the template you used on 26 Nov",
+ * or null when the version's theme names no template.
+ */
+export function themeOriginLines(theme) {
+  const o = theme?.origin;
+  const at = o ? new Date(o.kept_at) : null;
+  if (!o?.name || Number.isNaN(at.getTime())) return null;
+  const kind = theme.kind === 'brand' ? 'your brand colours' : THEME_LABELS[theme.kind];
+  const day = at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  return { label: kind ? `${o.name} · ${kind}` : o.name, from: `From the template you used on ${day}.` };
+}
+
 export const KIND_LABELS = {
   text: 'Text', chart: 'Chart', graphic: 'Graphic', image: 'Image', video: 'Video', audio: 'Audio link', link: 'Link button', metric: 'Metric tile',
   // D1545 (#3788): a call to action whose clicks a share link counts.
@@ -362,7 +375,7 @@ function withVersion(out, base, next) {
   // D1499: the slide size is the theme's `aspect`, said on its own line; 16:9 is the default and is left out.
   const sizeOf = (t) => (t?.aspect === '4:3' ? '4:3' : '16:9');
   const look = (t) => { if (!t) return null; const { aspect: _a, ...rest } = t; return rest.kind === 'brand' && !rest.background && Object.keys(rest).length <= 2 ? null : rest; };
-  if (!same(look(base.theme), look(next.theme))) out.push(`The theme becomes ${THEME_LABELS[next.theme?.kind || 'brand']}.`);
+  if (!same(look(base.theme), look(next.theme))) out.push(`The theme becomes ${themeOriginLines(next.theme)?.label ?? THEME_LABELS[next.theme?.kind || 'brand']}.`);
   if (sizeOf(base.theme) !== sizeOf(next.theme)) out.push(`The slide size becomes ${sizeOf(next.theme) === '4:3' ? 'Standard 4:3 (1440 × 1080)' : 'Widescreen 16:9 (1920 × 1080)'}.`);
   if ((base.audience ?? null) !== (next.audience ?? null)) out.push(`The audience becomes ${AUDIENCE_LABELS[next.audience] || NOT_RECORDED}.`);
   return out;
