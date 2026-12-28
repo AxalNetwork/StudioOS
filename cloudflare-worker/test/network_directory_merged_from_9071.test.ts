@@ -27,7 +27,7 @@ function fixture() {
     const changed = db.prepare('UPDATE network_directory_merges SET created_at = ? WHERE from_uid = ?').run(day + ' 23:30:00', from);
     assert.equal(Number(changed.changes), 1, 'the merge was recorded');
   }
-  return { env, merge };
+  return { db, env, merge };
 }
 
 test('a followed old link names the published record it was and the day of its merge', async () => {
@@ -45,6 +45,17 @@ test('a record members could not see gives its merge day and never its name', as
   await f.merge('org-suppressed', 'org-end', '2026-11-17');
   assert.deepEqual((await readEntry(f.env, 'org-staged')).merged_from, { uid: 'org-staged', name: null, merged_on: '2026-11-16' });
   assert.deepEqual((await readEntry(f.env, 'org-suppressed')).merged_from, { uid: 'org-suppressed', name: null, merged_on: '2026-11-17' });
+});
+
+test('a record the source had withdrawn was hidden from members, so its name is not served, before or after the merge', async () => {
+  const f = fixture();
+  f.db.exec("UPDATE network_directory_entries SET verification_status = 'withdrawn' WHERE uid = 'org-old'");
+  await assert.rejects(readEntry(f.env, 'org-old'), { code: 'entry_not_found' }, 'members could not open it before the merge');
+  await f.merge('org-old', 'org-end', '2026-11-15');
+  assert.deepEqual((await readEntry(f.env, 'org-old')).merged_from, { uid: 'org-old', name: null, merged_on: '2026-11-15' });
+  await f.merge('org-mid', 'org-end', '2026-11-16');
+  f.db.exec("UPDATE network_directory_entries SET verification_status = 'withdrawn' WHERE uid = 'org-mid'");
+  assert.equal((await readEntry(f.env, 'org-mid')).merged_from?.name, null, 'withdrawn after its merge');
 });
 
 test('after two merges in a row the old link lands on the end with its own merge, not the later one', async () => {

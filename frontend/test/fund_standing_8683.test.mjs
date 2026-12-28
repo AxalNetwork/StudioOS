@@ -21,9 +21,9 @@ const AXAL = 'Axal Fund I (synthetic)';
 const OWN = 'Own Fund I (synthetic)';
 const lpFund = { id: 1, name: AXAL, relationship: 'lp', can_manage: false };
 const ownFund = { id: 2, name: OWN, relationship: 'gp', can_manage: true };
-const seat = (over = {}) => ({ lp_id: 9, fund_id: 1, fund_name: AXAL, commitment: 250000, lpa_signed: true, ...over });
+const seat = (over = {}) => ({ lp_id: 9, fund_id: 1, fund_name: AXAL, fund_slug: 'spinout-fund-i', commitment: 250000, lpa_signed: true, ...over });
 const portalOf = (...seats) => ({
-  lp_holdings: seats.map((s) => ({ id: s.lp_id, fund_id: s.fund_id, fund_name: s.fund_name })), performance: seats, unlinked_commitment: false,
+  lp_holdings: seats.map((s) => ({ id: s.lp_id, fund_id: s.fund_id, fund_name: s.fund_name, fund_slug: s.fund_slug })), performance: seats, unlinked_commitment: false,
 });
 const fail = () => Promise.reject(new Error('synthetic failure'));
 
@@ -66,6 +66,23 @@ test('GP only, both relationships, and the add-on with no fund', async () => {
 test('a seat in the fund the member runs shows both tags, though the list says only gp', async () => {
   const mine = seat({ fund_id: 2, fund_name: OWN });
   assert.deepEqual((await read({ funds: [ownFund], portal: portalOf(mine) })).map((r) => r[0]), ['LP', 'GP']);
+});
+
+test('a seat in a fund another GP runs, or in the member’s own fund, is never said to be in a fund Axal VC runs', async () => {
+  const other = { fund_id: 3, fund_name: 'Third', fund_slug: null };
+  const third = { ...lpFund, id: 3, name: 'Third', slug: null };
+  const line = async (over) => axalOwnershipLine(await readFundStanding(client(over)));
+  for (const over of [
+    { funds: [third], portal: portalOf(seat(other)) },
+    { funds: [ownFund], portal: portalOf(seat({ fund_id: 2, fund_name: OWN, fund_slug: null })) },
+    { funds: [third], portal: portalOf(seat({ ...other, commitment: 0, lpa_signed: false })) },
+    { funds: [third], portal: { ...portalOf(), unlinked_commitment: true } },
+  ]) {
+    assert.doesNotMatch(await line(over), /Axal VC runs/);
+    assert.doesNotMatch((await read(over))[0][1], /Axal/);
+  }
+  assert.match(await line({ funds: [third, lpFund], portal: portalOf(seat(other), seat()) }), /^Axal VC runs this fund\./, 'one seat in Fund I is enough');
+  assert.match(await line({ funds: [{ ...lpFund, slug: 'spinout-fund-i' }], portal: { ...portalOf(), unlinked_commitment: true } }), /^Axal VC runs this fund\./);
 });
 
 test('a fund run under another company is not "no fund recorded", and is not a GP tag', async () => {

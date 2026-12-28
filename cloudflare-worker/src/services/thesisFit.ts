@@ -10,6 +10,8 @@ export type FitFacts = {
   sector: string | null; stage: string | null;
   regions: string[] | null; geographyIncomplete?: boolean;
   minimumCheck: number | null; currency: string | null;
+  /** D5458 part 7: the round has a minimum this reader may not see yet (`TERMS_WITHHELD`), so it is not compared. */
+  minimumWithheld?: boolean;
   /**
    * D10483 (#10483): when each source ROW last changed, as its `updated_at`
    * (any column of that row moves it, so it is never presented as the date
@@ -123,14 +125,14 @@ export function computeThesisFit(thesis: Thesis | null, facts: FitFacts) {
     reason: !t.regions.length ? 'No thesis region is recorded.' : regionMatch ? 'A recorded market region matches your thesis.'
       : !facts.regions?.length || facts.geographyIncomplete ? 'Market geography is not fully recorded.' : 'The recorded market regions are outside your thesis.' });
   const ticketSet = t.ticketMin != null || t.ticketMax != null;
-  const minimumCheck = finite(facts.minimumCheck);
+  const minimumCheck = facts.minimumWithheld ? null : finite(facts.minimumCheck);
   // A minimum cheque is a floor, not the investor's allocation or the whole round.
   // Only a thesis maximum can constrain that floor; a thesis minimum alone cannot.
   const comparable = minimumCheck != null && facts.currency === 'USD' && t.ticketMax != null;
   const ticketMatch = comparable && minimumCheck <= t.ticketMax!;
   criteria.push({ key: 'ticket', source: 'deals.minimum_check + deals.currency', source_updated_at: rowDate(facts.updatedAt?.deal),
     state: !ticketSet ? 'not_set' : !comparable ? 'not_recorded' : ticketMatch ? 'match' : 'outside',
-    reason: !ticketSet ? 'No thesis ticket range is recorded.' : !comparable ? 'A comparable USD minimum check and thesis maximum ticket are not recorded.'
+    reason: !ticketSet ? 'No thesis ticket range is recorded.' : facts.minimumWithheld ? 'The minimum check is shown once your NDA with the venture is in force.' : !comparable ? 'A comparable USD minimum check and thesis maximum ticket are not recorded.'
       : ticketMatch ? 'The recorded minimum check does not exceed your maximum ticket; no allocation is assumed.'
         : 'The recorded minimum check exceeds your maximum ticket.' });
   const known = criteria.filter(c => c.state === 'match' || c.state === 'outside');
