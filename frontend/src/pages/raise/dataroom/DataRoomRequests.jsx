@@ -3,15 +3,19 @@ import { Link } from 'react-router-dom';
 import { api, dd } from '../../../lib/api';
 import { dataRoomApi } from '../../../lib/api/dataRoom';
 import { Unreadable } from '../../../ui';
+import SourceReview from '../../inbox/cases/SendForReview.jsx';
 import DataRoomDialog from './DataRoomDialog.jsx';
 import { GrantFields } from './DataRoomAccess.jsx';
 import { NDA_WORD, accessRefusal, declineError, diligenceRows, grantBody, grantBodyError, requestRows, shareEffect } from './accessModel';
+import { roomCan } from './dataRoomModel.js';
 
 /**
  * D1107 (#2987) — Requests (DR9, DR9d): access requests from the round call
  * and the deal page in one queue (D1104), and the venture's diligence
  * requests with the files that answer them. Only the owner answers an access
  * request (D1103); a co-founder reads it and answers diligence with a file.
+ * D10633 (#10633): the owner may first ask a co-founder whether a file answers
+ * an open diligence request, as a review case.
  */
 
 const CARD = 'rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900';
@@ -171,6 +175,7 @@ export default function DataRoomRequests({ room, projectUid, reload: reloadRoom 
               <div className="flex flex-wrap items-center justify-between gap-2"><span className={`text-[13.5px] font-bold ${INK}`}>{d.title}</span><Pill t={d.state} /></div>
               <span className={`text-[12px] ${MUTED}`}>{d.line}</span>
               <span><button type="button" className={BTN} onClick={() => setDialog({ kind: 'answer', row: d })} data-testid={`diligence-answer-${d.id}`}>Answer with a file</button></span>
+              {roomCan(room, 'answer_requests') && d.state === 'Requested' ? <SourceReview query={{ kind: 'diligence', venture: projectUid, request: String(d.id) }} title={d.title} files={room?.files || []} /> : null}
             </div>
           ))}
           {q.status === 'ready' && dil?.length ? <p className={`m-0 pt-2 text-[11.5px] ${MUTED}`}>A request shows as Requested until a file answers it.</p> : null}

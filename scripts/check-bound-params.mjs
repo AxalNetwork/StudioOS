@@ -25,7 +25,7 @@
  *                                                  site's classification; refuses to grow any file
  *   node scripts/check-bound-params.mjs --json     the inventory
  */
-import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -106,10 +106,20 @@ export function rewrite(inv, files) {
   return next;
 }
 
+/** The record on disk, or an empty one when there is none. Any other read failure, and broken JSON, throws. */
+export function readRecord(path = BASELINE) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return { files: {} };
+    throw e;
+  }
+  return JSON.parse(text);
+}
+
 function main(argv) {
   const inv = inventory();
   if (argv.includes('--json')) { process.stdout.write(`${JSON.stringify(inv, null, 1)}\n`); return 0; }
-  const record = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : { files: {} };
+  const record = readRecord();
   const files = record.files ?? {};
   const { grown, shrunk } = compare(inv, files);
   if (argv.includes('--write')) {

@@ -31,9 +31,10 @@ const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
 // so the fake answers exactly what the Worker would.
 const SVC = read('cloudflare-worker/src/services/researchSourceMapping.ts');
 const svcList = (name) => {
-  const m = new RegExp(`export const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]`).exec(SVC);
-  assert.ok(m, `${name} is exported by the Worker`);
-  return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+  const open = `export const ${name} = Object.freeze([`;
+  const from = SVC.indexOf(open);
+  assert.ok(from >= 0, `${name} is exported by the Worker`);
+  return [...SVC.slice(from + open.length, SVC.indexOf(']', from + open.length)).matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
 };
 const SVC_DECISIONS = svcList('DECISIONS');
 const VOCAB_ANSWER = {

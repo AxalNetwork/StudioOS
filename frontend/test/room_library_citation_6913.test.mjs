@@ -85,8 +85,8 @@ test('wiring: Ask draws the room mark on each source and the sheet’s room fact
   const ask = read('frontend/src/pages/research/AskZone.jsx');
   assert.match(ask, /citationRoom\(ct, items\)/, 'each source is matched to its Library row');
   assert.match(ask, /data-testid=\{`ask-source-room-\$\{t\.uid\}-\$\{i\}`\}/, 'the source carries its room mark');
-  assert.match(ask, /room\?\.lost \? \(\s*<p[^>]*ask-passage-withheld/, 'a lapsed source withholds its passage in the list');
-  assert.match(ask, /\{room\?\.lost \? null : ct\.passage \?/, 'and in the sheet');
+  assert.match(ask, /room\?\.lost \|\| withheldWhy\(ct\) \? \(\s*<p[^>]*ask-passage-withheld/, 'a lapsed source withholds its passage in the list');
+  assert.match(ask, /\{room\?\.lost \? null : withheldWhy\(ct\) \? \([\s\S]{0,300}?\) : ct\.passage \?/, 'and in the sheet');
   assert.match(ask, /<CitationRoomFacts room=\{room\} answeredAt=\{openCite\.t\.created_at\} \/>/);
   assert.match(ask, /<OpenInRoom room=\{room\} \/>/);
 });

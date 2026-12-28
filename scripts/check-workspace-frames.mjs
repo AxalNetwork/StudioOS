@@ -200,18 +200,6 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
     { claim: 'zero', text: 'Open slots 0 after buffers and cap · 0 slots in the grid' },
     { claim: 'zero', text: 'Held unpaid 0 nothing is waiting on a payout account' },
   ] }],
-  ['advisor /practice/earnings', { issue: 10345, findings: [
-    // The Card's text starts with the month ("Note for December 2026"), so the empty claim is named by its phrase.
-    { claim: 'empty', includes: 'No runs of this yet, so there is no average to quote.' },
-  ] }],
-  ['partner /network/introductions', { issue: 10342, findings: [
-    { claim: 'zero', text: 'Made 0 outcome recorded' },
-    { claim: 'zero', text: 'At a gate 0 cannot advance without consent' },
-    { claim: 'zero', text: 'Declined 0 terminal, not re-asked' },
-    { claim: 'zero', text: 'With economics 0 referral fee stated on the row' },
-    { claim: 'empty', text: 'No introductions yet Complete your profile and values assessment so the matching engine can curate '
-      + 'the right people for you — then check back, or search now.' },
-  ] }],
 ]);
 // An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.
 for (const problem of knownDefectProblems(KNOWN_FAILED_READ_DEFECTS)) failures.push(`KNOWN_FAILED_READ_DEFECTS: ${problem}`);
@@ -410,8 +398,11 @@ for (const role of ROLES) {
       // desk that had not finished mounting — which is a false positive of
       // exactly the kind that makes a check worth ignoring. A route that
       // genuinely renders nothing still fails, one timeout later.
+      // #11314: with no company saved, the shell says Loading… until the memberships answer. That line is the shell's, not
+      // the page's, so it is not the paint waited for. A page still behind it at the timeout is reported below.
       await page.waitForFunction(
-        () => (document.querySelector('[data-app-main]')?.innerText || '').trim().length > 0,
+        () => (document.querySelector('[data-app-main]')?.innerText || '').trim().length > 0
+          && !document.querySelector('[data-testid="page-waits-for-company"]'),
         null, { timeout: 8000 },
       ).catch(() => {});
       // A failed read has a retry and an error card to get through; the
@@ -430,6 +421,7 @@ for (const role of ROLES) {
           rails: main?.querySelectorAll('.fwr, [data-testid$="worker-rail"]').length ?? 0,
           shellPad: shellBody ? getComputedStyle(shellBody).paddingTop : null,
           len: text.length,
+          waitsForCompany: !!main?.querySelector('[data-testid="page-waits-for-company"]'),
           // A spinner still up after the read has failed is the "skeletons
           // forever" report; `aria-busy` is what the shared ZoneBody sets.
           skeletons: main?.querySelectorAll('[aria-busy="true"], .animate-pulse, .fn-rel-loading').length ?? 0,
@@ -466,6 +458,7 @@ for (const role of ROLES) {
       const bad = [];
       if (thrown.length) bad.push(`threw: ${thrown[0]}`);
       else if (!m.len) bad.push('rendered nothing');
+      else if (m.waitsForCompany) bad.push('never got past the wait for the company list (#11314)');
       // >1 is the doubling bug. 0 is legitimate on an entitlement notice.
       if (m.h1 > 1) bad.push(`${m.h1} h1s`);
       if (m.rails > 1) bad.push(`${m.rails} rails`);

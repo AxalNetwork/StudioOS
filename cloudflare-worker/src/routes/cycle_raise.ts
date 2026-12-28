@@ -158,7 +158,7 @@ import { followUpsDue, openObjections } from '../services/raiseNextActions';
 import { CYCLE, QUESTION, MODULES, CARD_FOR, RECORDS_FOR, INVESTOR_TYPE_LABEL, FIGURE_LABEL, figures, nonCapitalFigures, nextSteps, connectors, capTablePlan, ownerRoomFileCount, cards, callsHistory, narrativeHome, recordQuery, type Ctx, type RoomFileCount, type FigureKey, type ModuleSlug } from '../services/raiseCycle';
 import {
   WriterError, scoreReadinessItem, rescoreReadiness, saveNarrativeVersion, updateNarrativeVersion, createDeckLink, updateDeckLink,
-  addCapHolder, updateCapHolder, addProspect, updateProspect, setFileChecklistItem, setProspectNextStep,
+  addCapHolder, updateCapHolder, addProspect, updateProspect, CommitmentChanged, setFileChecklistItem, setProspectNextStep,
   importProspects, runCheck,
 } from '../services/raiseWriters';
 import { hasRecords } from '../services/records';
@@ -172,12 +172,12 @@ import { SECTION_MODES, SECTION_OPTION, SECTION_PAGE, SECTION_SYSTEM, needsWords
 import { readObjections, type Objection } from '../services/narrative/objections';
 import { OBJECTION_OPTION, OBJECTION_SYSTEM, objectionPrompt } from '../services/narrative/objectionDraft';
 import { decideRail, getRail, listRail, proposeRail, withdrawRail, type RailProposal } from '../services/railProposals';
-import { run as aiRouterRun } from '../services/aiRouter';
+import { assistOff, run as aiRouterRun } from '../services/aiRouter';
 import { COACH_OPTION, COACH_PAGE, COACH_SYSTEM, coachCards, coachFindings, coachPrompt, deckReady } from '../services/narrative/coach';
 import { hydrateSlides } from '../services/decks/cardBlobs';
 import { AI_SURFACE } from '../services/aiSurfaces';
 import { parseJsonLoose } from '../services/decks/autofill';
-import { railFor, refuseRun } from '../util/railContext';
+import { railFor, refuseAssistOff, refuseRun } from '../util/railContext';
 import { ensureTier } from '../middleware/requireTier';
 import { logCycleWrite } from '../services/cycleActivity';
 import { KEPT_BINDINGS_MAX, NOTE_MAX, QUESTION_KEY, bindingOf, keptText, unboundFigures } from '../services/decks/deckQa';
@@ -199,6 +199,7 @@ import { HolderError } from '../services/capTableWrites';
 import { MatchQueryError, commitmentsRead, matchRead } from '../services/capRelReads';
 import { MANDATE_UNAVAILABLE, MandateUnavailableError } from '../services/researchFundMandate';
 import { MATCH_DEPS, MatchRefused, matchRows } from '../services/ai/matchRows';
+import { RANK_TOP, ShortlistRefused, rankCandidates, shortlistOf } from '../services/matchRankScope';
 import { CapRelTabError, DRAFT_OPTION, NOTE_OPTION, PATTERN_OPTION, PROPOSAL_PAGE, acceptProposal, feedbackPattern, acceptProposals, activityRead, draftMessage, overviewRead, materialsRead, proposalsRead, proposeFromNote, prospectRecord } from '../services/capRelTabs';
 import { recomputePmf, pmfHistory, pmfModelRead } from '../services/scoring/pmfStore';
 import { dataRoomOwner, roomSummary } from './data_room';
@@ -348,6 +349,7 @@ const CHANGED_SINCE_OPEN = 'This was changed somewhere else after you opened it.
 function writeFailed(c: any, e: unknown) {
   // D5069: a write made from a read that is no longer the record's.
   if (e instanceof ChangedSinceOpen) return c.json({ error: 'changed_since_open', message: CHANGED_SINCE_OPEN, current_revision: e.currentRevision }, 409);
+  if (e instanceof CommitmentChanged) return c.json({ error: 'changed_since_open', message: CHANGED_SINCE_OPEN, current_revision: e.current }, 409);
   if (e instanceof WriterError) return c.json({ detail: e.sentence }, e.status as any);
   // The plan gate's refusal (`ensureTier`), with its upgrade body.
   if (e instanceof Response) return e;
@@ -548,34 +550,42 @@ cycleRaise.get('/capital-relationships/match', async (c) => {
   }
 });
 
-// #3938 part 2 (D1478 task 4, job RA11): the member's press ranks the funds on the
-// current Match page: retrieve (bge-m3), rank (the reranker), then one line each on
-// why it fits (`services/ai/matchRows.ts`). Each step is a run on this page's rail,
-// charged to the member. A line the writer did not give is null; the page keeps
-// its own Fit and warm-path sentences beside it.
+// #3938 part 2 (D1478 task 4, job RA11): the member's press ranks funds from Match:
+// retrieve (bge-m3), rank (the reranker), then one line each on why it fits
+// (`services/ai/matchRows.ts`). Each step is a run on this page's rail, charged to
+// the member. A line the writer did not give is null; the page keeps its own Fit
+// and warm-path sentences beside it.
+// D10481 part 2 (#10481): `uids` ranks the member's shortlist instead of the page,
+// and `dry_run: true` answers the scope and count and starts no run
+// (`services/matchRankScope.ts`).
 cycleRaise.post('/capital-relationships/match/rank', async (c) => {
   const s = await scope(c);
   if (s instanceof Response) return s;
   if (capitalStaff(s.user)) return refuse(c, 403, { code: 'support_read_required', message: 'Give a reason for a read-only support view.' });
   const b = await body(c);
   const extra = typeof b.query === 'string' ? b.query.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  const userId = Number(s.user.id);
   try {
-    const read = await matchRead(c.env, { projectId: s.projectId, callerUserId: Number(s.user.id), get: (k) => c.req.query(k) });
-    const query = [extra, `Investors for a venture in ${read.sector ?? 'a sector not recorded yet'}`].filter(Boolean).join('. ');
-    const candidates = read.items.map((f: any) => ({
-      key: String(f.uid),
-      text: [f.name, f.sector_focus ? `Focus: ${f.sector_focus}` : 'Focus not recorded', f.fit?.label, f.location ? `Based in ${f.location}` : null].filter(Boolean).join('. '),
-    }));
+    if (b.dry_run !== undefined && typeof b.dry_run !== 'boolean') throw new MatchQueryError('dry_run', 'dry_run must be true or false');
+    const uids = shortlistOf(b.uids);
+    if (uids && !uids.length) throw new MatchQueryError('uids', 'Your shortlist is empty. Tick funds on Match, or rank this page.');
     const rail = railFor(c, { page: PROPOSAL_PAGE, option: null });
-    const deps = MATCH_DEPS.make(c.env, { userId: Number(s.user.id), surface: AI_SURFACE.raiseCapitalRelationships, rail, guardText: query }, 'RA11');
+    // The count is not offered where the press would be refused; a run checks the switch itself.
+    if (b.dry_run && await assistOff(c.env, userId, rail.page)) return refuseAssistOff(c);
+    const read = await rankCandidates(c.env, { projectId: s.projectId, callerUserId: userId, get: (k) => c.req.query(k), uids });
+    if (b.dry_run) return c.json(read.counted);
+    const query = [extra, `Investors for a venture in ${read.sector ?? 'a sector not recorded yet'}`].filter(Boolean).join('. ');
+    const deps = MATCH_DEPS.make(c.env, { userId, surface: AI_SURFACE.raiseCapitalRelationships, rail, guardText: query }, 'RA11');
     let res;
-    try { res = await matchRows(query, candidates, deps, { top: 10 }); } catch (e) {
+    try { res = await matchRows(query, read.candidates, deps, { top: RANK_TOP }); } catch (e) {
       if (e instanceof MatchRefused) return refuseRun(c, e.result)!;
       throw e;
     }
-    return c.json({ job: 'RA11', steps: res.steps, rows: res.rows.map((r) => ({ uid: r.key, position: r.position, line: r.line })) });
+    return c.json({ job: 'RA11', ...read.counted, steps: res.steps, rows: res.rows.map((r) => ({ uid: r.key, position: r.position, line: r.line })) });
   } catch (e) {
+    if (e instanceof ShortlistRefused) return c.json({ detail: e.sentence, field: e.field, uids: e.missing }, 400);
     if (e instanceof MatchQueryError) return c.json({ detail: e.sentence, field: e.field }, 400);
+    if (e instanceof MandateUnavailableError) return refuse(c, 503, { code: 'mandate_unavailable', message: MANDATE_UNAVAILABLE });
     console.error('[cycle_raise] match rank failed:', (e as Error)?.name || 'error');
     return c.json({ state: 'unreadable', detail: 'The fund directory could not be read. Try again.' }, 500);
   }
@@ -1730,7 +1740,10 @@ cycleRaise.delete('/google/facts/:id', async (c) => {
   if (id == null) return c.json({ detail: 'File not found' }, 404);
   const own = await googleOwner(c, s);
   if (own instanceof Response) return own;
-  if (!(await deleteRaiseGoogleCopy(c.env, { integrationId: own.integration.id, projectId: s.projectId, id, user: s.user }))) return c.json({ detail: 'File not found' }, 404);
+  const out = await deleteRaiseGoogleCopy(c.env, { integrationId: own.integration.id, projectId: s.projectId, id, user: s.user });
+  if (out === 'not_found') return c.json({ detail: 'File not found' }, 404);
+  if (out === 'held') return c.json({ code: 'file_on_hold', detail: 'This file is on hold, so it can’t be deleted.' }, 409);
+  if (out === 'incomplete') return c.json({ code: 'delete_incomplete', detail: 'The file is out of the room, but its deletion is not finished. It is in Trash and will be tried again.' }, 503);
   return c.json({ ok: true });
 });
 

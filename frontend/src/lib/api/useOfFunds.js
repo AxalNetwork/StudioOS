@@ -44,4 +44,7 @@ export const useOfFundsApi = {
   // Forecast retains its existing store and strict driver/source validation.
   forecast: project => request(`/financials/${seg(project)}`),
   saveForecast: (project, assumptions) => request(`/financials/${seg(project)}`, { method: 'PUT', body: JSON.stringify({ assumptions }) }),
+  // D10628: what the forecast's CSV holds, then the CSV and its manifest together.
+  forecastExportPreview: (project, { signal } = {}) => request(`/financials/${seg(project)}/export/preview`, { signal }),
+  forecastExportDownload: (project, preview, { signal } = {}) => request(`/financials/${seg(project)}/export/download?preview=${encodeURIComponent(preview)}`, { signal }),
 };

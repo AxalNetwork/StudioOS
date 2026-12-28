@@ -10,6 +10,15 @@
  * at-least-once delivery, so the same message can land twice — e.g. a
  * consumer crash after side effects but before ack).
  *
+ * D10434 (#10434): one key names one operation on either transport. A key the
+ * caller gives is stored on the D1 row (`Jobs.enqueueKeyed`) and travels in the
+ * CF message with a digest of the job type and payload. The same key and
+ * payload again runs nothing new; the same key with a different payload is a
+ * conflict and is not run. On D1 the caller sees it here, as `outcome`. On CF
+ * only the consumer can see it, so `outcome` is `queued` and the consumer logs
+ * and acks the conflict. A generated key is never reused, so a D1 row for a
+ * caller that gave none stores none.
+ *
  * Retry/DLQ semantics on CF transport are governed by wrangler.toml's
  * [[queues.consumers]] block (max_retries=5, dead_letter_queue=...).
  * The legacy `max_retries` option is honored on the D1 path only and
@@ -22,7 +31,7 @@
  * D1-table side. Callers can decide to retry the producer call.
  */
 import type { Env, JobMessage } from '../types';
-import { Jobs, type JobType, type QueueJob } from '../models/jobs';
+import { Jobs, payloadDigest, recordKeyConflict, type JobType, type KeyedEnqueue, type QueueJob } from '../models/jobs';
 
 export interface EnqueueOptions {
   /** Honored on D1 transport only. CF retry count is set in wrangler.toml. */
@@ -35,7 +44,9 @@ export interface EnqueueOptions {
 
 export interface EnqueueResult {
   transport: 'cf_queue' | 'd1';
-  /** D1 row when transport=='d1'; null for cf_queue (CF .send() returns no id). */
+  /** `conflict`: the key already names a different operation and nothing was queued (D10434). Always `queued` on cf_queue. */
+  outcome: KeyedEnqueue['outcome'];
+  /** D1 row when transport=='d1' (the key's existing row on `duplicate` and `conflict`); null for cf_queue (CF .send() returns no id). */
   job: QueueJob | null;
   idempotency_key: string;
 }
@@ -57,15 +68,21 @@ export async function enqueueJob(
       job_type: jobType,
       payload: payload ?? {},
       idempotency_key,
+      payload_digest: await payloadDigest(jobType, payload),
     };
     // No fallback to D1 on send failure — see file header for rationale.
     await env.JOB_QUEUE!.send(
       body,
       opts?.delay_seconds ? { delaySeconds: opts.delay_seconds } : undefined,
     );
-    return { transport: 'cf_queue', job: null, idempotency_key };
+    return { transport: 'cf_queue', outcome: 'queued', job: null, idempotency_key };
   }
 
+  if (opts?.idempotency_key) {
+    const { outcome, job } = await Jobs.enqueueKeyed(env, jobType, payload, idempotency_key, { max_retries: opts.max_retries });
+    if (outcome === 'conflict') await recordKeyConflict(env, 'queue-producer', jobType);
+    return { transport: 'd1', outcome, job, idempotency_key };
+  }
   const job = await Jobs.enqueue(env, jobType, payload, { max_retries: opts?.max_retries });
-  return { transport: 'd1', job, idempotency_key };
+  return { transport: 'd1', outcome: 'queued', job, idempotency_key };
 }

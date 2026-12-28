@@ -14,7 +14,7 @@ const ACCOUNT_ROWS = [
   ['Connectors', '/account/connectors'], ['Trust Center', '/trust/me'],
   // D4152 (#4152 §2): Billing lives in the Account menu, on a phone too. D4473: `accountRowsFor` relabels and adds here.
   ['Portfolio', '/account/portfolio'], ['Billing', '/account/billing'], ['Perks', '/perks'],
-  ['Calendar', '/calendar'], ['Events', '/my/events'], ['Learning', '/learning'],
+  ['Calendar', '/calendar'], ['Events', '/my/events'], ['Asked to review', '/research/reviews'], ['Learning', '/learning'],
   ['Help Center', '/help'], ['Pricing', '/pricing'],
 ];
 

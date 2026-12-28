@@ -192,6 +192,13 @@ export function rebaseForm(current, body) {
   return { ...editForm(current), ...kept };
 }
 
+/** Why the chosen parent cannot be sent: it was retired after it was offered. The parent the region already has is kept. */
+export function retiredParent(region, form, regions) {
+  const id = form?.parent_region_id;
+  if (!id || id === region?.parent_region_id) return null;
+  return (Array.isArray(regions) ? regions : []).some((item) => item.id === id && item.retired_at) ? `${id} is now retired. Choose an active parent region.` : null;
+}
+
 /**
  * After an unknown result, what a fresh read says: `unchanged` (nothing was
  * saved), `recorded` (the region now holds this change) or `conflict` (it holds
