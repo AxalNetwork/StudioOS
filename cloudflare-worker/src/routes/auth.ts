@@ -1278,8 +1278,9 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
     (canary.phases ??= {})[name] = at - lap;
     lap = at;
   };
-  await ensureAuthBlockersSchema(c.env);
-  phase('schema');
+  // #8755: the schema check and the IP limit do not depend on each other, so they overlap. The check never rejects,
+  // and it is awaited before the first statement that needs its tables.
+  const schemaChecked = ensureAuthBlockersSchema(c.env);
   const ip = (c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64);
   const startIpGate = rateGate(
     c, await checkRateLimit(c.env, `magic-start-ip:${ip || 'unknown'}`, 5, 300),
@@ -1287,6 +1288,8 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
   );
   phase('rate_ip');
   if (startIpGate) return startIpGate;
+  await schemaChecked;
+  phase('schema');
   const parsed = await readJson(c);
   if (!parsed.ok) return parsed.res;
   const email = normalizeEmail(parsed.body?.email);
@@ -1302,6 +1305,18 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
   const tokenHash = await hashToken(raw);
   const expires = new Date(Date.now() + MAGIC_LINK_TTL_MIN * 60 * 1000).toISOString();
   const ua = (c.req.header('user-agent') || '').slice(0, 500);
+  // Use the account's name if we already know it — no enumeration leak, the
+  // response shape is identical whether or not the account exists. #8755: read
+  // beside the token insert, which it does not depend on; both limits have
+  // passed by here. A failed read keeps the address's own local part.
+  const knownName = (async () => {
+    try {
+      const sql = getSQL(c.env);
+      const rows = await sql`SELECT name FROM users WHERE LOWER(email) = ${email} ORDER BY id LIMIT 1`;
+      await sql.end();
+      return rows[0]?.name || null;
+    } catch { return null; }
+  })();
   let tokenId = 0;
   try {
     const inserted = await c.env.DB.prepare(
@@ -1316,15 +1331,7 @@ auth.post('/magic/start', safe('magic-start', 'Could not send your sign-in link.
   phase('token_insert');
 
   const magicUrl = `${publicBase(c.env)}/api/auth/magic/verify?token=${raw}`;
-  // Use the account's name if we already know it — no enumeration leak, the
-  // response shape is identical whether or not the account exists.
-  let name = email.split('@')[0];
-  try {
-    const sql = getSQL(c.env);
-    const rows = await sql`SELECT name FROM users WHERE LOWER(email) = ${email} ORDER BY id LIMIT 1`;
-    await sql.end();
-    if (rows.length && rows[0].name) name = rows[0].name;
-  } catch {}
+  const name = (await knownName) || email.split('@')[0];
   phase('name_read');
   // THE LINK IS ALREADY VALID; THE QUEUE ACCEPTANCE IS NOT OPTIONAL. `send()`
   // inserts the send log and hands the message to the job queue. It does not

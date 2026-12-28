@@ -19,7 +19,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
-import { buildCatalogue, disconnectResult, disconnectReview, rowLastRead } from '../src/pages/account/connectorsModel.js';
+import { buildCatalogue, disconnectResult, disconnectReview, rowInBuild, rowLastRead } from '../src/pages/account/connectorsModel.js';
 import { connectorsApi } from '../src/lib/api/connectors.js';
 import { ConnectToolView, LinkCompanyDialog } from '../src/pages/account/ConnectToolSheet.jsx';
 import { ViewModeProvider } from '../src/contexts/ViewModeContext.js';
@@ -140,6 +140,27 @@ test('3. Scope → Review → Result on the row; Review focuses its heading, not
     await m.click('tool-result-done-github');
     assert.equal(m.by('tool-confirm-github'), undefined, 'Back to Connect a tool closes the steps');
   } finally { connectorsApi.setCompanies = saved; await m.unmount(); }
+});
+
+test('3b. Review counts what stays only from what the last sync recorded, with its time (#9927)', async () => {
+  const held = { issues: 14, pull_requests: 1, releases: 0, contributors: 3 };
+  const read = (in_build, at = '2026-11-26 09:42:00') => TOOLS(BINDING({ last_good_read: { at, source: 'GitHub sync', repositories: null, partial: false, ...(in_build ? { in_build } : {}) } }));
+  assert.deepEqual(rowInBuild(read(held)), { ...held, at: '2026-11-26 09:42 UTC' });
+  for (const none of [read(null), TOOLS(BINDING({ last_good_read: null })), null, undefined]) assert.equal(rowInBuild(none), null);
+  const stays = async (ventureRead, choice = 'stop') => {
+    const m = await mount(view({ ventureRead }));
+    try {
+      await m.click('tool-action-github');
+      if (choice === 'account') await m.change('tool-choose-account-github');
+      await m.click('tool-review-github');
+      return m.text(m.by('tool-review-rows-github'));
+    } finally { await m.unmount(); }
+  };
+  assert.match(await stays({ tools: read(held), retry() {} }), /Stays 14 issues, 1 pull request, 0 releases and 3 contributors already in Sample Orchard’s Build, as of the last sync \(2026-11-26 09:42 UTC\)\. GitHub on your account, and its use for Sample Ventures LLC\./);
+  // Not recorded, still being read, or unreadable: the items are named, and no figure is drawn.
+  for (const tools of [read(null), undefined, null]) assert.match(await stays({ tools, retry() {} }), /Stays Items already in Build\. GitHub on your account/);
+  // The account-wide disconnect deletes the contributors, so it counts nothing as staying.
+  assert.match(await stays({ tools: read(held), retry() {} }, 'account'), /Stays Data already in StudioOS\. Your GitHub account itself\./);
 });
 
 test('4. an unreadable sync history is said, with Try again; while it is read nothing is claimed', async () => {

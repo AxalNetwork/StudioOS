@@ -4,7 +4,7 @@ import { Sheet, Unreadable } from '../../../ui';
 import { SCOPE_LABELS, STATE_LABELS, yearLine } from './exclusivityModel';
 import { ReasonField, WriteBar, badBox, fieldInput, ghostBtn, infoBox, okBox, primaryBtn, reasonOk, useLiveRegion, warnBox } from './PricingImportSheet';
 import { tdClass, thClass } from './PricingShell';
-import { NOT_RECORDED, KIND_LABELS as kinds, regionDay, regionRecorder } from './regionChangeModel';
+import { NOT_RECORDED, KIND_LABELS as kinds, regionDay, regionRecorder, settle } from './regionChangeModel';
 import { RegionChangeSheet } from './RegionChangeSheets';
 import { LicenceActionUnavailable, LicenceField } from './LicenceLifecycleSheets';
 
@@ -213,12 +213,16 @@ function RegionRow({ region, chosen, onToggle, onChange, buttonRef }) {
 
 const savedText = (result) => {
   const named = `${result.region.id} ${result.region.name}`;
+  if (result.settled === 'unchanged') return `${named} is as you opened it. Your change was not saved.`;
+  if (result.settled === 'conflict') return `${named} changed since you opened it and does not hold your change. Check it before trying again.`;
+  if (result.settled === 'missing') return `${named} is not in the named regions, so the result of your change is unknown.`;
   if (result.found) return `${named} is recorded with your change.`;
   if (result.action === 'retire') return `${named} is retired. Licences that already name it keep it. It can no longer be chosen.`;
   return `${named} is saved.${result.readBack ? ` Read back from the named regions at ${result.at} UTC.` : ''}`;
 };
 
-export function TerritoryRegionPicker({ api, selected, opener, onClose, onApply }) {
+/** `held`: the regions the recorded exclusivity already names. `onRetired(id)`: a region not among them was retired, so it cannot be chosen. */
+export function TerritoryRegionPicker({ api, selected, held = [], opener, onClose, onApply, onRetired }) {
   const [choices, setChoices] = useState(selected);
   const [read, setRead] = useState({ state: 'loading', regions: [] });
   const [kind, setKind] = useState('all');
@@ -228,9 +232,12 @@ export function TerritoryRegionPicker({ api, selected, opener, onClose, onApply 
   const [result, setResult] = useState(null);
   const [region, announce] = useLiveRegion('territory-region-live');
   const searchRef = useRef(null);
-  const rowRef = useRef(null); // the row a closed sheet returns to; the search box when that row is gone
+  const rowRef = useRef(null); // the row a closed sheet returns to
+  // One object for the picker's life, read when it opens: a new `initialFocus` makes the sheet take the focus again, mid-search.
+  const [landing] = useState(() => ({ get current() { return rowRef.current || searchRef.current; } }));
   const failedRef = useRef(null);
   const [backTo, setBackTo] = useState(null);
+  const [doubt, setDoubt] = useState(null); // { region, pending }: a change nobody can say was saved
   const seq = useRef(0);
   const readRegions = useCallback(async () => {
     const attempt = ++seq.current;
@@ -257,13 +264,37 @@ export function TerritoryRegionPicker({ api, selected, opener, onClose, onApply 
     onApply([...new Set([...choices, added.id])], isNew ? added : null);
   }} />;
 
-  const replace = (latest) => latest && setRead((old) => ({ ...old, regions: old.regions.map((item) => (item.id === latest.id ? latest : item)) }));
+  const replace = (latest) => {
+    if (!latest) return;
+    setRead((old) => ({ ...old, regions: old.regions.map((item) => (item.id === latest.id ? latest : item)) }));
+    // A retired region the recorded exclusivity already names stays chosen; any other could not be saved.
+    if (!latest.retired_at || held.includes(latest.id)) return;
+    setChoices((old) => old.filter((id) => id !== latest.id));
+    onRetired?.(latest.id);
+  };
+  // A sheet closed on an unknown result: the fresh read says which it was. If that read fails too, the doubt stays on screen.
+  const settleDoubt = async (left) => {
+    setDoubt(left);
+    const now = settle(left.region, left.pending, await readRegions());
+    const latest = now?.region || now?.current;
+    replace(latest);
+    setDoubt(null);
+    setResult({ action: left.pending.action, region: latest || left.region, readBack: false, ...(now?.state === 'recorded' ? { found: true } : { settled: now?.state || 'missing' }) });
+  };
+  const readAgain = () => {
+    setResult(null);
+    searchRef.current?.focus(); // the button pressed goes away while the read runs
+    (doubt ? settleDoubt(doubt) : readRegions()).catch(() => {});
+  };
   if (change) return <RegionChangeSheet key={`${change.action}:${change.region.id}`} api={api} action={change.action} region={change.region} regions={read.regions}
-    onClose={(latest) => { replace(latest); setChange(null); }}
+    onRead={(latest) => setRead({ state: 'ready', regions: latest })}
+    onClose={(latest, unsettled) => {
+      replace(latest);
+      setChange(null);
+      if (unsettled) (unsettled.unknown ? settleDoubt(unsettled) : readRegions()).catch(() => {});
+    }}
     onDone={(done) => {
       replace(done.region);
-      // A region picked in this sheet and then retired cannot be saved; one the exclusivity already names stays.
-      if (done.region.retired_at && !selected.includes(done.region.id)) setChoices((old) => old.filter((id) => id !== done.region.id));
       setResult(done);
       setChange(null);
     }} />;
@@ -274,7 +305,6 @@ export function TerritoryRegionPicker({ api, selected, opener, onClose, onApply 
   const toggle = (id) => setChoices((old) => old.includes(id) ? old.filter((code) => code !== id) : [...old, id]);
   const open = (action, item) => { setResult(null); announce(''); setBackTo(item.id); setChange({ action, region: item }); };
   const count = choices.length;
-  const landing = backTo && regions.some((item) => item.id === backTo && !item.retired_at) ? rowRef : searchRef;
   return (
     <Sheet label="Named regions" title="Named regions" initialFocus={landing} returnFocusTo={opener} onClose={onClose} wide testId="territory-region-picker"
       footer={<div className="flex flex-wrap justify-end gap-2">
@@ -284,10 +314,11 @@ export function TerritoryRegionPicker({ api, selected, opener, onClose, onApply 
       </div>}>
       <div className="flex flex-col gap-3 px-5 py-4">
         {region}
+        {doubt && <p role="alert" className={warnBox} data-testid="territory-region-doubt"><strong>? Result unknown · </strong>Nobody can say yet whether your change to {doubt.region.id} {doubt.region.name} was saved.</p>}
         {result && <div className={`${result.readBack || result.found ? okBox : warnBox} flex flex-wrap items-center gap-2`} data-testid="territory-region-result">
-          <p>{result.action === 'retire' ? '⊘' : '✓'} {savedText(result)}</p>
-          {!result.readBack && !result.found && <><p>The named regions could not be read again, so this shows the write’s own answer.</p>
-            <button type="button" className={`${ghostBtn} min-h-11`} onClick={() => { setResult(null); readRegions().catch(() => {}); }}>Read named regions again</button></>}
+          <p>{result.settled ? '!' : result.action === 'retire' ? '⊘' : '✓'} {savedText(result)}</p>
+          {!result.readBack && !result.found && !result.settled && <><p>The named regions could not be read again, so this shows the write’s own answer.</p>
+            <button type="button" className={`${ghostBtn} min-h-11`} onClick={readAgain}>Read named regions again</button></>}
         </div>}
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
           <label className="text-sm font-semibold">Search regions<input ref={searchRef} type="search" className={fieldInput} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Code, name or country" /></label>
@@ -297,7 +328,7 @@ export function TerritoryRegionPicker({ api, selected, opener, onClose, onApply 
         </div>
         {read.state === 'loading' && <p role="status" className={caption}>Reading named regions…</p>}
         {read.state === 'refused' && <p role="status" className={caption}>Access refused. Only a Super Admin can read named regions.</p>}
-        {read.state === 'unavailable' && <div ref={failedRef}><Unreadable what="Named regions" claim="This is not an empty list. The regions already on the exclusivity still show." onRetry={() => readRegions().catch(() => {})} /></div>}
+        {read.state === 'unavailable' && <div ref={failedRef}><Unreadable what="Named regions" claim="This is not an empty list. The regions already on the exclusivity still show." onRetry={readAgain} /></div>}
         {read.state === 'ready' && (regions.length ? <div className="overflow-x-auto rounded-lg border border-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 dark:border-gray-800" tabIndex={0} role="region" aria-label="Named regions table">
           <table className="w-full border-collapse text-left text-[12.5px]">
             <caption className="sr-only">Named regions, with who recorded each one and when</caption>

@@ -20,7 +20,7 @@
  * agent DLQ would be mirrored but its runs never ended.
  */
 import type { Env, JobMessage } from '../types';
-import { moveTask, runByUid, scopeOfRow } from './engine';
+import { markRun, moveTask, runByUid, scopeOfRow, type RunRow, type RunStep } from './engine';
 import { agentRuntime, scopeName } from './runtime';
 import { admitModelStart, budgetFor, readModelBudgets, type BudgetVerdict, type ModelBudgets } from './modelBudget';
 import type { AgentRow } from '../services/agents/teams';
@@ -187,11 +187,20 @@ export function dispatchLabels(labels: Record<string, string> | undefined): Reco
  *   any other        any                        nothing: it moved on without us               settled
  *   (a database error, a timeout, an unknown commit)                                           throws
  *
+ * Ours is `REPAIRED_REFUSALS`: an exhausted message, and (#11203) a run its loop or the sweep ended because a step
+ * finally failed or its Workflow instance is dead.
+ *
  * `repaired` and `settled` are the only outcomes that let a message be mirrored and acknowledged, and
  * they are read back from D1, never inferred from a statement having run. A throw leaves the message
  * to be retried. Nothing here admits, starts, refunds or charges anything.
  */
 export type Repair = 'repaired' | 'settled';
+/** #11203: a step of the run threw on every attempt (`loop.ts` `closeFailedStep`). */
+export const STEP_FAILED = 'step_failed';
+/** #11203: the run's Workflow instance is dead and never wrote the run's end (`sweep.ts` `sweepLostRuns`). */
+export const RUN_LOST = 'run_lost';
+/** The refusals of a `failed` run whose task this file reopens. */
+export const REPAIRED_REFUSALS: readonly string[] = ['queue_exhausted', STEP_FAILED, RUN_LOST];
 
 export async function repairExhaustedRun(env: Env, uid: string): Promise<Repair> {
   let run = await runByUid(env, uid);
@@ -208,8 +217,13 @@ export async function repairExhaustedRun(env: Env, uid: string): Promise<Repair>
     if (!run) return 'settled';
     if (failed && run.status === 'admitted') throw failed;
   }
-  if (run.status !== 'failed' || run.refusal !== 'queue_exhausted') return 'settled';
+  if (run.status !== 'failed' || !REPAIRED_REFUSALS.includes(run.refusal ?? '')) return 'settled';
   await untrackEnded(env, run);
+  return reopenTaskOf(env, run);
+}
+
+/** The ended run's task, from `in_progress` to open, unless a newer attempt or a live run owns it. Read back, never assumed. */
+export async function reopenTaskOf(env: Env, run: Pick<RunRow, 'id' | 'task_id' | 'attempt'>): Promise<Repair> {
   const newer = await env.DB.prepare(
     `SELECT 1 AS n FROM agent_task_runs
       WHERE task_id = ? AND id <> ? AND (attempt > ? OR status IN ('admitted', 'running', 'waiting_decision')) LIMIT 1`,
@@ -222,6 +236,22 @@ export async function repairExhaustedRun(env: Env, uid: string): Promise<Repair>
   // Still in_progress after a move that changed nothing: a race we cannot read the end of. Try again.
   if (task?.status === 'in_progress') throw failedMove ?? new Error('task_reopen_unconfirmed');
   return 'settled';
+}
+
+/**
+ * #11203: end a run whose Workflow instance is dead, then reopen its task. `markRun` writes nothing on a run that ended
+ * meanwhile, and the repair touches only what it reads back as ours. A cut between the two is `sweepStrandedRuns`'s.
+ */
+export async function endLostRun(env: Env, run: Pick<RunRow, 'uid' | 'step'>): Promise<Repair> {
+  await stopCompute(env, run.uid);
+  await markRun(env, run.uid, (run.step ?? 'load') as RunStep,
+    { status: 'failed', summary: 'The run stopped and did not come back. The task is open again.' }, { status: 'failed', refusal: RUN_LOST, ended: true });
+  return repairExhaustedRun(env, run.uid);
+}
+
+/** A run that ends here stops its compute job too. Best effort: a host that does not answer never keeps the agent busy. */
+export async function stopCompute(env: Env, uid: string): Promise<void> {
+  try { await (await import('../services/agents/computeBridge')).cancelComputeRun(env, uid); } catch { console.warn('[agents] compute_cancel_failed'); }
 }
 
 /**

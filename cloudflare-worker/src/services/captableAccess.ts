@@ -75,6 +75,22 @@ export async function liveGrantFor(env: Env, projectId: number, userId: number):
   ).bind(projectId, userId).first<LiveGrant>();
 }
 
+/**
+ * D10628 (#10628): how much of the cap table an accepted advisor may take out
+ * as a file. Nothing until the founder sets a level (the owner's answer of
+ * 2026-12-22 on #10628). Then D1019 decides: `full` and `investor` export at
+ * that level; Summary, Own position and None show no list of holders, so they
+ * export nothing, and nor does a level the founder revoked. A failed read
+ * throws, never `full`.
+ */
+export async function advisorExportScope(env: Env, projectId: number, userId: number): Promise<'full' | 'investor' | null> {
+  const g = await env.DB.prepare(
+    `SELECT level FROM cap_table_access_grants WHERE project_id = ? AND user_id = ? AND revoked_at IS NULL
+      ORDER BY id DESC LIMIT 1`,
+  ).bind(projectId, userId).first<{ level: AccessLevel }>();
+  return g && (g.level === 'full' || g.level === 'investor') ? g.level : null;
+}
+
 /** A grant's level, widened to Own position when it names the holder. None stays None without one. */
 function grantLevel(g: LiveGrant | null): AccessLevel {
   if (!g) return 'none';
