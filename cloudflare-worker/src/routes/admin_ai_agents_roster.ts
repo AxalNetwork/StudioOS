@@ -98,9 +98,11 @@ registry.get('/', async (c) => {
     db.prepare('SELECT name, field, manifest_value, runtime_value, agent_uid, seen_at FROM agent_registry_drift ORDER BY name, field, agent_uid')
       .all<{ name: string; field: string; manifest_value: string | null; runtime_value: string | null; agent_uid: string | null; seen_at: string }>(),
     db.prepare(
-      `SELECT role_key AS name, COUNT(*) AS n FROM team_agents
-        WHERE status != 'removed' AND role_key IN (SELECT name FROM agent_registry WHERE superseded_at IS NULL AND kind = 'venture')
-        GROUP BY role_key`,
+      // D8913: a copy names the entry it was deployed from; an older venture copy is bound by its role key.
+      `SELECT name, COUNT(*) AS n FROM (
+         SELECT COALESCE(registry_name, (SELECT r.name FROM agent_registry r WHERE r.name = role_key AND r.superseded_at IS NULL AND r.kind = 'venture')) AS name
+           FROM team_agents WHERE status != 'removed')
+        WHERE name IS NOT NULL GROUP BY name`,
     ).all<{ name: string; n: number }>(),
   ]);
   const list = rows.results ?? [];
@@ -116,15 +118,15 @@ registry.get('/', async (c) => {
     // #8071's budget tables are not on main: budgets are never compared, so a budget figure would be invented.
     budgets_compared: false,
     agents: list.map((a) => {
-      const venture = a.kind === 'venture';
+      const compared = a.kind === 'venture' || live.has(a.name);
       const d = driftBy.get(a.name) ?? [];
       return {
         ...a, capabilities: JSON.parse(a.capabilities_json) as string[], models: JSON.parse(a.models_json) as string[],
         capabilities_json: undefined, models_json: undefined,
-        // A platform agent has no D1 copy: its copies and drift are not recorded, never zero.
-        live_copies: venture ? live.get(a.name) ?? 0 : null,
-        drift: venture ? d : null,
-        drift_count: venture ? d.length : null,
+        // A platform agent no team deployed (D8913) has no D1 copy: its copies and drift are not recorded, never zero.
+        live_copies: compared ? live.get(a.name) ?? 0 : null,
+        drift: compared ? d : null,
+        drift_count: compared ? d.length : null,
         last_run: null,
       };
     }),

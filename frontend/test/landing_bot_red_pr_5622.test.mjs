@@ -49,7 +49,7 @@ const PR = (over = {}) => ({
 });
 const RUN = (over = {}) => ({
   id: 77, path: '.github/workflows/ci.yml', event: 'pull_request', head_repository: { full_name: REPO }, status: 'completed',
-  conclusion: 'failure', head_sha: HEAD, created_at: '2026-11-27T11:00:00Z', run_started_at: '2026-11-27T11:00:00Z', ...over,
+  conclusion: 'failure', run_attempt: 1, head_sha: HEAD, created_at: '2026-11-27T11:00:00Z', run_started_at: '2026-11-27T11:00:00Z', ...over,
 });
 const PR_JOBS = [
   { id: 11, name: 'suite (frontend-1-of-2)', conclusion: 'failure', steps: [{ name: 'Run the suite part', conclusion: 'failure' }] },
@@ -255,7 +255,7 @@ function inputs(plan, patchFiles = null, envOver = {}) {
   const planDir = join(tmp, 'plan');
   const patchDir = join(tmp, 'patch');
   mkdirSync(planDir); mkdirSync(patchDir);
-  writeFileSync(join(planDir, 'plan.json'), JSON.stringify({ repo: REPO, pr: 4321, ref: 'agent/claude/4000-validate', allowed: [SRC], task: TASK, fingerprint: 'suite|test|x|a @someone', ...plan }));
+  writeFileSync(join(planDir, 'plan.json'), JSON.stringify({ repo: REPO, pr: 4321, ref: 'agent/claude/4000-validate', allowed: [SRC], task: TASK, fingerprint: 'suite|test|x|a @someone', ciRun: 77, ciAttempt: 1, ...plan }));
   if (patchFiles) {
     const changes = patchFiles.map(([path, before, after]) => ({ path, before, after }));
     const patchText = JSON.stringify(patchFor({ baseSha: plan.head, changes }));
@@ -269,7 +269,8 @@ function inputs(plan, patchFiles = null, envOver = {}) {
     MODEL_OUTCOME: patchFiles ? 'passed' : '', ...envOver,
   };
 }
-function apiFakes({ head, heads = null }) {
+const PUSH_GREEN = { ...MAIN_RUN, event: 'push', head_branch: 'main' };
+function apiFakes({ head, heads = null, run = {}, runs = null, jobs = PR_JOBS, mainJobs = MAIN_JOBS }) {
   const writes = [];
   let reads = 0;
   const pull = () => {
@@ -280,7 +281,12 @@ function apiFakes({ head, heads = null }) {
   const gh = {
     get: async (p) => {
       if (p === 'pulls/4321') return pull();
-      if (p.startsWith('actions/workflows/ci.yml/runs')) return { workflow_runs: [{ event: 'push', head_branch: 'main', status: 'completed', conclusion: 'success', created_at: '2026-11-27T10:00:00Z' }] };
+      const ciRun = RUN({ head_sha: head, ...run });
+      if (p.startsWith('actions/workflows/ci.yml/runs?event=pull_request')) return { workflow_runs: runs ? runs(ciRun) : [ciRun] };
+      if (p.startsWith('actions/workflows/ci.yml/runs')) return { workflow_runs: [PUSH_GREEN] };
+      if (p === 'actions/runs/77') return ciRun;
+      if (p.startsWith('actions/runs/77/jobs')) return { jobs };
+      if (p.startsWith('actions/runs/70/jobs')) return { jobs: mainJobs };
       if (p.startsWith('issues?state=open')) return [];
       if (p === 'issues/4000') return { number: 4000, labels: [{ name: 'slot:S32' }] };
       throw new Error(`unexpected GET ${p}`);
@@ -372,16 +378,48 @@ test('#5622: limits removed between plan and apply push nothing', async () => {
   assert.match(out.why, /limits are not set/);
 });
 
+test('D5622 part 3: a failure that no longer stands on the same head pushes nothing and labels nothing', async () => {
+  const f = fixture();
+  const gone = async (fakeOver, pattern, planOver = {}) => {
+    const env = inputs({ decision: 'repair', head: f.head, ...planOver }, [[SRC, 'export const a = 3;\n', 'export const a = 2;\n']]);
+    const fakes = apiFakes({ head: f.head, ...fakeOver });
+    const out = await applyStage(env, { gh: fakes.gh, app: fakes.app, clone: cloneFrom(f), pushImpl: () => assert.fail('no push') });
+    assert.equal(out.outcome, 'skipped', JSON.stringify(out));
+    assert.match(out.why, pattern);
+    assert.deepEqual(fakes.writes, []);
+  };
+  await gone({ run: { run_attempt: 2, conclusion: 'success' } }, /was re-run/);
+  await gone({ run: { run_attempt: 2 } }, /was re-run/);
+  await gone({ run: { conclusion: 'success' } }, /not a failure/);
+  await gone({ run: { status: 'in_progress', conclusion: null } }, /not a failure/);
+  // A draft made ready starts a second run on the same commit, and it may still be going.
+  await gone({ runs: (r) => [{ ...r, id: 78, status: 'in_progress', conclusion: null }, r] }, /CI ran again on its head/);
+  await gone({ mainJobs: [{ name: 'suite (frontend-1-of-2)', conclusion: 'failure' }] }, /now reads as inherited_main_failure/);
+  await gone({ jobs: null }, /now reads as main_health_unknown/);
+  await gone({ runs: () => null }, /could not be read/);
+  await gone({}, /does not name the CI run/, { ciRun: null });
+  await gone({}, /does not name the CI run/, { ciAttempt: null });
+
+  // It is read again right before the push: a re-run that starts while the commit is made still stops it.
+  const env = inputs({ decision: 'repair', head: f.head }, [[SRC, 'export const a = 3;\n', 'export const a = 2;\n']]);
+  const fakes = apiFakes({ head: f.head });
+  let cloned = false;
+  const gh = { get: async (p) => (cloned && p === 'actions/runs/77' ? RUN({ head_sha: f.head, run_attempt: 2 }) : fakes.gh.get(p)) };
+  const out = await applyStage(env, { gh, app: fakes.app, clone: (...a) => { cloned = true; return cloneFrom(f)(...a); }, pushImpl: () => assert.fail('no push') });
+  assert.match(out.why, /was re-run/);
+});
+
 // ------------------------------------------------------------------------------------------- the trigger and plan stages
 
-function triggerFakes({ pulls = [{ number: 4321, state: 'open', head: { sha: HEAD } }], jobs = PR_JOBS, mainJobs = MAIN_JOBS } = {}) {
+function triggerFakes({ alerts = [], pushes = [PUSH_GREEN], pulls = [{ number: 4321, state: 'open', head: { sha: HEAD } }], jobs = PR_JOBS, mainJobs = MAIN_JOBS } = {}) {
   const reads = [];
   const gh = {
     get: async (p) => {
       reads.push(p);
       if (p === 'actions/runs/77') return RUN();
       if (p.startsWith('actions/runs/77/jobs')) return { jobs };
-      if (p.startsWith('actions/workflows/ci.yml/runs?branch=main')) return { workflow_runs: [MAIN_RUN] };
+      if (p.startsWith('actions/workflows/ci.yml/runs?branch=main')) return { workflow_runs: pushes };
+      if (p.startsWith('issues?state=open')) { if (!alerts) throw new Error('HTTP 403'); return alerts.map((title) => ({ title })); }
       if (p.startsWith('actions/runs/70/jobs')) return { jobs: mainJobs };
       if (p === `commits/${HEAD}/pulls`) return pulls;
       if (p === `commits/${HEAD}`) return { sha: HEAD, commit: { committer: { date: '2026-11-27T10:50:00Z' } } };
@@ -406,6 +444,21 @@ test('#5622: the trigger reads the run and PR from the API and asks once, only f
   assert.equal(off.decision, 'skip');
 });
 
+test('D5622 part 3: an open incident, or one that cannot be read, dispatches nothing', async () => {
+  const env = { ...ENV, GITHUB_REPOSITORY: REPO, CI_RUN_ID: '77' };
+  const refusedBy = async (over, pattern) => {
+    const d = await triggerStage(env, { gh: triggerFakes(over).gh, now: NOW });
+    assert.equal(d.decision, 'skip');
+    assert.match(d.reasons.join('; '), pattern);
+  };
+  await refusedBy({ alerts: ['[alert] the Actions queue is backed up'] }, /the Actions queue is backed up is open/);
+  await refusedBy({ alerts: ['[alert] main is red'] }, /main is red is open/);
+  await refusedBy({ alerts: ['[alert] merge queue stalled'] }, /merge queue stalled is open/);
+  await refusedBy({ alerts: null }, /open alerts could not be read/);
+  await refusedBy({ pushes: [{ ...PUSH_GREEN, id: 71, created_at: '2026-11-27T11:30:00Z', conclusion: 'failure' }, PUSH_GREEN] }, /main is red/);
+  assert.equal(triggerGate(PR(), { ...ctx(), breakers: undefined }).decision, 'skip', 'unread breakers count as open');
+});
+
 test('#5622: the plan reads nothing more while its limits are unset, and refuses a moved head', async () => {
   const base = { ...ENV, GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1', GITHUB_EVENT_NAME: 'workflow_dispatch', RED_PR: '4321' };
   const tmp = () => mkdtempSync(join(tmpdir(), 'red-pr-plan-'));
@@ -416,6 +469,21 @@ test('#5622: the plan reads nothing more while its limits are unset, and refuses
   assert.match(moved.reasons.join(), /head moved since the trigger/);
   const rerun = await planStage({ ...base, RUNNER_TEMP: tmp(), GITHUB_RUN_ATTEMPT: '2' }, { gh: { get: async () => assert.fail('nothing is read') }, now: NOW });
   assert.match(rerun.reasons.join(), /rerun/);
+});
+
+test('D5622 part 3: the plan records the CI run and the attempt it read, for the apply job to compare', async () => {
+  const fakes = triggerFakes();
+  const get = async (p) => {
+    if (p === 'actions/runs/77') return RUN({ run_attempt: 3 });
+    if (p.startsWith('actions/artifacts')) return { artifacts: [] };
+    if (p.startsWith('pulls/4321/')) return [];
+    return fakes.gh.get(p);
+  };
+  const plan = await planStage({
+    ...ENV, GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1', GITHUB_EVENT_NAME: 'workflow_dispatch', RED_PR: '4321', RED_PR_RUN: '77',
+    RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'red-pr-plan-')),
+  }, { gh: { get }, now: NOW });
+  assert.deepEqual([plan.head, plan.ciRun, plan.ciAttempt], [HEAD, 77, 3], JSON.stringify(plan));
 });
 
 // ------------------------------------------------------------------------------------------- the workflows
@@ -435,7 +503,7 @@ test('#5622: pr-repair.yml is a reviewed WF-4 trusted workflow_run: CI completio
   assert.match(t, /vars\.LANDING_BOT_ENABLED == 'true'/);
   assert.match(t, /vars\.LANDING_BOT_RED_PR_MAX_FILES != '' && vars\.LANDING_BOT_RED_PR_MAX_LINES != ''/);
   // Mutation-checked: adding `contents: write` to the job fails here.
-  assert.deepEqual(t.match(/^\s+[a-z-]+: (?:read|write)$/gm).map((l) => l.trim()).sort(), ['actions: read', 'contents: read', 'pull-requests: read']);
+  assert.deepEqual(t.match(/^\s+[a-z-]+: (?:read|write)$/gm).map((l) => l.trim()).sort(), ['actions: read', 'contents: read', 'issues: read', 'pull-requests: read']);
   assert.doesNotMatch(TRIGGER, /secrets\.|environment:|create-github-app-token|download-artifact|\bref:/);
   assert.deepEqual(dispatch.match(/^\s+[a-z-]+: (?:read|write)$/gm).map((line) => line.trim()), ['actions: write']);
   assert.match(dispatch, /needs: trigger/);
