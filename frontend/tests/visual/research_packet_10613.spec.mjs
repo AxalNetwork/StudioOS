@@ -29,11 +29,17 @@ test.afterEach(async () => {
 async function signedIn(browser, account, width, theme = 'light') {
   const context = await browser.newContext({ viewport: { width, height: 900 }, baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
   opened.push(context);
-  await context.addInitScript(({ token, user, consentVersion }) => {
+  // The shell mounts the page again when it first learns the account's company, which clears a message on it (#10613).
+  // Save the company first, as a browser that has been here before has it.
+  const own = await context.request.get('/api/company/memberships', { headers: { Authorization: `Bearer ${account.token}` } });
+  expect(own.ok(), await own.text()).toBe(true);
+  const company = (await own.json())[0]?.id ?? null;
+  await context.addInitScript(({ token, user, consentVersion, company }) => {
+    if (company) localStorage.setItem('active_company_id', String(company));
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(user));
     localStorage.setItem('axal_cookie_consent_v1', JSON.stringify({ version: consentVersion, decided: true, updatedAt: '2026-10-20T00:00:00Z', categories: { essential: true } }));
-  }, { token: account.token, user: account.user, consentVersion: CONSENT_VERSION });
+  }, { token: account.token, user: account.user, consentVersion: CONSENT_VERSION, company });
   await context.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort('blockedbyclient'));
   if (theme === 'dark') await context.route('**/api/settings/appearance', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { theme: 'dark' } }) : route.continue()));
   const page = await context.newPage();
