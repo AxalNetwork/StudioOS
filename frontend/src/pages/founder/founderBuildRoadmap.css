@@ -110,7 +110,8 @@
 .fb-roadmap-quarter.is-none { border-top-style: dashed; }
 .fb-roadmap-quarter ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .fb-roadmap-quarter li { display: grid; gap: 4px; border: 1px solid #ece8f1; border-radius: 9px; padding: 9px 11px; font-size: 11.5px; }
-.fb-roadmap-quarter li > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fb-roadmap-quarter-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fb-roadmap-refused { margin-top: 12px; }
 .fb-roadmap-quarter li a { color: #342f3b; text-decoration: none; }
 .fb-roadmap-quarter li a:hover { text-decoration: underline; }
 .fb-roadmap-quarter li small { color: #766e7e; font-size: 10.5px; }

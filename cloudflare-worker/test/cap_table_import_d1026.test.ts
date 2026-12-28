@@ -155,8 +155,9 @@ test('the record and its history as one CSV: every status, formulas neutralised,
     const rec = (await call(f, OWNER, '/record/10/issuances', 'POST', { kind: 'founding', holder_name: '=HYPERLINK("x")', class_uid: c.common.uid, shares: 100, issued_on: '2025-01-03' })).body.issuance;
     await call(f, OWNER, `/record/10/issuances/${rec.uid}/void`, 'POST', { reason: 'Typed in error' });
     await call(f, OWNER, '/record/10/issuances', 'POST', { kind: 'note', holder_name: 'Bridge', amount_cents: 100 });
+    f.db.exec(`INSERT INTO cap_table_access_grants (project_id, user_id, level, granted_by) VALUES (10, ${ADVISOR}, 'full', 4)`); // D10628: an advisor exports at the level the founder set
     const r = await captable.request('/record/10/export.csv', { headers: { Authorization: `Bearer ${await new SignJWT({ user_id: ADVISOR }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET))}` } }, f.env);
-    assert.equal(r.status, 200, 'an advisor reads it');
+    assert.equal(r.status, 200, 'an advisor at Full reads it');
     assert.match(r.headers.get('Content-Type') || '', /text\/csv/);
     const csv = await r.text();
     assert.match(csv, /^"Cap table record, as of \d{4}-\d{2}-\d{2}"/, 'the title, quoted for its comma');

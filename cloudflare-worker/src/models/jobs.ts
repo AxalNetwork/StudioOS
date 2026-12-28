@@ -5,6 +5,7 @@
  *   - failed jobs with attempts < max_retries are re-pickup-able
  *   - failed jobs with attempts >= max_retries are dead-lettered
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { dlqDepth } from '../services/deadLetters';
 
@@ -52,7 +53,9 @@ export type JobType =
   // D1131 — bounded event-calendar cleanup and provider retry.
   | 'event_calendar_cleanup'
   // D1490 — one action on one event listing (services/eventSyndication/jobs.ts).
-  | 'event_syndication';
+  | 'event_syndication'
+  // #10633 — one notice of a review case. The case's own event row, not this job, keeps it to one per window.
+  | 'review_notice';
 
 export type JobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
@@ -187,14 +190,13 @@ export const Jobs = {
     ).bind(n).all<{ id: number }>();
     const ids = (pending.results || []).map(r => r.id);
     if (!ids.length) return [];
-    const placeholders = ids.map(() => '?').join(',');
     const claimed = await env.DB.prepare(
       `UPDATE queue_jobs
        SET status = 'processing', attempts = attempts + 1,
            started_at = datetime('now'), updated_at = datetime('now')
-       WHERE id IN (${placeholders}) AND status = 'pending'
+       WHERE id IN (SELECT value FROM json_each(?)) AND status = 'pending'
        RETURNING *`
-    ).bind(...ids).all<QueueJob>();
+    ).bind(jsonList(ids)).all<QueueJob>();
     return claimed.results || [];
   },
 

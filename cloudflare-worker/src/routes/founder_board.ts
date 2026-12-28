@@ -27,6 +27,7 @@
  * `founder_validate.ts` and `founder_cadence.ts` use, imported rather than
  * re-derived.
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
@@ -300,8 +301,8 @@ founderBoard.post('/:projectId/cards/bulk', async (c) => {
   if (!(await ensureLanesSchema(c.env))) return json({ detail: 'Lane store unavailable' }, 503);
 
   const body = await c.req.json().catch(() => ({} as any));
-  const ids = Array.isArray(body?.ids)
-    ? [...new Set(body.ids.map((x: unknown) => Number(x)).filter((n: number) => Number.isFinite(n)))]
+  const ids: number[] = Array.isArray(body?.ids)
+    ? [...new Set<number>(body.ids.map((x: unknown) => Number(x)).filter((n: number) => Number.isFinite(n)))]
     : [];
   if (!ids.length) return json({ detail: 'No cards selected' }, 400);
   if (ids.length > 200) return json({ detail: 'At most 200 cards in one move' }, 400);
@@ -323,23 +324,13 @@ founderBoard.post('/:projectId/cards/bulk', async (c) => {
   // Every selected card must be THIS project's. Checked by counting rather than by
   // trusting the ids: a bulk endpoint is the easiest place to move another venture's
   // cards by passing their ids alongside your own.
-  /**
-   * `?,?,?` — one per id, and the ONLY interpolation in this file.
-   *
-   * `check-sql-prepare` flags it and it is on record as safe, with the argument
-   * written here rather than only in a baseline file. `ids` was built two lines up
-   * from `Number()` + `Number.isFinite` + `new Set`, so it is a deduplicated array
-   * of finite numbers and nothing else; this string is derived from its LENGTH and
-   * contains only `?` and `,`. Every id itself is bound. `board_lanes.test.ts`
-   * asserts the shape, so the claim is held by a test and not by this paragraph.
-   *
-   * SQLite has no array binding, so `IN (?)` cannot take a list — `pipeline.ts:200`
-   * does the same thing for the same reason.
-   */
-  const placeholders = ids.map(() => '?').join(',');
+  // The ids go as ONE parameter, read back with json_each: D1 binds at most 100 per
+  // statement and this route takes 200 cards (D10431). Nothing is interpolated into
+  // SQL in this file; `board_lanes.test.ts` holds that.
+  const idList = jsonList(ids);
   const owned = await c.env.DB.prepare(
-    `SELECT id, status, lane FROM mvp_tasks WHERE deal_id = ? AND id IN (${placeholders})`,
-  ).bind(projectId, ...ids).all<{ id: number; status: string; lane: string | null }>();
+    `SELECT id, status, lane FROM mvp_tasks WHERE deal_id = ? AND id IN (SELECT value FROM json_each(?))`,
+  ).bind(projectId, idList).all<{ id: number; status: string; lane: string | null }>();
   const mine = owned.results || [];
   if (mine.length !== ids.length) {
     return json({
@@ -367,9 +358,9 @@ founderBoard.post('/:projectId/cards/bulk', async (c) => {
       // the copy cannot drift without failing the build.
       const others = await c.env.DB.prepare(
         `SELECT COUNT(*) AS n FROM mvp_tasks WHERE deal_id = ? AND lane = ?`
-        + ` AND id NOT IN (${placeholders})`
+        + ` AND id NOT IN (SELECT value FROM json_each(?))`
         + ` AND lower(status) NOT IN ('todo','backlog','done','cancelled','archived')`,
-      ).bind(projectId, lane, ...ids).first<{ n: number }>();
+      ).bind(projectId, lane, idList).first<{ n: number }>();
       const incoming = mine.filter(
         (k) => !NOT_IN_FLIGHT.has(String(status || k.status || '').toLowerCase()),
       ).length;
@@ -388,18 +379,18 @@ founderBoard.post('/:projectId/cards/bulk', async (c) => {
   if (setsLane && status) {
     await c.env.DB.prepare(
       `UPDATE mvp_tasks SET lane = ?, status = ?, updated_at = CURRENT_TIMESTAMP`
-      + ` WHERE deal_id = ? AND id IN (${placeholders})`,
-    ).bind(lane, status, projectId, ...ids).run();
+      + ` WHERE deal_id = ? AND id IN (SELECT value FROM json_each(?))`,
+    ).bind(lane, status, projectId, idList).run();
   } else if (setsLane) {
     await c.env.DB.prepare(
       `UPDATE mvp_tasks SET lane = ?, updated_at = CURRENT_TIMESTAMP`
-      + ` WHERE deal_id = ? AND id IN (${placeholders})`,
-    ).bind(lane, projectId, ...ids).run();
+      + ` WHERE deal_id = ? AND id IN (SELECT value FROM json_each(?))`,
+    ).bind(lane, projectId, idList).run();
   } else {
     await c.env.DB.prepare(
       `UPDATE mvp_tasks SET status = ?, updated_at = CURRENT_TIMESTAMP`
-      + ` WHERE deal_id = ? AND id IN (${placeholders})`,
-    ).bind(status, projectId, ...ids).run();
+      + ` WHERE deal_id = ? AND id IN (SELECT value FROM json_each(?))`,
+    ).bind(status, projectId, idList).run();
   }
 
   return json({ moved: ids.length, lane: setsLane ? lane : undefined, status: status || undefined });

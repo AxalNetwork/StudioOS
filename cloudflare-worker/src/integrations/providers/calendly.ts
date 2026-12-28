@@ -47,7 +47,7 @@ import {
   encryptWebhookSecret,
   type CredentialBlob,
 } from '../secrets';
-import { acquireRefreshLease } from '../refreshLease';
+import { acquireLease, acquireRefreshLease } from '../refreshLease';
 
 const PROVIDER_KEY = 'calendly';
 const CL_API = 'https://api.calendly.com';
@@ -124,7 +124,7 @@ async function refreshAccessToken(env: Env, refreshToken: string): Promise<Token
 
 /**
  * Resolve a usable bearer for the row. PAT credentials are long-lived and
- * returned as-is. OAuth credentials are refreshed (with KV lease against
+ * returned as-is. OAuth credentials are refreshed (with a lease against
  * concurrent isolates) when the access token is within 60 s of expiry.
  */
 // Exported for kv_refresh_lease.test.ts (#1903).
@@ -362,27 +362,19 @@ async function buildAuthorizeUrl(c: Context<{ Bindings: Env }>, _user: User, sta
  * `signing_key` in the row's `webhook_secret_enc` column — the generic
  * webhook receiver verifies HMAC-SHA256 against it.
  */
-async function ensureWebhookSubscription(env: Env, row: IntegrationRow): Promise<void> {
+// Exported for refresh_lease_holder_10556.test.ts.
+export async function ensureWebhookSubscription(env: Env, row: IntegrationRow): Promise<void> {
   // Re-read fresh row state — `row` may be stale if a concurrent isolate
   // already persisted webhook_secret_enc.
   const fresh = await env.DB.prepare('SELECT * FROM integrations WHERE id = ?')
     .bind(row.id).first<IntegrationRow>();
   if (!fresh || fresh.webhook_secret_enc) return;
 
-  // KV-leased single-flight: prevents two concurrent syncs from both
-  // calling Calendly's `POST /webhook_subscriptions` and creating
-  // duplicate subscriptions (which then deliver every event twice).
-  const lockKey = `calendly:wh_provision:${row.uid}`;
-  const holder = crypto.randomUUID();
-  let acquired = false;
-  try {
-    const cur = await env.RATE_LIMITS.get(lockKey);
-    if (!cur) {
-      await env.RATE_LIMITS.put(lockKey, holder, { expirationTtl: 60 });
-      const verify = await env.RATE_LIMITS.get(lockKey);
-      acquired = verify === holder;
-    }
-  } catch { /* lease infra failure → best-effort, single-flight not guaranteed */ }
+  // Single-flight (D10556: one holder, in the Durable Object): prevents two
+  // concurrent syncs from both calling Calendly's
+  // `POST /webhook_subscriptions` and creating duplicate subscriptions
+  // (which then deliver every event twice).
+  const { acquired, release } = await acquireLease(env, `calendly:wh_provision:${row.uid}`);
   if (!acquired) return; // loser bails — winner persists, next sync sees it
 
   try {
@@ -409,7 +401,7 @@ async function ensureWebhookSubscription(env: Env, row: IntegrationRow): Promise
       'UPDATE integrations SET webhook_secret_enc = ?, credentials_enc = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
     ).bind(enc, credEnc, row.id).run();
   } finally {
-    try { await env.RATE_LIMITS.delete(lockKey); } catch {}
+    await release();
   }
 }
 
