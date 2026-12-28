@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { holdsLicence } from '../services/accountLicences';
 /**
  * T12 — Co-founder matching (port of backend/app/api/routes/cofounder.py
@@ -471,15 +472,14 @@ cofounder.get('/browse', async (c) => {
   // surface, so only users who explicitly opted into matching may be listed.
   const optedIn = await filterOptedInUserIds(c.env, userIds);
   if (userIds.length) {
-    const placeholders = userIds.map(() => '?').join(',');
     const ures = await c.env.DB.prepare(
-      `SELECT id, uid FROM users WHERE id IN (${placeholders})`,
-    ).bind(...userIds).all<{ id: number; uid: string | null }>();
+      `SELECT id, uid FROM users WHERE id IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList(userIds)).all<{ id: number; uid: string | null }>();
     for (const u of (ures.results || []) as any[]) uidById.set(u.id, u.uid || '');
     try {
       const hres = await c.env.DB.prepare(
-        `SELECT user_id FROM user_settings WHERE show_in_directory = 0 AND user_id IN (${placeholders})`,
-      ).bind(...userIds).all<{ user_id: number }>();
+        `SELECT user_id FROM user_settings WHERE show_in_directory = 0 AND user_id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(userIds)).all<{ user_id: number }>();
       for (const h of (hres.results || []) as any[]) hiddenIds.add(h.user_id);
     } catch {}
   }
@@ -491,14 +491,13 @@ cofounder.get('/browse', async (c) => {
   const candidateIds = rows.map((p) => p.user_id);
   const candidateVectorsMap = new Map<number, UserVectors>();
   if (candidateIds.length) {
-    const placeholders = candidateIds.map(() => '?').join(',');
     // Values
     const vRes = await c.env.DB.prepare(
       `SELECT uv.user_id, vd.slug, uv.score, uv.confidence
          FROM user_values uv
          JOIN value_dimensions vd ON vd.id = uv.dimension_id
-        WHERE uv.user_id IN (${placeholders})`,
-    ).bind(...candidateIds).all<{ user_id: number; slug: string; score: number; confidence: number }>();
+        WHERE uv.user_id IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList(candidateIds)).all<{ user_id: number; slug: string; score: number; confidence: number }>();
     for (const r of vRes.results || []) {
       const m = candidateVectorsMap.get(r.user_id) || { values: {}, skills: {} };
       m.values[r.slug] = { score: Number(r.score) || 0, confidence: Number(r.confidence) || 0 };
@@ -510,9 +509,9 @@ cofounder.get('/browse', async (c) => {
          FROM user_skills us
          JOIN skills s ON s.id = us.skill_id
          JOIN skill_categories sc ON sc.slug = s.category_slug
-        WHERE us.user_id IN (${placeholders})
+        WHERE us.user_id IN (SELECT value FROM json_each(?))
         GROUP BY us.user_id, sc.slug`,
-    ).bind(...candidateIds).all<{ user_id: number; slug: string; level: number }>();
+    ).bind(jsonList(candidateIds)).all<{ user_id: number; slug: string; level: number }>();
     for (const r of sRes.results || []) {
       const m = candidateVectorsMap.get(r.user_id) || { values: {}, skills: {} };
       m.skills[r.slug] = Number(r.level) || 0;

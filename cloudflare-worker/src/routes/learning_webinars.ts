@@ -12,6 +12,7 @@
  * webinar is still shown, as cancelled, so a registered member learns it is
  * off; it offers no registration and no link.
  */
+import { jsonList } from '../util/boundParams';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth, isSuperAdmin } from '../auth';
@@ -76,10 +77,9 @@ r.get('/webinars', async (c) => {
   const counts = await registeredCounts(c.env, rows.map((w) => w.id));
   const mine = new Set<number>();
   if (rows.length) {
-    const ph = rows.map(() => '?').join(', ');
     const regs = await c.env.DB.prepare(
-      `SELECT webinar_id FROM learning_webinar_registrations WHERE user_id = ? AND webinar_id IN (${ph})`,
-    ).bind(user.id, ...rows.map((w) => w.id)).all<{ webinar_id: number }>();
+      `SELECT webinar_id FROM learning_webinar_registrations WHERE user_id = ? AND webinar_id IN (SELECT value FROM json_each(?))`,
+    ).bind(user.id, jsonList(rows.map((w) => w.id))).all<{ webinar_id: number }>();
     for (const x of regs.results || []) mine.add(Number(x.webinar_id));
   }
   const now = Date.now();
