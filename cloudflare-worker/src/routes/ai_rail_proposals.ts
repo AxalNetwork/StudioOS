@@ -19,9 +19,11 @@
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
-import { requireAuth } from '../auth';
+import { onSupportSession, requireAuth } from '../auth';
+import { refuse } from '../util/refusal';
+import { SUPPORT_REFUSAL, askedInRoom, roomDecisionRefusal } from '../services/teamRoomRequests';
 import { neverFillMessage } from '../services/fills/neverFill';
-import { NeverFillRefusal, decideRail, listRail, type RailDecision, type RailProposalStatus } from '../services/railProposals';
+import { NeverFillRefusal, decideRail, getRail, listRail, type RailDecision, type RailProposalStatus } from '../services/railProposals';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -52,6 +54,8 @@ r.post('/:uid/decide', async (c) => {
   if (!DECISIONS.includes(decision)) return c.json({ error: 'invalid_decision' }, 400);
   const payload = body?.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : null;
   if (decision === 'edit' && !payload) return c.json({ error: 'payload_required' }, 400);
+  if (await askedInRoom(c.env, c.req.param('uid')) && await getRail(c.env, user.id, c.req.param('uid'))
+    && await onSupportSession(c, user.id)) return refuse(c, 403, SUPPORT_REFUSAL);
   let decided;
   try {
     decided = await decideRail(c.env, user.id, c.req.param('uid'), decision, payload);
@@ -61,6 +65,9 @@ r.post('/:uid/decide', async (c) => {
     }
     throw e;
   }
+  // #9283 part 2: the sponsor's own proposal can still belong to the approver named in a team room.
+  const named = decided ? null : await roomDecisionRefusal(c.env, c.req.param('uid'), user.id, decision);
+  if (named && await getRail(c.env, user.id, c.req.param('uid'))) return refuse(c, 403, { code: named.code, message: named.message });
   if (!decided) return c.json({ error: 'not_open', message: 'That proposal is not yours, or it has already been decided.' }, 409);
   return c.json({ proposal: decided });
 });
