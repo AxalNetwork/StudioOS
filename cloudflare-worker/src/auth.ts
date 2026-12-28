@@ -1199,6 +1199,20 @@ export async function supportOperatorOf(c: Context<{ Bindings: Env }>, userId: n
   }
 }
 
+/**
+ * Is this caller a support session, HQ's or a branch's? Unlike
+ * `supportOperatorOf`, which only labels an event, this decides access: a
+ * session that cannot be read throws.
+ */
+export async function onSupportSession(c: Context<{ Bindings: Env }>, userId: number): Promise<boolean> {
+  const payload = (await selectJwt(c))?.payload;
+  if (payload?.impersonated_by) return true;
+  if (typeof payload?.jti !== 'string') return false;
+  const row = await c.env.DB.prepare('SELECT factor FROM user_sessions WHERE jti = ? AND user_id = ?')
+    .bind(payload.jti, userId).first<{ factor: string | null }>();
+  return row?.factor === 'hq_support';
+}
+
 // ─────────────────────────────────────── BLOCK-AUTH-03 — step-up auth ──
 export const STEP_UP_TTL_MINUTES = 15;
 
