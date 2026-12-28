@@ -7,6 +7,7 @@ import type { Env } from '../types';
 import { getSQL } from '../db';
 import { requireAuth, requireRole, canAccessFounderResource } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
+import { canAccessProject } from '../services/projectAccess';
 import { projectInActiveCompany } from '../services/tenancyScope';
 import { COHORT_BENCHMARK_MIN, coarsenMedian, coarsenPercentile, medianOf, percentileRank } from '../services/cohortBenchmark';
 import { refuse } from '../util/refusal';
@@ -369,7 +370,8 @@ scoring.post('/score/:projectId/deal-memo', async (c) => {
   const sql = getSQL(c.env);
 
   const projects = await sql`SELECT * FROM projects WHERE id = ${projectId}`;
-  if (projects.length === 0) { await sql.end(); return c.json({ error: 'Project not found' }, 404); }
+  // D889: a venture that is not theirs answers as one that does not exist.
+  if (projects.length === 0 || !(await canAccessProject(c.env, user, projects[0] as any, { write: true }))) { await sql.end(); return c.json({ error: 'Project not found' }, 404); }
   const project = projects[0];
 
   // Memos may only be built from APPROVED, OFFICIAL, VERIFIED snapshots —
@@ -615,16 +617,19 @@ scoring.get('/scores/:projectId', async (c) => {
 });
 
 scoring.get('/deal-memos/:projectId', async (c) => {
-  await requireRole(c, 'partner', 'investor');
+  const user = await requireRole(c, 'partner', 'investor');
   const projectId = parseInt(c.req.param('projectId'));
   const sql = getSQL(c.env);
+  const [project] = await sql`SELECT id, founder_id FROM projects WHERE id = ${projectId}`;
+  if (!project || !(await canAccessProject(c.env, user, project as any))) { await sql.end(); return c.json({ error: 'Project not found' }, 404); }
   const memos = await sql`SELECT * FROM deal_memos WHERE project_id = ${projectId} ORDER BY created_at DESC`;
   await sql.end();
   return c.json(memos);
 });
 
+// Every venture waiting for a score, whole: HQ's own queue.
 scoring.get('/queue', async (c) => {
-  await requireRole(c, 'partner', 'investor');
+  await requireRole(c, 'admin');
   const sql = getSQL(c.env);
   const projects = await sql`SELECT * FROM projects WHERE status IN ('intake', 'scoring') ORDER BY created_at DESC`;
   await sql.end();

@@ -8,6 +8,7 @@ import { createJWT, hashToken, generateToken, requireAuth, setAuthCookies, clear
 import { branchOf } from '../util/branch';
 import { normalizeEmail } from '../util/accountEmail';
 import { checkRateLimit, codeCheckLimit, rateGate } from '../services/authRateLimit';
+import { clearBeforeFirstEmailProof } from '../services/firstEmailProof';
 import { sendBound } from '../services/email/send';
 import { issuanceOf } from '../services/email/deliveryContract';
 import { insertCanaryRows } from '../services/magicLinkInsertCanary';
@@ -574,6 +575,8 @@ auth.post('/confirm-verify-email', safe('confirm-verify-email', 'Could not confi
     return c.json({ error: 'Verification link has expired.' }, 400);
   }
   if (Number(user.is_active ?? 1) === 0) { await sql.end(); return c.json({ error: 'Account is inactive' }, 403); }
+
+  if (!user.email_verified) await clearBeforeFirstEmailProof(c.env, Number(user.id));
 
   const setupToken = generateToken();
   const setupHash = await hashToken(setupToken);
@@ -1331,6 +1334,7 @@ auth.get('/magic/verify', safe('magic-verify', 'Could not complete your sign-in 
       user = existing[0];
       if (Number(user.is_active ?? 1) === 0) { await sql.end(); await magicRefuse('inactive', { email, userId: Number(user.id) }); return fail('inactive'); }
       if (!user.email_verified) {
+        await clearBeforeFirstEmailProof(c.env, Number(user.id));
         await sql`UPDATE users SET email_verified = true WHERE id = ${user.id}`;
         user.email_verified = true;
       }

@@ -314,7 +314,7 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
         openProof={openProof}
         portal={portal}
         err={err}
-        load={load}
+        load={() => { refreshFundStanding(); return load(); }}
         proofTargets={proofTargets}
         proofKey={proofKey}
         proofSheet={proofSheet}
