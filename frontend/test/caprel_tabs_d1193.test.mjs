@@ -218,6 +218,19 @@ test('Commitments: counted statuses are drawn, listed ones are marked not counte
   assert.ok(roundBody(3, { target: '1', currency: 'usd' }).error);
 });
 
+test('D6076: a line that stands on the indicative check says so, its document is named by state, and the bar says how much rests on checks', () => {
+  const line = (o) => ({ key: 'typed:1', source: 'typed', status: 'signed', cents: 100, currency: 'USD', ...o });
+  const read = (...lines) => ({ ...COMMITMENTS, investors: lines.map((l, n) => ({ key: `k${n}`, name: `Fixture ${n}`, chosen: l, lines: [l] })) });
+  const rows = commitmentRows(read(line({ amount_basis: 'check' }), line({ amount_basis: 'commitment', document: 'attached' }), line({ amount_basis: 'commitment', document: 'gone' }), line({ amount_basis: 'commitment', document: 'unreadable' }), line({ amount_basis: 'check', cents: null })));
+  assert.deepEqual(rows.map((r) => Boolean(r.amount_note)), [true, false, false, false, false]);
+  assert.match(rows[0].amount_note, /indicative check/i);
+  assert.equal(rows[0].document, null);
+  assert.deepEqual(rows.slice(1, 4).map((r) => /^Signed document in/.test(r.document) ? 'attached' : /could not be read/.test(r.document) ? 'unreadable' : /no longer in the data room/.test(r.document) ? 'gone' : r.document), ['attached', 'gone', 'unreadable']);
+  assert.deepEqual([commitmentBar(COMMITMENTS).fromCheck], [0]);
+  const b = commitmentBar({ ...COMMITMENTS, totals: { ...COMMITMENTS.totals, counted_from_check: 2, counted_from_check_cents: 25000000 } });
+  assert.deepEqual([b.fromCheck, b.fromCheckText], [2, '$250,000']);
+});
+
 test('Eadwyn: proposals group under their note, say what they do, and a move is never to Committed or Passed', () => {
   const g = proposalGroups(PROPOSALS.proposals);
   assert.equal(g.length, 1);

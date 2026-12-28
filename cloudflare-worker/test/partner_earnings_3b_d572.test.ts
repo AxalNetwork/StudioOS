@@ -215,7 +215,8 @@ test('snapshots are written once a day for every board, and the change reads a s
 
 test('a quarter compares only within itself, and an unreadable store says so', async () => {
   const db = freshDb();
-  const now = Date.now();
+  // Mid-quarter: last quarter's snapshot has to be over a week old for the all-time comparison (#7124).
+  const now = Date.parse('2026-11-20T12:00:00Z');
   const lastQuarter = quarterOf(now).startMs - 3 * DAY;
   db.prepare(`INSERT INTO referrals (referrer_id, referred_id, referral_code, created_at) VALUES (?, 300, 'x', ?)`)
     .run(PARTNER, new Date(lastQuarter).toISOString().replace('T', ' ').slice(0, 19));

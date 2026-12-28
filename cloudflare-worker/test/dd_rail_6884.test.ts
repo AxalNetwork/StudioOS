@@ -52,6 +52,8 @@ async function world(opts: { real?: boolean; guard?: string } = {}) {
     INSERT INTO data_room_files(id,uid,project_id,name,r2_key) VALUES(1,'own-file',10,'Assignment','synthetic-own'),(2,'foreign-file',20,'FOREIGN FILE','synthetic-other');`);
   db.prepare('INSERT INTO data_room_passages(project_id,file_id,seq,text,vector_id) VALUES(10,1,0,?,?)').run(`ROOM PASSAGE ${NAME} ${EMAIL}`, 'drf:1:0');
   db.exec("INSERT INTO data_room_passages(project_id,file_id,seq,text,vector_id) VALUES(20,2,0,'FOREIGN PASSAGE','drf:2:0')");
+  // D10619: a passage is shown only once its file's read is recorded as finished.
+  db.exec("INSERT INTO data_room_search_state(file_id,project_id,status,passages,source_key) VALUES(1,10,'indexed',1,'synthetic-own'),(2,20,'indexed',1,'synthetic-other')");
   const seen: any[] = [], searches: any[] = [], quotes: any[] = [], reads: string[] = [], writes: string[] = [];
   const binding = d1Over(db);
   const env: any = { DB: { ...binding, prepare(sql: string) { (/^\s*(SELECT|WITH)\b/i.test(sql) ? reads : writes).push(sql); return binding.prepare(sql); } }, JWT_SECRET: secret, ENVIRONMENT: 'development' };

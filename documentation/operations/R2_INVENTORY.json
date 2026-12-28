@@ -804,6 +804,18 @@
       "policy_sources": []
     },
     {
+      "id": "files-workspace-artifacts",
+      "bucket": "studioos-files",
+      "prefix": "workspace-artifacts/",
+      "class": "record",
+      "purpose": "Coding-workspace output and its signed manifest, keyed by SHA-256 (D5566 part 3); preview only and unbound, so nothing is written yet",
+      "retention_period": "not recorded",
+      "retention_days": null,
+      "retention_basis": "not recorded",
+      "locked_copy": "no",
+      "policy_sources": []
+    },
+    {
       "id": "files-wg-v1",
       "bucket": "studioos-files",
       "prefix": "wg/v1/",
