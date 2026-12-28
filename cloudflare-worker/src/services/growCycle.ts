@@ -359,7 +359,7 @@ export async function distributionCard(x: Ctx): Promise<CardBody> {
   const worst = priced.length >= 2 ? priced[0] : null;
   return {
     state: priced.length ? 'ok' : 'not_recorded', range: 'This month',
-    series: { channels: rows.map((r) => ({ name: r.name, cac_cents: r.cac_cents, reason: r.cac_reason })), funnel, tiktok },
+    series: { channels: rows.map((r) => ({ name: r.name, cac_cents: r.cac_cents, reason: r.cac_reason, state: r.state, spend_cents: r.spend_cents, customers: r.customers })), funnel, tiktok },
     next: worst ? { text: `Pause ${worst.name}: CAC ${usd(worst.cac_cents as number)}.`, href: x.href('distribution') } : null,
     reason: priced.length ? null : 'Not recorded: no channel has both spend and an attributed customer this month', source: 'Channels (spend typed: manual)', as_of: iso(x.now),
   };
