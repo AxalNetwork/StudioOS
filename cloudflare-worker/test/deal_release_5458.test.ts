@@ -66,6 +66,9 @@ function freshDb(): DatabaseSync {
 
 const env = (db: DatabaseSync, extra: Record<string, unknown> = {}) => ({ DB: d1Over(db), ...extra }) as any;
 const user = (id: number, extra: Record<string, unknown> = {}) => ({ id, role: ROLE[id], email: `${id}@example.test`, is_super_admin: SUPERS.has(id) ? 1 : 0, ...extra }) as any;
+/** A registry licence that is no longer active, for an account whose role is investor. */
+const suspend = (db: DatabaseSync, id: number) => db.exec(`INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, created_at)
+  VALUES ('lic-${id}', 'LIC-${id}', 'user', 'investor', 'user', '${id}', 'suspended', datetime('now'))`);
 const count = (db: DatabaseSync, sql: string, ...args: any[]) => Number((db.prepare(sql).get(...args) as any).n);
 const row = (db: DatabaseSync, sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
 let seq = 0;
@@ -245,6 +248,27 @@ test('AC2 · a batch that commits and then times out is answered from the ledger
   } finally { db.close(); }
 });
 
+test('AC2 · when the ledger cannot be read after the batch, the answer says the outcome is unknown, and the same key finds it', async () => {
+  for (const commits of [true, false]) {
+    const db = freshDb();
+    try {
+      const uid = await preparation(db);
+      await submit(db, uid); await approve(db, uid);
+      const base = env(db).DB; let ran = false;
+      const lost = { DB: { ...base,
+        prepare: (sql: string) => { if (ran && /FROM deal_release_operations/.test(sql)) throw new Error('D1_ERROR: network connection lost'); return base.prepare(sql); },
+        batch: async (s: any[]) => { ran = true; if (!commits) throw new Error('network timeout'); return base.batch(s); } } };
+      const k = key('pub'); const rev = working(db, uid);
+      const out: any = await publish(db, uid, SUPER, { key: k, envExtra: lost });
+      assert.deepEqual([out.ok, out.status, out.code], [false, 503, 'action_outcome_unknown'], JSON.stringify(out));
+      assert.equal(count(db, 'SELECT COUNT(*) AS n FROM deal_preparation_releases'), commits ? 1 : 0);
+      const again: any = await publish(db, uid, SUPER, { key: k, revision_uid: rev });
+      assert.deepEqual([again.ok, again.replayed], [true, commits], JSON.stringify(again));
+      assert.equal(count(db, 'SELECT COUNT(*) AS n FROM deal_preparation_releases'), 1);
+    } finally { db.close(); }
+  }
+});
+
 test('AC2 · a replayed notice press and a second dispatch deliver once, with the provider\'s answer as the evidence', async () => {
   const db = freshDb();
   try {
@@ -384,6 +408,8 @@ test('AC5 · a reviewer who loses authority, a moved issuer or an ineligible rec
     ['reviewer deactivated', 'reviewer_revoked', (db) => db.exec(`UPDATE users SET is_active = 0 WHERE id = ${REVIEWER}`)],
     ['issuer moved', 'issuer_moved', (db) => db.exec(`UPDATE projects SET company_id = ${CO_OTHER} WHERE id = ${PROJ}`)],
     ['recipient deactivated', 'release_not_ready', (db) => db.exec(`UPDATE users SET is_active = 0 WHERE id = ${IAN}`)],
+    ['recipient without the investor licence', 'release_not_ready', (db) => db.exec(`UPDATE users SET role = 'partner' WHERE id = ${IAN}`)],
+    ['recipient licence suspended', 'release_not_ready', (db) => suspend(db, IAN)],
   ];
   for (const [label, code, revoke] of cases) {
     const db = freshDb();
@@ -398,6 +424,57 @@ test('AC5 · a reviewer who loses authority, a moved issuer or an ineligible rec
       assert.deepEqual(releaseWrites(db), NO_RELEASE, label);
     } finally { db.close(); }
   }
+});
+
+test('AC5 · a person or the issuer that changes after the checks and before the write publishes nothing', async () => {
+  const cases: Array<[string, string]> = [
+    ['reviewer', `UPDATE users SET is_active = 0 WHERE id = ${REVIEWER}`], ['publisher', `UPDATE users SET role = 'partner' WHERE id = ${SUPER}`],
+    ['publisher no longer a Super Admin', `DELETE FROM super_admins WHERE user_id = ${SUPER}`],
+    ['issuer', `UPDATE projects SET company_id = ${CO_OTHER} WHERE id = ${PROJ}`], ['project', `UPDATE projects SET deleted_at = '2026-12-04' WHERE id = ${PROJ}`],
+    ['company', `UPDATE company_profiles SET archived_at = '2026-12-04' WHERE id = (SELECT company_id FROM projects WHERE id = ${PROJ})`],
+    ['recipient', `UPDATE users SET is_active = 0 WHERE id = ${IAN}`],
+  ];
+  for (const [label, change] of cases) {
+    const db = freshDb();
+    try {
+      const uid = await preparation(db);
+      await submit(db, uid);
+      await approve(db, uid);
+      const base = env(db).DB;
+      let changed = false;
+      const late = { DB: { ...base, batch: async (list: any[]) => { if (!changed) { changed = true; db.exec(change); } return base.batch(list); } } };
+      const out: any = await publish(db, uid, SUPER, { envExtra: late });
+      assert.equal(changed, true, label);
+      assert.deepEqual([out.status, out.code, out.extra?.blocking], [409, 'release_not_ready', ['changed_while_publishing']], `${label}: ${JSON.stringify(out)}`);
+      assert.deepEqual(releaseWrites(db), NO_RELEASE, label);
+    } finally { db.close(); }
+  }
+});
+
+test('AC5 · a recipient without the investor licence blocks until it is back; a granted licence counts; an unreadable licence never passes', async () => {
+  const db = freshDb();
+  try {
+    const uid = await preparation(db);
+    await submit(db, uid);
+    await approve(db, uid);
+    db.exec(`UPDATE users SET role = 'partner' WHERE id = ${IAN}`);
+    const refused: any = await publish(db, uid);
+    assert.deepEqual([refused.code, refused.extra.blocking], ['release_not_ready', ['recipient_access']]);
+
+    db.exec(`INSERT INTO account_licences (user_id, licence, source) VALUES (${IAN}, 'investor', 'admin')`);
+    const base = env(db).DB;
+    const unread = { DB: { ...base, prepare: (sql: string) => { if (/FROM account_licences g/.test(sql)) throw new Error('D1_ERROR'); return base.prepare(sql); } } };
+    const failed: any = await publish(db, uid, SUPER, { envExtra: unread });
+    assert.deepEqual([failed.code, failed.extra.blocking], ['release_not_ready', ['recipient_access']], 'a licence that cannot be read is not a licence');
+    assert.deepEqual(releaseWrites(db), NO_RELEASE);
+
+    const out: any = await publish(db, uid);
+    assert.equal(out.ok, true, JSON.stringify(out));
+    // Losing the licence after the release changes nothing here: the owner has not been asked about that.
+    db.exec(`UPDATE account_licences SET revoked_at = datetime('now') WHERE user_id = ${IAN}`);
+    const dealId = Number(stateOf(db, uid).deal_id);
+    assert.equal((await readReleaseForReader(env(db), user(IAN), dealId)).ok, true);
+  } finally { db.close(); }
 });
 
 test('AC5 · retrieval decides again: a revoked NDA reads the teaser, a deactivated reader reads nothing', async () => {

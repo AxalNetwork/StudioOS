@@ -42,7 +42,7 @@ async function install(page, { theme = 'light', funds = [], seat = false, applic
       return json({ items, total: items.length });
     }
     if (path === '/api/funds/lp-portal') return json(seat
-      ? { lp_holdings: [{ id: 9, fund_id: 1, fund_name: LP_FUND.name, commitment: 250000, lpa_signed: true }], performance: [{ lp_id: 9, fund_id: 1, fund_name: LP_FUND.name, commitment: 250000, called: 0, distributions: 0, lpa_signed: true }], capital_calls: [], unlinked_commitment: false }
+      ? { lp_holdings: [{ id: 9, fund_id: 1, fund_name: LP_FUND.name, fund_slug: 'spinout-fund-i', commitment: 250000, lpa_signed: true }], performance: [{ lp_id: 9, fund_id: 1, fund_name: LP_FUND.name, commitment: 250000, called: 0, distributions: 0, lpa_signed: true }], capital_calls: [], unlinked_commitment: false }
       : { lp_holdings: [], performance: [], capital_calls: [], unlinked_commitment: false });
     if (path === '/api/spinout-lab/lp-application') return json({ ok: true, application });
     return json({});
@@ -158,6 +158,20 @@ test('below the add-on, My fund is a link to its one locked page, which points a
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await axe(page, '[data-testid="investor-fund-locked"]');
   await capture(page, 'locked-1440-light');
+});
+
+test('signing the LPA on the page moves the row and the heading with it', async ({ page }) => {
+  await install(page, { funds: [LP_FUND], tier: 'free' });
+  let signed = false;
+  const seat = () => ({ fund_id: 1, fund_name: LP_FUND.name, fund_slug: 'spinout-fund-i', commitment: 0, lpa_signed: signed });
+  await page.route('**/api/funds/lp-portal**', (route) => route.fulfill({ json: { lp_holdings: [{ id: 9, ...seat() }], performance: [{ lp_id: 9, called: 0, distributions: 0, ...seat() }], capital_calls: [], distributions: [], unlinked_commitment: false } }));
+  await page.route('**/api/funds/lps/9/sign-lpa', (route) => { signed = true; return route.fulfill({ json: { ok: true, lp: {} } }); });
+  await page.goto(AXAL);
+  await expect(tag(page, 'axal-lp')).toHaveText('Applied');
+  await expect(page.getByTestId('fund-ownership')).toContainText('not signed yet');
+  await page.getByTestId('button-sign-lpa-9').click();
+  await expect(tag(page, 'axal-lp')).toHaveText('LP');
+  await expect(page.getByTestId('fund-ownership')).toContainText('your relationship with it as an LP');
 });
 
 test('a visitor with the add-on and no fund gets no tag, and no cross line claims a relationship', async ({ page }) => {

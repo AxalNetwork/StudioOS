@@ -76,10 +76,6 @@ const TABLE: Row[] = [
     role: 'research_analyst', task: 'Brief the interview', module: 'research', option: 'draft:research/ask', skill: 'customer-interview-summary', adds: ['validate.transcripts'],
     journey: {
       missing: { kind: 'record', read: 'validate.transcripts', says: notReady('the transcript, speakers and consent status', 'nothing is recorded') },
-      defect: {
-        refusal: 'option_not_allowed',
-        why: '`optionsIn` (catalogue.ts) offers the options of Research\'s sub-pages, `optionRowIn` (agentRun.ts) looks only on "Founder · Research", so every option this role may propose is refused (#10957)',
-      },
     },
   },
   {
