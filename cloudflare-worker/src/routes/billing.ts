@@ -2239,7 +2239,7 @@ async function handleStripeEvent(
         const orderRef = (meta.order_ref || '').trim();
         if (!orderRef) return;
         const { fulfilOrder } = await import('../services/orders');
-        await fulfilOrder(env, orderRef);
+        await fulfilOrder(env, orderRef, typeof obj.id === 'string' ? obj.id : null);
         return;
       }
       // Task #6 — embedded-terminal incorporation fee. The invoice's PI carries
@@ -2332,8 +2332,11 @@ async function handleStripeEvent(
     case 'charge.refunded': {
       const { onChargeRefunded } = await import('../services/influencerCommission');
       await onChargeRefunded(env, obj);
+      // D10440: a cart order's licences, before the token pack such an order may also hold.
+      const { recordOrderRefund } = await import('../services/orders');
+      const order = await recordOrderRefund(env, obj);
       const { reverseRefund } = await import('../services/aiCreditReversals');
-      if (await reverseRefund(env, obj)) return;
+      if (await reverseRefund(env, obj) || order) return;
       const { recordPlanRefund } = await import('../services/billingAlerts');
       await recordPlanRefund(env, obj);
       return;
@@ -2341,8 +2344,10 @@ async function handleStripeEvent(
     case 'charge.dispute.created': {
       const { onDispute } = await import('../services/influencerCommission');
       await onDispute(env, event.type, obj);
+      const { recordOrderDispute } = await import('../services/orders');
+      const order = await recordOrderDispute(env, obj);
       const { reverseDispute } = await import('../services/aiCreditReversals');
-      if (await reverseDispute(env, obj)) return;
+      if (await reverseDispute(env, obj) || order) return;
       const { recordPlanDispute } = await import('../services/billingAlerts');
       await recordPlanDispute(env, obj);
       return;
@@ -2350,8 +2355,10 @@ async function handleStripeEvent(
     case 'charge.dispute.closed': {
       const { onDispute } = await import('../services/influencerCommission');
       await onDispute(env, event.type, obj);
+      const { recordOrderDispute } = await import('../services/orders');
+      const order = await recordOrderDispute(env, obj);
       const { closeDispute } = await import('../services/aiCreditReversals');
-      if (await closeDispute(env, obj)) return;
+      if (await closeDispute(env, obj) || order) return;
       const { closePlanDispute } = await import('../services/billingAlerts');
       await closePlanDispute(env, obj);
       return;

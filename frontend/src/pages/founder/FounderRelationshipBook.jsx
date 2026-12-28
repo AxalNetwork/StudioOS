@@ -11,8 +11,9 @@
  * follow-ups. A failed read says so with Try again, and is never an empty
  * book. Writes are the member's own: a note, a follow-up, a follow-up done.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import ContactsExport from '../ContactsExport';
 import { contactsBookApi } from '../../lib/api/contacts';
 import { Sheet } from '../../ui';
 import WhoKnowsStrip from '../relationships/WhoKnowsStrip.jsx';
@@ -48,18 +49,19 @@ export default function FounderRelationshipBook({ books = contactsBookApi }) {
   const [read, setRead] = useState({ status: 'loading', data: null });
   const [open, setOpen] = useState(null);
   const serial = useRef(0);
+  const filters = useMemo(() => ({ ...(source ? { source } : {}), ...(openOnly ? { follow_up: 'open' } : {}) }), [source, openOnly]);
 
   const load = useCallback(async () => {
     const mine = ++serial.current;
     setRead((r) => ({ status: r.data ? 'refreshing' : 'loading', data: r.data }));
     try {
-      const data = await books.book(q.trim(), page, { ...(source ? { source } : {}), ...(openOnly ? { follow_up: 'open' } : {}) });
+      const data = await books.book(q.trim(), page, filters);
       if (serial.current === mine) setRead({ status: 'ready', data });
     } catch (e) {
       reportError('FounderRelationshipBook:book', e);
       if (serial.current === mine) setRead({ status: 'unreadable', data: null });
     }
-  }, [books, q, page, source, openOnly]);
+  }, [books, q, page, filters]);
   // A typed search waits 250 ms for the next keystroke; anything else (a filter, a page, the first read) reads at once.
   useEffect(() => {
     if (!q) { load(); return undefined; }
@@ -83,6 +85,7 @@ export default function FounderRelationshipBook({ books = contactsBookApi }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/account/connectors/linkedin" className={BTN} data-testid="nw2-import">Import contacts</Link>
+          <ContactsExport books={books} q={q} filters={filters} total={data?.total} className={BTN} />
           <button type="button" className={BTN} disabled title={ADD_PERSON_UNBUILT} data-testid="nw2-add-person">Add person</button>
         </div>
       </div>

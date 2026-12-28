@@ -20,6 +20,8 @@ import { readAdminSecurity } from './_admin_security_source.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { d1Over } from './_d1_sqlite.mjs';
+import { ensureAuditSchema } from '../src/services/advisor/guardrails.ts';
 
 const root = process.cwd();
 const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8');
@@ -65,7 +67,7 @@ test('the migration adds the column to a database that predates it, and moves no
   assert.equal(row.guardrail_category, null, 'an un-backfilled row acquired a category');
 });
 
-test('the runtime bootstrap declares the same column, and repairs a table that predates it', () => {
+test('the runtime bootstrap declares the same column, and repairs a table that predates it', async () => {
   // The bootstrap's CREATE, sliced from the source rather than restated — a
   // copy here would test the copy.
   const at = GUARDRAILS.indexOf('CREATE TABLE IF NOT EXISTS advisor_turn_audit');
@@ -74,11 +76,13 @@ test('the runtime bootstrap declares the same column, and repairs a table that p
   assert.match(ddl, /guardrail_category TEXT/,
     'the bootstrap CREATE lost the column — a fresh database would disagree with migration 270');
 
-  // And the half a CREATE cannot do: the PRAGMA-guarded ADD COLUMN.
-  assert.match(GUARDRAILS, /PRAGMA table_info\(advisor_turn_audit\)/,
-    'nothing repairs a database whose table predates the column');
-  assert.match(GUARDRAILS, /ALTER TABLE advisor_turn_audit ADD COLUMN guardrail_category TEXT/,
-    'the bootstrap cannot add the column to an existing table');
+  // And the half a CREATE cannot do: the bootstrap itself, run over the old shape, adds the column and keeps the row.
+  const old = new DatabaseSync(':memory:');
+  old.exec(PRE_270);
+  old.exec("INSERT INTO advisor_turn_audit (user_id, prompt_hash) VALUES (7, 'abc')");
+  await ensureAuditSchema({ DB: d1Over(old) } as any);
+  assert.ok(cols(old).has('guardrail_category'), 'nothing repairs a database whose table predates the column');
+  assert.equal((old.prepare('SELECT guardrail_category AS c FROM advisor_turn_audit WHERE user_id = 7').get() as any).c, null);
 
   // The two definitions must agree on every column, which is the property the
   // #183/#202 collision came from nobody checking.
