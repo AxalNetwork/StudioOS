@@ -166,7 +166,10 @@ test('routes enforce founder ownership, active company and support refusal; admi
  const own=await call(w,1);assert.equal(own.status,200);assert.equal(own.cache,'no-store');assert.equal(own.body.permissions.can_decide,true);
  for(const who of [2,4,5])assert.equal((await call(w,who)).status,403);assert.equal((await call(w,null)).status,401);
  assert.equal((await call(w,1,'GET','/evidence?project=1',undefined,{}, {'X-Company-Id':'20'})).status,403);
- const admin=await call(w,3);assert.equal(admin.status,200);assert.equal(admin.body.permissions.can_decide,false);assert.equal(admin.body.items.rows.some((r:any)=>r.uid===i.uid),false);assert.doesNotMatch(JSON.stringify(admin.body),/PRIVATE|123400|value_num|stated_value/);
+ const admin=await call(w,3);assert.equal(admin.status,200);assert.equal(admin.body.permissions.can_decide,false);assert.equal(admin.body.items.rows.some((r:any)=>r.uid===i.uid),false);
+ // A random uid can coincidentally contain a fixture's digits; a uid must be exactly 32 hex characters, and everything else is inspected.
+ const safe=JSON.stringify(admin.body,(key,value)=>{if(key!=='uid')return value;assert.match(value,/^[a-f0-9]{32}$/);return undefined;});
+ assert.ok(safe.includes('"kind":"kpi-snapshot"'));assert.doesNotMatch(safe,/PRIVATE|123400|value_num|stated_value/);
  assert.equal((await call(w,3,'PATCH',`/evidence/items/${i.uid}?project=1`,{version:1,visibility:'summary'})).status,403);
  assert.equal((await call(w,6)).status,200);assert.equal((await call(w,1,'GET','/evidence?project=1',undefined,{impersonated_by:3})).status,403);
  assert.equal((await call(w,1,'GET','/evidence?project=1&limit=banana')).status,400);
