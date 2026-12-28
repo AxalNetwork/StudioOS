@@ -28,6 +28,7 @@ export function FitCell({ fit, testId }) {
 
 export function AskCell({ row, withInstrument = true }) {
   const m = moneyText(row.ask, row.currency);
+  if (!m && row.askHeld) return <span className={MUTED} title="Shown once your NDA with the venture is in force.">Ask after the NDA</span>;
   if (!m) return <span className={MUTED} title="No ask is recorded on this round.">Ask not recorded</span>;
   return <span>{m}{withInstrument && row.instrument ? <span className={MUTED}> · {row.instrument}</span> : null}</span>;
 }

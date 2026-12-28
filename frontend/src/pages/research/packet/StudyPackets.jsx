@@ -8,7 +8,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { researchPacketsApi } from '../../../lib/api/researchPackets.js';
 import { DataState } from '../../../ui/Honesty';
 import { CARD, H2, INPUT, MUTED, PRIMARY, SECONDARY } from '../study/StudyParts.jsx';
-import { useRead } from './PacketPage.jsx';
+import { useRead } from './useRead.js';
 import { ErrorLine, LABEL, Loading, NAME } from './PacketParts.jsx';
 import { deskHref, namingWords, stageRows } from './packetRead.js';
 
