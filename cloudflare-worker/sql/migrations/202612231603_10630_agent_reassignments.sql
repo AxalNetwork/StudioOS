@@ -8,6 +8,9 @@
 -- the request paused the agent, so a cancelled one resumes only what it paused. The caps are micro-USD a month.
 --
 -- No BEGIN/COMMIT: D1 applies a migration file as one batch.
+--
+-- The trigger on an existing table makes this a manual recovery (D8532); its rehearsed fix puts the trigger back:
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612231603_10630_agent_reassignments.fix.sql
 
 ALTER TABLE team_agents ADD COLUMN assignment_revision INTEGER NOT NULL DEFAULT 1 CHECK (assignment_revision >= 1);
 
