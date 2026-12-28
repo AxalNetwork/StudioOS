@@ -12,6 +12,7 @@
  *   GET    /api/follows/status?entity_type=&entity_id=         — { following, followers }
  *   GET    /api/follows/mine                                   — { users:[], projects:[] }
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import { findableBy } from '../services/investorFindable';
 import type { Env } from '../types';
@@ -144,10 +145,9 @@ r.get('/mine', async (c) => {
 
   const users: any[] = [];
   if (userIds.length) {
-    const ph = userIds.map(() => '?').join(',');
     const ur = await c.env.DB.prepare(
-      `SELECT id, uid, name, display_name, headline, role FROM users WHERE id IN (${ph})`,
-    ).bind(...userIds).all<any>();
+      `SELECT id, uid, name, display_name, headline, role FROM users WHERE id IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList(userIds)).all<any>();
     for (const u of ur.results || []) {
       users.push({
         id: u.id, handle: u.uid,
@@ -158,10 +158,9 @@ r.get('/mine', async (c) => {
   }
   const projects: any[] = [];
   if (projectIds.length) {
-    const ph = projectIds.map(() => '?').join(',');
     const pr = await c.env.DB.prepare(
-      `SELECT id, uid, name, sector, stage FROM projects WHERE id IN (${ph}) AND deleted_at IS NULL`,
-    ).bind(...projectIds).all<any>();
+      `SELECT id, uid, name, sector, stage FROM projects WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL`,
+    ).bind(jsonList(projectIds)).all<any>();
     for (const p of pr.results || []) {
       projects.push({ id: p.id, handle: p.uid, name: p.name, sector: p.sector, stage: p.stage });
     }

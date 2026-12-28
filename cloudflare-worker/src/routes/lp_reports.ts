@@ -18,6 +18,7 @@
  * included, as the whole row; a fund they are an LP of shows its published
  * reports in the LP projection (`lpView`).
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth, canViewLpData } from '../auth';
@@ -100,12 +101,12 @@ r.get('/', async (c) => {
       // longer reads a report: the relationship is evaluated on this request.
       const clauses: string[] = ['1=0'];
       if (managed && managed.size > 0) {
-        clauses.push(`fund_id IN (${[...managed].map(() => '?').join(',')})`);
-        params.push(...managed);
+        clauses.push('fund_id IN (SELECT value FROM json_each(?))');
+        params.push(jsonList([...managed]));
       }
       if (visible.length > 0) {
-        clauses.push(`(fund_id IN (${visible.map(() => '?').join(',')}) AND status = 'published')`);
-        params.push(...visible);
+        clauses.push("(fund_id IN (SELECT value FROM json_each(?)) AND status = 'published')");
+        params.push(jsonList(visible));
       }
       where += ` AND (${clauses.join(' OR ')})`;
     }

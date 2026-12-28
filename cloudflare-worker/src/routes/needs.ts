@@ -6,6 +6,7 @@
  * Engagement transitions: accepted → in_progress → delivered → reviewed → invoiced
  * (cancelled is terminal from any non-terminal state).
  */
+import { jsonList } from '../util/boundParams';
 import { matchFor } from '../services/mercuryPersonal';
 import { Hono } from 'hono';
 import { activeCompanyFor } from '../middleware/activeCompany';
@@ -335,10 +336,9 @@ quotesRouter.get('/me', async (c) => {
     // (placeholders only — no values are interpolated into the SQL text).
     const needIds = [...new Set(items.map((i) => i.need_id).filter((n) => Number.isFinite(n)))];
     if (needIds.length) {
-      const ph = needIds.map(() => '?').join(',');
       const needRows = await c.env.DB.prepare(
-        `SELECT id, title, status, category FROM founder_needs WHERE id IN (${ph})`,
-      ).bind(...needIds).all<any>();
+        `SELECT id, title, status, category FROM founder_needs WHERE id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(needIds)).all<any>();
       const byId = new Map((needRows.results || []).map((n: any) => [n.id, n]));
       for (const it of items) {
         const n = byId.get(it.need_id);
