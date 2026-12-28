@@ -62,8 +62,8 @@ const start = (f: F, email = ADDRESS, ip = '192.0.2.1') => app.request('/api/aut
   method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ email }),
 }, f.env);
 const turns = async () => { for (let i = 0; i < 25; i += 1) await new Promise((r) => setImmediate(r)); };
-/** Turns until `seen()` holds. The wait ends on what the start did, not on how fast the machine is; 2,000 turns is a failure. */
-const until = async (seen: () => boolean) => { for (let i = 0; i < 2000 && !seen(); i += 1) await new Promise((r) => setTimeout(r, 1)); };
+/** Turns until `seen()` holds. The wait ends on what the start did, not on how fast the machine is; 500,000 turns is a failure. */
+const until = async (seen: () => boolean) => { for (let i = 0; i < 500_000 && !seen(); i += 1) await new Promise((r) => setImmediate(r)); };
 
 test('the probe asks for exactly the objects the bootstrap creates', () => {
   const src = readFileSync(new URL('../src/services/authBlockersSchema.ts', import.meta.url), 'utf8');
