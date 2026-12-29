@@ -14,6 +14,10 @@
  */
 
 import { formatStripeAmount } from '../../lib/money';
+import { aiAllowanceText } from '../../lib/aiFunding.js';
+
+/** A catalogue line naming the AI allowance, old wording or new: the sheet draws its own measured AI line instead. */
+const AI_LINE = /(of AI tokens a month|monthly AI allowance)$/;
 
 export const TITLE = 'Checkout';
 export const NOT_YET = 'Not read here yet';
@@ -55,7 +59,7 @@ export function intervalPrice(plan, interval) {
     priceId: p.price_id, interval: want, unitAmount: p.unit_amount,
     line: want === 'year' ? `${usd(Math.round(p.unit_amount / 12))} / month, ${usd(p.unit_amount)} billed yearly` : `${usd(p.unit_amount)} / month`,
     subtotal: usd2(p.unit_amount),
-    ai: Number(p.allowance_microusd) > 0 ? `${usd2(Math.floor(Number(p.allowance_microusd) / 10_000))} of AI a month` : null,
+    ai: Number(p.allowance_microusd) > 0 ? aiAllowanceText(usd2(Math.floor(Number(p.allowance_microusd) / 10_000))) : null,
   };
 }
 
@@ -108,7 +112,7 @@ export function includedLines(plan, spec, interval) {
   const price = intervalPrice(plan, interval) || intervalPrice(plan, interval === 'yearly' ? 'monthly' : 'yearly');
   const cat = plan?.catalogue;
   const lines = Array.isArray(cat?.included) ? cat.included : (spec?.feats || []);
-  const feats = lines.filter((f) => !/of AI tokens a month$/.test(f) && f !== 'AI runs from AI tokens you top up');
+  const feats = lines.filter((f) => !AI_LINE.test(f) && f !== 'AI runs from AI tokens you top up');
   const bytes = Number(cat?.storage?.bytes);
   const storage = Number.isFinite(bytes) && bytes > 0
     ? { key: 'storage', text: `${(bytes / (1024 ** 3)).toLocaleString('en-US', { maximumFractionDigits: 1 })} GB of storage`, measured: true }
@@ -333,14 +337,14 @@ export function whatYouGet(result) {
   const bytes = Number(result.storage_bytes);
   const lines = [
     Number.isFinite(ai) && ai > 0
-      ? { key: 'ai', text: `${moneyOf(Math.floor(ai / 10_000))} of AI a month, starting today`, measured: true }
+      ? { key: 'ai', text: `${aiAllowanceText(moneyOf(Math.floor(ai / 10_000)))}, starting today`, measured: true }
       : { key: 'ai', text: reasons.ai_allowance_microusd || 'AI allowance: Not recorded.', measured: false },
     Number.isFinite(bytes) && bytes > 0
       ? { key: 'storage', text: `${(bytes / (1024 ** 3)).toLocaleString('en-US', { maximumFractionDigits: 1 })} GB of storage`, measured: true }
       : { key: 'storage', text: reasons.storage_bytes || 'Storage: Not recorded.', measured: false },
   ];
   for (const f of Array.isArray(result.included) ? result.included : []) {
-    if (/of AI tokens a month$/.test(f) || f === 'AI runs from AI tokens you top up') continue;
+    if (AI_LINE.test(f) || f === 'AI runs from AI tokens you top up') continue;
     lines.push({ key: f, text: f, measured: true });
   }
   return lines;

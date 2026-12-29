@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, CircleDot, GitBranch, RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
+import { cyclesWrite } from '../../lib/api/cycles';
 import { text } from '../../lib/absence';
 import { WorkerRail } from '../../ui';
 import './founderBuildRoadmap.css';
 import ZoneToolbar from '../../workspaces/ZoneToolbar';
 import { founderZoneActions } from '../../workspaces/founderZoneActions';
 import { founderZoneFilters } from '../../workspaces/founderZoneFilters';
+import { DataState } from '../../ui/Honesty.jsx';
+import { isRefusal } from '../../ui/dataState.js';
+import { KeyResultsAction, KeyResultsOnRow, KeyResultsSheet } from './RoadmapKeyResults';
 import { DependenciesDialog, ScenarioDialog, RiskUnavailable } from './RoadmapDialogs';
 import {
   DOOR, LANDING_SUB, addFirstHref, dueText, horizonOf, itemParam, itemSheetHref, landingBack, landingView, linkOrigin, pickProject, quarterGroups,
 } from '../cycles/roadmapShortcut.js';
+import { KEY_RESULTS_EDIT, closeKeyResultsSearch, openKeyResultsSearch } from '../cycles/roadmapKeyResults.js';
 
 /**
  * Build · Quarters, dependencies and scenarios (`/build/roadmap`). FB3, task #176; D8776 (#8776).
@@ -36,6 +41,10 @@ import {
  * The Home checklist rows that still open this page (BLR05B) say so in the link, `?from=home&step=<key>`:
  * Back is then "Back to Home" and the context row names the row. A link with no venture shows the reader's
  * first and says so, rather than claiming it was kept from the link.
+ *
+ * D8776 part 6 (BLR09 to BLR09F): each By quarter row shows its item's key results and the Worker's average, and
+ * `?edit=key-results` beside `?item=` opens the sheet that edits them (`RoadmapKeyResults.jsx`), so Back closes
+ * it and a reload reopens it. Progress is never set here. A refused read shows nothing of the venture.
  */
 
 const TONE = { blocked: 'blocked', in_flight: 'active', done: 'done', provisional: 'neutral' };
@@ -55,6 +64,10 @@ export default function FounderBuildRoadmap() {
   const requestedId = params.get('project_id');
   const view = landingView(params.get('view'));
   const itemId = itemParam(params.get('item'));
+  const navigate = useNavigate();
+  const editing = itemId != null && view === 'quarters' && params.get('edit') === KEY_RESULTS_EDIT;
+  // Opened from a row here, the editor's address names that row; the item the page itself was opened from is kept beside it.
+  const arrivedId = location.state?.keyResultsOpened ? itemParam(location.state.keyResultsFrom) : itemId;
   // BLR05B: a Home checklist row that still opens this page says so in its link (`?from=home&step=`).
   const origin = linkOrigin(params.get('from'), params.get('step'));
   // Whether the link named a venture, read once: the page writes the one it shows into the address.
@@ -68,6 +81,10 @@ export default function FounderBuildRoadmap() {
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(null);
+  // The item whose key results were just saved, and the one whose editor just closed (focus returns to its row).
+  const [savedId, setSavedId] = useState(null);
+  const editButtons = useRef(new Map());
+  const wasEditing = useRef(null);
   // The venture this page wrote into the address itself; that rewrite is not a new venture to read again.
   const rewrote = useRef(null);
 
@@ -99,7 +116,8 @@ export default function FounderBuildRoadmap() {
       setStatus('ready');
     } catch (cause) {
       setError(cause?.message || 'The roadmap could not be loaded.');
-      setStatus('error');
+      setGraph(null);
+      setStatus(isRefusal(cause) ? 'refused' : 'error');
     }
   };
 
@@ -122,15 +140,16 @@ export default function FounderBuildRoadmap() {
   // A reader the Worker would refuse is offered no edit; an older read without the flag keeps the old behaviour.
   const canWrite = graph?.can_write !== false;
   const linked = itemId == null ? null : items.find((i) => Number(i.id) === itemId) ?? null;
+  const arrived = arrivedId == null ? null : items.find((i) => Number(i.id) === arrivedId) ?? null;
   const missingItem = status === 'ready' && itemId != null && !linked;
   const back = landingBack({
     projectId: selectedId,
-    item: itemId != null && !missingItem ? { id: itemId, objective: linked?.objective } : null,
+    item: arrivedId != null && (arrived || status !== 'ready') ? { id: arrivedId, objective: arrived?.objective } : null,
     from,
     origin,
   });
   // Where the page was opened from, as the context row names it: the item, a Home checklist row, or the board.
-  const openedFrom = linked ? `Product roadmap · ${linked.objective}` : back.href === '/studio' ? origin.context : 'Product roadmap';
+  const openedFrom = arrived ? `Product roadmap · ${arrived.objective}` : back.href === '/studio' ? origin.context : 'Product roadmap';
   const q = selectedId ? `?project_id=${selectedId}` : '';
 
   // The dependency view is the items that are IN the graph — either end of a link.
@@ -145,12 +164,43 @@ export default function FounderBuildRoadmap() {
   const focused = useRef(false);
   useEffect(() => {
     if (focused.current) return;
+    if (editing) { focused.current = true; return; } // the editor holds focus, and gives it to the row
     if (itemId == null || missingItem || view !== 'quarters') {
       if (headingRef.current?.focus) { focused.current = true; headingRef.current.focus(); }
       return;
     }
     if (rowRef.current?.focus) { focused.current = true; rowRef.current.focus(); }
   });
+
+  // The editor closed: focus is on the row's own control (Edit key results), or the row when it has none.
+  useEffect(() => {
+    if (editing) { wasEditing.current = itemId; return; }
+    const id = wasEditing.current;
+    if (id == null) return;
+    wasEditing.current = null;
+    (editButtons.current.get(id) || rowRef.current)?.focus?.();
+  }, [editing, itemId]);
+
+  const openKeyResults = (id) => {
+    setSavedId(null);
+    navigate({ search: openKeyResultsSearch(location.search, id) }, { state: { ...location.state, keyResultsOpened: true, keyResultsFrom: itemId } });
+  };
+  // Opened from a row, closing is Back; opened by its own address, there is no entry of ours to go back to.
+  const closeKeyResults = (saved) => {
+    setSavedId(saved ? itemId : null);
+    if (location.state?.keyResultsOpened) navigate(-1);
+    else navigate({ search: closeKeyResultsSearch(location.search) }, { replace: true, state: location.state });
+  };
+  const saveKeyResults = async (id, rows, token) => {
+    const stored = await cyclesWrite.build.roadmapItemUpdate(selectedId, id, { key_results: rows, key_results_token: token });
+    const { ok: _ok, id: _id, ...view } = stored;
+    setGraph((g) => g && { ...g, items: g.items.map((i) => (Number(i.id) === Number(id) ? { ...i, ...view } : i)) });
+  };
+  const rereadItem = async (id) => {
+    const fresh = await api.roadmapGraph(selectedId);
+    setGraph(fresh);
+    return (fresh?.items || []).find((i) => Number(i.id) === Number(id)) ?? null;
+  };
 
   const refresh = async () => { if (selectedId) setGraph(await api.roadmapGraph(selectedId)); };
   // A reader without write access gets no handler, so the builder drops New scenario
@@ -182,7 +232,7 @@ export default function FounderBuildRoadmap() {
               </div>
               {primary}
             </div>
-            {!zero && status !== 'empty' && (
+            {!zero && status !== 'empty' && status !== 'refused' && (
               <ZoneToolbar
                 filters={founderZoneFilters('build/roadmap', { value: view, onChange: setView })}
                 actions={founderZoneActions('build/roadmap', {
@@ -210,6 +260,11 @@ export default function FounderBuildRoadmap() {
             </div>
           )}
           {status === 'error' && <div className="fb-roadmap-alert" role="alert" data-testid="status-roadmap-error"><AlertCircle size={16} /><span>Unavailable · {error} Nothing is shown as 0.</span><button type="button" onClick={load} data-testid="button-retry-roadmap"><RefreshCw size={13} /> Retry</button></div>}
+          {status === 'refused' && (
+            <div className="fb-roadmap-refused" data-testid="status-roadmap-read-refused">
+              <DataState state="refused" size="block" claim="Nothing of this venture’s roadmap is shown, because the read was refused. Ask the venture’s founder for access." />
+            </div>
+          )}
           {status === 'loading' && <RoadmapSkeleton />}
           {status === 'empty' && <EmptyRoadmap />}
           {status === 'ready' && selectedProject && zero && <><Context name={selectedProject.name} openedFrom={openedFrom} kept={ventureInLink} /><ZeroItems projectId={selectedId} canWrite={canWrite} /></>}
@@ -221,10 +276,10 @@ export default function FounderBuildRoadmap() {
               )}
               {!canWrite && (
                 <p className="fb-roadmap-notice" role="status" data-testid="status-roadmap-read-only">
-                  <span className="fb-roadmap-status status-neutral">⊘ Read only</span> You can read this venture. Edit dependency links and New scenario are not offered.
+                  <span className="fb-roadmap-status status-neutral">⊘ Read only</span> You can read this venture. Its founder edits key results, dependency links and scenarios.
                 </p>
               )}
-              <Relation linked={linked} />
+              <Relation linked={arrived} />
               <div className="fb-roadmap-stat-strip">
                 <Stat label="Items" value={stats.items} note={stats.quarters ? `across ${stats.quarters} recorded quarter${stats.quarters === 1 ? '' : 's'}` : 'Quarter not recorded'} />
                 <Stat
@@ -285,7 +340,10 @@ export default function FounderBuildRoadmap() {
                   </p>
                 </section>
               ) : (
-                <QuarterView items={items} highlighted={linked} rowRef={rowRef} projectId={selectedId} canWrite={canWrite} />
+                <QuarterView
+                  items={items} highlighted={linked} arrivedId={arrivedId} rowRef={rowRef} projectId={selectedId} canWrite={canWrite}
+                  savedId={savedId} editButtons={editButtons} onEditKeyResults={openKeyResults} onRetry={() => { refresh().catch(() => {}); }}
+                />
               )}
 
               <div className="fb-roadmap-lower-grid">
@@ -295,9 +353,17 @@ export default function FounderBuildRoadmap() {
             </>
           )}
         </section>
-        <PageRail project={selectedProject} stats={stats} />
+        <PageRail project={status === 'refused' ? null : selectedProject} stats={stats} refused={status === 'refused'} />
       </div>
 
+      {/* Mounted at every width of the page's states, so what was just saved is announced after the sheet has gone. */}
+      <p className="sr-only" role="status" aria-live="polite" data-testid="status-key-results-saved">{savedId != null && !editing ? `Key results saved for ${items.find((i) => Number(i.id) === savedId)?.objective ?? 'the item'}` : ''}</p>
+      {editing && (status === 'loading' || (status === 'ready' && linked)) && (
+        <KeyResultsSheet
+          key={itemId} item={status === 'ready' ? linked : null} canWrite={canWrite} onClose={closeKeyResults}
+          onSave={(rows, token) => saveKeyResults(itemId, rows, token)} onReload={() => rereadItem(itemId)}
+        />
+      )}
       {dialog?.kind === 'dependencies' && (
         <DependenciesDialog
           items={items}
@@ -330,7 +396,7 @@ function Relation({ linked }) {
       <p className="fb-roadmap-relation-lead">{linked ? `${linked.objective} is one record with two placements.` : 'Each item is one record with two placements.'}</p>
       <dl>
         <div><dt>Now · Next · Later</dt><dd>The order you work in. Set on Product roadmap, with the target date, owner, theme and KPI.</dd></div>
-        <div><dt>Quarter and key results</dt><dd>When you aim to finish it and how you’ll know. The quarter is set with Edit on the item in Product roadmap.</dd></div>
+        <div><dt>Quarter and key results</dt><dd>When you aim to finish it and how you’ll know. The quarter is set with Edit on the item in Product roadmap; key results are edited here, on each row.</dd></div>
         <div><dt>Dependencies and scenarios</dt><dd>What waits on what, and where items would land instead. Set here; a scenario never moves an item.</dd></div>
       </dl>
     </details>
@@ -338,11 +404,17 @@ function Relation({ linked }) {
 }
 
 /** BLR02: By quarter, calendar order, No quarter recorded as its own group; the linked item highlighted. */
-function QuarterView({ items, highlighted, rowRef, projectId, canWrite }) {
+function QuarterView({ items, highlighted, arrivedId, rowRef, projectId, canWrite, savedId, editButtons, onEditKeyResults, onRetry }) {
   const { quarters, none } = quarterGroups(items);
   const row = (item) => {
     const on = highlighted && Number(highlighted.id) === Number(item.id);
-    return <QuarterRow key={item.id} item={item} on={on} rowRef={on ? rowRef : undefined} projectId={projectId} />;
+    return (
+      <QuarterRow
+        key={item.id} item={item} on={on} arrived={Number(item.id) === arrivedId} rowRef={on ? rowRef : undefined} projectId={projectId} canWrite={canWrite}
+        saved={Number(item.id) === savedId} onEdit={() => onEditKeyResults(item.id)} onRetry={onRetry}
+        buttonRef={(el) => { if (el) editButtons.current.set(Number(item.id), el); else editButtons.current.delete(Number(item.id)); }}
+      />
+    );
   };
   return (
     <section className="fb-roadmap-card fb-roadmap-instrument" data-testid="card-quarters">
@@ -373,14 +445,16 @@ function QuarterView({ items, highlighted, rowRef, projectId, canWrite }) {
   );
 }
 
-function QuarterRow({ item, on, rowRef, projectId }) {
+function QuarterRow({ item, on, arrived, rowRef, projectId, canWrite, saved, onEdit, onRetry, buttonRef }) {
   const horizon = horizonOf(item.kanban_status);
   const blocks = (item.blocks || []).map((b) => b.objective);
   return (
     <li ref={rowRef} tabIndex={on ? -1 : undefined} aria-current={on ? 'true' : undefined} className={on ? 'is-current' : undefined} data-testid={`row-quarter-item-${item.id}`}>
-      <div>
+      {saved && <p className="kr-saved" data-testid="text-key-results-saved"><span aria-hidden="true">✓</span><span><strong>Key results saved for {text(item.objective)}</strong>The lines below are what was stored.</span></p>}
+      <div className="fb-roadmap-quarter-head">
         <Link to={itemSheetHref(projectId, item.id) || '#'}><strong>{text(item.objective)}</strong></Link>
-        {on && <span className="fb-roadmap-status status-active" data-testid="text-roadmap-opened-from">Opened from Product roadmap</span>}
+        {arrived && <span className="fb-roadmap-status status-active" data-testid="text-roadmap-opened-from">Opened from Product roadmap</span>}
+        <KeyResultsAction item={item} canWrite={canWrite} onEdit={onEdit} buttonRef={buttonRef} />
       </div>
       <div className="fb-roadmap-quarter-tags">
         <span className="fb-roadmap-status status-neutral" data-testid={`text-horizon-${item.id}`}>↦ {horizon || 'No column'}</span>
@@ -390,6 +464,7 @@ function QuarterRow({ item, on, rowRef, projectId }) {
         {blocks.length > 0 && <span className="fb-roadmap-status status-neutral">→ Blocks {blocks.join(', ')}</span>}
       </div>
       <small>{dueText(item.target_date)} · {item.owner || 'No owner'}</small>
+      <KeyResultsOnRow item={item} onRetry={onRetry} />
     </li>
   );
 }
@@ -467,19 +542,19 @@ function SourceSummary({ stats }) {
       <div className="fb-roadmap-source-row"><span>Recorded quarters</span><strong>{stats.quarters || 'None'}</strong></div>
       <div className="fb-roadmap-source-row"><span>Dependency links</span><strong>{stats.dependencies}</strong></div>
       <div className="fb-roadmap-source-row"><span>Saved scenarios</span><strong>{stats.scenarios}</strong></div>
-      <p className="fb-roadmap-note">Items and their quarters are edited on Product roadmap. Links and scenarios are edited here.</p>
+      <p className="fb-roadmap-note">Items and their quarters are edited on Product roadmap. Key results, links and scenarios are edited here.</p>
     </section>
   );
 }
 
-function PageRail({ project, stats }) {
+function PageRail({ project, stats, refused = false }) {
   return <WorkerRail
     workspace="Build"
     className="fb-roadmap-rail"
     stance="Manual operating view"
-    note="This rail reads the roadmap and its dependency graph. It does not reorder items, write links, or draft scenarios."
-    coverage={[project ? `${stats.items} roadmap item${stats.items === 1 ? '' : 's'}, ${stats.dependencies} link${stats.dependencies === 1 ? '' : 's'}` : 'No project selected']}
-    coverageNote={project ? 'Items, quarters, links and saved scenarios are available for review.' : 'Select a startup to read its roadmap.'}
+    note="This rail reads the roadmap and its dependency graph. It does not reorder items, write key results or progress, write links, or draft scenarios."
+    coverage={[project ? `${stats.items} roadmap item${stats.items === 1 ? '' : 's'}, ${stats.dependencies} link${stats.dependencies === 1 ? '' : 's'}` : refused ? 'The read was refused' : 'No project selected']}
+    coverageNote={project ? 'Items, quarters, links and saved scenarios are available for review.' : refused ? 'Nothing of this venture is shown.' : 'Select a startup to read its roadmap.'}
     unavailable={[
       // Corrected with the store: the old pair claimed there was no scenario
       // source and no dependency graph. Both exist now, so what is genuinely
@@ -487,7 +562,7 @@ function PageRail({ project, stats }) {
       ['Risk assessment', 'Nothing records why or when an objective became stuck, so no risk can be derived from the graph.'],
       ['Scenario reasoning', 'Scenarios are compared arithmetically here; no model is asked which one to take.'],
     ]}
-    footer="Items edited on Product roadmap · links and scenarios edited here"
+    footer="Items edited on Product roadmap · key results, links and scenarios edited here"
   />;
 }
 

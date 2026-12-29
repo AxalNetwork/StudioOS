@@ -158,9 +158,9 @@ test('New code: the steps, what each refuses, and the body in minor units with t
   assert.equal(stepProblem(1, { ...d, percent: '101' }), 'Percent off is 1 to 100.');
   assert.equal(stepProblem(1, { ...d, type: 'fixed', amount: '' }), 'Type the amount off, such as 10 or 10.50.');
   assert.equal(stepProblem(2, { ...d, duration: 'repeating', months: '0' }), 'For 1 to 36 months.');
-  assert.equal(stepProblem(3, { ...d, code: 'ab' }), '3 to 64 characters: letters, digits, _ or -.');
+  assert.equal(stepProblem(3, { ...d, code: 'ab' }, { now: NOW }), '3 to 64 characters: letters, digits, _ or -.');
   assert.equal(stepProblem(3, { ...d, ends_on: '2026-10-01' }, { now: NOW }), 'It cannot end in the past.');
-  assert.equal(stepProblem(3, { ...d, code: 'launch20' }, { taken: ['LAUNCH20'] }), 'LAUNCH20 is already taken. Codes can never be reused.');
+  assert.equal(stepProblem(3, { ...d, code: 'launch20' }, { taken: ['LAUNCH20'], now: NOW }), 'LAUNCH20 is already taken. Codes can never be reused.');
   assert.equal(stepProblem(3, d, { now: NOW }), null);
   assert.deepEqual(createBody(d), {
     code: 'ADV-7KQ2', type: 'percent', duration: 'once', once_per_member: true, first_purchase_only: false, percent_off: 20,

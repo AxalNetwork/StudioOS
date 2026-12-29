@@ -29,7 +29,8 @@
  * NOT HERE. No function writes the case's form, catalogue version, fee lines
  * or the catalogue; a fact flag is a case event, never a catalogue edit. No
  * free messaging: a note goes to HQ only (`hq_partner`), and a request is to
- * the founder, of a listed kind. Evidence upload is a later part (D6711-p2).
+ * the founder, of a listed kind. Evidence upload is formationPartnerEvidence.ts
+ * (D6711-p5), which uses the guards exported here.
  */
 import type { Env, User } from '../types';
 import { holdsLicence } from './accountLicences';
@@ -46,8 +47,8 @@ import type { readCaseByUid } from './formationQueue';
 import { addNote, notifyCaseStage, openRequest } from './formationRequests';
 
 export type PartnerCase = NonNullable<Awaited<ReturnType<typeof readCaseByUid>>>;
-type Refusal = { ok: false; status: 400 | 403 | 404 | 409; error: string };
-const fail = (status: Refusal['status'], error: string): Refusal => ({ ok: false, status, error });
+export type Refusal = { ok: false; status: 400 | 403 | 404 | 409; error: string };
+export const fail = (status: Refusal['status'], error: string): Refusal => ({ ok: false, status, error });
 const clean = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const tooLong = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > max;
 const UID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -63,15 +64,15 @@ export const FLAG_NOTE_MAX = 1000;
 export const ACK_NOTE_MAX = 2000;
 
 // The user is still a live member of a verified firm with an accepted assignment on the open case.
-const STILL_ASSIGNED =
+export const STILL_ASSIGNED =
   `SELECT CASE WHEN EXISTS (SELECT 1 FROM formation_case_assignments a
      JOIN formation_partners f ON f.id = a.formation_partner_id AND f.status = 'verified'
      JOIN formation_partner_members m ON m.formation_partner_id = a.formation_partner_id AND m.user_id = ? AND m.revoked_at IS NULL
      JOIN formation_cases c ON c.id = a.case_id AND c.closed_at IS NULL
     WHERE a.case_id = ? AND a.state = 'accepted' AND (a.service <> 'formation' OR c.partner_id = a.partner_id)
   ) THEN 1 ELSE abs(-9223372036854775808) END`;
-const REQUIRE_CHANGE = 'SELECT CASE WHEN changes() > 0 THEN 1 ELSE abs(-9223372036854775808) END';
-const EVENT = `INSERT INTO formation_case_events (case_id, actor_user_id, party, kind, visibility, detail_json)
+export const REQUIRE_CHANGE = 'SELECT CASE WHEN changes() > 0 THEN 1 ELSE abs(-9223372036854775808) END';
+export const PARTNER_EVENT = `INSERT INTO formation_case_events (case_id, actor_user_id, party, kind, visibility, detail_json)
   VALUES (?, ?, 'partner', ?, ?, ?)`;
 
 /** The partner actor for one case: its writes carry the still-assigned guard into the domain writer's batch. */
@@ -82,12 +83,12 @@ function partnerActor(env: Env, user: User, caseId: number, attribution: Record<
   };
 }
 
-async function logged(env: Env, user: User, action: string, details: Record<string, unknown>) {
+export async function logged(env: Env, user: User, action: string, details: Record<string, unknown>) {
   await logAdminAction(env, Number(user.id), user.email ?? '', action, { party: 'partner', ...details });
 }
 
 /** A lost guard (SQLite's integer overflow) is a conflict; a hold trigger is the hold. Anything else is thrown. */
-async function guarded<T>(write: () => Promise<T>): Promise<T | Refusal> {
+export async function guarded<T>(write: () => Promise<T>): Promise<T | Refusal> {
   try { return await write(); } catch (e) {
     const text = String(e);
     if (/formation_checkpoint_held/.test(text)) return fail(409, 'case_on_hold');
@@ -108,7 +109,7 @@ export async function formationFirm(env: Env, user: User, caseId: number) {
 }
 
 /** Whether this firm member holds the founder's consent for `scope` on this case (D6705's gate, D6711's cross-border rule). */
-async function consented(env: Env, user: User, kase: PartnerCase, scope: string) {
+export async function consented(env: Env, user: User, kase: PartnerCase, scope: string) {
   const crossBorder = await needsCrossBorder(env, Number(kase.id), kase.country);
   return canReadFormationPeople(env, user, Number(kase.id), scope, crossBorder);
 }
@@ -139,7 +140,7 @@ export async function setPersonVerification(env: Env, user: User, kase: PartnerC
                        verified_at = CASE WHEN ? = 'pending' THEN NULL ELSE datetime('now') END
                  WHERE id = ? AND case_id = ? AND removed_at IS NULL`).bind(state, reference, state, person.id, caseId),
     db.prepare(REQUIRE_CHANGE),
-    db.prepare(EVENT).bind(caseId, Number(user.id), 'person_verification_recorded', 'hq_partner', JSON.stringify({ person_uid: personUid, state })),
+    db.prepare(PARTNER_EVENT).bind(caseId, Number(user.id), 'person_verification_recorded', 'hq_partner', JSON.stringify({ person_uid: personUid, state })),
   ]));
   if (!Array.isArray(r)) return r;
   await logged(env, user, 'formation_partner_verification', { case_uid: kase.uid, person_uid: personUid, state });
@@ -201,7 +202,7 @@ export async function flagStaleFact(env: Env, user: User, kase: PartnerCase, bod
   const detail = { fact_key: key, text: note, fact_status: fact.status, fact_checked_on: fact.checked_on };
   const r = await guarded(() => db.batch([
     db.prepare(STILL_ASSIGNED).bind(Number(user.id), caseId),
-    db.prepare(EVENT).bind(caseId, Number(user.id), 'partner_fact_flagged', 'hq_partner', JSON.stringify(detail)),
+    db.prepare(PARTNER_EVENT).bind(caseId, Number(user.id), 'partner_fact_flagged', 'hq_partner', JSON.stringify(detail)),
   ]));
   if (!Array.isArray(r)) return r;
   await logged(env, user, 'formation_partner_fact_flagged', { case_uid: kase.uid, fact_key: key });
@@ -403,7 +404,7 @@ export async function acknowledgeNotice(env: Env, user: User, uid: string, body:
                    SELECT m.formation_partner_id FROM formation_partner_members m JOIN formation_partners f ON f.id = m.formation_partner_id
                     WHERE m.user_id = ? AND m.revoked_at IS NULL AND f.status = 'verified')`).bind(Number(user.id), note, n.id, Number(user.id)),
     db.prepare(REQUIRE_CHANGE),
-    db.prepare(EVENT).bind(n.case_id, Number(user.id), 'partner_notice_acknowledged', 'hq_only', JSON.stringify({ notice_uid: uid, kind: n.kind })),
+    db.prepare(PARTNER_EVENT).bind(n.case_id, Number(user.id), 'partner_notice_acknowledged', 'hq_only', JSON.stringify({ notice_uid: uid, kind: n.kind })),
   ]));
   if (!Array.isArray(r)) return r.error === 'case_moved' ? fail(409, 'notice_acknowledged') : r;
   await logged(env, user, 'formation_partner_notice_acknowledged', { notice_uid: uid, kind: n.kind });

@@ -527,6 +527,8 @@ echo "exit $?"   # 0 every probe passed · 1 a probe failed · 2 could not run o
 - `d1_name`
 - `fixture_run`
 
+The rest of #7148's record is checked too: the runner refuses a malformed record,
+or one whose `outcome` is not `published`, before any request (D7149-p3).
 D7149 § "The contract with #7148" says what each field holds. The output,
 `staging-qualification.json`, carries the following and goes into the release
 evidence archive:
