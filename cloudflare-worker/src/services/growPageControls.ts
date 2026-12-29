@@ -35,14 +35,37 @@ const clip = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').tri
 const names = (v: string[]) => (v.length > 3 ? `${v.slice(0, 3).join(', ')} and ${v.length - 3} more` : v.join(', '));
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Every number in a text, without its thousands separators: "$1,200.50" and "1200.50" are one figure. */
-export const figuresIn = (text: string): string[] =>
-  (text.replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(Number(n)));
+const SCALE: Record<string, number> = { hundred: 1e2, k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
 
-/** Whether every figure in `answer` is one the model was handed. Numbered list markers are not figures. */
+/**
+ * Every number in a text, without its thousands separators: "$1,200.50" and "1200.50" are one figure. A size word is
+ * part of the figure ("$12 million" is 12000000, never 12), and a percentage is not a count ("12%" is not "12").
+ */
+export const figuresIn = (text: string): string[] =>
+  [...text.replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1').matchAll(/(\d+(?:\.\d+)?)(?:[\s-]*(%|per ?cent\b|hundred\b|thousand\b|million\b|billion\b|bn\b|k\b|m\b))?/gi)]
+    .map(([, n, unit = '']) => (/^(?:%|per)/i.test(unit) ? `${Number(n)}%` : String(Number((Number(n) * (SCALE[unit.toLowerCase()] ?? 1)).toFixed(6)))));
+
+const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec';
+const DATE = new RegExp(`\\b(\\d{4})-(\\d{2})(?:-(\\d{2}))?\\b|\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTHS})\\b|\\b(${MONTHS})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)`, 'g');
+/** A text's dates, taken out of it: a day or a month's number is a date, never a count the text states. */
+function datesApart(text: string): { rest: string; days: string[]; years: string[] } {
+  const days: string[] = [];
+  const years: string[] = [];
+  const rest = text.replace(DATE, (_all, y, m, d, d1, m1, m2, d2) => {
+    if (y) years.push(y);
+    const month = m ? Number(m) : MONTHS.split('|').findIndex((n) => n.slice(0, 3) === String(m1 ?? m2).slice(0, 3)) + 1;
+    days.push(`${month}-${Number(d ?? d1 ?? d2 ?? 0)}`);
+    return ' ';
+  });
+  return { rest, days, years };
+}
+
+/** Whether every figure and date in `answer` is one the model was handed. List markers and row labels are not figures. */
 export function figuresKnown(answer: string, facts: string): boolean {
-  const known = new Set(figuresIn(facts));
-  return figuresIn(answer.replace(/^\s*\d{1,2}[.)]\s+/gm, '')).every((n) => known.has(n));
+  const given = datesApart(facts.replace(/^[RG]\d+:/gm, ''));
+  const said = datesApart(answer.replace(/^\s*\d{1,2}[.)]\s+/gm, ''));
+  const known = new Set([...figuresIn(given.rest), ...given.years]);
+  return [...figuresIn(said.rest), ...said.years].every((n) => known.has(n)) && said.days.every((d) => given.days.includes(d));
 }
 
 interface ChannelFact { name: string; state: string; spend_cents: number | null; customers: number }

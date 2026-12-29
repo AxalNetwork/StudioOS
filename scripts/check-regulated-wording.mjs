@@ -65,6 +65,7 @@ export const SURFACES = [
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],
   ['copy', 'frontend/src/components/advisor/PersonalAdvisor.jsx', 'the chatbot UI — header, placeholder, empty states'],
+  ['copy', 'frontend/src/components/advisor/PacketTasks.jsx', 'the decision packets in Eadwyn\'s Tasks tab, which say Eadwyn decides none of them (D10613)'],
   ['copy', 'frontend/src/components/advisor/AdvisorFilledBanner.jsx', 'tells the user the model filled their fields'],
   ['copy', 'frontend/src/components/advisor/AdvisorProgressWidget.jsx', 'the chatbot progress rail'],
   ['copy', 'frontend/src/components/PageExplainer.jsx', 'AI page explanations rendered as prose'],
@@ -102,6 +103,7 @@ export const SURFACES = [
   // D6862: Eadwyn's read of a decision's evidence, its system message and its task card.
   ['prompt', 'cloudflare-worker/src/services/verdictSummary.ts', 'the evidence read systemPrompt'],
   ['prompt', 'cloudflare-worker/src/services/agents/skillCompareProposals.ts', 'D8827: the Compare with Axal proposals systemPrompt'],
+  ['copy', 'frontend/src/pages/hq/aiAgents/SkillRestoreProposals.jsx', 'D4537 part 6: Eadwyn\'s restore proposals on an Axal skill — the version, the reason, unavailable state'],
   ['copy', 'frontend/src/pages/team/SkillProposals.jsx', 'D8827: Eadwyn\'s rail on Compare with Axal — summary, proposals, unavailable state'],
   ['copy', 'frontend/src/pages/advisor/expertise/ProfileDraftParts.jsx', 'Expertise › Profile: the ◇ Draft with Eadwyn control and its reason (D9816)'],
   ['copy', 'frontend/src/pages/cycles/VerdictEvidencePanel.jsx', 'the Read the evidence task card on Record a decision'],

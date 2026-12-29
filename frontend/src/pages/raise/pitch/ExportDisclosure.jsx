@@ -4,6 +4,7 @@ import {
   COPIES, COPY_LABEL, COPY_LINE, FILE_NOT_KEPT, HISTORY_UNREADABLE, RECOVER_LINE, ackLabel, aspectNote, completedLines,
   editabilityOf, foldLine, historyFoot, historyRows, leavesOf, planOf, privateNote, reportLines, shortHash,
 } from './exportDisclosureModel';
+import { versionLabel } from './pitchStudioModel';
 
 /**
  * D8771 (#8771) — the export dialog's disclosure parts, drawn by `ExportDialog.jsx`:
@@ -134,8 +135,10 @@ export function NotesAck({ cards, checked, onChange, disabled = false }) {
  * `done`: {format, version, notes, sources, line, hash, report, count, unit}.
  * `recorded`: who recorded it and when, read back from the ledger by its
  * fingerprint (`recordedLine`); null until that read returns it.
+ * `onPreviewLink` (part 4, PTX05): opens Share on this same version, whose
+ * preview is what an investor link would send; null offers nothing.
  */
-export function ExportCompleted({ done, recorded = null, onDownloadAgain, presentTo }) {
+export function ExportCompleted({ done, recorded = null, onDownloadAgain, presentTo, onPreviewLink = null }) {
   const said = completedLines(done);
   const lines = reportLines(done.report);
   const short = shortHash(done.hash);
@@ -158,6 +161,7 @@ export function ExportCompleted({ done, recorded = null, onDownloadAgain, presen
       <div className="flex flex-wrap items-center gap-2">
         {onDownloadAgain ? <button type="button" className={GHOST} onClick={onDownloadAgain} data-testid="pitch-export-download-again">Download again</button> : null}
         {presentTo ? <Link to={presentTo} className="text-[12.5px] font-bold text-axal-violet hover:underline dark:text-violet-300" data-testid="pitch-export-present-link">Open this version in Present ›</Link> : null}
+        {onPreviewLink ? <button type="button" className="text-[12.5px] font-bold text-axal-violet hover:underline dark:text-violet-300" onClick={onPreviewLink} data-testid="pitch-export-link-preview">Preview {versionLabel(done.version)} as an investor link ›</button> : null}
       </div>
     </div>
   );

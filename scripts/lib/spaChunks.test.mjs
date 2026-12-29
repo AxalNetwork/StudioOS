@@ -402,7 +402,8 @@ test('#3590: deploy verification cannot gate publishing or skip sibling jobs; th
   const capture = deploy.indexOf('run: node scripts/capture-spa-previous.mjs');
   const build = deploy.indexOf('run: npm run build -- --seed-restored-tree');
   const current = deploy.indexOf('run: node scripts/capture-spa-previous.mjs', capture+1);
-  const transfer = deploy.indexOf('uses: actions/upload-artifact@');
+  // The deploy job's own transfer: admission may keep an artifact too (#10490).
+  const transfer = deploy.indexOf('uses: actions/upload-artifact@', deploy.indexOf('\n  deploy:\n'));
   const publish = deploy.indexOf('npx --no-install wrangler deploy --config');
   const save = deploy.indexOf('uses: actions/cache/save@');
   const live = job.indexOf('run: node scripts/check-spa-live.mjs');

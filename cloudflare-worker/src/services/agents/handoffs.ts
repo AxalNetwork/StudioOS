@@ -26,7 +26,8 @@
  * `source_kind = 'handoff'`, `source_ref` the handoff's uid) in its own scope;
  * nothing runs until a person presses Start (with `self_start`, the scope's
  * object is asked to admit it). DISCARD ends the chain. The target is read
- * again at Accept: a target removed in between refuses `no_target`.
+ * again at Accept: a target removed in between refuses `no_target`. D10661: a
+ * task that could not be written refuses the step `task_not_created`.
  *
  * UNTRUSTED. The why and the note are a model's words. They never enter a
  * task's title or detail; the target's run reads them only inside the
@@ -281,10 +282,25 @@ export async function decideHandoff(env: Env, proposalUid: string, status: strin
   ).bind(target.id, deciderId, h.id).run();
   if (!claimed.meta?.changes) return env.DB.prepare('SELECT * FROM agent_handoffs WHERE id = ?').bind(h.id).first<HandoffRow>();
   const work = await workFor(env, target, s, fromTask?.module ?? null);
-  const task = await insertTask(env, s, {
-    title, module: work.module, option: work.option, kind: 'handoff', assignee_kind: 'agent', assignee_agent_id: target.id,
-    status: 'open', source_kind: 'handoff', source_ref: h.uid, context_project_id: await handoffProject(env, h, from, s),
-  }, deciderId ?? target.sponsor_user_id);
+  let task: TaskRow;
+  try {
+    task = await insertTask(env, s, {
+      title, module: work.module, option: work.option, kind: 'handoff', assignee_kind: 'agent', assignee_agent_id: target.id,
+      status: 'open', source_kind: 'handoff', source_ref: h.uid, context_project_id: await handoffProject(env, h, from, s),
+    }, deciderId ?? target.sponsor_user_id);
+  } catch {
+    // D10661: the step was claimed above, so nothing would ever make its task again. If the write did not land, the step
+    // says so instead of standing as accepted with nobody at work; if it did and only its answer was lost, go on with it.
+    const made = await env.DB.prepare("SELECT * FROM scope_tasks WHERE source_kind = 'handoff' AND source_ref = ?").bind(h.uid).first<TaskRow>();
+    if (!made) {
+      await env.DB.prepare(
+        "UPDATE agent_handoffs SET status = 'refused', refusal = 'task_not_created' WHERE id = ? AND status = 'accepted' AND created_task_id IS NULL",
+      ).bind(h.id).run();
+      console.warn('[agents] handoff_task_not_created');
+      return env.DB.prepare('SELECT * FROM agent_handoffs WHERE id = ?').bind(h.id).first<HandoffRow>();
+    }
+    task = made;
+  }
   // D8081: the child's share is its task's token cap (D8071's task_tokens halts it past that), set with the link
   // in one batch; the tree is checked after, and a step that no longer fits (a second Accept at the same moment)
   // gives its task back.

@@ -52,6 +52,8 @@ async function world(opts: { real?: boolean; guard?: string } = {}) {
     INSERT INTO data_room_files(id,uid,project_id,name,r2_key) VALUES(1,'own-file',10,'Assignment','synthetic-own'),(2,'foreign-file',20,'FOREIGN FILE','synthetic-other');`);
   db.prepare('INSERT INTO data_room_passages(project_id,file_id,seq,text,vector_id) VALUES(10,1,0,?,?)').run(`ROOM PASSAGE ${NAME} ${EMAIL}`, 'drf:1:0');
   db.exec("INSERT INTO data_room_passages(project_id,file_id,seq,text,vector_id) VALUES(20,2,0,'FOREIGN PASSAGE','drf:2:0')");
+  // D10619: a passage is shown only once its file's read is recorded as finished.
+  db.exec("INSERT INTO data_room_search_state(file_id,project_id,status,passages,source_key) VALUES(1,10,'indexed',1,'synthetic-own'),(2,20,'indexed',1,'synthetic-other')");
   const seen: any[] = [], searches: any[] = [], quotes: any[] = [], reads: string[] = [], writes: string[] = [];
   const binding = d1Over(db);
   const env: any = { DB: { ...binding, prepare(sql: string) { (/^\s*(SELECT|WITH)\b/i.test(sql) ? reads : writes).push(sql); return binding.prepare(sql); } }, JWT_SECRET: secret, ENVIRONMENT: 'development' };
@@ -198,6 +200,30 @@ test('founder answers use their addressed request and matched own-room passages 
   assert.doesNotMatch(result.body.proposals[0].citations[1].passage, new RegExp(`${EMAIL}|${NAME}`));
   assert.equal((await w.call(8,'dd:answer_from_room',{ request_id: 1 })).status, 403);
   assert.equal((await w.call(7,'dd:answer_from_room',{ request_id: 2 })).status, 404);
+});
+
+test('D6885: a founder answers by the request alone; nothing they read back names the case', async t => {
+  const w = await world(); t.after(w.close);
+  w.output(draft(['request:1','passage:0']));
+  const mine = await w.call(7,'dd:answer_from_room',{ request_id: 1, case_uid: undefined });
+  assert.equal(mine.body.proposals.length, 1, mine.raw);
+  assert.equal(mine.body.proposals[0].citations[1].file_name, 'Assignment');
+  assert.doesNotMatch(mine.raw, /own-case/);
+  assert.deepEqual({ ...w.db.prepare('SELECT record_ref FROM ai_rail_proposals').get() }, { record_ref: 'dd_request:1' });
+  // Someone else's request, and one that does not exist, read the same.
+  const [other, none] = [await w.call(8,'dd:answer_from_room',{ request_id: 1, case_uid: undefined }), await w.call(7,'dd:answer_from_room',{ request_id: 999, case_uid: undefined })];
+  assert.deepEqual([other.status, other.body.code], [404, 'dd_request_missing']);
+  assert.deepEqual([none.status, none.body], [other.status, other.body]);
+  assert.equal((await w.call(7,'dd:answer_from_room',{ case_uid: undefined })).status, 400);
+  // Every other option still needs its case.
+  for (const option of DD_OPTIONS.filter(o => o !== 'dd:answer_from_room')) assert.equal((await w.call(1, option, { case_uid: undefined, request_id: 1, section_id: 1 })).status, 400, option);
+  assert.equal(w.seen.length, 1);
+});
+
+test('D6885: a section reading carries its section, so it is never taken for the case summary', async t => {
+  const w = await world(); t.after(w.close);
+  assert.equal((await w.call(5, 'dd:summary', { section_id: 1 })).body.proposals[0].section_id, 1);
+  assert.equal('section_id' in (await w.call(2, 'dd:summary')).body.proposals[0], false);
 });
 
 test('an untouched case has no model call, fabricated risk or token hold', async t => {
