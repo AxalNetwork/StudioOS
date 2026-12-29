@@ -12,7 +12,7 @@ import { issuanceOf } from '../services/email/deliveryContract';
 import { insertCanaryRows } from '../services/magicLinkInsertCanary';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { verifyTurnstile } from '../services/turnstile';
-import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, markTotpUsed, useTotpCode, totpStepOf, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
+import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, useTotpCode, totpStepOf, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
 import { setUserFactor } from '../services/authSms';
 import { recordSecurityEvent, ipPrefix } from '../services/securityEvents';
 import smsRoutes from './auth_sms';
@@ -787,7 +787,7 @@ auth.post('/login', safe('login', 'Login failed. Please try again in a moment, o
   // password-reset email so the user re-establishes a clean credential.
   const totpRow = await loadTotp(c.env, user.id, user.password_hash, user.totp_recovery_codes);
   if (!totpRow) { await sql.end(); await refuse('totp_not_configured', user.id); return c.json({ error: 'Account not set up for TOTP authentication' }, 401); }
-  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, String(totp_code));
+  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, String(totp_code), true);
   if (accepted === 'used') { await sql.end(); await refuse('code_already_used', user.id); return c.json({ error: TOTP_CODE_USED.message, code: TOTP_CODE_USED.error }, 401); }
   let usedRecoveryCode = false;
   if (accepted === 'invalid') {
@@ -797,9 +797,6 @@ auth.post('/login', safe('login', 'Login failed. Please try again in a moment, o
     await sql.end();
     usedRecoveryCode = await tryConsumeRecoveryCode(c.env, user.id, totp_code);
     if (!usedRecoveryCode) { await refuse('invalid_code', user.id); return c.json({ error: 'Invalid TOTP code' }, 401); }
-  } else {
-    // Best-effort audit field on auth_totp.last_used_at — non-fatal if it fails.
-    await markTotpUsed(c.env, user.id);
   }
   const sql2 = usedRecoveryCode ? getSQL(c.env) : sql;
 
@@ -1571,7 +1568,7 @@ auth.post('/step-up', safe('step-up', 'Could not verify your code. Please try ag
 
   const totpRow = await loadTotp(c.env, user.id, (user as any).password_hash, (user as any).totp_recovery_codes);
   if (!totpRow) { await stepUp('refused', 'totp_not_configured'); return c.json({ error: 'No authenticator is set up on this account.', code: 'totp_not_configured' }, 400); }
-  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, code);
+  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, code, true);
   if (accepted === 'used') {
     await stepUp('refused', 'code_already_used');
     return c.json({ error: TOTP_CODE_USED.message, code: TOTP_CODE_USED.error }, 401);
@@ -1580,7 +1577,6 @@ auth.post('/step-up', safe('step-up', 'Could not verify your code. Please try ag
     await stepUp('refused', 'invalid_code');
     return c.json({ error: 'Invalid authenticator code' }, 401);
   }
-  await markTotpUsed(c.env, user.id);
   const now = new Date().toISOString();
   try {
     await c.env.DB.prepare(

@@ -233,13 +233,6 @@ export async function consumeRecoveryCode(env: Env, userId: number, raw: string)
   return false;
 }
 
-export async function markTotpUsed(env: Env, userId: number): Promise<void> {
-  try {
-    await env.DB.prepare(`UPDATE auth_totp SET last_used_at = datetime('now') WHERE user_id = ?`)
-      .bind(userId).run();
-  } catch {}
-}
-
 const TOTP_PERIOD_SECONDS = 30;
 
 /** The time step this code belongs to, one step either side of now, or null when it is not this secret's code. */
@@ -252,16 +245,16 @@ export function totpStepOf(secretBase32: string, code: string): number | null {
 /**
  * Accept one authenticator code, once. The step is written only if it is later than the last one accepted, in one
  * statement, so a code sent twice, or at two doors at once, passes one of them. Every check of a paired authenticator
- * that grants something uses this. `last_used_at` stays `markTotpUsed`'s, for a sign-in or a step-up (D430).
+ * that grants something uses this. `signsIn` says the code is a sign-in or a step-up: only those stamp `last_used_at` (D430).
  */
-export async function useTotpCode(env: Env, userId: number, secretBase32: string, code: string): Promise<'ok' | 'invalid' | 'used'> {
+export async function useTotpCode(env: Env, userId: number, secretBase32: string, code: string, signsIn = false): Promise<'ok' | 'invalid' | 'used'> {
   const step = totpStepOf(secretBase32, code);
   if (step === null) return 'invalid';
   await ensureSchema(env);
   const taken = await env.DB.prepare(
-    `UPDATE auth_totp SET last_used_step = ?
+    `UPDATE auth_totp SET last_used_step = ?, last_used_at = CASE WHEN ? = 1 THEN datetime('now') ELSE last_used_at END
       WHERE user_id = ? AND (last_used_step IS NULL OR last_used_step < ?) RETURNING user_id`,
-  ).bind(step, userId, step).first();
+  ).bind(step, signsIn ? 1 : 0, userId, step).first();
   if (taken) return 'ok';
   // No row at all: a legacy secret that `loadTotp` could not move this time. It is served from `users`, as before.
   const row = await env.DB.prepare('SELECT 1 AS x FROM auth_totp WHERE user_id = ?').bind(userId).first();

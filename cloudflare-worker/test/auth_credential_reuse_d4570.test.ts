@@ -171,12 +171,15 @@ const step = (n: number, s = secret) => new TOTP({ secret: Secret.fromBase32(s) 
 const BASE = Date.UTC(2027, 0, 4, 12, 0, 5);
 const at = async (n: number, fn: () => Promise<any>) => { const now = Date.now; Date.now = () => BASE + n * 30_000; try { return await fn(); } finally { Date.now = now; } };
 const lastStep = () => all('SELECT last_used_step s FROM auth_totp WHERE user_id = 1')[0]?.s;
+/** Was a use of the authenticator stamped since the last time this was asked? */
+const stamped = () => { const at = all('SELECT last_used_at s FROM auth_totp WHERE user_id = 1')[0]?.s; db.exec('UPDATE auth_totp SET last_used_at = NULL'); return at != null; };
 const passkeyOn = (id = 1) => db.prepare("INSERT INTO passkeys (user_id,credential_id,public_key,counter,name) VALUES (?,?,'k',0,'Key')").run(id, `cred-${id}`);
 const passkeys = () => Number(all('SELECT count(*) n FROM passkeys WHERE user_id = 1')[0].n);
 
 test('an authenticator code is accepted once, at whichever door it comes first', async () => {
   await enrolTotp();
   assert.equal((await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(0) }))).status, 200);
+  assert.equal(stamped(), true, 'a sign-in is a use of the authenticator');
   const again = await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(0) }));
   assert.deepEqual([again.status, again.json.code], [401, 'code_already_used']); assert.match(again.json.error, /already used/);
   assert.equal((await at(0, () => call('POST', 'auth/login', { ...HANA, totp_code: step(-1) }))).status, 401, 'an earlier code is not accepted after a later one');
@@ -190,7 +193,9 @@ test('an authenticator code is accepted once, at whichever door it comes first',
     assert.deepEqual([r.status, r.json.error], [400, 'code_already_used'], path);
   }
   assert.equal((await at(1, () => call('POST', 'settings/totp/recovery-codes/regenerate', { totp_code: step(1) }, auth(t)))).status, 200);
+  assert.equal(stamped(), false, 'nothing refused, and no new set of recovery codes, is a use (D430)');
   assert.equal((await at(2, () => call('POST', 'auth/step-up', { totp_code: step(2) }, auth(t)))).status, 200);
+  assert.equal(stamped(), true, 'a step-up is a use of the authenticator');
   // A wrong code is still a wrong code, and spends nothing.
   const kept = lastStep(); const wrong = await at(3, () => call('POST', 'auth/step-up', { totp_code: step(40) }, auth(t)));
   assert.deepEqual([wrong.status, wrong.json.error, lastStep()], [401, 'Invalid authenticator code', kept]);
