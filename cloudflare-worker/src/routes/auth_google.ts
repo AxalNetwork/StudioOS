@@ -123,6 +123,7 @@ import {
   generateCsrfToken,
   authCookieDomainAttr,
   revokeStaleCrossIdentitySession,
+  linkSessionOf, linkSessionStands, refuseSupportSession, type LinkSession,
 } from '../auth';
 import { hashEmail } from '../util/hashEmail';
 import { normalizeEmail } from '../util/accountEmail';
@@ -197,6 +198,7 @@ interface StatePayload {
   ts: number;         // seconds since epoch
   action: 'signin' | 'link';
   uid?: number;       // present for action=link
+  from?: LinkSession;  // the session a link started from
   redirect: string;   // absolute path inside app.axal.vc (no host)
   // The signup lane ('founder' | 'partner' | 'investor'), carried through the
   // handshake so a fresh Google account records the same suggested role the
@@ -352,10 +354,14 @@ authGoogle.get('/start', async (c) => {
   const redirect = sanitizeRedirect(c.req.query('redirect') || '/dashboard');
 
   let uid: number | undefined;
+  let from: LinkSession | undefined;
   if (action === 'link') {
     const user = await getCurrentUser(c);
     if (!user) return c.json({ error: 'Sign in first to link a Google account.' }, 401);
+    const support = await refuseSupportSession(c, Number(user.id));
+    if (support) return support;
     uid = user.id;
+    from = await linkSessionOf(c);
   }
 
   // Session-bind the OAuth state to defeat login-CSRF / state-replay.
@@ -376,6 +382,7 @@ authGoogle.get('/start', async (c) => {
     ts: Math.floor(Date.now() / 1000),
     action,
     uid,
+    from,
     redirect,
     lane,
   });
@@ -791,9 +798,10 @@ authGoogle.get('/callback', async (c) => {
     if (state.action === 'link') {
       const uid = state.uid;
       if (!uid) return callbackError(c.env, 'missing_uid', 'link');
-      const me = await sql`SELECT id, email, email_verified FROM users WHERE id = ${uid}` as any[];
+      const me = await sql`SELECT id, email, email_verified, jwt_min_iat, is_active FROM users WHERE id = ${uid}` as any[];
       if (!me.length) return callbackError(c.env, 'user_gone', 'link');
       const meRow = me[0];
+      if (Number(meRow.is_active ?? 1) === 0 || !await linkSessionStands(c.env, state.from, meRow)) return callbackError(c.env, 'session_ended', 'link');
       const meLink = await sql`SELECT google_sub FROM user_google_links WHERE user_id = ${uid}` as any[];
       if (meLink.length) {
         // L1

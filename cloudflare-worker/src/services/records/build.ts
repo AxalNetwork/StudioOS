@@ -22,6 +22,7 @@ import {
   type WriteCall, type WriteCtx,
 } from '../../routes/cycle_build';
 import { addOkrDependency } from '../okrGraph';
+import { keyResultLine, keyResultRows, keyResultsProgress, storedKeyResults } from '../roadmapKeyResults';
 import { NO_COMPANY_REASON } from '../connectorBinding';
 import { logCycleWriteStatement } from '../cycleActivity';
 import { mintDownloadToken } from '../signedDownload';
@@ -1046,16 +1047,17 @@ async function roadmapRow(ctx: RecordContext, id: string): Promise<Any> {
 }
 
 /**
- * D8776 (#8776): the item's key results as one line, their text only, in stored order. Null when none is
- * recorded or the stored JSON cannot be read, so the fact says "No key results recorded." rather than "0".
+ * D8776 part 6 (#8776, BLR01B): the item's key results on its sheet, each with its figure, and the average as
+ * the chip. The row opens the key-result editor on Quarters, dependencies and scenarios, which is read only
+ * for a reader and for an item a Google Sheet or Notion feeds. A stored list that cannot be read is Unavailable.
  */
-export function keyResultsLine(json: unknown): string | null {
-  let list: unknown;
-  try { list = typeof json === 'string' && json ? JSON.parse(json) : null; } catch { return null; }
-  if (!Array.isArray(list)) return null;
-  const texts = list.map((kr) => (kr && typeof kr === 'object' && typeof (kr as Any).text === 'string' ? (kr as Any).text.trim() : ''))
-    .filter(Boolean);
-  return texts.length ? texts.join(' · ') : null;
+export function keyResultsRow(json: string | null, href: string): Row {
+  const stored = storedKeyResults(json);
+  if (!stored) return { a: 'Key results', b: 'The key results could not be read. Nothing is shown as 0.', c: 'Unavailable', tone: 'grey' };
+  if (!stored.length) return { a: 'Key results', b: 'No key results recorded.', c: 'Not recorded', tone: 'grey', href };
+  const { progress } = keyResultsProgress(stored);
+  return { a: 'Key results', b: keyResultRows(stored).map(keyResultLine).join('; '), href,
+    ...(progress === null ? { c: 'Progress not recorded', tone: 'grey' } : { c: `${Math.round(progress * 100)}%`, tone: 'vio' }) };
 }
 
 /** D8776 (#8776): Quarters, dependencies and scenarios, opened on this item. The page reads `?project_id=`. */
@@ -1088,9 +1090,8 @@ const productRoadmap: ModuleSpec = {
     // D8776 (#8776, BLR01B, route 1B): the one door from an item to Quarters, dependencies and scenarios. A
     // section row, not an action, so a reader who cannot write still has it.
     { key: 'roadmap-view', title: 'Quarter, links and scenarios', side: true, async read(ctx, id) {
-      const krs = keyResultsLine((await roadmapRow(ctx, id)).key_results_json);
       return { rows: [
-        krs ? { a: 'Key results', b: krs } : { a: 'Key results', b: 'No key results recorded.', c: 'Not recorded', tone: 'grey' },
+        keyResultsRow((await roadmapRow(ctx, id)).key_results_json, `${roadmapViewHref(ctx.projectId, numericId(id))}&edit=key-results`),
         { a: 'See its quarter, links and scenarios', b: 'Opens Quarters, dependencies and scenarios with this item highlighted. Back returns here.',
           href: roadmapViewHref(ctx.projectId, numericId(id)) },
       ] };

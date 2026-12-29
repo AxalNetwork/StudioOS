@@ -24,7 +24,11 @@ const page = ({ state = { items: [fund], loading: false, error: null }, ...props
 test('the page has an h1, the Fund crumb and the rail', () => {
   const html = page({ fundUnlocked: true });
   assert.match(html, /<h1>[\s\S]*?Fund performance<\/h1>/);
-  assert.match(html, /class="i6-breadcrumb">Fund <span>‹<\/span> <b>Performance<\/b>/);
+  // D8683: a GP's crumb goes back to My fund; an LP without the add-on keeps "Fund", which is not a fund they run.
+  assert.match(html, /<nav aria-label="Breadcrumb"[^>]*><a [^>]*href="\/funds"[^>]*>My fund<\/a>.*?<b aria-current="page"[^>]*>Performance<\/b><\/nav>/);
+  const lp = page({ fundUnlocked: false });
+  assert.match(lp, /class="i6-breadcrumb">Fund <span>‹<\/span> <b>Performance<\/b>/);
+  assert.doesNotMatch(lp, /My fund/);
   assert.match(html, /i6-rail/, 'the Fund rail is drawn');
   assert.match(html, /Fixture Fund A/);
 });

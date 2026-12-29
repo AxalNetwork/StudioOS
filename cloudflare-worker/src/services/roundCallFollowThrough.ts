@@ -29,6 +29,7 @@ import { csvCell } from './capTableRegister';
 import { winAnsiSafe } from './legalDocFormat';
 import { liveFiles } from './dataRoomTrash';
 import { formatMinor, toMajorString } from '../../../frontend/src/lib/money.js';
+import { commitmentCurrencySql, commitmentMinorSql } from './prospectCommitment';
 
 /** Q2, option A. */
 export const REMIND_LIMIT = 2;
@@ -107,7 +108,7 @@ const reasons = (json: string) => { try { const v = JSON.parse(json || '[]'); re
 
 type Line = { prospect_id: number; stage: string | null; status: string | null; amount_cents: number | null; currency: string; round_call_uid: string | null };
 async function pipelineLines(env: Env, projectId: number): Promise<Map<string, Line>> {
-  const r = await env.DB.prepare('SELECT id,LOWER(email) AS email,stage,commit_status,amount_cents,currency,round_call_uid FROM raise_prospects WHERE project_id=? AND email IS NOT NULL ORDER BY id')
+  const r = await env.DB.prepare(`SELECT id,LOWER(email) AS email,stage,commit_status,${commitmentMinorSql()} AS amount_cents,${commitmentCurrencySql()} AS currency,round_call_uid FROM raise_prospects WHERE project_id=? AND email IS NOT NULL ORDER BY id`)
     .bind(projectId).all<{ id: number; email: string; stage: string | null; commit_status: string | null; amount_cents: number | null; currency: string | null; round_call_uid: string | null }>();
   const out = new Map<string, Line>();
   for (const p of r.results || []) if (!out.has(p.email)) out.set(p.email, { prospect_id: p.id, stage: p.stage, status: p.commit_status, amount_cents: p.amount_cents, currency: p.currency || 'USD', round_call_uid: p.round_call_uid });
@@ -433,8 +434,10 @@ export async function recordCommitment(env: Env, call: CallRow, actor: User, inp
   if (line.status === 'signed' && status === 'signed') throw new RoundCallError('already_signed', 409, 'Already recorded as Signed. Record Wired when the money arrives.');
   const at = now();
   const [written] = await env.DB.batch([
-    env.DB.prepare("UPDATE raise_prospects SET stage='committed',commit_status=?,amount=?,round_call_uid=?,updated_at=? WHERE id=? AND project_id=? AND currency='USD' AND COALESCE(commit_status,'')=?")
-      .bind(status, Number(toMajorString(input.amount_cents as number, 'USD')), call.uid, at, line.prospect_id, call.project_id, line.status ?? ''),
+    // D6076: the founder typed what was committed, so it is the commitment; the indicative check stays as it was.
+    env.DB.prepare(`UPDATE raise_prospects SET stage='committed',commit_status=?,commitment_minor=?,commitment_currency='USD',commitment_received_on=NULL,
+        commitment_revision=commitment_revision+1,round_call_uid=?,updated_at=? WHERE id=? AND project_id=? AND ${commitmentCurrencySql()}='USD' AND COALESCE(commit_status,'')=?`)
+      .bind(status, input.amount_cents, call.uid, at, line.prospect_id, call.project_id, line.status ?? ''),
     env.DB.prepare("INSERT INTO activity_logs(project_id,user_id,entity_type,entity_id,action,details,actor) VALUES(?,?,'raise.capital-relationships',?,'prospect_updated',?,?)")
       .bind(call.project_id, actor.id, String(line.prospect_id), `Commitment recorded as ${status === 'signed' ? 'Signed' : 'Wired'} from a call response`, `user:${actor.id}`),
   ]);

@@ -191,10 +191,18 @@ export function commitmentBar(read) {
     total: total == null ? 'Not recorded' : centsText(total, currency),
     target: target == null ? null : centsText(target, currency),
     percent: read?.totals?.percent_of_target ?? null,
+    // D6076: how much of the total rests on indicative checks, not on commitments anyone recorded.
+    fromCheck: Number(read?.totals?.counted_from_check) || 0,
+    fromCheckText: centsText(read?.totals?.counted_from_check_cents, currency),
     noStatus: Number(by.not_recorded?.investors) || 0,
     noStatusCents: Number(by.not_recorded?.cents) || 0,
   };
 }
+
+const DOCUMENT_WORDS = {
+  attached: 'Signed document in the data room', gone: 'The signed document is no longer in the data room',
+  unreadable: 'Whether the signed document is still in the data room could not be read',
+};
 
 /** Every commitment as a row: each line under its investor, with whether it counts and why not. */
 export function commitmentRows(read, f = {}) {
@@ -208,6 +216,9 @@ export function commitmentRows(read, f = {}) {
         prospect_id: inv.prospect_id,
         investor: inv.name,
         amount: l.cents == null ? 'Not recorded' : centsText(l.cents, l.currency),
+        // D6076: a typed line with no saved commitment stands on the indicative check, and says so.
+        amount_note: l.source === 'typed' && l.amount_basis === 'check' && l.cents != null ? 'Their indicative check. No commitment amount is recorded.' : null,
+        document: DOCUMENT_WORDS[l.document] || null,
         status: l.status,
         status_label: l.status_label || words.status?.[l.status] || NO_STATUS,
         source_label: l.source_label || words.source?.[l.source] || 'Not recorded',

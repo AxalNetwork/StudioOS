@@ -1,6 +1,6 @@
 /**
- * D5580: hunk-level risk classes per overlapping PR pair, the four per-PR
- * evidence fields and the dated advisory snapshot; `prRisk.test.mjs` holds the
+ * D5580: hunk-level risk classes per overlapping PR pair, the per-PR
+ * evidence fields (part 9 adds review delay) and the dated advisory snapshot; `prRisk.test.mjs` holds the
  * Delivery-cluster fixture.
  *
  * D5580 (#5580 part 1): hunk-level risk classes for each overlapping PR pair, the four per-PR evidence fields
@@ -187,11 +187,40 @@ export function baseAge(compare, now) {
   return { status: 'measured', behindBy: compare.behind_by, mergeBase: mb.sha, mergeBaseDate: date ?? null, ageHours: hours === null ? null : round(hours / 60) };
 }
 
+const REVIEWERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const notMeasured = reason => ({ status: 'not measured', reason, since: null, delayMinutes: null, waitingMinutes: null });
+/**
+ * (e) Review delay (part 9): from the moment the PR last asked for review to the first review by someone else.
+ * It opens at the last `ready_for_review`, or at creation for a PR never marked ready, and a draft is not waiting.
+ * A review counts when a person with write standing (REVIEWERS) other than the author submitted it, whatever its
+ * verdict. `events` is the whole issue timeline; null = unreadable. It says nothing about CI, checks or conflicts,
+ * and a wait still running is `waitingMinutes`, never a `delayMinutes`.
+ */
+export function reviewDelay(pr, events, now) {
+  if (pr?.detail?.draft ?? pr?.draft) return { ...notMeasured('draft: review not asked for yet'), status: 'not waiting' };
+  if (!Array.isArray(events)) return notMeasured('PR timeline unreadable');
+  const turns = events.filter(e => e?.event === 'ready_for_review' || e?.event === 'convert_to_draft')
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  if (turns.some(e => !Number.isFinite(Date.parse(e.created_at)))) return notMeasured('a draft change has no time');
+  if (turns.at(-1)?.event === 'convert_to_draft') return notMeasured('draft state changed during the scan');
+  const since = turns.at(-1)?.created_at ?? pr?.created_at;
+  const waiting = minutesBetween(since, new Date(now).toISOString());
+  if (waiting === null) return notMeasured('the time review was asked for is not recorded');
+  const author = pr?.user?.login?.toLowerCase();
+  if (!author) return notMeasured('PR author not recorded, so a self-review cannot be ruled out');
+  const delays = events.filter(e => e?.event === 'reviewed' && REVIEWERS.has(e.author_association) && e.user?.type === 'User' && e.user.login?.toLowerCase() !== author)
+    .map(e => minutesBetween(since, e.submitted_at)).filter(v => v !== null);
+  const from = new Date(since).toISOString();
+  return delays.length ? { status: 'reviewed', since: from, delayMinutes: round(Math.min(...delays)), waitingMinutes: null }
+    : { status: 'waiting', since: from, delayMinutes: null, waitingMinutes: round(waiting) };
+}
+
 export const UNMEASURED = () => ({
   merge: { status: 'unknown', reason: 'not read', mergeableState: 'unknown' },
   checks: { status: 'unknown', reason: 'not read', failed: [], pending: [], missing: [] },
   queue: { status: 'not measured', reason: 'not read', maxMinutes: null },
   baseAge: { status: 'unknown', reason: 'not read', behindBy: null, mergeBase: null },
+  review: notMeasured('not read'),
 });
 
 /** Removes repeated PR numbers (pagination drift), keeping the first row. */

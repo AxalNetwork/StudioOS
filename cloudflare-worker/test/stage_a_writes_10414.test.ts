@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 import { removeMigratedDatabases } from './_storage_schema.ts';
-import { hex, loopDeps } from './_agent_engine_fixture.ts';
+import { loopDeps } from './_agent_engine_fixture.ts';
 import { batchOf, lifecycleStep, lifecycleWorld, until, type LifeWorld } from './_agent_lifecycle_fixture.ts';
 import { agentRun } from '../src/services/agents/agentRun.ts';
 import { runTaskLoop } from '../src/agents/loop.ts';
@@ -51,10 +51,9 @@ test('the lifecycle Stage A runs writes exactly the expected tables, and its spe
   try {
     Object.assign(w.env, { ENVIRONMENT: 'preview', [INFERENCE_STUB_VAR]: INFERENCE_STUB_VALUE });
     for (const s of [...seedStatements({ run: RUN, tenants: 1, agentsPerTenant: 1, tasksPerAgent: 2 }), ...extraSeed(RUN), ...skillSeed(RUN)]) w.db.prepare(s.sql).run(...(s.args as any[]));
-    // The routes take 32-hex uids only (`agentByUid`, `taskByUid`), and the seeds' are `syn-<run>-…`: given here so the paths run.
+    // The hosted run's own ids, as it calls them: the routes answer 404 to a uid that is not 32 hex digits (D4594 part 5).
     const ids = fixtureIds(RUN);
-    const [agent, task, skill] = [hex(1, 'b'), hex(2, 'c'), hex(3, 'd')];
-    for (const [table, uid, was] of [['team_agents', agent, ids.agentUid], ['scope_tasks', task, ids.taskUid], ['agent_skills', skill, ids.skillUid]]) w.db.prepare(`UPDATE ${table} SET uid = ? WHERE uid = ?`).run(uid, was);
+    const [agent, task, skill] = [ids.agentUid, ids.taskUid, ids.skillUid];
     const who = Number((w.db.prepare('SELECT id FROM users WHERE email = ?').get(ids.sponsorEmail) as any).id);
     const snap = () => { const tables = w.db.prepare(TABLES_SQL).all() as any[]; return snapshotOf(tables, snapshotSql(tables).map((sql) => w.db.prepare(sql).all())); };
     const before = snap();

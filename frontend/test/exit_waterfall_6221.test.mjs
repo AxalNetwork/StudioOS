@@ -380,6 +380,47 @@ test('model: Not computable for each reason, and a measured zero stays zero', ()
   assert.deepEqual(tiers.map((t) => t.kind), ['lp', 'lp2', 'gp', 'lp', 'gp']);
 });
 
+test('D11340: an LP reads the row the Worker says is theirs, and still exports nothing', async () => {
+  // Mutation checked: `lp_scope !== 'own'` dropped to `false` → the unscoped answer below draws rows.
+  const own = (body) => ({ ...engine(body, LPS), lp_rows: engine(body, LPS).lp_rows.slice(1), lp_scope: 'own' });
+  const m = await mount(({ path, body }) => {
+    if (path === '/api/funds') return json({ items: [LP_FUND] });
+    if (path.endsWith('/waterfall/simulate')) return json(own(body));
+    return undefined;
+  });
+  try {
+    await m.type('input-waterfall-exit', '20000000');
+    const card = m.text('waterfall-lp-rows');
+    assert.match(card, /your row/);
+    assert.match(card, /Birchway Trust/);
+    assert.match(card, /40\.000%/);
+    assert.doesNotMatch(card, /Alder Pension Plan|not recorded/);
+    assert.match(card, /Your total/);
+    assert.equal(m.has('waterfall-lp-rows-withheld'), false, 'the tier note is the GP’s, not an LP’s');
+    assert.doesNotMatch(card, /1 LP/);
+    assert.equal(m.has('button-waterfall-export'), false);
+    assert.match(m.text('waterfall-source-line'), /from every LP row of the fund/, 'the fund-wide totals are not said to come from one row');
+  } finally { await m.close(); }
+});
+
+for (const own of [[], LPS.slice(1)]) test(`D11340: a GP answered with ${own.length} own rows is told why the others are missing, and exports nothing`, async () => {
+  // Mutation checked: `isLp || own` cut to `isLp` → the manager's caption and Export come back.
+  const m = await mount(({ path, body }) => {
+    if (path === '/api/funds') return json({ items: [{ ...GP_FUND, can_manage: false }] });
+    if (path.endsWith('/waterfall/simulate')) return json({ ...engine(body, LPS), lp_rows: engine(body, LPS).lp_rows.slice(2 - own.length), lp_scope: 'own' });
+    if (path.endsWith('/scenarios')) return json({ items: [] });
+    return undefined;
+  });
+  try {
+    await m.type('input-waterfall-exit', '20000000');
+    assert.match(m.text('waterfall-lp-rows-withheld'), /institutional investor tier/);
+    assert.equal(m.has('waterfall-no-lp-rows'), false);
+    assert.equal(/Birchway Trust/.test(m.text('waterfall-lp-rows')), own.length === 1);
+    assert.equal(m.has('button-waterfall-export'), false);
+    assert.doesNotMatch(m.text('waterfall-lp-rows'), /admin see every row/);
+  } finally { await m.close(); }
+});
+
 test('model: carry by relationship, scenarios, changes, compare, refusals and the CSV first line', () => {
   assert.equal(carryOf(GP_FUND, null).state, 'fund');
   assert.equal(carryOf({ ...GP_FUND, carried_interest: null }, null).state, 'not_recorded');

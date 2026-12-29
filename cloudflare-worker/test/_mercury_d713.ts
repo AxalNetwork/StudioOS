@@ -1,5 +1,6 @@
 /** Minimal PR A fixtures: no entity bank tables or provider calls. */
 import { DatabaseSync } from 'node:sqlite';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
@@ -15,6 +16,7 @@ export function ddl(db: any, name: string) {
 export function fixture(migrate: boolean | '477' = true) {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   for (const t of ['users', 'super_admins', 'user_sessions', 'activity_logs', 'admin_audit_log', 'raise_prospects', 'deals', 'commitments', 'deal_invitations']) ddl(db, t);
+  addCommitmentColumns(db); // D6076
   db.exec(`CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT, founder_id INTEGER, company_id INTEGER);
     CREATE TABLE documents (id INTEGER PRIMARY KEY, project_id INTEGER);
     CREATE TABLE user_company_links (id INTEGER PRIMARY KEY, user_id INTEGER, company_id INTEGER);

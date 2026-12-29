@@ -353,7 +353,7 @@ export async function exchangeGoogleCode(env: Env, code: string): Promise<any> {
     grant_type: 'authorization_code',
   });
   const r = await fetchWithTimeout(GOOGLE_TOKEN_URL, {
-    method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', redirect: 'manual', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
   if (!r.ok) {
     const txt = await r.text().catch(() => '');
@@ -374,7 +374,7 @@ export async function refreshGoogleAccessToken(env: Env, refreshToken: string): 
     grant_type: 'refresh_token',
   });
   const r = await fetchWithTimeout(GOOGLE_TOKEN_URL, {
-    method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', redirect: 'manual', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
   if (!r.ok) {
     console.warn('[CAL] google refresh', r.status);
@@ -406,7 +406,7 @@ export async function exchangeMicrosoftCode(env: Env, code: string): Promise<any
     scope: MICROSOFT_SCOPES.join(' '),
   });
   const r = await fetchWithTimeout(msToken(env), {
-    method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', redirect: 'manual', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
   if (!r.ok) {
     console.warn('[CAL] ms token exchange', r.status);
@@ -433,7 +433,7 @@ async function refreshMicrosoftTokens(
     scope: MICROSOFT_SCOPES.join(' '),
   });
   const r = await fetchWithTimeout(msToken(env), {
-    method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', redirect: 'manual', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
   if (!r.ok) {
     console.warn('[CAL] ms refresh', r.status);
