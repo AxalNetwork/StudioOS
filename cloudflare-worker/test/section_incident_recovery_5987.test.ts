@@ -35,7 +35,8 @@ const EVERY = 'every-operation';
 function fixture(t: TestContext) {
   const { DB, db } = makeD1(migration('202611121040_5673_cloudflare_source_receipts.sql')
     + migration('202611141540_5979_section_incident_outbox.sql') + migration('202611160958_5984_section_incident_issue.sql')
-    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION));
+    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION)
+    + migration('202612231540_5679_section_incident_version_order.sql'));
   t.after(() => db.close());
   t.mock.method(console, 'warn', () => {});
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
@@ -323,6 +324,26 @@ test('a recurrence before the recovery reply is sent drops that reply and posts 
   assert.equal(recoveryPosts(f).length, 0);
   assert.equal(f.posts.at(-1)!.text, 'Incident recurred. Recorded occurrences: 2.');
   assert.equal(f.row().is_open, 1);
+});
+
+// D5679 part 3: the write of an occurrence can arrive after the recovery it preceded.
+test('a late occurrence from before the healthy evidence is counted and does not reopen; one since that evidence does', async t => {
+  const f = await opened(t);
+  f.deploy(10, { 2: 100 });
+  await f.observeDeploys(20);
+  f.healthy(22);
+  assert.equal((await f.decide(25)).state, 'recovered');
+  await f.drain(26);
+  assert.equal(recoveryPosts(f).length, 1);
+  await f.occur('late', 15);
+  assert.deepEqual([f.row().is_open, f.row().occurrence_total, f.row().opened_ms], [0, 2, at(0)]);
+  await f.drain(45);
+  assert.equal(f.posts.at(-1)!.text, 'Earlier occurrence reported after the recovery. Recorded occurrences: 2.');
+  // Observed after the evidence and before the decision: the recovery was wrong.
+  await f.occur('contradicts', 24);
+  assert.deepEqual([f.row().is_open, f.row().opened_ms], [1, at(24)]);
+  await f.drain(65);
+  assert.equal(f.posts.at(-1)!.text, 'Incident recurred. Recorded occurrences: 3.');
 });
 
 test('an occurrence written while the decision runs keeps the episode open', async t => {

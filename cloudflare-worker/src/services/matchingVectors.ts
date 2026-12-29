@@ -5,6 +5,7 @@
  * returning slugs/axis keys the matching code can use directly.
  * Pure DB reads; no scoring math here.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 
 export interface ValueEntry {
@@ -93,14 +94,13 @@ export async function loadUserVectorsBatch(
   )];
   if (ids.length === 0) return out;
   for (const id of ids) out.set(id, { values: {}, skills: {} });
-  const ph = ids.map(() => '?').join(',');
   try {
     const vRes = await env.DB.prepare(
       `SELECT uv.user_id, vd.slug, uv.score, uv.confidence
          FROM user_values uv
          JOIN value_dimensions vd ON vd.id = uv.dimension_id
-        WHERE uv.user_id IN (${ph})`,
-    ).bind(...ids).all<{ user_id: number; slug: string; score: number; confidence: number }>();
+        WHERE uv.user_id IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList(ids)).all<{ user_id: number; slug: string; score: number; confidence: number }>();
     for (const r of vRes.results || []) {
       const v = out.get(Number(r.user_id));
       if (v) v.values[r.slug] = { score: Number(r.score) || 0, confidence: Number(r.confidence) || 0 };
@@ -112,9 +112,9 @@ export async function loadUserVectorsBatch(
          FROM user_skills us
          JOIN skills s ON s.id = us.skill_id
          JOIN skill_categories sc ON sc.slug = s.category_slug
-        WHERE us.user_id IN (${ph})
+        WHERE us.user_id IN (SELECT value FROM json_each(?))
         GROUP BY us.user_id, sc.slug`,
-    ).bind(...ids).all<{ user_id: number; slug: string; level: number }>();
+    ).bind(jsonList(ids)).all<{ user_id: number; slug: string; level: number }>();
     for (const r of sRes.results || []) {
       const v = out.get(Number(r.user_id));
       if (v) v.skills[r.slug] = Number(r.level) || 0;

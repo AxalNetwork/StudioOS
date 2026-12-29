@@ -8,8 +8,8 @@
  *   timeline   GET /api/formation/case-requests/cases/:uid/timeline   events of visibility `all`
  *   documents  GET /api/formation/cases/:uid/documents  the case's documents and their signing
  *
- * Facts no founder read carries today (the closing reason, the filings and the
- * registration record, a duration) are read from optional fields of the case
+ * The closing reason, the filings, the registration record, the after-registration
+ * items (services/formationFounderView.ts) and a duration are optional fields of the case
  * view (`case.closed`, `case.filings`, `case.registration`, `case.after_registration`,
  * `case.expected_days`). Absent, they are "Not recorded" or not drawn; never
  * guessed and never 0 (D6709 § What the reads carry).
@@ -154,6 +154,16 @@ export function primaryLabel(row) {
   return row.request?.asked_by === 'partner' ? 'Answer your formation partner’s request' : 'Answer the request';
 }
 
+/**
+ * Where Tab goes in an open sheet when the browser's own next stop would leave it, or null to let the browser move.
+ * `active` is not one of the controls when focus is on the title, where the sheet opens.
+ */
+export function sheetTabStop(controls, active, back) {
+  const at = controls.indexOf(active);
+  if (back) return at <= 0 ? controls[controls.length - 1] || null : null;
+  return at === -1 || at === controls.length - 1 ? controls[0] || null : null;
+}
+
 // ---------------------------------------------------------------- top line
 
 const WAITING = {
@@ -213,8 +223,9 @@ export function caseState(view) {
       text: 'Axal VC is reviewing a refund of the Axal VC service fee. Fees billed by your formation partner are theirs to refund. Nothing needed from you.' };
   }
   if (closed?.reason === 'cancelled') {
+    const none = Array.isArray(kase.filings) && kase.filings.length === 0; // a read without the list proves nothing
     return { key: 'cancelled', tone: 'ro', glyph: '⊘', pill: 'Cancelled', head: 'Cancelled', stopped: 'Cancelled',
-      text: `Recorded by Axal VC${on ? ` on ${on}` : ''}. Nothing was filed. Your answers stay saved.` };
+      text: `Recorded by Axal VC${on ? ` on ${on}` : ''}.${none ? ' Nothing was filed.' : ''} Your answers stay saved.` };
   }
   if (closed?.reason === 'rejected') {
     const reason = typeof closed.recorded_reason === 'string' && closed.recorded_reason.trim() ? closed.recorded_reason.trim() : null;
@@ -251,7 +262,10 @@ export function filingRows(view) {
     outcome: f.state === 'registry_query' ? { tone: 'at', glyph: '▲', word: 'The registry asked a question' }
       : f.state === 'accepted' ? { tone: 'ok', glyph: '✓', word: 'Accepted' }
         : f.state === 'rejected' ? { tone: 'ur', glyph: '✕', word: 'Rejected' }
-          : f.state === 'submitted' ? { tone: 'pr', glyph: '◷', word: 'With the registry' } : null,
+          : f.state === 'accepted_unconfirmed' ? { tone: 'pr', glyph: '◷', word: 'Accepted · Axal VC is confirming' }
+          : f.state === 'withdrawn' ? { tone: 'ro', glyph: '⊘', word: 'Withdrawn' }
+          : f.state === 'submitted' ? { tone: 'pr', glyph: '◷', word: 'With the registry' }
+          : !f.state && view.case.held ? { tone: 'pr', glyph: '◷', word: 'With Axal' } : null, // a held case's outcome is withheld, not unrecorded
     question: f.state === 'registry_query' && typeof f.query === 'string' && f.query.trim() ? f.query.trim() : null,
     questionOn: day(f.query_on),
   }));

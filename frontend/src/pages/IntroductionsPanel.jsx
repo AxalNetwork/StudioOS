@@ -11,6 +11,7 @@ import ZoneToolbar from '../workspaces/ZoneToolbar';
 import ZoneDraft from '../workspaces/ZoneDraft';
 import { Eyebrow, Instrument } from '../workspaces/canvasKit';
 import { Pill } from '../ui';
+import { DataState } from '../ui/Honesty.jsx';
 import Sheet from '../ui/Sheet.jsx';
 import { useRailPage } from '../ui/railCrumbs';
 import { railOptionFor } from '../lib/railOptions';
@@ -123,7 +124,15 @@ const KIND_LABEL = {
   admin_adjust: 'Adjustment',
 };
 
-function CreditHistory({ rows }) {
+function CreditHistory({ rows, unread, onRetry }) {
+  // #10342: a failed history read is not an empty history.
+  if (unread) {
+    return (
+      <DataState state="unavailable" size="block" what="Your credit history" announce="always"
+        claim="That is not a sign that you have no credit activity." onRetry={onRetry} retryLabel="Try again"
+        data-testid="credit-history-unreadable" />
+    );
+  }
   if (!rows) {
     return <div className="py-4 text-center text-sm text-gray-500 dark:text-gray-400"><Loader2 size={14} className="inline animate-spin mr-1" /> Loading history…</div>;
   }
@@ -303,6 +312,7 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
   const [outOfCredits, setOutOfCredits] = useState(null); // 402 payload
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState(null);
+  const [historyUnread, setHistoryUnread] = useState(false);
   const [detail, setDetail] = useState(null);   // the proposition whose match reasoning is open
   const [terms, setTerms] = useState(null);     // the proposition whose terms are being written
   const [consentOpen, setConsentOpen] = useState(false);
@@ -323,19 +333,22 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
       const r = await api.introPropositions(opts);
       setData(r);
     } catch (e) {
-      setErr(e?.message || 'Could not load introductions.');
-      setData((d) => d || { propositions: [], credits: null });
+      // #10342: with nothing read yet, the page says so where the figures and the list would be (`unread`). A later
+      // read that fails keeps what an earlier one returned and says so in the error line.
+      const reason = e?.message || '';
+      setData((d) => (d && !d.unread ? d : { propositions: [], credits: null, unread: { reason } }));
+      setErr(reason || 'Could not load introductions.');
     }
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    if (!historyOpen || history) return;
+    if (!historyOpen || history || historyUnread) return;
     api.introCreditHistory()
       .then((r) => setHistory(r?.history || []))
-      .catch(() => setHistory([]));
-  }, [historyOpen, history]);
+      .catch(() => setHistoryUnread(true));
+  }, [historyOpen, history, historyUnread]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -356,6 +369,7 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
           p.uid === prop.uid ? { ...p, status: 'accepted', responded_at: new Date().toISOString() } : p),
       }));
       setHistory(null); // ledger changed — refetch on next open
+      setHistoryUnread(false);
     } catch (e) {
       if (e?.status === 402 || e?.data?.code === 'intro_credits_exhausted') {
         setOutOfCredits(e?.data || {});
@@ -411,6 +425,7 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
   }, []);
 
   const props_ = data?.propositions || [];
+  const unread = data?.unread || null;
 
   // Distinct filter options derived from the loaded list.
   const entityOptions = useMemo(
@@ -451,7 +466,7 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
     consentLog: {
       onClick: () => setConsentOpen(true),
       disabled: props_.length === 0,
-      title: 'every consent recorded on these introductions, both sides, with its date',
+      title: unread ? 'your introductions could not be read, so there is no consent to list' : 'every consent recorded on these introductions, both sides, with its date',
     },
   };
 
@@ -491,9 +506,9 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
         historyOpen={historyOpen}
         onHistoryToggle={() => setHistoryOpen((v) => !v)}
       />
-      {historyOpen && <CreditHistory rows={history} />}
+      {historyOpen && <CreditHistory rows={history} unread={historyUnread} onRetry={() => setHistoryUnread(false)} />}
 
-      {err && (
+      {err && !unread && (
         <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 rounded-lg p-2.5 text-sm">
           {err}
         </div>
@@ -521,10 +536,10 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
 
       {/* THE ARTBOARD'S FOUR TILES. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Made" value={made.length} note="outcome recorded" />
-        <Tile label="At a gate" value={gated.length} note="cannot advance without consent" />
-        <Tile label="Declined" value={declined.length} note="terminal, not re-asked" />
-        <Tile label="With economics" value={withFee.length} note="referral fee stated on the row" />
+        <Tile label="Made" unread={!!unread} value={made.length} note="outcome recorded" />
+        <Tile label="At a gate" unread={!!unread} value={gated.length} note="cannot advance without consent" />
+        <Tile label="Declined" unread={!!unread} value={declined.length} note="terminal, not re-asked" />
+        <Tile label="With economics" unread={!!unread} value={withFee.length} note="referral fee stated on the row" />
       </div>
 
       <StepRow />
@@ -572,7 +587,11 @@ export default function IntroductionsPanel({ zoneActions, zoneFilters = null, ro
         </button>
       </div>
 
-      {props_.length === 0 ? (
+      {unread ? (
+        <DataState state="unavailable" size="block" what="Your introductions" announce="always"
+          claim="That is not a sign that you have none." reason={unread.reason}
+          onRetry={() => load()} retryLabel="Try again" data-testid="introductions-unreadable" />
+      ) : props_.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 py-12 text-center">
           <Sparkles size={22} className="mx-auto text-violet-400 dark:text-violet-500" />
           <p className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-300">No introductions yet</p>
@@ -961,12 +980,18 @@ function MatchDetail({ prop, onClose }) {
   );
 }
 
-function Tile({ label, value, note }) {
+function Tile({ label, value, note, unread = false }) {
   return (
     <div className="rounded-[10px] border border-axal-hairline bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <Eyebrow>{label}</Eyebrow>
-      <div className="mt-1.5 font-mono text-[16px] font-extrabold tracking-tight text-axal-ink dark:text-gray-100">{value}</div>
-      <div className="mt-1 text-[10px] leading-snug text-gray-600 dark:text-gray-400">{note}</div>
+      {unread ? (
+        <div className="mt-1.5"><DataState state="unavailable" claim="Not counted: your introductions could not be read." /></div>
+      ) : (
+        <>
+          <div className="mt-1.5 font-mono text-[16px] font-extrabold tracking-tight text-axal-ink dark:text-gray-100">{value}</div>
+          <div className="mt-1 text-[10px] leading-snug text-gray-600 dark:text-gray-400">{note}</div>
+        </>
+      )}
     </div>
   );
 }

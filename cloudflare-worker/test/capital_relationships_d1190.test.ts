@@ -10,6 +10,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/capital_relationships_d1190.test.ts
  */
 import test from 'node:test';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -64,6 +65,7 @@ function fixture(o: { before607?: (db: DatabaseSync) => void } = {}) {
   schema(db);
   o.before607?.(db);
   db.exec(mig('607_raise_money_cents.sql'));
+  addCommitmentColumns(db); // D6076
   db.exec(`
     INSERT INTO users (id, role, founder_id, name, email, is_active, kyc_status) VALUES
       (1, 'founder', 11, 'Fixture Founder', 'founder@example.test', 1, 'approved'),
