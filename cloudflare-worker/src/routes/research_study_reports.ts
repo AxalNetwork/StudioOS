@@ -17,7 +17,7 @@ import { logAdminAction } from '../services/adminAudit';
 import { refuse } from '../util/refusal';
 import { csvResponse, toSafeCsv } from '../services/csv';
 import {
-  EVIDENCE_CSV_HEADER, STUDY_REPORT_PARTS, STUDY_REPORT_PART_BYTES_MAX, assembleStudyReport, evidenceRows, exportableSources,
+  EVIDENCE_CSV_HEADER, STUDY_REPORT_PARTS, STUDY_REPORT_PART_BYTES_MAX, assembleStudyReport, evidenceRows, exportRights,
   presentStudyReport, reportMarkdown, serialiseParts, type StoredPart, type StudyReportPart,
 } from '../services/studyReport';
 import type { RouteMount } from '../util/routeRegistry';
@@ -120,12 +120,12 @@ async function exportOf(c: Ctx, file: 'export.md' | 'evidence.csv') {
   const head = await versionOf(c, project.id);
   if (!head) return versionNotFound(c);
   const parts = await presentStudyReport(c.env, user, project.id, await storedParts(c, head.id));
-  const sources = await exportableSources(c.env, parts);
+  const rights = await exportRights(c.env, parts);
   await logAdminAction(c.env, user.id, user.email, 'research_study_report_exported',
     { project_uid: project.uid, report_uid: head.uid, version: head.version, file, exported_by: user.id });
   const name = `study-report-${project.uid}-v${head.version}`;
-  if (file === 'evidence.csv') return csvResponse(toSafeCsv(EVIDENCE_CSV_HEADER, evidenceRows(head.version, parts, sources)), `${name}-evidence.csv`);
-  const body = reportMarkdown({ project_title: project.title, version: head.version, taken_at: head.taken_at, taken_by: head.taken_by_name }, parts, sources);
+  if (file === 'evidence.csv') return csvResponse(toSafeCsv(EVIDENCE_CSV_HEADER, evidenceRows(head.version, parts, rights)), `${name}-evidence.csv`);
+  const body = reportMarkdown({ project_title: project.title, version: head.version, taken_at: head.taken_at, taken_by: head.taken_by_name }, parts, rights);
   return new Response(body, { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}.md"`,
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }

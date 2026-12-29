@@ -200,7 +200,7 @@ test('a stale revision is refused with a conflict and nothing is saved', async (
   const f = fixture();
   const v = await draft(f);
   const rev = await revisionOf(f, v, 'facts', (x) => x.fact_key === 'min_directors');
-  const first = await call(f, ADMIN, 'PUT', `/drafts/${v}/facts`, { key: MIN_DIRECTORS, fields: { value: '2' }, revision: rev, reason: 'Registry changed' });
+  const first = await call(f, ADMIN, 'PUT', `/drafts/${v}/facts`, { key: MIN_DIRECTORS, fields: { value: '2', checked_on: '2026-10-01' }, revision: rev, reason: 'Registry changed' });
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.notEqual(first.body.revision, rev, 'the revision moves with the content');
   // Someone else still holds the old revision.
@@ -228,7 +228,7 @@ test('a write that loses a race after its revision was checked changes nothing (
     f.db.exec(`UPDATE formation_form_facts SET value = 'raced' WHERE fact_key = 'min_directors' AND version_id = (SELECT id FROM formation_catalogue_versions WHERE version = ${v})`);
     return f.d1.batch(stmts);
   } } };
-  const r = await call(f, ADMIN, 'PUT', `/drafts/${v}/facts`, { key: MIN_DIRECTORS, fields: { value: '2' }, revision: rev, reason: 'Mine' }, false, racing);
+  const r = await call(f, ADMIN, 'PUT', `/drafts/${v}/facts`, { key: MIN_DIRECTORS, fields: { value: '2', checked_on: '2026-10-01' }, revision: rev, reason: 'Mine' }, false, racing);
   assert.equal(r.status, 409);
   assert.equal(r.body.error, 'revision_conflict');
   // mutation: a column dropped from the update's WHERE → the raced value is overwritten.
@@ -267,6 +267,40 @@ test('a fact cannot be saved as recorded without a source and a date; with both,
   assert.equal((await call(f, ADMIN, 'PUT', `/drafts/${v}/facts`, { key, fields: { colour: 'red' }, revision: ok.body.revision, reason: 'x' })).body.error, 'unknown_field');
 });
 
+test('#6702: a check covers what it was made on, so a changed value, amount, currency or source needs the day of a new check', async () => {
+  const f = fixture();
+  const v = await draft(f);
+  let rev = await revisionOf(f, v, 'facts', (x) => x.fact_key === 'min_directors');
+  const put = (fields: any, who = SUPER) => call(f, who, 'PUT', `/drafts/${v}/facts`, { key: MIN_DIRECTORS, fields, revision: rev, reason: 'Review' });
+  const stored = { value: '1', status: 'recorded', source_id: SRC, checked_on: '2026-10-01', checked_by: ADMIN };
+  for (const fields of [{ value: '2' }, { source_id: SRC2 }, { value: null, status: 'not_recorded' }]) {
+    const r = await put(fields);
+    assert.deepEqual([r.status, r.body.error], [400, 'recheck_required'], JSON.stringify(fields));
+    assert.deepEqual({ ...fact(f, v, 'min_directors') }, stored, 'nothing saved');
+  }
+  // What was checked is unchanged: the checker stays, whoever saves.
+  const same = await put({ value: '1', source_id: SRC, blocking: false });
+  assert.equal(same.status, 200, JSON.stringify(same.body));
+  assert.deepEqual({ ...fact(f, v, 'min_directors') }, stored);
+  rev = same.body.revision;
+  // The day named again, even the same one, is a new check by whoever sends it.
+  const next = await put({ value: '2', checked_on: '2026-10-01' });
+  assert.equal(next.status, 200, JSON.stringify(next.body));
+  assert.deepEqual({ ...fact(f, v, 'min_directors') }, { ...stored, value: '2', checked_by: SUPER });
+  rev = next.body.revision;
+  const cleared = await put({ value: null, status: 'not_recorded', source_id: null, checked_on: null });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+  assert.deepEqual({ ...fact(f, v, 'min_directors') }, { value: null, status: 'not_recorded', source_id: null, checked_on: null, checked_by: null });
+  rev = cleared.body.revision;
+  // An unchecked row has no check to protect.
+  assert.equal((await put({ value: '3', status: 'provisional' })).status, 200);
+  rev = await revisionOf(f, v, 'fees', (x) => x.line_key === 'registry_fee');
+  const fee = (fields: any) => call(f, SUPER, 'PUT', `/drafts/${v}/fees`, { key: { form_key: 'gb_ltd', line_key: 'registry_fee' }, fields, revision: rev, reason: 'Review' });
+  assert.equal((await fee({ amount_cents: 5500 })).body.error, 'recheck_required');
+  assert.equal((await fee({ currency: 'EUR' })).body.error, 'recheck_required');
+  assert.equal((await fee({ label: 'Registry filing fee' })).status, 200);
+});
+
 test('the diff lists every changed fact, fee line and rule, and every other row, with each field', async () => {
   const f = fixture();
   const v = await draft(f);
@@ -279,7 +313,7 @@ test('the diff lists every changed fact, fee line and rule, and every other row,
     const r = await call(f, ADMIN, 'DELETE', `/drafts/${v}/${entity}`, { key, revision: await revisionOf(f, v, entity, match), reason: 'Gone' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
   };
-  await save('facts', MIN_DIRECTORS, { value: '2' }, (x) => x.fact_key === 'min_directors');
+  await save('facts', MIN_DIRECTORS, { value: '2', checked_on: '2026-10-01' }, (x) => x.fact_key === 'min_directors');
   await save('facts', { form_key: 'gb_ltd', fact_key: 'max_shareholders' }, { value: '50', status: 'provisional' }, null as any);
   await remove('facts', { form_key: 'gb_ltd', fact_key: 'argued' }, (x) => x.fact_key === 'argued');
   await save('fees', { form_key: 'gb_ltd', line_key: 'registry_fee' }, { amount_cents: 5500, checked_on: '2026-11-02' }, (x) => x.line_key === 'registry_fee');
