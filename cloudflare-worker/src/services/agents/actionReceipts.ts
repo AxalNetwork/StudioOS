@@ -2,7 +2,7 @@
  * D10616 (#10616): one receipt for every attempt an agent or an assistant makes to use a tool, and the revision of the
  * policy that decided it.
  *
- *   allow   the call was made, or the proposal saved.
+ *   allow   the call was made, or the proposal may be saved (`save_allowed`, written before the save).
  *   hold    nothing was sent: what the task was admitted on no longer stands (a grant or an approval withdrawn, a tool's
  *           definition changed, a sponsor or an agent gone), a limit asks to wait, or the policy cannot be read.
  *   refuse  nothing was sent: this caller was never allowed this.

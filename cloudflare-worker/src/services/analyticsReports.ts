@@ -263,7 +263,7 @@ export async function loadOverview(
   const disp = await displayContext(env, currency);
   const active = rows<SqlRow>(await sql`
     SELECT COUNT(DISTINCT user_id) AS c FROM activity_logs
-    WHERE user_id IS NOT NULL AND created_at >= ${range.fromIso} AND created_at <= ${range.toIso}
+    WHERE user_id IS NOT NULL AND action IS NOT 'action_receipt' AND created_at >= ${range.fromIso} AND created_at <= ${range.toIso}
   `);
   const newSignups = rows<SqlRow>(await sql`
     SELECT COUNT(*) AS c FROM users
@@ -316,7 +316,7 @@ export async function loadOverview(
   const dauRaw = rows<SqlRow>(await sql`
     SELECT substr(created_at, 1, 10) AS day, COUNT(DISTINCT user_id) AS active
     FROM activity_logs
-    WHERE user_id IS NOT NULL AND created_at >= ${range.fromIso} AND created_at <= ${range.toIso}
+    WHERE user_id IS NOT NULL AND action IS NOT 'action_receipt' AND created_at >= ${range.fromIso} AND created_at <= ${range.toIso}
     GROUP BY day ORDER BY day ASC
   `);
 
@@ -331,7 +331,7 @@ export async function loadOverview(
   const sessionRows = rows<SqlRow>(await sql`
     SELECT user_id, COUNT(DISTINCT substr(created_at, 1, 13)) AS hours
     FROM activity_logs
-    WHERE user_id IS NOT NULL AND created_at >= ${range.fromIso} AND created_at <= ${range.toIso}
+    WHERE user_id IS NOT NULL AND action IS NOT 'action_receipt' AND created_at >= ${range.fromIso} AND created_at <= ${range.toIso}
     GROUP BY user_id
   `);
   const avgSessionMin = sessionRows.length === 0
@@ -407,7 +407,7 @@ export async function loadCohorts(env: Env, granularity: 'week' | 'month', metri
     `SELECT ${fmt} AS cohort, COUNT(*) AS signups,
             SUM(CASE WHEN id IN (
                 SELECT DISTINCT user_id FROM activity_logs
-                 WHERE user_id IS NOT NULL AND created_at >= datetime('now','-30 days')
+                 WHERE user_id IS NOT NULL AND action IS NOT 'action_receipt' AND created_at >= datetime('now','-30 days')
             ) THEN 1 ELSE 0 END) AS retained_30d
        FROM users
        WHERE created_at >= datetime('now','-12 months')
@@ -437,7 +437,7 @@ export async function loadUsers(env: Env, opts: {
             mi.status AS sub_status,
             mi.plan   AS sub_plan,
             (SELECT MAX(last_seen_at) FROM user_sessions WHERE user_id = u.id) AS last_seen_at,
-            (SELECT COUNT(*) FROM activity_logs a WHERE a.user_id = u.id
+            (SELECT COUNT(*) FROM activity_logs a WHERE a.user_id = u.id AND a.action IS NOT 'action_receipt'
                  AND a.created_at >= datetime('now','-30 days')) AS sessions_30d,
             (SELECT COUNT(*) FROM projects p WHERE p.founder_id = u.founder_id) AS project_count
        FROM users u
@@ -478,7 +478,7 @@ export async function loadUser(env: Env, id: number) {
   if (u.length === 0) return null;
   const featureUsage = rows<SqlRow>(await sql`
     SELECT action, COUNT(*) AS c FROM activity_logs
-    WHERE user_id = ${id} AND created_at >= datetime('now','-90 days')
+    WHERE user_id = ${id} AND action IS NOT 'action_receipt' AND created_at >= datetime('now','-90 days')
     GROUP BY action ORDER BY c DESC LIMIT 25
   `);
   const errorCount = rows<SqlRow>(await sql`
