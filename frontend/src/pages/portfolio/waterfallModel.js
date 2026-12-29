@@ -224,7 +224,7 @@ export function figuresOf(result) {
 export function sourceLineOf(result) {
   const t = result?.totals || {};
   const lps = (result?.lp_rows || []).length;
-  const from = lps ? `from ${lps} LP ${lps === 1 ? 'row' : 'rows'}` : 'from the fund’s committed and deployed figures';
+  const from = result?.lp_scope === 'own' ? 'from every LP row of the fund, or its committed and deployed figures' : lps ? `from ${lps} LP ${lps === 1 ? 'row' : 'rows'}` : 'from the fund’s committed and deployed figures';
   const distributed = num(t.total_distributed) || 0;
   const exit = num(result?.exit_value) || 0;
   return [
@@ -255,7 +255,7 @@ export function lpRowsOf(result) {
   return {
     rows,
     total: rows.length ? {
-      name: `${rows.length} ${rows.length === 1 ? 'LP' : 'LPs'}`,
+      name: result.lp_scope === 'own' ? 'Your total' : `${rows.length} ${rows.length === 1 ? 'LP' : 'LPs'}`,
       commitment: sum('commitment'),
       invested,
       share: Math.round(sum('share') * 1000) / 1000,

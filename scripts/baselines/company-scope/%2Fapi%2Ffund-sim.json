@@ -1,5 +1,20 @@
 {
+  "GET /api/fund-sim/funds/:fund_id/reserves": {
+    "kind": "target"
+  },
+  "GET /api/fund-sim/funds/:fund_id/scenarios": {
+    "kind": "target"
+  },
+  "GET /api/fund-sim/scenarios/:uid": {
+    "kind": "target"
+  },
+  "POST /api/fund-sim/funds/:fund_id/reserves/simulate": {
+    "kind": "target"
+  },
   "POST /api/fund-sim/funds/:fund_id/scenarios": {
+    "kind": "target"
+  },
+  "POST /api/fund-sim/funds/:fund_id/waterfall/simulate": {
     "kind": "target"
   },
   "PUT /api/fund-sim/funds/:fund_id/reserves": {

@@ -573,7 +573,8 @@ async function resolveCurrentUser(c: Context<{ Bindings: Env }>): Promise<User |
  *      the token, so signing the operator out ends the support sessions they
  *      hold. Ending the record ends the token on its next request.
  *   3. A token with a `jti` must match a `user_sessions` row that is not
- *      revoked.
+ *      revoked, and is refused while an account that signed up from a deck link
+ *      has not proven its email.
  *
  * Any store that cannot be read is a refusal (`*_unavailable`). A token
  * without its binding (`jti`, or `sid` for an HQ support session) is a shape
@@ -592,6 +593,7 @@ export type SessionStanding =
       | 'below_floor'
       | 'session_unknown'
       | 'session_revoked'
+      | 'email_unproven'
       | 'session_store_unavailable'
       | 'support_session_unbound'
       | 'support_session_ended'
@@ -607,7 +609,7 @@ function iatSeconds(iat: unknown): number | null {
 export async function sessionStanding(
   env: Env,
   payload: JWTPayload,
-  user: { id: number; jwt_min_iat?: number | null },
+  user: { id: number; jwt_min_iat?: number | null; email_verified?: unknown },
 ): Promise<SessionStanding> {
   const iat = iatSeconds(payload.iat);
   const floor = Number(user.jwt_min_iat ?? 0);
@@ -672,6 +674,19 @@ export async function sessionStanding(
   }
   if (!sess) return { ok: false, reason: 'session_unknown' };
   if (sess.revoked_at) return { ok: false, reason: 'session_revoked' };
+  // A deck link used to sign a new account in before its email was proven. No path does now; one opened earlier ends
+  // here until the email is proven, whatever factor it was raised to since. A support session is an operator's.
+  if (payload.sid == null && !operator && !user.email_verified) {
+    try {
+      const fromDeck = await env.DB.prepare(
+        "SELECT 1 AS x FROM deck_share_conversions WHERE user_id = ? AND type = 'signup' LIMIT 1",
+      ).bind(payload.user_id).first();
+      if (fromDeck) return { ok: false, reason: 'email_unproven' };
+    } catch (e) {
+      // No table: no account here ever signed up from a deck link.
+      if (!/no such table/i.test(String((e as Error)?.message ?? ''))) return { ok: false, reason: 'session_store_unavailable' };
+    }
+  }
   try {
     // T22.6 — Coalesce last_seen_at writes. Only update if the row's
     // existing value is >5 min old. Prevents a write per request on a
@@ -682,6 +697,20 @@ export async function sessionStanding(
     ).bind(jti).run();
   } catch {}
   return { ok: true, stepUpDue: sess.step_up_due_at ?? null };
+}
+
+/**
+ * Linking a provider leaves the site and comes back, and the way back may carry no session cookie (Apple posts across
+ * sites). So the start names its session in the signed state, and the return asks whether that session still stands.
+ */
+export type LinkSession = { jti?: string; iat?: number };
+export async function linkSessionOf(c: Context<{ Bindings: Env }>): Promise<LinkSession> {
+  const p = (await selectJwt(c))?.payload;
+  return { ...(typeof p?.jti === 'string' ? { jti: p.jti } : {}), ...(typeof p?.iat === 'number' ? { iat: p.iat } : {}) };
+}
+export async function linkSessionStands(env: Env, from: LinkSession | undefined, user: { id: number; jwt_min_iat?: number | null }): Promise<boolean> {
+  if (typeof from?.iat !== 'number') return false;
+  return (await sessionStanding(env, { user_id: Number(user.id), iat: from.iat, ...(from.jti ? { jti: from.jti } : {}) } as JWTPayload, user)).ok;
 }
 
 export async function requireAuth(c: Context<{ Bindings: Env }>): Promise<User> {
@@ -1196,6 +1225,34 @@ export async function supportOperatorOf(c: Context<{ Bindings: Env }>, userId: n
     return row?.factor === 'hq_support' ? 0 : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Is this caller a support session, HQ's or a branch's? Unlike
+ * `supportOperatorOf`, which only labels an event, this decides access: a
+ * session that cannot be read throws.
+ */
+export async function onSupportSession(c: Context<{ Bindings: Env }>, userId: number): Promise<boolean> {
+  const payload = (await selectJwt(c))?.payload;
+  if (payload?.impersonated_by) return true;
+  if (typeof payload?.jti !== 'string') return false;
+  const row = await c.env.DB.prepare('SELECT factor FROM user_sessions WHERE jti = ? AND user_id = ?')
+    .bind(payload.jti, userId).first<{ factor: string | null }>();
+  return row?.factor === 'hq_support';
+}
+
+/**
+ * A support session acts for the member while it is open. It may not change how the account signs in or is recovered:
+ * a factor, address or contact it added would outlive it. Answers the refusal, or null for the account holder. A
+ * session row that cannot be read is refused.
+ */
+export async function refuseSupportSession(c: Context<{ Bindings: Env }>, userId: number): Promise<Response | null> {
+  const no = (message: string, status: 403 | 503) => c.json({ error: 'support_session_refused', message }, status);
+  try {
+    return await onSupportSession(c, userId) ? no('A support session cannot change how this account signs in or is recovered.', 403) : null;
+  } catch {
+    return no('Your session could not be checked. Try again.', 503);
   }
 }
 
