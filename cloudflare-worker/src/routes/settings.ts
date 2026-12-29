@@ -25,10 +25,11 @@ import { TOTP, Secret } from 'otpauth';
 import * as QRCode from 'qrcode';
 import type { Env } from '../types';
 import { getSQL } from '../db';
-import { requireAuth, hashToken, generateToken, selectJwt, bumpJwtMinIat, jwtMinIatFloor } from '../auth';
+import { requireAuth, refuseSupportSession, hashToken, generateToken, selectJwt, bumpJwtMinIat, jwtMinIatFloor } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { projectInActiveCompany } from '../services/tenancyScope';
-import { hasTotpConfigured, loadTotp, loadTotpPairedAt, persistNewTotpEnrolment, replaceRecoveryHashes } from '../services/authTotp';
+import { hasTotpConfigured, loadTotp, loadTotpPairedAt, persistNewTotpEnrolment, replaceRecoveryHashes, totpStepOf, useTotpCode, TOTP_CODE_USED } from '../services/authTotp';
+import { refuseFactorChange } from '../services/factorChange';
 import { loadSms, getUserFactors, setUserFactor } from '../services/authSms';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { putHeadshotFromDataUri, getHeadshot } from '../services/r2';
@@ -518,6 +519,8 @@ settings.get('/headshot/:uid', async (c) => {
 settings.post('/email-change/request', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   // D9043 — the new address is requested, checked and stored in its one normalised form.
   const newEmail = normalizeEmail(clampStr(body?.new_email, 254));
@@ -676,6 +679,8 @@ settings.post('/email-change/revoke', async (c) => {
 settings.post('/totp/re-enrol/start', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const sql = getSQL(c.env);
   const row = await sql`SELECT step_up_due_at FROM user_recovery_state WHERE user_id = ${user.id}`;
   await sql.end();
@@ -696,6 +701,8 @@ settings.post('/totp/re-enrol/start', memberCredentialOnly, async (c) => {
 settings.post('/totp/re-enrol/confirm', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const proposedSecret = clampStr(body?.totp_secret, 64);
   const code = clampStr(body?.totp_code, 12);
@@ -706,10 +713,10 @@ settings.post('/totp/re-enrol/confirm', memberCredentialOnly, async (c) => {
     await sql.end();
     return c.json({ error: 'not_eligible' }, 403);
   }
-  let totp: TOTP;
-  try { totp = new TOTP({ secret: Secret.fromBase32(proposedSecret) }); }
+  let step: number | null;
+  try { step = totpStepOf(proposedSecret, code); }
   catch { await sql.end(); return c.json({ error: 'invalid_secret' }, 400); }
-  if (totp.validate({ token: code, window: 1 }) === null) {
+  if (step === null) {
     await sql.end();
     return c.json(WRONG_TOTP_CODE, 400);
   }
@@ -724,7 +731,7 @@ settings.post('/totp/re-enrol/confirm', memberCredentialOnly, async (c) => {
     recoveryPlain.push(raw);
     recoveryHashes.push(await hashToken(raw));
   }
-  await persistNewTotpEnrolment(c.env, user.id, proposedSecret, recoveryHashes);
+  await persistNewTotpEnrolment(c.env, user.id, proposedSecret, recoveryHashes, step);
   try { await setUserFactor(c.env, user.id, 'totp'); } catch {}
   // Clear the step-up nag AND bump jwt_min_iat so the lower-assurance
   // session minted at recovery time is invalidated (forces a fresh
@@ -792,6 +799,10 @@ settings.post('/totp/re-enrol/confirm', memberCredentialOnly, async (c) => {
 settings.post('/totp/enrol/start', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
+  const refused = await refuseFactorChange(c, user.id);
+  if (refused) return refused;
   if (await hasTotpConfigured(c.env, user.id)) {
     return c.json({ error: 'already_configured', message: 'An authenticator is already set up on this account. Use re-pair instead.' }, 403);
   }
@@ -809,6 +820,10 @@ settings.post('/totp/enrol/start', memberCredentialOnly, async (c) => {
 settings.post('/totp/enrol/confirm', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
+  const refused = await refuseFactorChange(c, user.id);
+  if (refused) return refused;
   const body = await c.req.json().catch(() => ({} as any));
   const proposedSecret = clampStr(body?.totp_secret, 64);
   const code = clampStr(body?.totp_code, 12);
@@ -816,10 +831,10 @@ settings.post('/totp/enrol/confirm', memberCredentialOnly, async (c) => {
   if (await hasTotpConfigured(c.env, user.id)) {
     return c.json({ error: 'already_configured' }, 403);
   }
-  let totp: TOTP;
-  try { totp = new TOTP({ secret: Secret.fromBase32(proposedSecret) }); }
+  let step: number | null;
+  try { step = totpStepOf(proposedSecret, code); }
   catch { return c.json({ error: 'invalid_secret' }, 400); }
-  if (totp.validate({ token: code, window: 1 }) === null) {
+  if (step === null) {
     return c.json(WRONG_TOTP_CODE, 400);
   }
   // Recovery codes in the canonical XXXX-XXXX-XXXX format — the only shape
@@ -831,7 +846,7 @@ settings.post('/totp/enrol/confirm', memberCredentialOnly, async (c) => {
     recoveryPlain.push(rc);
     recoveryHashes.push(await hashToken(rc));
   }
-  await persistNewTotpEnrolment(c.env, user.id, proposedSecret, recoveryHashes);
+  await persistNewTotpEnrolment(c.env, user.id, proposedSecret, recoveryHashes, step);
   try { await setUserFactor(c.env, user.id, 'totp'); } catch {}
 
   // Upgrade the current session in place — the point of optional enrolment is
@@ -887,6 +902,8 @@ settings.post('/totp/enrol/confirm', memberCredentialOnly, async (c) => {
 settings.post('/totp/repair', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const code = clampStr(body?.totp_code, 12);
   if (!code) return c.json({ error: 'Current TOTP code required' }, 400);
@@ -904,10 +921,10 @@ settings.post('/totp/repair', memberCredentialOnly, async (c) => {
     await sql.end();
     return c.json({ error: 'TOTP is not configured for this account' }, 400);
   }
-  const current = new TOTP({ secret: Secret.fromBase32(totpRow.secret) });
-  if (current.validate({ token: code, window: 1 }) === null) {
+  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, code);
+  if (accepted !== 'ok') {
     await sql.end();
-    return c.json(WRONG_TOTP_CODE, 400);
+    return c.json(accepted === 'used' ? TOTP_CODE_USED : WRONG_TOTP_CODE, 400);
   }
 
   const secret = new Secret();
@@ -1109,6 +1126,8 @@ function generateRecoveryCode(): string {
 settings.post('/totp/recovery-codes/regenerate', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
+  const support = await refuseSupportSession(c, user.id);
+  if (support) return support;
   const body = await c.req.json().catch(() => ({} as any));
   const code = clampStr(body?.totp_code, 12);
   if (!code) return c.json({ error: 'Current TOTP code required' }, 400);
@@ -1122,10 +1141,10 @@ settings.post('/totp/recovery-codes/regenerate', memberCredentialOnly, async (c)
     await sql.end();
     return c.json({ error: 'TOTP is not configured for this account' }, 400);
   }
-  const totp = new TOTP({ secret: Secret.fromBase32(totpRow.secret) });
-  if (totp.validate({ token: code, window: 1 }) === null) {
+  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, code);
+  if (accepted !== 'ok') {
     await sql.end();
-    return c.json(WRONG_TOTP_CODE, 400);
+    return c.json(accepted === 'used' ? TOTP_CODE_USED : WRONG_TOTP_CODE, 400);
   }
   // T5 — 10 codes (was 8) to match the audit-plan spec and the Settings UI
   // copy ("X of 10 remaining"). Single-use semantics are enforced on the

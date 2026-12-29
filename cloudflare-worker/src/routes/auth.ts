@@ -12,7 +12,7 @@ import { issuanceOf } from '../services/email/deliveryContract';
 import { insertCanaryRows } from '../services/magicLinkInsertCanary';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { verifyTurnstile } from '../services/turnstile';
-import { persistNewTotpEnrolment, loadTotp, updateRecoveryHashes, markTotpUsed, hasTotpConfigured, clearTotp } from '../services/authTotp';
+import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, useTotpCode, totpStepOf, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
 import { setUserFactor } from '../services/authSms';
 import { recordSecurityEvent, ipPrefix } from '../services/securityEvents';
 import smsRoutes from './auth_sms';
@@ -60,45 +60,11 @@ async function mintRecoveryCodes(): Promise<{ plain: string[]; hashes: string[] 
  * verify (the second writer's UPDATE is a no-op against the smaller array).
  */
 async function tryConsumeRecoveryCode(env: Env, userId: number, raw: string): Promise<boolean> {
-  const normalized = raw.replace(/[\s-]/g, '').toUpperCase();
-  if (normalized.length !== 12) return false;
-  const formatted = `${normalized.slice(0, 4)}-${normalized.slice(4, 8)}-${normalized.slice(8, 12)}`;
-  let candidateHash: string;
   try {
-    candidateHash = await hashToken(formatted);
-  } catch {
-    return false;
-  }
-  const sql = getSQL(env);
-  try {
-    const rows = await sql`SELECT totp_recovery_codes FROM users WHERE id = ${userId}`;
-    if (!rows.length) return false;
-    let stored: string[] = [];
-    try {
-      const json = rows[0].totp_recovery_codes;
-      stored = json ? JSON.parse(json) : [];
-      if (!Array.isArray(stored)) stored = [];
-    } catch {
-      return false;
-    }
-    const idx = stored.indexOf(candidateHash);
-    if (idx === -1) return false;
-    stored.splice(idx, 1);
-    // Task #33 — keep the new auth_totp.recovery_hashes column in lockstep
-    // with the legacy users.totp_recovery_codes column. updateRecoveryHashes
-    // batches both writes; if auth_totp has no row yet (legacy user),
-    // mirror the legacy update only.
-    try {
-      await updateRecoveryHashes(env, userId, stored);
-    } catch {
-      await sql`UPDATE users SET totp_recovery_codes = ${JSON.stringify(stored)} WHERE id = ${userId}`;
-    }
-    return true;
+    return await consumeRecoveryCode(env, userId, raw);
   } catch (e) {
     console.error('[AUTH:recovery-code] consume failed:', e);
     return false;
-  } finally {
-    try { await sql.end(); } catch {}
   }
 }
 
@@ -263,21 +229,19 @@ async function setupTokenStands(stored: string | null, raw: string, floor: numbe
   return issuedAt > 0 && issuedAt >= floor && stored === await storedSetupToken(raw, issuedAt);
 }
 
-async function sendVerification(env: Env, email: string, name: string, userId: number): Promise<{ sent: boolean; verificationUrl: string; tokenStored: boolean }> {
+async function sendVerification(env: Env, email: string, name: string, userId: number): Promise<{ sent: boolean }> {
   const rawToken = generateToken();
   const tokenHash = await hashToken(rawToken);
   const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   const verificationUrl = `${env.PUBLIC_BASE_URL || env.APP_URL || 'https://axal.vc'}/verify-email?token=${rawToken}`;
 
-  let tokenStored = false;
   try {
     const sql = getSQL(env);
     await sql`UPDATE users SET verification_token = ${tokenHash}, verification_token_expires = ${expires} WHERE id = ${userId}`;
     await sql.end();
-    tokenStored = true;
   } catch (e: any) {
     console.error(`[AUTH] Failed to persist verification token for ${email}: ${e?.message || 'Unknown error'}`);
-    return { sent: false, verificationUrl, tokenStored: false };
+    return { sent: false };
   }
 
   // Task #2 (IB) — the unified send() pipeline renders the
@@ -290,8 +254,9 @@ async function sendVerification(env: Env, email: string, name: string, userId: n
   // `email_sent: true` even when Gmail later failed inside the queue
   // consumer, so the user saw "Email sent" and never received anything.
   // Synchronous delivery gives a truthful answer we can surface as
-  // `email_sent: false`, so RegisterPage's emailWarning shows the
-  // verification_url fallback.
+  // `email_sent: false`, so RegisterPage says the email was not sent and
+  // offers to send it again. The link itself goes to the address and nowhere
+  // else: it is the proof that the address is theirs.
   //
   // D8536 part 3: under the delivery contract. The subject is the account,
   // which names its own address while it holds a token, and the attempt is
@@ -312,10 +277,10 @@ async function sendVerification(env: Env, email: string, name: string, userId: n
     if (r.state !== 'accepted') {
       console.warn(`[AUTH] verification email not accepted (state=${r.state}, reason=${r.reason || 'unknown'})`);
     }
-    return { sent: r.state === 'accepted', verificationUrl, tokenStored };
+    return { sent: r.state === 'accepted' };
   } catch (e: any) {
     console.error(`[AUTH] verification email threw: ${e?.name || 'Error'}`);
-    return { sent: false, verificationUrl, tokenStored };
+    return { sent: false };
   }
 }
 
@@ -416,10 +381,10 @@ auth.post('/register', safe('register', 'Registration failed. Please try again i
         email, name, requires_verification: true, email_sent: null, email_deferred: true,
       });
     }
-    const { sent: emailSent, verificationUrl, tokenStored } = await sendVerification(c.env, email, name, user.id);
+    const { sent: emailSent } = await sendVerification(c.env, email, name, user.id);
     return c.json({
       message: emailSent ? 'Verification email sent' : 'Account created but email delivery failed',
-      email, name, requires_verification: true, email_sent: emailSent, verification_url: !emailSent && tokenStored ? verificationUrl : undefined
+      email, name, requires_verification: true, email_sent: emailSent
     });
   }
 
@@ -521,10 +486,10 @@ auth.post('/register', safe('register', 'Registration failed. Please try again i
       email: user.email, name: user.name, requires_verification: true, email_sent: null, email_deferred: true,
     });
   }
-  const { sent: emailSent, verificationUrl, tokenStored } = await sendVerification(c.env, email, name, user.id);
+  const { sent: emailSent } = await sendVerification(c.env, email, name, user.id);
   return c.json({
     message: emailSent ? 'Verification email sent' : 'Account created but email delivery failed',
-    email: user.email, name: user.name, requires_verification: true, email_sent: emailSent, verification_url: !emailSent && tokenStored ? verificationUrl : undefined
+    email: user.email, name: user.name, requires_verification: true, email_sent: emailSent
   });
 }));
 
@@ -576,11 +541,10 @@ auth.post('/resend-verification', async (c) => {
   try { await clearTotp(c.env, user.id); } catch (e) { console.error('[AUTH] clearTotp on resend failed', e); }
 
   try {
-    const { sent, verificationUrl, tokenStored } = await sendVerification(c.env, email, user.name, user.id);
+    const { sent } = await sendVerification(c.env, email, user.name, user.id);
     return c.json({
       message: genericMsg,
       email_sent: sent,
-      verification_url: !sent && tokenStored ? verificationUrl : undefined,
     });
   } catch (e: any) {
     console.error(`[AUTH] resend send failed for ${email}: ${e?.message || 'Unknown error'}`);
@@ -588,9 +552,13 @@ auth.post('/resend-verification', async (c) => {
   }
 });
 
+/** The setup token shares the verification token's column. Its purpose is part of what is hashed, so it is never a verification link. */
+const SETUP_TOKEN_PREFIX = 'setup:';
+
 auth.get('/verify-email', safe('verify-email', 'Could not verify your email link. Please try again or request a new verification email.', async (c) => {
   const token = c.req.query('token');
   if (!token) return c.json({ error: 'Token required' }, 400);
+  if (token.startsWith(SETUP_TOKEN_PREFIX)) return c.json({ error: 'Invalid or expired verification link.' }, 400);
 
   // T5 — IP-keyed brute-force cap. The verify-email link is a 32-byte secret,
   // so guessing is computationally infeasible — but enumerating against a
@@ -628,6 +596,7 @@ auth.post('/confirm-verify-email', safe('confirm-verify-email', 'Could not confi
   if (!parsed.ok) return parsed.res;
   const { token } = parsed.body;
   if (!token) return c.json({ error: 'Token required' }, 400);
+  if (String(token).startsWith(SETUP_TOKEN_PREFIX)) return c.json({ error: 'Invalid or expired verification link.' }, 400);
 
   // Task #11 — this endpoint now mints a session, so it carries the same
   // IP-keyed brute-force cap as GET /verify-email (shared bucket: both are
@@ -835,19 +804,16 @@ auth.post('/login', safe('login', 'Login failed. Please try again in a moment, o
   // password-reset email so the user re-establishes a clean credential.
   const totpRow = await loadTotp(c.env, user.id, user.password_hash, user.totp_recovery_codes);
   if (!totpRow) { await sql.end(); await refuse('totp_not_configured', user.id); return c.json({ error: 'Account not set up for TOTP authentication' }, 401); }
-  const totp = new TOTP({ secret: Secret.fromBase32(totpRow.secret) });
-  const delta = totp.validate({ token: totp_code, window: 1 });
+  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, String(totp_code), true);
+  if (accepted === 'used') { await sql.end(); await refuse('code_already_used', user.id); return c.json({ error: TOTP_CODE_USED.message, code: TOTP_CODE_USED.error }, 401); }
   let usedRecoveryCode = false;
-  if (delta === null) {
+  if (accepted === 'invalid') {
     // T5 — fall back to recovery code consumption. We try this only after the
     // 6-digit TOTP fails so the common path stays fast. Single-use enforcement
     // is in tryConsumeRecoveryCode (atomic UPDATE removes the hash).
     await sql.end();
     usedRecoveryCode = await tryConsumeRecoveryCode(c.env, user.id, totp_code);
     if (!usedRecoveryCode) { await refuse('invalid_code', user.id); return c.json({ error: 'Invalid TOTP code' }, 401); }
-  } else {
-    // Best-effort audit field on auth_totp.last_used_at — non-fatal if it fails.
-    await markTotpUsed(c.env, user.id);
   }
   const sql2 = usedRecoveryCode ? getSQL(c.env) : sql;
 
@@ -1266,8 +1232,7 @@ auth.post('/verify-totp', safe('verify-totp', 'Could not verify your code. Pleas
   // Task #33 — read TOTP via authTotp (auth_totp table → fallback legacy column).
   const totpRow = await loadTotp(c.env, users[0].id, users[0].password_hash, users[0].totp_recovery_codes);
   if (!totpRow) { await verifyRefuse('totp_not_configured', users[0].id); return c.json({ error: 'Invalid credentials' }, 401); }
-  const totp = new TOTP({ secret: Secret.fromBase32(totpRow.secret) });
-  const valid = totp.validate({ token: totp_code, window: 1 }) !== null;
+  const valid = totpStepOf(totpRow.secret, String(totp_code)) !== null;
   if (!valid) await verifyRefuse('invalid_code', users[0].id);
   return c.json({ valid });
 }));
@@ -1621,12 +1586,15 @@ auth.post('/step-up', safe('step-up', 'Could not verify your code. Please try ag
 
   const totpRow = await loadTotp(c.env, user.id, (user as any).password_hash, (user as any).totp_recovery_codes);
   if (!totpRow) { await stepUp('refused', 'totp_not_configured'); return c.json({ error: 'No authenticator is set up on this account.', code: 'totp_not_configured' }, 400); }
-  const totp = new TOTP({ secret: Secret.fromBase32(totpRow.secret) });
-  if (totp.validate({ token: code, window: 1 }) === null) {
+  const accepted = await useTotpCode(c.env, user.id, totpRow.secret, code, true);
+  if (accepted === 'used') {
+    await stepUp('refused', 'code_already_used');
+    return c.json({ error: TOTP_CODE_USED.message, code: TOTP_CODE_USED.error }, 401);
+  }
+  if (accepted !== 'ok') {
     await stepUp('refused', 'invalid_code');
     return c.json({ error: 'Invalid authenticator code' }, 401);
   }
-  await markTotpUsed(c.env, user.id);
   const now = new Date().toISOString();
   try {
     await c.env.DB.prepare(

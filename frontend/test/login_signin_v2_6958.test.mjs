@@ -89,7 +89,10 @@ test('every code routes/auth_apple.ts can return has a sentence of ours', () => 
   for (const m of worker.matchAll(/code: '([a-z_]+)'/g)) codes.add(m[1]);
   for (const k of ['link_requires_email_proof', 'link_blocked_unverified', 'account_inactive', 'email_missing']) codes.add(k);
   // Link-only codes are answered on Account → Security, not here.
-  for (const k of ['already_linked', 'sub_owned_by_other', 'caller_email_unverified', 'user_gone', 'unauthenticated', 'support_session_refused']) codes.delete(k);
+  for (const k of ['already_linked', 'sub_owned_by_other', 'caller_email_unverified', 'user_gone', 'session_ended', 'unauthenticated', 'support_session_refused']) codes.delete(k);
+  // So session_ended never goes to /login, and that page has its sentence.
+  for (const m of worker.matchAll(/backWithError\(c, 'session_ended'([^)]*)\)/g)) assert.equal(m[1], ", 'link'");
+  assert.match(read('frontend/src/pages/SettingsPage.jsx'), /const APPLE_LINK_ERRORS = \{[^}]*\bsession_ended: '/);
   for (const c of codes) assert.ok(APPLE_ERROR_COPY[c], `no /login copy for apple_error=${c}`);
   assert.equal(isCancellation('cancelled'), true);
   assert.equal(isCancellation('popup_closed'), true);

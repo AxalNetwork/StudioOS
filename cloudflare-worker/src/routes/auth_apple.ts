@@ -66,6 +66,7 @@ import {
   generateCsrfToken,
   authCookieDomainAttr,
   revokeStaleCrossIdentitySession,
+  linkSessionOf, linkSessionStands, refuseSupportSession, type LinkSession,
 } from '../auth';
 import { hashEmail } from '../util/hashEmail';
 import { normalizeEmail } from '../util/accountEmail';
@@ -143,6 +144,7 @@ interface AppleState {
   ts: number;
   action: 'signin' | 'link';
   uid?: number;
+  from?: LinkSession;  // the session a link started from
   redirect: string;
   lane?: string;
 }
@@ -331,6 +333,7 @@ authApple.get('/start', async (c) => {
   const action = c.req.query('action') === 'link' ? 'link' : 'signin';
   const redirect = sanitizeRedirect(c.req.query('redirect') || '/dashboard');
   let uid: number | undefined;
+  let from: LinkSession | undefined;
   if (action === 'link') {
     // Linked from the member's own sign-in only (util/supportSession.ts).
     if (isSupportToken((await selectJwt(c))?.payload)) {
@@ -341,7 +344,10 @@ authApple.get('/start', async (c) => {
     }
     const user = await getCurrentUser(c);
     if (!user) return c.json({ error: 'Sign in first to link an Apple ID.', code: 'unauthenticated' }, 401);
+    const support = await refuseSupportSession(c, Number(user.id));
+    if (support) return support;
     uid = Number(user.id);
+    from = await linkSessionOf(c);
   }
   const laneRaw = (c.req.query('lane') || '').trim().toLowerCase();
   const lane = LANES.includes(laneRaw) ? laneRaw : undefined;
@@ -349,7 +355,7 @@ authApple.get('/start', async (c) => {
   const raw = new Uint8Array(16);
   crypto.getRandomValues(raw);
   const nonce = b64url(raw);
-  const state = await signState(c.env, { n: nonce, ts: Math.floor(Date.now() / 1000), action, uid, redirect, lane });
+  const state = await signState(c.env, { n: nonce, ts: Math.floor(Date.now() / 1000), action, uid, from, redirect, lane });
   c.header('Set-Cookie',
     `${STATE_COOKIE}=${nonce}; HttpOnly; Secure; SameSite=None; Path=${COOKIE_PATH}${authCookieDomainAttr(c)}; Max-Age=${STATE_MAX_AGE_SEC}`,
     { append: true });
@@ -440,9 +446,10 @@ authApple.post('/callback', async (c) => {
   try {
     if (state.action === 'link') {
       const uid = Number(state.uid || 0);
-      const me = (await sql`SELECT id, email, email_verified, is_active FROM users WHERE id = ${uid}` as any[])[0];
+      const me = (await sql`SELECT id, email, email_verified, is_active, jwt_min_iat FROM users WHERE id = ${uid}` as any[])[0];
       if (!me) return backWithError(c, 'user_gone', 'link');
       if (Number(me.is_active ?? 1) === 0) return backWithError(c, 'account_inactive', 'link');
+      if (!await linkSessionStands(c.env, state.from, me)) return backWithError(c, 'session_ended', 'link');
       if ((await sql`SELECT 1 FROM user_apple_links WHERE user_id = ${uid}` as any[]).length) {
         return backWithError(c, 'already_linked', 'link');
       }
