@@ -50,6 +50,8 @@ export type Row = {
   phone_390: { result: 'pass' | 'fail' | 'not run'; evidence: string };
   missing_steps: string[];
   evidence: string[];
+  /** The pending control only: what refused the member under review, and how (D10244). */
+  refusals?: Array<{ surface: string; status: number }>;
 };
 
 const ROOT = new URL('../../', import.meta.url);
@@ -96,7 +98,7 @@ function safe(text: string): string {
   return isPublishable(text) ? text : 'evidence withheld: it carried an address, a link or a token-like value';
 }
 
-function recorder() {
+export function recorder() {
   const steps: Record<string, Step> = {};
   return {
     steps,
@@ -108,7 +110,8 @@ function recorder() {
         steps[name] = { result: 'fail', evidence: safe(msg) };
       }
     },
-    missing(name: string, why: string) { steps[name] = { result: 'missing', evidence: safe(why) }; },
+    /** Records a step the product has no route for. It never replaces a failure (D10244). */
+    missing(name: string, why: string) { if (steps[name]?.result !== 'fail') steps[name] = { result: 'missing', evidence: safe(why) }; },
   };
 }
 
@@ -305,7 +308,7 @@ async function admin(hq: World): Promise<Row> {
     evidence.push('two draft territory licences issued on HQ (user-assigned codes XQ and XZ); each branch holds its pushed copy');
     authenticated = await me(a, a.principal);
   } catch (e) {
-    r.missing('start', `territory provisioning failed: ${(e as Error).message}`);
+    await r.step('start', async () => { throw new Expectation(`territory provisioning failed: ${(e as Error).message}`); });
   }
 
   if (!r.steps.start) await r.step('start', async () => {
@@ -655,6 +658,7 @@ const PENDING_DRAFT = { stages: ['pre-seed'], sectors: ['fintech'], note: 'Synth
 async function pendingReview(hq: World): Promise<Row> {
   const r = recorder();
   const evidence: string[] = [];
+  const refusals: Array<{ surface: string; status: number }> = [];
   const files = memFiles();
   const w: World = { ...hq, env: { ...hq.env, FILES: files } };
   let before = 'unreadable';
@@ -665,11 +669,13 @@ async function pendingReview(hq: World): Promise<Row> {
     before = String(m.json.role);
     const flow = await call(w, HQ.pending, 'GET', '/api/deals/flow');
     check(flow.status === 403, `deal flow answered ${flow.status} to a pending member`);
+    refusals.push({ surface: 'deal flow', status: flow.status });
     return 'signed in; the account reads its own state as Exploring and deal flow refuses it (403)';
   });
   await r.step('scope', async () => {
     const build = await call(w, HQ.pending, 'GET', `/api/cycles/build/overview?project=${HQ.project.A}`);
     check(build.status === 403, `another venture's Build answered ${build.status} to a pending member`);
+    refusals.push({ surface: 'another venture\'s Build', status: build.status });
     const funds = await call(w, HQ.pending, 'GET', '/api/funds');
     check(!(funds.json?.items ?? []).length, 'a pending member lists funds');
     return 'before activation no fund, deal or venture is visible to the pending member (Build 403)';
@@ -730,6 +736,7 @@ async function pendingReview(hq: World): Promise<Row> {
     steps: r.steps, phone_390: notRun(PHONE_PENDING),
     missing_steps: [],
     evidence,
+    refusals,
   };
 }
 

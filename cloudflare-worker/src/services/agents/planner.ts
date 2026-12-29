@@ -28,7 +28,7 @@
  */
 import type { Env, User } from '../../types';
 import { quoteRun, run, type TaskClass } from '../aiRouter';
-import { proposeRail } from '../railProposals';
+import { agentProposalStale, proposeRail, STALE_WORDS } from '../railProposals';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { moduleOf, roleOf, MODULES } from './catalogue';
 import { agentQuote, agentRun, moduleSurface, optionRowIn, runRefusalStatus, type AgentRefusal } from './agentRun';
@@ -342,7 +342,10 @@ export async function acceptPlan(env: Env, s: Scope, goal: GoalRow, proposalUid:
   const marker = JSON.stringify({ plan_claim: newUid() });
   const decision = edited ? JSON.stringify({ goal: goal.uid, plan: { items: kept.items, dropped: plan.dropped } }) : null;
   const claim = env.DB.prepare(
-    `UPDATE ai_rail_proposals SET status = ?, decided_payload_json = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE uid = ? AND status = 'proposed'`,
+    `UPDATE ai_rail_proposals SET status = ?, decided_payload_json = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE uid = ? AND status = 'proposed'
+       AND NOT EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ai_rail_proposals.agent_id AND a.sponsor_user_id <> ai_rail_proposals.user_id)
+       AND NOT EXISTS (SELECT 1 FROM team_agent_events e WHERE e.agent_id = ai_rail_proposals.agent_id AND e.kind = 'sponsor_changed'
+         AND datetime(e.created_at) > datetime(ai_rail_proposals.created_at))`,
   ).bind(edited ? 'edited' : 'accepted', marker, row.uid);
 
   const uids = kept.items.map(() => newUid());
@@ -373,7 +376,12 @@ export async function acceptPlan(env: Env, s: Scope, goal: GoalRow, proposalUid:
   ).bind(decision, row.uid, marker));
   try {
     const results = await env.DB.batch(statements);
-    if (!results[0].meta?.changes) return { ok: false, status: 409, code: 'plan_decided', message: 'This plan was already accepted or discarded.' };
+    if (!results[0].meta?.changes) {
+      // D10630 part 2: a plan an agent drafted for a sponsor since replaced can be discarded, not accepted.
+      return await agentProposalStale(env, row.uid)
+        ? { ok: false, status: 409, code: 'approval_stale', message: STALE_WORDS }
+        : { ok: false, status: 409, code: 'plan_decided', message: 'This plan was already accepted or discarded.' };
+    }
   } catch {
     return { ok: false, status: 503, code: 'plan_not_saved', message: 'The plan’s tasks could not be saved, so none were. Try again.' };
   }
