@@ -14,7 +14,7 @@ import { issuanceOf } from '../services/email/deliveryContract';
 import { insertCanaryRows } from '../services/magicLinkInsertCanary';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { verifyTurnstile } from '../services/turnstile';
-import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, useTotpCode, totpStepOf, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
+import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, useTotpCode, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
 import { setUserFactor } from '../services/authSms';
 import { recordSecurityEvent, ipPrefix } from '../services/securityEvents';
 import smsRoutes from './auth_sms';
