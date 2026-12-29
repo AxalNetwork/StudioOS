@@ -31,6 +31,7 @@ import {
   reconcileRecord,
   recordDecision,
   recordStatement,
+  partialWarningLines,
 } from '../../scripts/lib/migrationReconcile.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -258,4 +259,24 @@ test('schemaEffects reads only statements whose effect the schema shows', () => 
   assert.equal(reconcileFile({ name: 't.sql', checksum: 'c', sql: trigSql }, probes(db)).state, STATE.UNAPPLIED);
   db.exec(trigSql);
   assert.equal(reconcileFile({ name: 't.sql', checksum: 'c', sql: trigSql }, probes(db)).state, STATE.PRESENT);
+});
+
+test('owner answer C: a plain apply warns about a partial pending file and still applies', () => {
+  const { db, files } = interrupted();
+  const results = reconcilePending(files, appliedSet(db), probes(db));
+  const lines = partialWarningLines(results);
+  // Only PARTLY is partial: RAN is present, DATA unreadable, UNTOUCHED unapplied.
+  assert.equal(lines.filter((l) => /^  partial /.test(l)).length, 1);
+  assert.match(lines.join('\n'), new RegExp(`partial ${PARTLY}`));
+  assert.match(lines.join('\n'), /missing: column deals\.owner_id, column deals\.source/);
+  assert.match(lines[0], /does not stop the run/);
+  assert.doesNotMatch(lines.join('\n'), /--baseline/);
+  assert.deepEqual(partialWarningLines(results.filter((r) => r.state !== STATE.PARTIAL)), []);
+  // The CLI warns in apply mode only, before applying, and never fails on the check.
+  const warn = CLI.slice(CLI.indexOf('function warnPartialPending'), CLI.indexOf('function main'));
+  assert.match(warn, /try \{[\s\S]*partialWarningLines[\s\S]*\} catch/);
+  assert.doesNotMatch(warn, /fail\(|process\.exit|throw /);
+  const call = CLI.indexOf('else warnPartialPending(target, files, appliedSet);');
+  assert.ok(call > CLI.indexOf('if (MODE_BASELINE) printAudit(files);'));
+  assert.ok(call < CLI.indexOf('const result = applyPlan(actions, { exec, record });'));
 });
