@@ -330,6 +330,8 @@ export const STORAGE_AREAS = [
   ['grow_voice_notes', 'Distribution voice notes'],
   ['agent_compute', 'Agent results'],
   ['work_graph_media', 'Creative media'],
+  // #11246: the files an advisor attaches to a work product's versions.
+  ['advisor_deliverables', 'Practice deliverables'],
 ];
 
 /**

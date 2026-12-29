@@ -13,7 +13,8 @@
  *   1. every `.ts` file under cloudflare-worker/src whose SQL names `deals` (FROM/JOIN/INTO/UPDATE) has a row;
  *   2. every row names a file that exists and still matches (no stale rows);
  *   3. the class is one of guarded | structural | writer | service;
- *   4. a `guarded` file imports from `dealPreparation`.
+ *   4. a `guarded` file imports from `dealPreparation`, or from `dealDiscovery` (D5458 part 6: the same guard for
+ *      one caller), which counts only while `dealDiscovery` is itself a `guarded` row, so it still calls the guard.
  *
  *   node scripts/check-deal-preparation-readers.mjs
  */
@@ -24,6 +25,8 @@ const ROOT = resolve(new URL('.', import.meta.url).pathname, '..');
 const DOC = 'documentation/architecture/decisions/D5454.md';
 const SRC = 'cloudflare-worker/src';
 const CLASSES = new Set(['guarded', 'structural', 'writer', 'service']);
+const imports = (src, name) => new RegExp(`from '(?:\\.{1,2}/)+(?:services/)?${name}'`).test(src);
+const DISCOVERY = 'cloudflare-worker/src/services/dealDiscovery.ts';
 const DEALS_SQL = /\b(FROM|JOIN|INTO|UPDATE)\s+deals\b/;
 
 function walk(dir, out = []) {
@@ -63,7 +66,8 @@ export function check(root = ROOT) {
     if (!existsSync(p)) { problems.push(`${f}: listed in the inventory but does not exist`); continue; }
     const src = readFileSync(p, 'utf8');
     if (!DEALS_SQL.test(src)) problems.push(`${f}: listed in the inventory but no longer names deals in SQL`);
-    if (cls === 'guarded' && !/from '(?:\.{1,2}\/)+(services\/)?dealPreparation'/.test(src)) problems.push(`${f}: classed guarded but does not import dealPreparation`);
+    const throughDiscovery = f !== DISCOVERY && rows.get(DISCOVERY) === 'guarded' && imports(src, 'dealDiscovery');
+    if (cls === 'guarded' && !imports(src, 'dealPreparation') && !throughDiscovery) problems.push(`${f}: classed guarded but does not import dealPreparation or dealDiscovery`);
   }
   return problems;
 }

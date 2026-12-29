@@ -112,9 +112,9 @@ export async function themeWeight(env: Env, pid: number, rawTheme: unknown, now 
   if (companies.length) {
     const q = await env.DB.prepare(
       `SELECT customer, currency, SUM(amount_cents) AS cents FROM revenue_entries
-        WHERE project_id = ? AND revenue_type = 'recurring' AND received_on >= ? AND customer IN (${companies.map(() => '?').join(', ')})
+        WHERE project_id = ? AND revenue_type = 'recurring' AND received_on >= ? AND customer IN (SELECT value FROM json_each(?))
         GROUP BY customer, currency`,
-    ).bind(pid, since, ...companies).all<Row>();
+    ).bind(pid, since, jsonList(companies)).all<Row>();
     for (const r of q.results || []) {
       const list = paid.get(String(r.customer)) ?? [];
       list.push({ currency: String(r.currency || 'usd').toUpperCase(), cents: Number(r.cents) });
@@ -200,8 +200,8 @@ export async function markFeedbackToldMany(env: Env, pid: number, user: User, b:
   const via = oneOf(b.via, TOLD_VIA, 'via', true)!;
   const rows = ((await env.DB.prepare(
     `SELECT id, uid, body, from_name, from_email, roadmap_item_label, notify_on_ship, status, told_at FROM product_feedback
-      WHERE project_id = ? AND uid IN (${uids.map(() => '?').join(', ')})`,
-  ).bind(pid, ...uids).all<Row>()).results || []);
+      WHERE project_id = ? AND uid IN (SELECT value FROM json_each(?))`,
+  ).bind(pid, jsonList(uids)).all<Row>()).results || []);
   const found = new Map(rows.map((r) => [String(r.uid), r]));
   const at = new Date().toISOString();
   const told: Row[] = []; const refused: Row[] = [];

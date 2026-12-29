@@ -1,4 +1,5 @@
 import { raiseEvidenceTables } from './_raise_evidence_fixture.ts';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 /**
  * D840 part 2 (#2347): the Raise feeds' world, shared by
  * `mercury_raise_feeds_d840.test.ts` and D882's `mercury_grow_raise_mcp_d882.test.ts`.
@@ -63,6 +64,7 @@ export async function fixture() {
     'spinout_deck_overrides', 'pitch_decks', 'pitch_deck_share_tokens', 'deck_share_views', 'dd_cases', 'dd_requests', 'raise_rounds', 'esign_envelopes']) {
     db.exec(tableFromBaseline(BASELINE, t));
   }
+  addCommitmentColumns(db); // D6076
   db.exec(mig('129_captable_one_canonical_per_project.sql'));
   db.exec(mig('249_project_metrics.sql'));
   db.exec(mig('410_safe_issuances.sql'));

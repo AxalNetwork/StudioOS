@@ -25,6 +25,7 @@
  * (test/_d1_sqlite.mjs) over the real migration DDL.
  */
 import type { Env, User } from '../types';
+import { caseUidsOfBooking } from './reviewCases';
 
 /** The Lab tools an action item may link to → /spinout-lab/<key>. */
 export const LINKED_TOOLS = [
@@ -96,7 +97,12 @@ export async function listItems(env: Env, bookingId: number, user: User) {
             created_by_user_id, created_by_role, created_at, updated_at
        FROM partner_booking_action_items WHERE booking_id = ? ORDER BY id`,
   ).bind(bookingId).all<ItemRow>();
-  return { booking_id: bookingId, side: access.side, items: (res.results || []).map((r) => itemDto(r, user)) };
+  const items = (res.results || []).map((r) => itemDto(r, user));
+  if (access.side !== 'founder') return { booking_id: bookingId, side: access.side, items };
+  // #10633: the review case an item led to, for the founder who sent it. The partner is never told there is one.
+  // A lookup that fails leaves the key out: the items are still the founder's to read.
+  const cases = await caseUidsOfBooking(env, bookingId, Number(user.id)).catch(() => null);
+  return { booking_id: bookingId, side: access.side, items: cases ? items.map((i) => ({ ...i, review_case_uid: cases.get(Number(i.id)) ?? null })) : items };
 }
 
 function cleanTitle(v: unknown): string | null {

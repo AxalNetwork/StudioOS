@@ -31,7 +31,7 @@ function assertBandsNamed(rows) {
     const src = read(o.source.file);
     // D6888: a draft card that keeps nothing names its surface and its option on its root, beside each other.
     if (src.includes(`data-draft-${o.source.match}`)) {
-      assert.ok(src.includes(`data-draft-${o.source.match}\n      data-rail-option="${o.key}"`), `${o.page}: the card does not name ${o.key}`);
+      assert.ok(src.replace(/\s+/g, ' ').includes(`data-draft-${o.source.match} data-rail-option="${o.key}"`), `${o.page}: the card does not name ${o.key}`);
       continue;
     }
     const bands = src.split('<ZoneDraft').slice(1).map((rest) => rest.slice(0, rest.indexOf('>')));
@@ -63,8 +63,8 @@ test('Deals: the four boards draw exactly one rail, the routes\' shell\'s', () =
 
 test('Deals: every option of the section names itself on its band', () => {
   const rows = rowsOf('Deals');
-  // D1243 retired Pipeline's notes; D1260 retired Screening's memo.
-  assert.deepEqual(rows.map((o) => o.key), ['draft:ic-memo', 'draft:closing-cover-note']);
+  // D1243 retired Pipeline's notes; D1260 retired Screening's memo; D6866 part 4 added the closing workspace's three.
+  assert.deepEqual(rows.map((o) => o.key), ['draft:ic-memo', 'draft:closing-cover-note', 'closing:paper-summary', 'closing:owner-due', 'closing:condition-note']);
   assertBandsNamed(rows);
 });
 

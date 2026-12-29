@@ -105,7 +105,7 @@ export function memKv() {
 
 /** A fake Workflow binding: one instance per id, events and terminations recorded. */
 export function fakeWorkflows() {
-  const instances = new Map<string, { params: unknown; events: unknown[]; terminated: boolean }>();
+  const instances = new Map<string, { params: unknown; events: unknown[]; terminated: boolean; status?: string }>();
   return {
     instances,
     async create(o: { id: string; params: unknown }) {
@@ -120,7 +120,7 @@ export function fakeWorkflows() {
         id,
         async sendEvent(e: unknown) { i.events.push(e); },
         async terminate() { if (i.terminated) throw new Error('already'); i.terminated = true; },
-        async status() { return { status: i.terminated ? 'terminated' : 'waiting' }; },
+        async status() { return { status: i.terminated ? 'terminated' : i.status ?? 'waiting' }; },
       };
     },
   };
@@ -256,16 +256,20 @@ class Crash extends Error {}
 export function harness() {
   const saved = new Map<string, unknown>();
   const executed: string[] = [];
+  // #11203: after a crash this pass of `run()` is over, so a `catch` in the loop runs no further step; the replay starts at `load`.
+  let dead = false;
   const opts: { crashBeforeSave?: string; decision?: Decision | 'timeout'; beforeStep?: (name: string) => Promise<void> | void } = {};
   const step: StepLike = {
     async do<T>(name: string, _cfg: unknown, fn: () => Promise<T>): Promise<T> {
+      if (name === 'load') dead = false;
+      if (dead) throw new Crash('crash');
       if (saved.has(name)) return saved.get(name) as T;
       if (opts.beforeStep) await opts.beforeStep(name);
       for (let attempt = 1; ; attempt += 1) {
         executed.push(name);
         try {
           const v = await fn();
-          if (opts.crashBeforeSave === name) { opts.crashBeforeSave = undefined; throw new Crash('crash'); }
+          if (opts.crashBeforeSave === name) { opts.crashBeforeSave = undefined; dead = true; throw new Crash('crash'); }
           saved.set(name, v);
           return v;
         } catch (e) {

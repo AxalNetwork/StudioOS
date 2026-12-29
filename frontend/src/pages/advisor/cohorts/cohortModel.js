@@ -549,7 +549,8 @@ export function summaryFigures({ roster, rosterTruncated, rows, weeksReadable, g
     : null;
   return {
     founders: roster ? { value: roster.length, capped: Boolean(rosterTruncated) } : { value: null },
-    attention: rows && weeksReadable ? { value: rows.filter(needsAttention).length, capped: Boolean(rosterTruncated) } : { value: null },
+    // No founder means none needs attention, whatever the week record says.
+    attention: rows && (weeksReadable || rows.length === 0) ? { value: rows.filter(needsAttention).length, capped: Boolean(rosterTruncated) } : { value: null },
     questions: guidance?.counts && Number.isFinite(Number(guidance.counts.open))
       ? { value: Number(guidance.counts.open), capped: Boolean(guidance.truncated) }
       : { value: null },

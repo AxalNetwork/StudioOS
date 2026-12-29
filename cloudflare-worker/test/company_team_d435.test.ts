@@ -39,6 +39,7 @@ const MEMBER = 702;
 const OUTSIDER = 703;
 const CO_UID = 'co-uid-d435';
 const MIGRATION = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/326_company_team_roster_coverage_plan.sql'), 'utf8');
+const DEFERRALS = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/202612251951_10637_company_function_deferrals.sql'), 'utf8');
 
 function coerce(a: any[]): any[] {
   return a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));
@@ -89,6 +90,7 @@ function freshDb(opts: { capTable?: boolean } = {}) {
       email TEXT, security_type TEXT, shares REAL, ownership_pct REAL, source TEXT, updated_at TEXT);`);
   }
   db.exec(MIGRATION);
+  db.exec(DEFERRALS);
   const u = db.prepare('INSERT INTO users (id, role, name, email) VALUES (?, ?, ?, ?)');
   u.run(OWNER, 'founder', 'Owner Person', 'owner.d435@example.test');
   u.run(MEMBER, 'founder', 'Member Person', 'member.d435@example.test');
