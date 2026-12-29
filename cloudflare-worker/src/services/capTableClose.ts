@@ -23,6 +23,7 @@
  */
 import type { Env } from '../types';
 import { RecordError, currencyOf, proposeFromSource, signatureOf, type RecordActor } from './capTableRecord';
+import { commitmentColumns, commitmentMajor, type CommitmentColumns } from './prospectCommitment';
 
 export const CLOSE_REF = 'raise_prospect:';
 
@@ -31,8 +32,8 @@ const KIND_OF: Record<string, 'safe' | 'note' | 'priced'> = { safe: 'safe', note
 
 interface CloseRow { id: number; uid: string; name: string; state: string; closed_date: string | null; round_name: string | null }
 
-interface InvestorRow {
-  id: number; uid: string; name: string | null; firm: string | null; amount: number | null; instrument: string | null;
+interface InvestorRow extends CommitmentColumns {
+  id: number; uid: string; name: string | null; firm: string | null; instrument: string | null;
   commit_status: string | null; safe_uid: string | null; envelope_status: string | null;
 }
 
@@ -56,7 +57,7 @@ async function closeOrThrow(env: Env, projectId: number, closeUid: string): Prom
  */
 async function investorsOf(env: Env, projectId: number, closeId: number): Promise<InvestorRow[]> {
   return (await env.DB.prepare(
-    `SELECT p.id, p.uid, p.name, p.firm, p.amount, p.instrument, p.commit_status, s.uid AS safe_uid, e.status AS envelope_status
+    `SELECT p.id, p.uid, p.name, p.firm, ${commitmentColumns('p')}, p.instrument, p.commit_status, s.uid AS safe_uid, e.status AS envelope_status
        FROM raise_prospects p
        LEFT JOIN safe_issuances s ON s.id = (SELECT MAX(x.id) FROM safe_issuances x WHERE x.prospect_id = p.id AND x.project_id = p.project_id)
        LEFT JOIN esign_envelopes e ON e.id = s.envelope_id
@@ -125,7 +126,7 @@ export async function readClose(env: Env, projectId: number, closeUid: string) {
       prospect_uid: p.uid,
       holder_name: holderOf(p),
       instrument: p.instrument && KIND_OF[p.instrument] ? KIND_OF[p.instrument] : null,
-      amount_cents: amountMinor(p.amount, currency.code),
+      amount_cents: amountMinor(commitmentMajor(p, currency.code), currency.code),
       currency: currency.code,
       signature: { signed: sig.signed, via: sig.via, label: sig.signed ? 'Signed' : 'Not signed yet' },
       proposal: proposal ? { uid: proposal.uid, status: proposal.status } : null,
@@ -169,7 +170,7 @@ export async function proposeFromClose(env: Env, projectId: number, actor: Recor
     const why = skipOf(p);
     if (why) { skipped.push({ prospect_uid: p.uid, reason: why }); continue; }
     const kind = KIND_OF[p.instrument!];
-    const amount = amountMinor(p.amount, currency.code);
+    const amount = amountMinor(commitmentMajor(p, currency.code), currency.code);
     const signedSafe = kind === 'safe' && p.safe_uid != null && p.envelope_status === 'completed';
     const row: Record<string, unknown> = {
       kind, holder_name: holderOf(p), issued_on: close.closed_date, source: signedSafe ? 'signed' : 'document',

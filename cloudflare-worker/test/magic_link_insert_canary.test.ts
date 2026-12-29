@@ -74,9 +74,12 @@ test('concurrent and repeated ticks produce one canary request and its two exact
     slot, state: 'complete', startedAt: slot + 20_000, startMs: 0, startStatus: 202, tokenId: tokenIds[0].id, sendId: sendIds[0].id,
   });
   // #8755: the canary's own start is timed step by step, in order, as whole milliseconds and nothing else.
-  assert.deepEqual(Object.keys(phases), ['schema', 'rate_ip', 'rate_email', 'token_insert', 'name_read', 'send', 'retire']);
-  // The cold schema check, two KV rate limits, one token insert, one name read, the send log and queue, one retire.
-  assert.deepEqual(Object.values(phases), [8, 0, 0, 1, 1, 6, 1]);
+  assert.deepEqual(Object.keys(phases), ['rate_ip', 'schema', 'rate_email', 'token_insert', 'name_read', 'send', 'retire']);
+  // D8755: the cold schema check is one read, overlapping the first KV limit, and the name read runs beside the token
+  // insert, so each pair's ticks land on whichever is awaited; the send is recipient, suppression, ledger and log.
+  assert.equal(phases.rate_ip + phases.schema, 1);
+  assert.equal(phases.token_insert + phases.name_read, 2);
+  assert.deepEqual([phases.rate_email, phases.send, phases.retire], [0, 4, 1]);
   db.close();
 });
 

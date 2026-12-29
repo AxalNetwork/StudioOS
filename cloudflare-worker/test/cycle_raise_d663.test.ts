@@ -1,4 +1,5 @@
 import { raiseEvidenceTables } from './_raise_evidence_fixture.ts';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 /**
  * D663 (#1476) — `/api/cycles/raise` on real SQLite: the baseline's own
  * tables, migration 442 applied over them, the routes mounted on a bare Hono.
@@ -58,6 +59,8 @@ function fixture() {
   db.exec(MIG442);
   db.exec(sqlOf('202611091000_readiness_input_hash.sql')); // D5071
   db.exec(MIG463);
+  if (!cols('raise_rounds').has('currency')) db.exec("ALTER TABLE raise_rounds ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'"); // migration 607's
+  addCommitmentColumns(db); // D6076
   // D5069's revision on narrative_version_meta: D9263's version rows read it, as production's schema has it.
   db.exec(sqlOf('202611082100_narrative_version_revision.sql'));
   // D912: the check reads Solution, Business model and Team from migration 544's `narrative_sections`.

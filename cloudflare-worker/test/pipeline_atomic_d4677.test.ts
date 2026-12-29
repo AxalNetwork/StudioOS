@@ -309,6 +309,9 @@ async function sub(db: InstanceType<typeof DatabaseSync>, status: string, extra:
 
 test('starting a spin-out without a passed gate is 412; only an admin with a written reason may override, and it is recorded', async () => {
   const db = freshDb();
+  // Not on this venture, the partner is told it is not there; the rest is asked as its accepted co-founder (D889).
+  assert.equal((await call(db, 'POST', '/api/legalcap/spinout/execute', { deal_id: 42 }, asOperator)).status, 404);
+  db.prepare("INSERT INTO project_members (project_id, user_id, role, status) VALUES (42, ?, 'cofounder', 'accepted')").run(OPERATOR);
   assert.equal((await call(db, 'POST', '/api/legalcap/spinout/execute', { deal_id: 42, force: true }, asOperator)).status, 412, 'force is gone');
   assert.equal((await call(db, 'POST', '/api/legalcap/spinout/execute', { deal_id: 42, override: { kind: 'no_passed_gate', reason: 'short' } })).status, 412);
   assert.equal((await call(db, 'POST', '/api/legalcap/spinout/execute', { deal_id: 42, override: { kind: 'no_passed_gate', reason: 'Studio approved off-cycle on 2026-11-05' } }, asOperator)).status, 412, 'an operator cannot override');

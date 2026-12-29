@@ -1650,6 +1650,12 @@ billing.post('/stripe/webhook', async (c) => {
     // unfinished and the 503 below makes Stripe retry; a replay writes nothing new.
     const { recordStripeFinancialEvent } = await import('../services/financialEvents');
     await recordStripeFinancialEvent(c.env, event as Parameters<typeof recordStripeFinancialEvent>[1]);
+    // D9747 (#9747): queue the event for the branch that owns its customer. Off unless HQ switched it on; nothing is
+    // sent from here. A failed queue write throws like the ledger's, so Stripe retries.
+    if (c.env.BILLING_EVENT_FORWARDING === 'on') {
+      const { queueStripeForward } = await import('../services/billingForward');
+      await queueStripeForward(c.env, event as Parameters<typeof queueStripeForward>[1]);
+    }
     const completed = await c.env.DB.prepare(`UPDATE stripe_webhook_events
       SET handled_at = datetime('now'), processing_uid = NULL, processing_until = NULL
       WHERE event_id = ? AND processing_uid = ? AND handled_at IS NULL`)
@@ -2239,7 +2245,7 @@ async function handleStripeEvent(
         const orderRef = (meta.order_ref || '').trim();
         if (!orderRef) return;
         const { fulfilOrder } = await import('../services/orders');
-        await fulfilOrder(env, orderRef);
+        await fulfilOrder(env, orderRef, typeof obj.id === 'string' ? obj.id : null);
         return;
       }
       // Task #6 — embedded-terminal incorporation fee. The invoice's PI carries
@@ -2332,8 +2338,11 @@ async function handleStripeEvent(
     case 'charge.refunded': {
       const { onChargeRefunded } = await import('../services/influencerCommission');
       await onChargeRefunded(env, obj);
+      // D10440: a cart order's licences, before the token pack such an order may also hold.
+      const { recordOrderRefund } = await import('../services/orders');
+      const order = await recordOrderRefund(env, obj);
       const { reverseRefund } = await import('../services/aiCreditReversals');
-      if (await reverseRefund(env, obj)) return;
+      if (await reverseRefund(env, obj) || order) return;
       const { recordPlanRefund } = await import('../services/billingAlerts');
       await recordPlanRefund(env, obj);
       return;
@@ -2341,8 +2350,10 @@ async function handleStripeEvent(
     case 'charge.dispute.created': {
       const { onDispute } = await import('../services/influencerCommission');
       await onDispute(env, event.type, obj);
+      const { recordOrderDispute } = await import('../services/orders');
+      const order = await recordOrderDispute(env, obj);
       const { reverseDispute } = await import('../services/aiCreditReversals');
-      if (await reverseDispute(env, obj)) return;
+      if (await reverseDispute(env, obj) || order) return;
       const { recordPlanDispute } = await import('../services/billingAlerts');
       await recordPlanDispute(env, obj);
       return;
@@ -2350,8 +2361,10 @@ async function handleStripeEvent(
     case 'charge.dispute.closed': {
       const { onDispute } = await import('../services/influencerCommission');
       await onDispute(env, event.type, obj);
+      const { recordOrderDispute } = await import('../services/orders');
+      const order = await recordOrderDispute(env, obj);
       const { closeDispute } = await import('../services/aiCreditReversals');
-      if (await closeDispute(env, obj)) return;
+      if (await closeDispute(env, obj) || order) return;
       const { closePlanDispute } = await import('../services/billingAlerts');
       await closePlanDispute(env, obj);
       return;

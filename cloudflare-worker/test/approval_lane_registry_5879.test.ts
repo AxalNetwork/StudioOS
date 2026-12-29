@@ -109,6 +109,7 @@ test('D6698 registers the read-and-assign Formation lane on HQ only', () => {
   const lane = laneFacts('formation_cases');
   assert.equal(lane.label, 'Formation cases waiting on HQ');
   assert.equal(lane.scope, 'hq');
-  assert.equal(lane.decidedOn, null);
+  // D6701: HQ's formation console is where its actions are taken; Decided still does not record them.
+  assert.equal(lane.decidedOn, 'Programs › Formation');
   assert.equal(lane.decisions.recorded, false);
 });

@@ -432,3 +432,8 @@ aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-f
 # commit uses a low-entropy key, so no later commit carries it. Scoped to the
 # one finding, as D334's entry is.
 b5626d8d43c7106dcac03846c1f4b8bddaec4fd3:cloudflare-worker/test/queue_delivery_rows_10225.test.ts:generic-api-key:34
+
+# #6076: not a secret. The synthetic JWT signing seed of the raise commitment test's first commit, which signs only
+# that test's own tokens over an in-memory database. The file now builds it from words, so no later commit carries it.
+# Scoped to the one finding, as D334's entry is.
+5abdb35595ec210af28b48e92a8ac761b6f31173:cloudflare-worker/test/raise_commitment_6076.test.ts:generic-api-key:25

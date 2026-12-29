@@ -309,7 +309,7 @@ test('a failed read is Unavailable with Try again, in the header and the Overvie
     const before = w.calls.filter(([, p]) => p.endsWith('/contract')).length;
     const invoicesBefore = w.calls.filter(([, p]) => p.endsWith('/fee-invoices')).length;
     fail.contract = false;
-    const retry = v.nodes().find((n) => v.props(n)['aria-label'] === 'Try reading agreement again');
+    const retry = v.nodes().find((n) => v.props(n)['aria-label'] === 'Try again: read agreement');
     await v.click(retry);
     assert.equal(w.calls.filter(([, p]) => p.endsWith('/contract')).length, before + 1);
     assert.equal(w.calls.filter(([, p]) => p.endsWith('/fee-invoices')).length, invoicesBefore, 'only the failed store is re-read');

@@ -5,6 +5,7 @@ import AdminBoardFrame from './admin/AdminBoardFrame';
 import { DdListTabBody, DdListTabs } from './duediligence/DdTabs';
 import DdCasesTab from './duediligence/DdCasesTab';
 import DdTemplates from './duediligence/DdTemplates';
+import { DD_RAIL } from './duediligence/ddEadwynModel.js';
 import { PAGE_LINE, TITLE, viewOf } from './duediligence/ddModel';
 
 // D1244 (#2385): the title and line are the canvas's (DDL1); no shield icon.
@@ -40,7 +41,7 @@ export function DdListPage({ me: given }) {
 // DDL17: a founder never reaches this page; App.jsx sends them to their requests.
 export default function AdminDueDiligencePage() {
   return (
-    <AdminBoardFrame workspace="Due diligence" note="Eadwyn reads the cases listed here. A verdict is recorded only when you record it." data-testid="admin-board-due-diligence">
+    <AdminBoardFrame members proposals={DD_RAIL} workspace="Due diligence" note="Eadwyn reads the cases listed here. A verdict is recorded only when you record it." data-testid="admin-board-due-diligence">
       <DdListPage />
     </AdminBoardFrame>
   );
