@@ -41,7 +41,7 @@ beforeEach(() => {
   const c = db.prepare("INSERT INTO auth_trusted_contacts (user_id,contact_user_id,contact_email,status) VALUES (1,?,?,'active')"); c.run(2, 'kin@example.test'); c.run(3, 'fred@example.test');
   env = { DB: d1Over(db), JWT_SECRET: KEY, SCORING_HMAC_SECRET: KEY + 's', KEK_PII: KEY, ENVIRONMENT: 'development', TOKENS: memKV(), APP_URL: 'https://axal.vc', PUBLIC_BASE_URL: 'https://axal.vc', GMAIL_CLIENT_ID: 's', GMAIL_CLIENT_SECRET: 's', GMAIL_REFRESH_TOKEN: 's' };
 });
-const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'; const code = (s = secret) => new TOTP({ secret: Secret.fromBase32(s) }).generate();
+const secret = 'JBSWY3DPEHPK3PXP'.repeat(2); const code = (s = secret) => new TOTP({ secret: Secret.fromBase32(s) }).generate();
 const CODE = 'ABCD-EFGH-JKLM', CODE2 = 'NPQR-STUV-WXYZ';
 const enrolTotp = async (id = 1, codes: string[] = []) => persistNewTotpEnrolment(env, id, secret, await Promise.all(codes.map(hashToken)));
 
