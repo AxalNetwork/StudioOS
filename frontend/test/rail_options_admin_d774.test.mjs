@@ -181,7 +181,12 @@ test('a plain admin and a Super Admin each get the rail of their tier on a conso
 test('the frame is a RailFrame whose rail takes the viewer\'s tier, and none outside it', () => {
   const code = codeOnly(read(FRAME));
   const mounts = railMounts(FRAME);
-  assert.equal(mounts.length, 2, 'one rail for each admin tier');
+  // D6885 (#6885): and one for each profile a `members` board admits besides an Admin (Due diligence's cases).
+  assert.equal(mounts.length, 5, 'one rail for each admin tier, and one for each member profile');
+  for (const r of ['partner', 'investor', 'advisor']) {
+    assert.ok(mounts.some((m) => m.includes(` role="${r}"`)), `no rail for ${r}`);
+    assert.ok(code.includes(`else if (members && view === '${r}')`), `${r} gets a rail on a board that did not ask for one`);
+  }
   assert.ok(mounts.some((m) => /\srole="super_admin"/.test(m)) && mounts.some((m) => /\srole="admin"/.test(m)), 'the two rails are not HQ\'s and an admin\'s');
   for (const m of mounts) assert.match(m, /\sworkspace=\{workspace\}/, 'a rail not named for its board');
   assert.match(code, /if \(isSuperAdminUser\(user\)\)/, 'a Super Admin does not get HQ\'s rail');

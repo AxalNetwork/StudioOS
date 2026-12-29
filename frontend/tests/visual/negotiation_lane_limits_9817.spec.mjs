@@ -84,6 +84,18 @@ for (const width of [1440, 390]) {
       else await expect(page.locator('html')).not.toHaveClass(/dark/);
       const layout = page.getByTestId(width === 390 ? 'negotiation-stage-list' : 'negotiation-lanes');
       await expect(layout.getByText('2 of 1 · 1 over', { exact: true })).toBeVisible();
+      if (width === 390) {
+        // PP-14: the stage selector carries the ratio and the marker, and stays inside the phone.
+        const stages = layout.getByRole('radiogroup', { name: 'Stage' });
+        await expect(stages.getByRole('radio', { name: 'Terms, 2 of 1, 1 over', exact: true })).toHaveText('Terms 2/1 ▲');
+        await expect(stages.getByRole('radio', { name: 'Legal, 1 of 1, full', exact: true })).toHaveText('Legal 1/1 ■');
+        const fits = await stages.evaluate((group) => {
+          const inside = (el, box) => el.getBoundingClientRect().left >= box.left && el.getBoundingClientRect().right <= box.right;
+          return [...group.children].map((stage) => stage.offsetHeight >= 44 && inside(stage, group.getBoundingClientRect())
+            && [...stage.children].every((words) => inside(words, stage.getBoundingClientRect())));
+        });
+        expect(fits).toEqual([true, true, true, true]);
+      }
       await capture(page, `board-${width}-${theme}`);
       const basis = layout.getByRole('button', { name: 'How Terms is counted' });
       await basis.press('Enter');
@@ -102,6 +114,8 @@ for (const width of [1440, 390]) {
       await expect(sheet).toBeVisible();
       await expect(sheet.getByRole('heading', { name: 'Lane limits · for the whole firm' })).toBeVisible();
       await capture(page, `sheet-${width}-${theme}`);
+      // PP-13: Legal's limit predates #9819, so who set it is Not recorded, never a guessed setter.
+      await expect(sheet.getByTestId('lane-limit-attribution-legal')).toHaveText('Not recorded · who set it');
       const form = sheet.getByRole('form', { name: 'Change limit for Terms' });
       const input = form.getByRole('textbox', { name: 'Limit for Terms', exact: true });
       if (width === 390) await form.getByRole('button', { name: 'Decrease limit for Terms' }).click();
@@ -112,6 +126,8 @@ for (const width of [1440, 390]) {
       await expect(form.getByText(/Set by Avery Birch/)).toBeVisible();
       await form.getByRole('button', { name: 'Clear', exact: true }).click();
       await expect(input).toHaveValue('');
+      // #9819: a cleared limit keeps who cleared it, and says Cleared, not Set.
+      await expect(form.getByTestId('lane-limit-attribution-terms')).toContainText('Cleared by Avery Birch · Cleared on');
       expect(writes).toEqual([[1, { stage: 'legal' }], ['terms', 0], ['terms', null]]);
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();

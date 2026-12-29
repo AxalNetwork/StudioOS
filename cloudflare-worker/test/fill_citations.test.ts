@@ -55,6 +55,14 @@ const LONG = 'The addressable European mid-market was 41,200 firms at the end of
  * the founder's own library already answers — so the fake keeps the arguments
  * rather than only the answers.
  */
+/** D10619: a citation is checked against the document's own row, so document 41 exists and is USER's. */
+function libraryDb() {
+  const { DB, db } = aiBudgetFixture();
+  db.exec(`CREATE TABLE IF NOT EXISTS research_documents (id INTEGER PRIMARY KEY, owner_user_id INTEGER NOT NULL, index_state TEXT NOT NULL, indexed_at TEXT);
+    INSERT INTO research_documents VALUES (41, ${USER}, 'indexed', '2026-11-01 10:00:00')`);
+  return DB;
+}
+
 function fakeEnv(opts: {
   matches?: any[];
   aiOutput?: string | null;
@@ -79,7 +87,7 @@ function fakeEnv(opts: {
         return { matches: opts.matches ?? [] };
       },
     },
-    DB: aiBudgetFixture().DB,
+    DB: libraryDb(),
   };
   return { env, calls };
 }

@@ -160,14 +160,20 @@ export function pendingSuggestions(read) {
  * Null otherwise, and the ending stays Customer research's (D694).
  */
 export function finishLine(st) {
+  // D9280: a chat recording ends in its chat, whose card holds the summary and the findings.
+  if (st?.phase === 'ready' && st.session?.kind === 'conversation') return { text: 'Ready · back to the chat', href: CHAT_PATH };
   if (st?.phase !== 'ready' || !st.finish?.drafted || st.session?.id == null) return null;
   const n = st.finish.suggestions;
   const count = Number.isInteger(n) ? ` · ${n} ${n === 1 ? 'suggestion' : 'suggestions'} to review` : '';
   return { text: `Summary drafted${count}`, href: `/validate/session/${encodeURIComponent(st.session.id)}` };
 }
 
-/** Return to Customer research, keeping the recording's venture when known (D694). */
+/** The Eadwyn chat a conversation (D9279) was recorded from: Studio's, which shows the open project's cards. */
+export const CHAT_PATH = '/studio';
+
+/** Return to Customer research, keeping the recording's venture when known (D694); a chat recording returns to its chat (D9280). */
 export function reviewPath(session) {
+  if (session?.kind === 'conversation') return CHAT_PATH;
   const projectId = session?.project_id;
   return Number.isSafeInteger(projectId) && projectId > 0
     ? `/validate/customer-research?project_id=${projectId}`

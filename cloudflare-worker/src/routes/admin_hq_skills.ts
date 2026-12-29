@@ -493,6 +493,8 @@ adminHqSkills.get('/:uid', async (c) => {
       status: lifecycleStatus(s.status, open, e.evidence_hash), version: s.current_version || null, draft_hash: e.definition_hash,
       radar: { axes: axesOf(d.tags, tax.category) },
       agents: await pinnedAgents(c.env, s.id), author: await personOf(c.env, s.created_by), updated_by: await personOf(c.env, s.updated_by),
+      // D4537 part 5: when `updated_by` made that change (UTC); every write that names the person sets the time with it.
+      updated_at: s.updated_at,
     },
     review: { open: await reviewDto(c.env, open, e), approved: freshness.review.approved, history: await Promise.all(history.map((r) => reviewDto(c.env, r, e))) },
     cases: cases.map((k) => ({ uid: k.uid, name: k.name, input: parse(k.input_json, {}), expect: parse(k.expect_json, {}) })),

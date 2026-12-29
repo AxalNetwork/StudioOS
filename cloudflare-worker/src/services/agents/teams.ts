@@ -29,6 +29,8 @@ export type AgentRow = {
   persona_key?: string | null;
   sponsor_user_id: number; monthly_cap_microusd: number; status: 'active' | 'paused' | 'removed'; paused_reason: string | null;
   created_at: string; updated_at: string; removed_at: string | null;
+  /** D8913: the registry manifest version a deployed copy is held to; null or absent for any other agent. */
+  registry_name?: string | null; registry_version?: string | null;
 };
 export type Spend = { available: false } | { available: true; value_microusd: number };
 
@@ -87,6 +89,16 @@ export async function canManage(env: Env, s: Scope, user: User, opts: { agentRos
   if (s.kind === 'company') return (await companyWriteDenial(env, { id: s.id }, user, !!user.support_session)) == null;
   if (opts.agentRoster) return canManageProject(env, user, s, !!user.support_session);
   return isProjectManager(user, s);
+}
+
+/**
+ * D10503 (#10503): the one rule for whether `user` may stand behind an agent of scope `s`, at every step of a run:
+ * choosing a sponsor (`sponsor.ts`), admission (`agentRun.ts`), the engine's preflight (`agents/loop.ts`) and compute
+ * authorization (`computeBridge.ts`). It is the manage right, never the read right, and never a support session's.
+ * Pass the active `users` row; null is a refusal.
+ */
+export async function maySponsor(env: Env, s: Scope, user: User | null): Promise<boolean> {
+  return !!user && !user.support_session && canManage(env, s, user);
 }
 
 /**

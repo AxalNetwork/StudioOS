@@ -24,7 +24,7 @@ import { useActiveCompany } from '../../contexts/ActiveCompanyContext.js';
 import { notesHref, tabHref } from '../dealPageModel';
 import { CARD, EYE, SUB, H3 } from './DealFrame';
 import {
-  caseView, scoreSummary, termsAtGlance, whatsNewList, whatsNewOf,
+  AFTER_NDA_WHY, caseView, missingWord, scoreSummary, termsAtGlance, whatsNewList, whatsNewOf,
 } from './dealFrameModel';
 import { DealDeckCard } from './DealDeck';
 import { DealStrip, useScopeStrips } from '../../components/scoring/scorecard/Scorecard';
@@ -253,7 +253,7 @@ function InvestmentCase({ deal, className = '' }) {
           <span className={EYE}>Why this deal</span>
           {deal.description
             ? <p className="m-0 text-axal-ink dark:text-gray-100" data-testid="deal-case-summary">{deal.description}</p>
-            : <p className={`m-0 ${SUB}`} data-testid="deal-case-summary">No summary is recorded on this deal.</p>}
+            : <p className={`m-0 ${SUB}`} data-testid="deal-case-summary">{deal.nda_required ? AFTER_NDA_WHY : 'No summary is recorded on this deal.'}</p>}
           {why}
         </div>
         <div className="flex min-w-0 flex-col gap-2 text-[12.5px] leading-[1.55]" data-testid="deal-case-open">
@@ -280,11 +280,11 @@ export default function DealOverview({ deal, investor, position = null }) {
       <div className="grid gap-3.5 lg:grid-cols-3">
         <section className={`${CARD} flex flex-col gap-1 px-4 py-4 lg:col-span-2`} data-testid="deal-details">
           <h3 className={H3}>About this deal</h3>
-          <Row label="SPV jurisdiction" value={deal.spv_jurisdiction || 'Not recorded'} missing={!deal.spv_jurisdiction} />
-          <Row label="Lead partner" value={deal.lead_partner_name || 'Not recorded'} missing={!deal.lead_partner_name} />
+          <Row label="SPV jurisdiction" value={deal.spv_jurisdiction || missingWord(deal)} missing={!deal.spv_jurisdiction} />
+          <Row label="Lead partner" value={deal.lead_partner_name || missingWord(deal)} missing={!deal.lead_partner_name} />
           <Row label="Days in stage" value={deal.days_in_stage == null ? 'Not recorded' : `${deal.days_in_stage} days`} missing={deal.days_in_stage == null} />
           <Row label="Website" missing={!deal.website}
-            value={deal.website ? <a href={deal.website} target="_blank" rel="noreferrer" className="text-axal-violet-deep hover:underline dark:text-violet-300">{deal.website}</a> : 'Not recorded'} />
+            value={deal.website ? <a href={deal.website} target="_blank" rel="noreferrer" className="text-axal-violet-deep hover:underline dark:text-violet-300">{deal.website}</a> : missingWord(deal)} />
         </section>
         <div className="flex min-w-0 flex-col gap-3.5">
           <section className={`${CARD} flex flex-col gap-1 px-4 py-4`} data-testid="deal-terms">

@@ -1,4 +1,5 @@
 /** `/api/partners`: the partner directory, referral codes and matchmaking recommendations. */
+import { jsonList } from '../util/boundParams';
 import { readJsonObject } from '../util/jsonBody';
 import { Hono } from 'hono';
 import type { Env } from '../types';
@@ -227,10 +228,9 @@ partners.post('/match', async (c) => {
   const userIds = partnerWithUser.map((p: any) => Number(p.user_id));
   const partnerValuesMap = new Map<number, Record<number, number>>(); // user_id → dim→score
   if (userIds.length > 0) {
-    const ph = userIds.map(() => '?').join(',');
     const valuesRows = await sql.unsafe(
-      `SELECT user_id, dimension_id, score, confidence FROM user_values WHERE user_id IN (${ph})`,
-      userIds,
+      `SELECT user_id, dimension_id, score, confidence FROM user_values WHERE user_id IN (SELECT value FROM json_each(?))`,
+      [jsonList(userIds)],
     );
     for (const r of valuesRows) {
       const uid = Number(r.user_id);
@@ -245,10 +245,9 @@ partners.post('/match', async (c) => {
   // Load partner endorsement counts for track_record.
   const endorsementMap = new Map<number, number>(); // user_id → count
   if (userIds.length > 0) {
-    const ph = userIds.map(() => '?').join(',');
     const endRows = await sql.unsafe(
-      `SELECT endorsee_id, COUNT(*) AS n FROM skill_endorsements WHERE endorsee_id IN (${ph}) GROUP BY endorsee_id`,
-      userIds,
+      `SELECT endorsee_id, COUNT(*) AS n FROM skill_endorsements WHERE endorsee_id IN (SELECT value FROM json_each(?)) GROUP BY endorsee_id`,
+      [jsonList(userIds)],
     );
     for (const r of endRows) {
       endorsementMap.set(Number(r.endorsee_id), Number(r.n));
@@ -270,10 +269,9 @@ partners.post('/match', async (c) => {
   for (const p of partnerWithUserIds) userIdToPartnerId.set(Number(p.user_id), Number(p.id));
   const capacityMap = new Map<number, number>(); // partner_id → capacity 0-100
   if (partnerUserIds.length > 0) {
-    const ph = partnerUserIds.map(() => '?').join(',');
     const capRows = await sql.unsafe(
-      `SELECT user_id, capacity_per_month FROM partner_profiles WHERE user_id IN (${ph})`,
-      partnerUserIds,
+      `SELECT user_id, capacity_per_month FROM partner_profiles WHERE user_id IN (SELECT value FROM json_each(?))`,
+      [jsonList(partnerUserIds)],
     );
     for (const r of capRows) {
       const uid = Number(r.user_id);

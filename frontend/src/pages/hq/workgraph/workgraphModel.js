@@ -39,12 +39,15 @@ export const RISK_CLASSES = [
 ];
 export const riskClassOf = (key) => RISK_CLASSES.find((r) => r.key === key) || null;
 
-/** Values no store holds yet: each reads Not recorded with this reason. */
+/**
+ * Values no store holds yet: each reads Not recorded with this reason. `reviewDelay` is for a scan taken before
+ * D5580 part 9 measured it.
+ */
 export const NOT_RECORDED = {
   override: 'no override store yet',
   lifespan: 'claims record only a TTL',
   integrationOwner: 'integration owners not assigned yet',
-  reviewDelay: 'review delay is not measured yet',
+  reviewDelay: 'this scan did not measure review delay',
 };
 
 const SOURCE = { ref: 'Claim ref', 'claim-ref': 'Claim ref', status: 'STATUS comment', label: 'Slot label' };
@@ -187,6 +190,39 @@ export function queueWords(q) {
 export function baseWords(b) {
   if (b?.status !== 'measured') return { tone: 'unknown', text: 'Unknown', why: b?.reason || null };
   return { tone: 'neutral', text: `${b.behindBy} behind`, why: b.ageHours == null ? 'base age not recorded' : `base age ${b.ageHours} h` };
+}
+
+/** Minutes as "42 min", "5 h 10 min" or "3 d 2 h"; null when there is no measured number. */
+export function spanWords(minutes) {
+  if (!Number.isFinite(minutes) || minutes < 0) return null;
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${Math.floor(h / 24)} d`;
+}
+/** Review delay (D5580 part 9), or null when the scan holds none: the page then reads Not recorded. */
+export function reviewWords(r) {
+  const from = scanStamp(r?.since);
+  if (r?.status === 'reviewed' && spanWords(r.delayMinutes)) return { tone: 'neutral', text: `First review after ${spanWords(r.delayMinutes)}`, why: from && `asked for ${from}` };
+  if (r?.status === 'waiting' && spanWords(r.waitingMinutes)) return { tone: 'neutral', text: `Waiting ${spanWords(r.waitingMinutes)}`, why: from && `no review yet; asked for ${from}` };
+  if (r?.status === 'not waiting') return { tone: 'neutral', text: 'Not waiting', why: r.reason || null };
+  if (r?.status) return { tone: 'unknown', text: 'Not measured', why: r.reason || null };
+  return null;
+}
+
+/** The #5618 lease (D5580 part 9), or null when Merge Control was not asked: the page then reads Not recorded. */
+export function leaseWords(l) {
+  const at = [Number.isFinite(l?.fence) && `fence ${l.fence}`, scanStamp(l?.expiresAt) && `${l.status === 'expired' ? 'expired' : 'expires'} ${scanStamp(l.expiresAt)}`].filter(Boolean).join(' · ');
+  const why = [l?.reason, at].filter(Boolean).join(' · ') || null;
+  switch (l?.status) {
+    case 'held': return { tone: 'neutral', text: 'Held', why };
+    case 'fenced': return { tone: 'pending', text: 'Fenced', why };
+    case 'expired': return { tone: 'pending', text: 'Expired', why };
+    case 'none': return { tone: 'neutral', text: 'None held', why };
+    case 'unreadable': return { tone: 'unknown', text: 'Unreadable', why };
+    default: return null;
+  }
 }
 
 /** The claim a PR belongs to, if any intent lists it. */

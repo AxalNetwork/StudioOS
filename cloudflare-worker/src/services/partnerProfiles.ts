@@ -43,6 +43,7 @@
  * the chosen references, as a CSV of what the page draws, never the tax ID.
  * It refuses a set larger than EXPORT_MAX rather than cut it short.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { likeNeedleLower } from '../util/likeSearch';
 
@@ -411,7 +412,7 @@ export async function exportPartnerProfiles(env: Env, query: ListQuery & { refs?
   if (refs.some((x) => !PROFILE_REF.test(x))) return { error: 'bad_ref', message: 'A chosen profile is not a reference this list knows.' };
   const where = [...filters.where];
   const binds = [...filters.binds];
-  if (refs.length) { where.push('ref IN (' + refs.map(() => '?').join(', ') + ')'); binds.push(...refs); }
+  if (refs.length) { where.push('ref IN (SELECT value FROM json_each(?))'); binds.push(jsonList(refs)); }
   const whereSql = where.length ? ' WHERE ' + where.join(' AND ') : '';
   const countSql = 'SELECT COUNT(*) AS n FROM ' + ROWS_SUBQUERY + whereSql;
   const total = Number((await env.DB.prepare(countSql).bind(...binds).first<any>())?.n ?? 0);

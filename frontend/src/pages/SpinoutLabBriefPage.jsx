@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { spinoutLab } from '../lib/api';
 import { reportError } from '../lib/log';
 import { Unrecorded, Unreadable } from '../ui';
-import { dateInZone } from '../lib/zoneTime';
+import { cohortDateLabel } from '../lib/spinoutLab';
 import { ProgramPanel, ProgramPresentation } from './programs/kit';
 import { programFor } from './programs/registry';
 import CONTENT, { APPLY_HREF, SIGN_IN_HREF } from './programs/content/spinout-lab.js';
@@ -40,6 +40,9 @@ function timeInZone(iso, zone) {
   }
 }
 
+/** A cohort date as every public Lab page prints it ("March 1, 2031"), in the zone the read named, or null. */
+const dateLabel = (iso, zone) => cohortDateLabel(Date.parse(iso), undefined, zone);
+
 /** "America/New_York" → "New York". */
 const zoneCity = (zone) => (zone ? zone.split('/').pop().replace(/_/g, ' ') : null);
 
@@ -59,8 +62,8 @@ export function labPanelState(read) {
   return {
     state: 'open',
     name: c.name || null,
-    starts: dateInZone(c.start_date, zone),
-    applyBy: dateInZone(c.close_at, zone),
+    starts: dateLabel(c.start_date, zone),
+    applyBy: dateLabel(c.close_at, zone),
     closesAt: timeInZone(c.close_at, zone),
     city: zoneCity(zone),
     places,

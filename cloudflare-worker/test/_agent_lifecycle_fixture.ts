@@ -120,17 +120,21 @@ export const modelCalls = (w: LifeWorld) => w.ai.models.filter((m) => m !== GUAR
 export function lifecycleStep(w: World, uid: string) {
   const saved = new Map<string, unknown>();
   const executed: string[] = [];
+  // #11203: after a crash this pass of `run()` is over, so a `catch` in the loop runs no further step; the replay starts at `load`.
+  let dead = false;
   const opts: { crashBeforeSave?: string; expired?: boolean; beforeStep?: (name: string) => Promise<void> | void } = {};
   class Crash extends Error {}
   const step: StepLike = {
     async do<T>(name: string, _cfg: unknown, fn: () => Promise<T>): Promise<T> {
+      if (name === 'load') dead = false;
+      if (dead) throw new Crash('crash');
       if (saved.has(name)) return saved.get(name) as T;
       if (opts.beforeStep) await opts.beforeStep(name);
       for (let attempt = 1; ; attempt += 1) {
         executed.push(name);
         try {
           const v = await fn();
-          if (opts.crashBeforeSave === name) { opts.crashBeforeSave = undefined; throw new Crash('crash'); }
+          if (opts.crashBeforeSave === name) { opts.crashBeforeSave = undefined; dead = true; throw new Crash('crash'); }
           saved.set(name, v);
           return v;
         } catch (e) {

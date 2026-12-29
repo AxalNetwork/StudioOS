@@ -34,6 +34,7 @@ const RAISE_EMPTY = 'No credit in your Mercury account fits this commitment yet.
 /** Why the Worker lists a raise target as not matchable (`unmatchable`). */
 export const UNMATCHABLE_TEXT = Object.freeze({
   amount_missing: 'No amount is recorded for this commitment, so no bank line can settle it. Record its amount first.',
+  amount_other_currency: 'Its amount is in another currency, and Mercury posts US dollars, so no bank line can settle it.',
   amount_not_whole_cents: 'Its amount is not a whole number of cents, so no bank line can settle it. Correct its amount first.',
 });
 export const unmatchableText = (code) => (Object.hasOwn(UNMATCHABLE_TEXT, code) ? UNMATCHABLE_TEXT[code] : 'This commitment cannot be matched to a bank line.');
