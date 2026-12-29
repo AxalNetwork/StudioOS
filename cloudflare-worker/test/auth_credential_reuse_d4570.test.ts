@@ -1,7 +1,6 @@
 /** One-time credentials work once, and what ended stays ended. The real Worker on the canonical schema; synthetic data. */
 import assert from 'node:assert/strict';
 import test, { after, beforeEach } from 'node:test';
-import { TOTP, Secret } from 'otpauth';
 import worker from '../src/index.ts';
 import { createJWT, hashToken, bumpJwtMinIat } from '../src/auth.ts';
 import { persistNewTotpEnrolment } from '../src/services/authTotp.ts';
@@ -32,7 +31,6 @@ async function call(method: string, path: string, body?: any, headers: any = {})
 const all = (s: string, ...a: any[]) => db.prepare(s).all(...a) as any[];
 const auth = (t: string) => ({ authorization: `Bearer ${t}` });
 async function sess(id: number, factor: string, level: string | null = null) { const u = all('SELECT * FROM users WHERE id=?', id)[0]; const jti = `j-${id}-${factor}-${Math.random()}`; db.prepare('INSERT INTO user_sessions (user_id,jti,factor,assurance_level) VALUES (?,?,?,?)').run(id, jti, factor, level); return createJWT(env, id, u.email, u.role, undefined, jti); }
-const me = async (t: string) => (await call('GET', 'auth/me', undefined, auth(t))).status;
 beforeEach(() => {
   db?.close(); mail = []; mailUp = true; db = migratedDatabase();
   const u = db.prepare('INSERT INTO users (id,uid,name,email,role,is_active,email_verified) VALUES (?,?,?,?,?,?,?)');
@@ -41,7 +39,7 @@ beforeEach(() => {
   const c = db.prepare("INSERT INTO auth_trusted_contacts (user_id,contact_user_id,contact_email,status) VALUES (1,?,?,'active')"); c.run(2, 'kin@example.test'); c.run(3, 'fred@example.test');
   env = { DB: d1Over(db), JWT_SECRET: KEY, SCORING_HMAC_SECRET: KEY + 's', KEK_PII: KEY, ENVIRONMENT: 'development', TOKENS: memKV(), APP_URL: 'https://axal.vc', PUBLIC_BASE_URL: 'https://axal.vc', GMAIL_CLIENT_ID: 's', GMAIL_CLIENT_SECRET: 's', GMAIL_REFRESH_TOKEN: 's' };
 });
-const secret = 'JBSWY3DPEHPK3PXP'.repeat(2); const code = (s = secret) => new TOTP({ secret: Secret.fromBase32(s) }).generate();
+const secret = 'JBSWY3DPEHPK3PXP'.repeat(2);
 const CODE = 'ABCD-EFGH-JKLM', CODE2 = 'NPQR-STUV-WXYZ';
 const enrolTotp = async (id = 1, codes: string[] = []) => persistNewTotpEnrolment(env, id, secret, await Promise.all(codes.map(hashToken)));
 
