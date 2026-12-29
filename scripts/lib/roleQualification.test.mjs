@@ -7,8 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  assertIsolatedTarget, buildIds, isPublishable, matrixMarkdown, overallResult, productionDatabases,
-  rowResult, syntheticEmail, targetRefusals, unpublishable, STEPS,
+  assertIsolatedTarget, buildIds, fixtureId, isPublishable, matrixMarkdown, overallResult, productionDatabases,
+  readPhoneFile, rowResult, strictVerdict, syntheticEmail, targetRefusals, unpublishable, ROW_IDS, STEPS,
 } from './roleQualification.mjs';
 
 const toml = readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8');
@@ -89,4 +89,90 @@ test('the matrix refuses addresses, links and token-like values, and prints one 
   assert.match(md, /\| Founder \| founder \| Company A \| Venture A \| pass \| pass \| pass \| pass \| pass \| not run \| no \| \*\*incomplete\*\* \|/);
   const escaped = matrixMarkdown({ build: {}, mode: 'local', rows: [{ ...row, workspace: 'A\\|B' }] });
   assert.ok(escaped.includes(String.raw`A\\\|B`));
+});
+
+test('a failed step is a failed row whatever is missing or unreadable beside it (D10244)', () => {
+  assert.equal(rowResult({ start: { result: 'fail' }, reload: { result: 'pass' } }), 'fail', 'absent steps do not soften a failure');
+  assert.equal(rowResult(steps({ start: { result: 'fail' }, draft: { result: 'timed out' } })), 'fail');
+  assert.equal(rowResult(steps({ draft: { result: 'timed out' } })), 'incomplete', 'an unknown result is never a pass');
+  assert.equal(overallResult({ steps: { start: { result: 'fail' } }, phone_390: { result: 'pass' } }), 'fail');
+});
+
+const BUILD = { commit: 'c'.repeat(12), app: 'a'.repeat(12), worker: 'b'.repeat(12) };
+const FIXTURE = fixtureId('synthetic scenarios');
+const apiRow = (id, over = {}) => ({ id, preview_only: false, steps: steps(), ...(id === 'pending' ? { refusals: [{ surface: 'deal flow', status: 403 }] } : {}), ...over });
+const phoneRaw = (over = {}) => ({
+  ...BUILD, fixture: FIXTURE, browser: 'chromium 1.2.3',
+  ...Object.fromEntries(ROW_IDS.map((id) => [id, { result: 'pass', evidence: 'the screen holds at 390' }])), ...over,
+});
+const without = (o, key) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+const strictRun = (over = {}) => ({ rows: ROW_IDS.map((id) => apiRow(id)), phone: readPhoneFile(phoneRaw()), build: BUILD, fixture: FIXTURE, outside_requests: 0, ...over });
+const why = (run) => {
+  const v = strictVerdict(run);
+  assert.equal(v.accepted, v.reasons.length === 0);
+  return [...new Set(v.reasons.map((r) => r.code))];
+};
+const rowsWith = (id, over) => ROW_IDS.map((x) => apiRow(x, x === id ? over : {}));
+
+test('strict accepts only six rows once each, 30 passing steps and six 390 px passes of the same run (D10244)', () => {
+  const v = strictVerdict(strictRun());
+  assert.deepEqual(v, { accepted: true, api_steps_passed: 30, api_steps_required: 30, reasons: [] });
+  assert.deepEqual(why(), ['build_unknown', 'build_not_committed', 'outside_requests', 'row_missing', 'phone_missing'], 'nothing at all is not accepted');
+});
+
+test('strict refuses missing, duplicated, unknown, incomplete, failed and preview rows, each by name (D10244)', () => {
+  const incomplete = { steps: steps({ reload: { result: 'missing' } }) };
+  const six = strictVerdict(strictRun({ rows: ROW_IDS.map((id) => apiRow(id, incomplete)) }));
+  assert.equal(six.accepted, false);
+  assert.equal(six.api_steps_passed, 24);
+  assert.deepEqual([...new Set(six.reasons.map((r) => r.code))], ['step_missing']);
+  assert.equal(six.reasons.length, 6, 'each incomplete row is named');
+  assert.deepEqual(why(strictRun({ rows: ROW_IDS.slice(0, 5).map((id) => apiRow(id)) })), ['row_missing']);
+  assert.deepEqual(why(strictRun({ rows: [...ROW_IDS, 'founder'].map((id) => apiRow(id)) })), ['row_duplicated']);
+  assert.deepEqual(why(strictRun({ rows: [...ROW_IDS, 'guest'].map((id) => apiRow(id)) })), ['row_unknown']);
+  const oneShort = strictVerdict(strictRun({ rows: rowsWith('advisor', { steps: steps({ scope: { result: 'fail' } }) }) }));
+  assert.equal(oneShort.api_steps_passed, 29);
+  assert.deepEqual(oneShort.reasons, [{ code: 'step_failed', message: 'advisor, scope: failed.' }]);
+  assert.deepEqual(why(strictRun({ rows: rowsWith('admin', { steps: without(steps(), 'draft') }) })), ['step_missing']);
+  assert.deepEqual(why(strictRun({ rows: rowsWith('partner', { preview_only: true }) })), ['preview_only']);
+  assert.deepEqual(why(strictRun({ rows: rowsWith('partner', { preview_only: undefined }) })), ['preview_only'], 'a row that does not say is not an actual-role row');
+});
+
+test('strict refuses a pending control that was never refused (D10244)', () => {
+  assert.deepEqual(why(strictRun({ rows: rowsWith('pending', { refusals: [] }) })), ['pending_not_refused']);
+  assert.deepEqual(why(strictRun({ rows: rowsWith('pending', { refusals: undefined }) })), ['pending_not_refused']);
+  assert.deepEqual(why(strictRun({ rows: rowsWith('pending', { refusals: [{ surface: 'deal flow', status: 200 }] }) })), ['pending_not_refused']);
+});
+
+test('strict refuses a run it cannot name: no commit, uncommitted source, or an outside request (D10244)', () => {
+  const named = (over) => { const build = { ...BUILD, ...over }; return strictRun({ build, phone: readPhoneFile(phoneRaw(build)) }); };
+  assert.deepEqual(why(named({ commit: 'unknown' })), ['build_unknown']);
+  assert.deepEqual(why(named({ app: `${BUILD.app}+dirty` })), ['build_not_committed']);
+  assert.deepEqual(why(named({ worker: `${BUILD.worker}+dirty` })), ['build_not_committed']);
+  assert.deepEqual(why(strictRun({ outside_requests: 1 })), ['outside_requests']);
+  assert.deepEqual(why(strictRun({ outside_requests: undefined })), ['outside_requests'], 'uncounted is not zero');
+});
+
+test('strict refuses a 390 px file from another run, one that does not say, and one with other rows (D10244)', () => {
+  const phone = (raw) => strictRun({ phone: readPhoneFile(raw) });
+  assert.deepEqual(why(strictRun({ phone: null })), ['phone_missing']);
+  for (const key of ['commit', 'app', 'worker', 'fixture']) {
+    assert.deepEqual(why(phone(phoneRaw({ [key]: 'd'.repeat(12) }))), ['phone_other_run'], key);
+    assert.deepEqual(why(phone(without(phoneRaw(), key))), ['phone_unidentified'], key);
+  }
+  for (const browser of [undefined, '', '  ', 42]) assert.deepEqual(why(phone(phoneRaw({ browser }))), ['phone_unidentified'], String(browser));
+  assert.deepEqual(why(phone(phoneRaw({ guest: { result: 'pass', evidence: 'x' } }))), ['phone_row_unknown']);
+  assert.deepEqual(why(phone(without(phoneRaw(), 'partner'))), ['phone_row_missing']);
+  assert.deepEqual(why(phone(phoneRaw({ partner: { result: 'fail', evidence: 'x' } }))), ['phone_failed']);
+});
+
+test('a 390 px file keeps its identity apart from its rows, and one that is not rows is refused (D10244)', () => {
+  const file = readPhoneFile(phoneRaw({ guest: { result: 'fail', evidence: 'x' } }));
+  assert.deepEqual(Object.keys(file.rows), [...ROW_IDS]);
+  assert.deepEqual(file.unknown, ['guest']);
+  assert.deepEqual(file.identity, { ...BUILD, fixture: FIXTURE, browser: 'chromium 1.2.3' });
+  assert.deepEqual(readPhoneFile({ admin: { result: 'pass', evidence: 'x' } }).identity, {}, 'a file from before D10244 still merges in the reporting mode');
+  for (const bad of [null, [], 'x', { admin: { result: 'not run', evidence: 'x' } }, { admin: { result: 'pass' } }]) assert.throws(() => readPhoneFile(bad), JSON.stringify(bad));
+  assert.match(fixtureId('a'), /^[0-9a-f]{12}$/);
+  assert.notEqual(fixtureId('a'), fixtureId('b'));
 });
