@@ -11,7 +11,7 @@ import { Sheet } from '../../../ui';
 import { LicenceField } from './LicenceLifecycleSheets';
 import { ReasonField, WriteBar, badBox, fieldInput, ghostBtn, infoBox, primaryBtn, reasonOk, useLiveRegion, utcMinute, warnBox } from './PricingImportSheet';
 import { tdClass, thClass } from './PricingShell';
-import { FIELD_LABELS, KIND_LABELS, NOT_RECORDED, conflictRows, editBody, editForm, fieldText, offerReapply, rebaseForm, regionDay, regionRecorder, sendRegionChange, settle } from './regionChangeModel';
+import { FIELD_LABELS, KIND_LABELS, NOT_RECORDED, conflictRows, editBody, editForm, fieldText, offerReapply, rebaseForm, regionDay, regionRecorder, retiredParent, sendRegionChange, settle } from './regionChangeModel';
 
 const caption = 'text-xs text-gray-600 dark:text-gray-400';
 const danger = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-3.5 text-[13px] font-bold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50';
@@ -28,7 +28,11 @@ const RETIRING = (id) => [
 const recorded = (region) => `${regionRecorder(region).by} · ${regionDay(region?.created_at) || NOT_RECORDED}`;
 const sentence = (names) => names.map((n) => n.toLowerCase()).join(names.length === 2 ? ' and ' : ', ');
 
-export function RegionChangeSheet({ api, action, region, regions, onClose, onDone }) {
+/**
+ * `onClose(latest, unsettled)`: `latest` is a newer record of this region, if one was read; `unsettled` is a change
+ * the sheet closed on before the region was read again. `onRead(regions)` hands over the regions it read.
+ */
+export function RegionChangeSheet({ api, action, region, regions, onClose, onDone, onRead }) {
   const id = useId();
   const retire = action === 'retire';
   const titleRef = useRef(null);
@@ -53,7 +57,7 @@ export function RegionChangeSheet({ api, action, region, regions, onClose, onDon
     if (answer.state === 'conflict' && answer.current) { setProblem(null); setConflict(answer); return; }
     if (answer.state === 'conflict') { setConflict(null); setProblem({ kind: 'reread', text: answer.message, pending: answer.pending }); return; }
     setConflict(null);
-    if (answer.unknown) setProblem({ kind: 'unknown', text: 'The result is unavailable. Read the region again before trying again.', pending: answer.pending });
+    if (answer.unknown) setProblem({ kind: 'unknown', text: 'The result is unavailable. Read the region again before trying again.', pending: answer.pending, unknown: true });
     else if (answer.code === 'region_fingerprint_required') setProblem({ kind: 'reread', text: answer.message, pending: answer.pending });
     else setProblem({ kind: answer.state, text: `${answer.message} Nothing was saved. Your entries are kept.` });
   };
@@ -77,7 +81,8 @@ export function RegionChangeSheet({ api, action, region, regions, onClose, onDon
       return;
     }
     const built = editBody(base, form);
-    const found = { ...(built.errors || {}), ...(short ? { reason: short } : {}) };
+    const parent = retiredParent(base, form, regions);
+    const found = { ...(built.errors || {}), ...(parent ? { parent_region_id: parent } : {}), ...(short ? { reason: short } : {}) };
     if (Object.keys(found).length) { setErrors(found); return; }
     send({ action, region: base, body: built.body });
   }
@@ -86,20 +91,30 @@ export function RegionChangeSheet({ api, action, region, regions, onClose, onDon
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy('read');
-    const { pending } = problem;
+    const { pending, unknown } = problem;
     try {
       const { regions: latest } = await api.regions();
       const now = settle(base, pending, latest);
-      if (!now) setProblem({ kind: 'reread', text: `${region.id} is not in the named regions. Go back and read them again.`, pending });
+      onRead?.(latest);
+      if (!now) setProblem({ kind: 'reread', text: `${region.id} is not in the named regions. Go back and read them again.`, pending, unknown });
       else if (now.state === 'recorded') onDone({ action, region: now.region, readBack: true, found: true });
       else if (now.state === 'conflict') { setProblem(null); setConflict(now); }
-      else { setBase(now.region); setProblem({ kind: 'unchanged', text: 'The region is as you opened it. Nothing was saved. Your entries are kept.' }); }
+      else {
+        setBase(now.region);
+        const parent = retire ? null : retiredParent(now.region, form, latest);
+        setErrors(parent ? { parent_region_id: parent } : {});
+        setProblem({ kind: 'unchanged', text: `The region is as you opened it. Nothing was saved. ${parent ? `${parent} Your other entries` : 'Your entries'} are kept.` });
+      }
     } catch {
-      setProblem({ kind: 'reread', text: 'The named regions could not be read, so the result is still unknown.', pending });
+      setProblem({ kind: 'reread', text: unknown ? 'The named regions could not be read, so the result is still unknown.' : 'The named regions could not be read. Nothing was saved.', pending, unknown });
     } finally { inFlight.current = false; setBusy(null); }
   }
 
-  const discard = () => { if (!inFlight.current) onClose(conflict?.current || (base === region ? null : base)); };
+  const discard = () => {
+    if (inFlight.current) return;
+    const { pending, unknown = false } = problem || {};
+    onClose(conflict?.current || (base === region ? null : base), pending ? { region: base, pending, unknown } : null);
+  };
   const offer = conflict ? offerReapply(conflict) : null;
   const reapplyNow = () => { setBase(offer.change.region); setForm(rebaseForm(offer.change.region, offer.change.body)); send(offer.change); };
   const blocked = Boolean(busy || problem?.pending);
@@ -143,7 +158,7 @@ export function RegionChangeSheet({ api, action, region, regions, onClose, onDon
 }
 
 function EditFields({ id, region, regions, form, set, errors, disabled }) {
-  const parents = regions.filter((item) => item.id !== region.id && (!item.retired_at || item.id === region.parent_region_id));
+  const parents = regions.filter((item) => item.id !== region.id && (!item.retired_at || item.id === region.parent_region_id || item.id === form.parent_region_id));
   const unlisted = region.parent_region_id && !parents.some((item) => item.id === region.parent_region_id);
   return (
     <>

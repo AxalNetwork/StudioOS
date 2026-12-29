@@ -348,12 +348,13 @@ test('executeAgentPublication accepts the staged candidate and only then creates
   for (const path of ['202611122104_5569_venture_git_installations.sql', '202611190937_5569_agent_publish_requests.sql']) {
     db.exec(readFileSync(new URL('../sql/migrations/' + path, import.meta.url), 'utf8'));
   }
+  db.exec(readFileSync(new URL('../sql/migrations/202612221340_9023_venture_git_allowed_paths.sql', import.meta.url), 'utf8'));
   db.exec('CREATE TABLE team_agents(id INTEGER PRIMARY KEY); CREATE TABLE scope_tasks(id INTEGER PRIMARY KEY); ' +
     'CREATE TABLE agent_scope_settings(id INTEGER PRIMARY KEY); CREATE TABLE ai_agent_policy(id INTEGER PRIMARY KEY);');
   db.exec(readFileSync(new URL('../sql/migrations/202611221909_8071_agent_budgets.sql', import.meta.url), 'utf8'));
   const uid = db.prepare(`INSERT INTO venture_git_installations(tenant_id,company_id,project_id,app_id,installation_id,
-    repository_id,repository_full_name,base_ref,approved_at,approved_by_user_id)
-    VALUES(1,2,3,20,30,40,'venture/example','refs/heads/main','2026-11-19',5) RETURNING uid`).get()!.uid as string;
+    repository_id,repository_full_name,base_ref,approved_at,approved_by_user_id,allowed_paths_json)
+    VALUES(1,2,3,20,30,40,'venture/example','refs/heads/main','2026-11-19',5,'["src/","bin/"]') RETURNING uid`).get()!.uid as string;
   const f = fixture(uid);
   const staged = await f.stage();
   assert.equal(staged.ok, true);
@@ -390,7 +391,7 @@ test('executeAgentPublication accepts the staged candidate and only then creates
       return reply(handle(f.s, String(init.method), path, body, accept));
     },
   };
-  const published = await executeAgentPublication({ DB }, { tenant_id: 1, company_id: 2, project_id: 3 }, f.intent, candidate, 'on', ports);
+  const published = await executeAgentPublication({ DB, AGENT_PUBLISHER: 'on' }, { tenant_id: 1, company_id: 2, project_id: 3 }, f.intent, candidate, ports);
   assert.deepEqual(published, { ok: true, number: 9, url: 'https://github.com/venture/example/pull/9', commit_sha: candidate, replayed: false });
   assert.deepEqual(writes, ['/git/refs', '/pulls']);
   assert.equal(db.prepare('SELECT candidate_sha FROM agent_publish_requests').get()!.candidate_sha, candidate);

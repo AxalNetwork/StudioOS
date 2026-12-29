@@ -6,6 +6,9 @@ type RecordRead = Awaited<ReturnType<typeof readRecord>>;
 type Holder = { holder_id: number | null; name: string | null };
 const key = (h: Holder) => h.holder_id != null ? `holder:${h.holder_id}` : `name:${String(h.name).trim().toLowerCase()}`;
 
+/** D1019's Investor level names founders and investors only. The export withholds by the same rule (D10628). */
+export const namedAtInvestorLevel = (kind: string | null | undefined) => ['founder', 'investor'].includes(kind || '');
+
 /** Old name grants remain valid only when they resolve to exactly one recorded identity. */
 export function recordHolder(record: RecordRead, ref: string | null): Holder | null {
   if (!ref) return null;
@@ -62,7 +65,7 @@ export function recordAccessView(record: RecordRead, level: Exclude<AccessLevel,
   };
   if (!holders.available && record.instruments.rows.length === 0) return { recorded: false, reason: holders.sentence || 'No ownership has been recorded for this venture yet.' };
   if (level === 'summary') return { audience: level, scenario_name: 'Cap table · on record', rounds_completed: null, summary, split_reason: splitReason, disclosure: 'Recorded ownership by group. Financing-round count is not recorded.' };
-  const visible = level === 'full' ? positions.map(copyPosition) : positions.filter(h => h.type !== 'option_pool' && ['founder', 'investor'].includes(h.kind || '')).map(copyPosition);
+  const visible = level === 'full' ? positions.map(copyPosition) : positions.filter(h => h.type !== 'option_pool' && namedAtInvestorLevel(h.kind)).map(copyPosition);
   if (level === 'investor') {
     for (const group of ['Option pool', 'Other']) {
       const shares = groups.get(group);
@@ -70,7 +73,7 @@ export function recordAccessView(record: RecordRead, level: Exclude<AccessLevel,
     }
   } else if (fd.available && fd.unallocated_pool != null) visible.push({ holder: 'Unallocated option pool', type: 'option_pool', shares: fd.unallocated_pool, pct: pct(fd.unallocated_pool) });
   return { audience: level, scenario_name: 'Cap table · on record', rounds_completed: null, founding: visible, rounds: [], split_reason: splitReason,
-    instruments: record.instruments.rows.filter(i => level === 'full' || (i.holder != null && ['founder', 'investor'].includes(i.holder_kind || ''))).map(i => ({ holder: i.holder?.name || 'Not recorded', ...instrument(i) })),
+    instruments: record.instruments.rows.filter(i => level === 'full' || (i.holder != null && namedAtInvestorLevel(i.holder_kind))).map(i => ({ holder: i.holder?.name || 'Not recorded', ...instrument(i) })),
     disclosure: 'Recorded positions. Saved scenarios, proposals and private notes are excluded. Financing-round history is not recorded. Instruments with no recorded holder kind are omitted at Investor level.',
   };
 }

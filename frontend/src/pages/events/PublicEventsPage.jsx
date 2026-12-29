@@ -5,8 +5,9 @@
  * Two live reads and nothing typed:
  *   - the Programs row is the Spin-Out Lab's open cohort, from the cohort
  *     record (`useCohortRecord`), drawn by the one `LabProgramCard` the
- *     Resources hub also draws (D6992). With no open cohort the row says so in
- *     its own line, apart from the events' empty line. The canvas's other two
+ *     Resources hub also draws (D6992, redrawn by D7009 part 2). With no open
+ *     cohort the card says applications are closed, apart from the events'
+ *     empty line. The canvas's other two
  *     cards (an advisor intake and Fund I onboarding) have no source, so they
  *     are not drawn;
  *   - the events are the public feed, with its filters, its archive, its paging
@@ -106,7 +107,7 @@ function eventFormat(ev) {
  */
 export function eventsEmptyLine({ isPast, filtered }) {
   if (filtered) return isPast ? 'No past events match your filters.' : 'No upcoming events match your filters.';
-  return isPast ? 'No past events are listed.' : 'No upcoming events are scheduled right now.';
+  return isPast ? 'No past events are listed.' : 'No events are scheduled right now.';
 }
 
 /** One event row: the tile, the title and its type, the summary, the time, the way in. */
@@ -224,7 +225,7 @@ export default function PublicEventsPage() {
             <h2 id="ax-n2-programs" className="ax-n2-k">Programs</h2>
             <Link to="/programs" className="ax-link ax-n2-all" data-testid="events-all-programs">See all programs →</Link>
           </div>
-          <LabProgramSlot read={cohort} lineClass="ax-empty" wrap={(card) => <div className="ax-grid-3">{card}</div>} />
+          <LabProgramSlot read={cohort} lineClass="ax-empty" />
         </section>
 
         <section aria-labelledby="ax-n2-events">

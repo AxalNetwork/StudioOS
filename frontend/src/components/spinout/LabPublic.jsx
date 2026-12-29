@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { StateChip } from '../../ui/Honesty';
 import { spinoutLab } from '../../lib/api';
 import { reportError } from '../../lib/log';
-import { LAB_WEEKS, PIPELINE_PHASES, placesLabel } from '../../lib/spinoutLab';
+import { LAB_WEEKS, PIPELINE_PHASES, START_POINTS, placesLabel } from '../../lib/spinoutLab';
 import { LAB_TOOLS, LAB_TRACKS } from '../../lib/spinoutLabArsenal';
 import './labPublic.css';
 
@@ -21,11 +21,7 @@ import './labPublic.css';
  */
 
 /** The canvas's plain names for the three starting points, keyed by the stored track ids (D6989). */
-export const START_POINTS = Object.freeze([
-  { id: 'form', title: 'No company yet', copy: 'You have an idea, a prototype or research, and no company registered.' },
-  { id: 'fit', title: 'Company formed, still finding customers', copy: 'Your company is registered, and you are still finding out who will pay for it.' },
-  { id: 'line', title: 'Company running, testing a new product', copy: 'Your company already trades, and you want to test a second product.' },
-]);
+export { START_POINTS };
 if (START_POINTS.some((p, i) => p.id !== LAB_TRACKS[i]?.id)) throw new Error('START_POINTS must follow LAB_TRACKS');
 
 /** The eight tools the canvas draws as cards, in its order; the rest of `LAB_TOOLS` are listed after them. */

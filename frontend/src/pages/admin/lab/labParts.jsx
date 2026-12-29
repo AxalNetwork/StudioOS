@@ -165,7 +165,8 @@ export function Done({ children, testId }) {
 
 /**
  * A write in a dialog: `run(write)` records the reply or the refusal, which
- * stay inside the dialog until Done; closing after a write reads the tab again.
+ * stay inside the dialog until Done; closing after a write, or after a refusal
+ * (what the page shows may be what was refused), reads the tab again.
  */
 export function useWrite(onChanged, refusals, toText) {
   const [busy, setBusy] = useState(false);
@@ -175,7 +176,7 @@ export function useWrite(onChanged, refusals, toText) {
     setBusy(true); setRefusal(null);
     try { setReply((await write()) || {}); } catch (e) { setRefusal(toText(e, refusals)); } finally { setBusy(false); }
   };
-  const finish = (onClose) => () => { if (busy) return; if (reply) onChanged(); onClose(); };
+  const finish = (onClose) => () => { if (busy) return; if (reply || refusal) onChanged(); onClose(); };
   return { busy, refusal, reply, run, finish };
 }
 
@@ -191,7 +192,7 @@ export function Dialog({ title, sub, onClose, w, action, tone = 'primary', disab
       <div className="flex flex-wrap justify-end gap-2">
         {w.reply ? <button type="button" className={actionPrimary} onClick={close} data-testid={`${testId}-done`}>Done</button> : (
           <>
-            <button type="button" className={actionGhost} onClick={close} disabled={w.busy}>Cancel</button>
+            <button type="button" className={actionGhost} onClick={close} data-testid={`${testId}-cancel`} disabled={w.busy}>Cancel</button>
             <button type="button" className={tone === 'danger' ? actionDanger : actionPrimary} onClick={onAction} disabled={disabled || w.busy} data-testid={`${testId}-go`}>
               {w.busy ? 'Saving…' : action}
             </button>

@@ -113,7 +113,7 @@ export async function pickPreparationLeads(env: Env, opts: { q?: unknown; cursor
 /**
  * #10167 (part of #5460): active investors an invited audience can name, name-searched, ordered by id, no email.
  * It narrows the CHOICE only. Who may receive is still decided where it always was: readiness, publication,
- * dispatch and retrieval re-read every recipient (D5457, D5458), so a listed investor can still fail there and an
+ * dispatch and retrieval re-read every recipient (D5457, D5458), readiness by this same rule, so a listed investor can still fail there and an
  * id saved another way is still checked.
  *
  * With `ids` (#10167 part 2) it answers which of those ids the picker would list, under the same rule, so the
