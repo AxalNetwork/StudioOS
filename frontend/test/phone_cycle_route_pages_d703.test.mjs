@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import './_cycleSteps.mjs'; // D4574 (#4574, H5): load lazy steps before mounting CycleRoute.
 import CycleRoute from '../src/pages/cycles/CycleRoute.jsx';
 import FormLightbox from '../src/pages/cycles/FormLightbox.jsx';
 import { CycleBar, PHONE_GUTTER } from '../src/pages/cycles/PhoneModulePage.jsx';
