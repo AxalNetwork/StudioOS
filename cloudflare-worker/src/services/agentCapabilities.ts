@@ -20,6 +20,9 @@
  * keep working while their sets are granted. A database whose schema predates the migration reads as "not
  * enforced" (the deploy applies migrations before the Worker ships); any other read failure refuses.
  *
+ * D8913 (#8913): a copy deployed from the agent registry is checked as if enforcement were on, whatever the switch
+ * says, so it can never do more than its manifest gave it.
+ *
  * Wildcards (`research.*`) expand at grant time into one row per name (`expandCapabilities`), never at check time.
  */
 import type { Env } from '../types';
@@ -150,7 +153,17 @@ export async function readCapabilityPolicy(env: Pick<Env, 'DB'>): Promise<Capabi
  * D8768 part 4: `pre` is the policy and the agents' live grants already read once (`skillEligibilityBatch.ts`), so a
  * directory judging many agents makes no read per check. The decision is this function's either way.
  */
-export type PreloadedCapabilities = { policy: CapabilityPolicy | null; held: (agentId: number, capability: string) => boolean };
+export type PreloadedCapabilities = { policy: CapabilityPolicy | null; held: (agentId: number, capability: string) => boolean; deployed?: (agentId: number) => boolean };
+
+/** Was this agent deployed from the registry (D8913)? Null when it could not be read; a schema that predates it has no copies. */
+async function deployedFromRegistry(env: Pick<Env, 'DB'>, agentId: number): Promise<boolean | null> {
+  try {
+    const row = await env.DB.prepare('SELECT registry_name FROM team_agents WHERE id = ?').bind(agentId).first<{ registry_name: string | null }>();
+    return row?.registry_name != null;
+  } catch (e) {
+    return schemaPredates(e) ? false : null;
+  }
+}
 export async function requireCapability(env: Pick<Env, 'DB'>, agent: { id: number } | null, name: string | null, pre?: PreloadedCapabilities): Promise<CapabilityCheck> {
   const c = name ? capabilityOf(name) : null;
   const unknown = () => refusal(403, 'capability_unknown', name ?? '', 'This action has no capability the platform knows, so no agent may do it.');
@@ -158,7 +171,12 @@ export async function requireCapability(env: Pick<Env, 'DB'>, agent: { id: numbe
   if (c && !c.grantable) return refusal(403, 'capability_ungrantable', c.name, `${c.name} is done by a person. No agent can be granted it.`);
   const policy = pre ? pre.policy : await readCapabilityPolicy(env);
   if (!policy) return refusal(503, 'capability_unreadable', name ?? '', 'The agent capability policy could not be read. Nothing was done.');
-  if (!policy.enforced) return { ok: true };
+  if (!policy.enforced) {
+    if (!agent || !Number.isSafeInteger(agent.id)) return { ok: true };
+    const deployed = pre ? pre.deployed?.(agent.id) ?? false : await deployedFromRegistry(env, agent.id);
+    if (deployed == null) return refusal(503, 'capability_unreadable', name ?? '', 'The agent capability policy could not be read. Nothing was done.');
+    if (!deployed) return { ok: true };
+  }
   // An action that declares no capability (a connector with none) is refused once HQ enforces.
   if (!c) return unknown();
   if (policy.ceiling && !policy.ceiling.includes(c.name)) {

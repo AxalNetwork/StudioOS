@@ -124,6 +124,12 @@ export interface Env {
   MAGIC_INSERT_CANARY_EMAIL?: string;
   /** D5059: opt-in for member program entry checks after existing grants have been reconciled. */
   PROGRAM_ENTITLEMENT_ENFORCEMENT?: string;
+  /** D9747 (HQ): `on` queues and sends branch customers' Stripe events. Any other value, or unset, does neither. */
+  BILLING_EVENT_FORWARDING?: string;
+  /** D9747 (HQ secret): the key each branch's signing secret is derived from. Unset, nothing is sent. */
+  BILLING_FORWARD_KEY?: string;
+  /** D9747 (branch secret): this branch's own derived secret. Unset, it accepts no forwarded event. */
+  BILLING_FORWARD_SECRET?: string;
   // Audit #4: edge proxy → FastAPI origin (e.g. https://api.axal.vc).
   // Required by `index.ts` proxy handler. The worker returns 503 if missing.
   FASTAPI_ORIGIN?: string;
@@ -641,6 +647,14 @@ export interface Env {
   WORK_GRAPH_LEASES?: string;
   // D5586 part 3 (#5586): #5570's admission coordinator (`services/agents/workspaceAdmissionClient.ts`). Optional: without it every client call answers `admission_unbound`.
   WORKSPACE_ADMISSION?: DurableObjectNamespace;
+  // D5566 part 3 (#5566): the coding host's broker, one object per tenant (`services/agents/workspaceBrokerEnv.ts`). Declared nowhere in wrangler.toml: without it every call answers `workspace_broker_unavailable`.
+  WORKSPACE_BROKER_STATE?: DurableObjectNamespace;
+  /** D5566 part 3: only `preview`, on the preview Worker, lets the broker admit work. Declared nowhere in wrangler.toml. */
+  WORKSPACE_BROKER_MODE?: string;
+  /** D5566 part 3: the owner's reviewed image, provider evidence and cost cap. Unreadable or incomplete admits nothing. */
+  WORKSPACE_BROKER_POLICY_JSON?: string;
+  /** D5566 part 4: the privileged signer's service binding (`services/agents/workspaceCodeBundle.ts`). Declared nowhere in wrangler.toml: without it no job gets any code. */
+  WORKSPACE_GIT_SIGNER?: { appJwt(appId: number): Promise<string> };
   /** D5586 part 4: `on` opens the venture's swarm capacity read (`routes/swarm_read.ts`); anything else answers 404 `swarm_read_off`. */
   WORK_GRAPH_SWARM_READ?: string;
   /** D5582 part 3: Super Admin drafting routes, only "preview" on a preview deployment enables them. */

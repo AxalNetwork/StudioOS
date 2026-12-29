@@ -6,6 +6,7 @@
  * enforcement point used by every people-matching endpoint so an opted-out user
  * is never returned as a candidate.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { ensureUserSettings } from './userSettings';
 
@@ -24,11 +25,10 @@ export async function filterOptedInUserIds(
   const ids = [...new Set(userIds.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0))];
   if (ids.length === 0) return new Set();
   await ensureUserSettings(env);
-  const ph = ids.map(() => '?').join(',');
   try {
     const res = await env.DB.prepare(
-      `SELECT user_id FROM user_settings WHERE matching_opt_in = 1 AND user_id IN (${ph})`,
-    ).bind(...ids).all<{ user_id: number }>();
+      `SELECT user_id FROM user_settings WHERE matching_opt_in = 1 AND user_id IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList(ids)).all<{ user_id: number }>();
     return new Set((res.results || []).map((r) => Number(r.user_id)));
   } catch {
     return new Set();
