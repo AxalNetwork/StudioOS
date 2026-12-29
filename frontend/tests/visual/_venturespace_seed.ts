@@ -58,6 +58,9 @@ export async function seedVentureSpace(db: any, env: any): Promise<VentureSpaceC
       const projectName = `Made-up Venture ${n}`;
       db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id, stage, created_at) VALUES (?, ?, ?, ?, ?, 'seed', '2026-09-01 09:00:00')")
         .run(projectId, projectUid, projectName, founderIds.a, north.id);
+      // D5454: the move removes a venture from a company that must retain a live one.
+      if (scenario === 'move') db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id, stage, created_at) VALUES (?, ?, ?, ?, ?, 'seed', '2026-09-01 09:00:00')")
+        .run(base + 1, 'd8527-stays-' + base, 'Venture that stays', founderIds.a, north.id);
       db.prepare("INSERT INTO project_members (project_id, user_id, role, status, accepted_at) VALUES (?, ?, 'owner', 'accepted', '2026-09-01 09:00:00')").run(projectId, ids.a);
       db.prepare("INSERT INTO project_members (project_id, user_id, role, status, accepted_at) VALUES (?, ?, 'cofounder', 'accepted', '2026-09-02 09:00:00')").run(projectId, ids.b);
       // D10613: a packet names a reviewer and a recipient, so C is a co-founder in that scenario alone.
