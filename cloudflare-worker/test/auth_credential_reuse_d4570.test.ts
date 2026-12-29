@@ -32,7 +32,6 @@ async function call(method: string, path: string, body?: any, headers: any = {})
 const all = (s: string, ...a: any[]) => db.prepare(s).all(...a) as any[];
 const auth = (t: string) => ({ authorization: `Bearer ${t}` });
 async function sess(id: number, factor: string, level: string | null = null) { const u = all('SELECT * FROM users WHERE id=?', id)[0]; const jti = `j-${id}-${factor}-${Math.random()}`; db.prepare('INSERT INTO user_sessions (user_id,jti,factor,assurance_level) VALUES (?,?,?,?)').run(id, jti, factor, level); return createJWT(env, id, u.email, u.role, undefined, jti); }
-const me = async (t: string) => (await call('GET', 'auth/me', undefined, auth(t))).status;
 beforeEach(() => {
   db?.close(); mail = []; mailUp = true; db = migratedDatabase();
   const u = db.prepare('INSERT INTO users (id,uid,name,email,role,is_active,email_verified) VALUES (?,?,?,?,?,?,?)');
