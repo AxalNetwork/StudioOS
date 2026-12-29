@@ -19,8 +19,9 @@
  *     the interview still gives those words with consent; otherwise the withheld sentence;
  *   - a citation of a document that is now a data-room reference loses its passage, and so does a citation of a
  *     document that no longer exists (an own upload deleted after the version was taken): it reads title only.
- * `exportableSources` reads #7716's typed `export_allowed` field when a file is written; a source that bars export
- * has its values left out of both files and is listed as withheld, named.
+ * `exportRights` reads #7716's typed `export_allowed` field when a file is written; a source that bars export has its
+ * values left out of both files, wherever they are printed, and is listed as withheld, named. A version also keeps what
+ * the field said when it was taken, so a right widened later changes nothing already issued (D10614 part 6).
  */
 import type { Env, User } from '../types';
 import { readBriefSections } from '../routes/research_project_briefs';
@@ -34,7 +35,7 @@ import { ALTERNATIVE_TEXT_FIELDS, PRICE_LINE_TERMS } from './studyRefs/competito
 import type { StoredStudyRef, StudyRefResolution } from './studyRefs/types';
 import { studyCompleteness, studyNeedsReview } from './studyStatus';
 import { EXPORT_COLUMNS } from './researchObservations';
-import { FORMULA_VERSION, SIZING_LIMITATION, TOP_DOWN_KEY, scenarioRaw, sensitivity, sizeMarket } from './marketSizing';
+import { FORMULA_VERSION, SIZING_LIMITATION, TOP_DOWN_KEY, observationIdsOf, scenarioRaw, sensitivity, sizeMarket } from './marketSizing';
 
 /** The report's parts, in the order the issue gives them. One stored row each. */
 export const STUDY_REPORT_PARTS = ['scope', 'decision', 'questions', 'findings', 'observations', 'sizing', 'alternatives',
@@ -95,7 +96,15 @@ export async function assembleStudyReport(env: Env, viewer: User, project: Proje
     completeness: study ? { state: 'recorded', ...(await studyCompleteness(env, pid)) } : notRecorded('No study recorded'),
     needs_review: study ? await studyNeedsReview(env, viewer, pid) : notRecorded('No study recorded'),
   };
-  return STUDY_REPORT_PARTS.map((part) => ({ part, body: parts[part] }));
+  const out = STUDY_REPORT_PARTS.map((part) => ({ part, body: parts[part] }));
+  // What each source's export right says today, kept beside the figures it covers.
+  const { sources } = await exportRights(env, out);
+  for (const { part, body } of out) {
+    if ((part === 'observations' || part === 'sizing') && body.state === 'recorded') {
+      body.export_at_issue = Object.fromEntries([...sources].map(([id, src]) => [id, src.withheld == null]));
+    }
+  }
+  return out;
 }
 
 async function scopePart(env: Env, project: Project, study: Data | null) {
@@ -417,15 +426,88 @@ async function withoutRoomPassages(env: Env, body: Data): Promise<Data> {
     ...f, citations: (f.citations as Data[]).map(strip) }))])) };
 }
 
-/** The sources a file may carry values from, read now from #7716's typed field. */
-export async function exportableSources(env: Env, parts: readonly StoredPart[]): Promise<Map<string, { name: string; allowed: boolean }>> {
-  const obs = parts.find((p) => p.part === 'observations')?.body.items as Data[] | undefined;
-  const ids = [...new Set((obs ?? []).map((o) => (o.fields as Data | undefined)?.source_id).filter((x) => x != null).map(String))];
-  if (!ids.length) return new Map();
-  const rows = await all<{ id: string; name: string; export_allowed: number | null }>(env.DB.prepare(
-    'SELECT id, name, export_allowed FROM research_market_sources WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(JSON.stringify(ids)));
-  return new Map(rows.map((r) => [String(r.id), { name: r.name, allowed: Number(r.export_allowed) === 1 }]));
+/**
+ * Why a source's values are left out of a file (D10614 part 6): `bars_export`, its terms do not allow export now;
+ * `no_longer_allows_export`, they did when this version was taken; `barred_at_issue`, they did not then and do now.
+ */
+export type ExportWithheld = 'bars_export' | 'no_longer_allows_export' | 'barred_at_issue';
+type ExportSource = { name: string; withheld: ExportWithheld | null };
+export type ExportRights = {
+  /** By source id: every source this report prints a figure from. `withheld` is null while its values may be exported. */
+  sources: Map<string, ExportSource>;
+  /**
+   * By sizing reference uid: the inputs (`scenario|input_key`) that rest on a source whose values are withheld, with
+   * those sources. `unconfirmed` when the version's own rows are gone, so nothing says what it rests on.
+   */
+  sizing: Map<string, { inputs: Map<string, ExportSource[]> } | 'unconfirmed'>;
+};
+
+/** What a file may carry, read now from #7716's typed field and compared with what the version kept. */
+export async function exportRights(env: Env, parts: readonly StoredPart[]): Promise<ExportRights> {
+  const itemsOf = (part: StudyReportPart) => ((parts.find((p) => p.part === part)?.body.items as Data[] | undefined) ?? []).filter((i) => i.state === 'ok');
+  const atIssue: Record<string, unknown> = Object.assign({}, ...parts.map((p) => p.body.export_at_issue ?? {}));
+  const frozen = itemsOf('sizing').map((v) => ({ uid: String(v.ref_uid), n: Number(v.version_number) }));
+  const sizingUids = frozen.map((v) => v.uid);
+  // The version is the one this report froze. The reference's `source_key` moves when its owner acknowledges a newer one.
+  // An input's own observation, and the one its currency conversion or price adjustment used. The rows are append-only.
+  const used = sizingUids.length ? await all<Data>(env.DB.prepare(`SELECT r.uid AS ref_uid, v.id AS version_id, e.scenario, e.input_key,
+      e.observation_id, e.conversion_json, e.adjustment_json
+    FROM json_each(?) f JOIN research_study_refs r ON r.uid = json_extract(f.value, '$.uid') AND r.kind = 'sizing_version'
+    LEFT JOIN market_sizing_versions v ON v.project_id = r.venture_project_id AND v.version_number = json_extract(f.value, '$.n')
+    LEFT JOIN market_sizing_input_estimates e ON e.version_id = v.id AND e.used = 1`).bind(JSON.stringify(frozen))) : [];
+  const observationIds = [...new Set(used.flatMap((e) => observationIdsOf(e)))];
+  const sourceOf = new Map((observationIds.length ? await all<{ id: number; source_id: string }>(env.DB.prepare(
+    'SELECT id, source_id FROM research_market_observations WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(observationIds))) : [])
+    .map((o) => [Number(o.id), String(o.source_id)]));
+
+  const ids = new Set([...itemsOf('observations').map((o) => (o.fields as Data | undefined)?.source_id).filter((x) => x != null).map(String), ...sourceOf.values()]);
+  const rows = ids.size ? await all<{ id: string; name: string; export_allowed: number | null }>(env.DB.prepare(
+    'SELECT id, name, export_allowed FROM research_market_sources WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(JSON.stringify([...ids]))) : [];
+  const sources: ExportRights['sources'] = new Map(rows.map((r) => {
+    const then = atIssue[String(r.id)];
+    // A version from before this was kept says nothing about then, so it follows the right as it stands now.
+    const withheld = Number(r.export_allowed) === 1 ? (then === false ? 'barred_at_issue' : null) : then === true ? 'no_longer_allows_export' : 'bars_export';
+    return [String(r.id), { name: r.name, withheld }];
+  }));
+
+  const sizing: ExportRights['sizing'] = new Map(sizingUids.map((uid) => [uid, 'unconfirmed']));
+  for (const e of used) {
+    const uid = String(e.ref_uid);
+    if (e.version_id == null) continue;
+    if (sizing.get(uid) === 'unconfirmed') sizing.set(uid, { inputs: new Map() });
+    // An observation or source that is no longer stored cannot be shown to allow export.
+    const barred = observationIdsOf(e).map((id): ExportSource => sources.get(sourceOf.get(id) ?? '') ?? { name: 'a source no longer recorded', withheld: 'bars_export' })
+      .filter((src) => src.withheld != null);
+    if (barred.length) (sizing.get(uid) as { inputs: Map<string, ExportSource[]> }).inputs.set(`${e.scenario}|${e.input_key}`, barred);
+  }
+  return { sources, sizing };
 }
+
+const WITHHELD_WORDS: Record<ExportWithheld, string> = {
+  bars_export: 'does not allow export', no_longer_allows_export: 'no longer allows export',
+  barred_at_issue: 'did not allow export when this version was taken',
+};
+const WITHHELD_STATE: Record<ExportWithheld, string> = {
+  bars_export: 'withheld_source_bars_export', no_longer_allows_export: 'withheld_source_bars_export',
+  barred_at_issue: 'withheld_source_barred_export_at_issue',
+};
+const SIZING_UNCONFIRMED = 'withheld from export \\(its stored inputs are gone, so their sources cannot be checked\\)';
+
+/** One sizing version's withheld inputs: its own scenario's figures are computed from them, so they are withheld too. */
+function sizingWithheld(rights: ExportRights, refUid: unknown) {
+  const held = rights.sizing.get(String(refUid));
+  if (held == null || held === 'unconfirmed') return null;
+  const names = (keys: string[]) => [...new Set(keys.flatMap((k) => (held.inputs.get(k) ?? []).map((src) => src.name)))].join(', ');
+  return {
+    input: (scenario: unknown, key: unknown) => names([`${scenario}|${key}`]),
+    // Barred now outweighs barred only when the version was taken.
+    state: (scenario: unknown, key: unknown) => WITHHELD_STATE[(held.inputs.get(`${scenario}|${key}`) ?? []).every((src) => src.withheld === 'barred_at_issue') ? 'barred_at_issue' : 'bars_export'],
+    scenario: (scenario: unknown) => names([...held.inputs.keys()].filter((k) => k.startsWith(`${scenario}|`) && k !== `${scenario}|${TOP_DOWN_KEY}`)),
+  };
+}
+
+/** Revenue per account is read from a referenced sizing version, so a payback gives it away. */
+const paybackWithheld = (rights: ExportRights) => [...rights.sizing.values()].some((v) => v === 'unconfirmed' || v.inputs.has('base|acv'));
 
 /** Each part's JSON, or the first part over the cap. Nothing is cut. */
 export function serialiseParts(parts: readonly StoredPart[]): { rows: { part: string; json: string }[]; bytes: number } | { over: string } {
@@ -477,7 +559,8 @@ function sourceLine(f: Data): string {
 }
 
 /** The report as Markdown for one numbered version. Every figure carries its source line. */
-export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], sources: Map<string, { name: string; allowed: boolean }>): string {
+export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], rights: ExportRights): string {
+  const { sources } = rights;
   const P = Object.fromEntries(parts.map((p) => [p.part, p.body])) as Record<StudyReportPart, Data>;
   const out: string[] = [`# ${mdText(head.project_title)} — study report, version ${head.version}`, '',
     `Version ${head.version}, taken ${mdText(head.taken_at)}${head.taken_by ? ' by ' + mdText(head.taken_by) : ''}. Assembled from stored records; no model wrote it.`, ''];
@@ -534,18 +617,24 @@ export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], s
     if (o.state !== 'ok') return `- ${mdText(o.kind)} ${mdText(o.ref_uid)}: ${mdText(String(o.state).replace(/_/g, ' '))}`;
     const f = o.fields as Data;
     const src = sources.get(String(f.source_id));
-    if (!src?.allowed) return `- ${mdText(o.label)}: withheld from export — source ${mdText(src?.name ?? f.source_name)} does not allow export`;
+    if (!src || src.withheld) return `- ${mdText(o.label)}: withheld from export — source ${mdText(src?.name ?? f.source_name)} ${WITHHELD_WORDS[src?.withheld ?? 'bars_export']}`;
     return [`- **${mdText(f.metric_label ?? f.metric_key)}**: ${mdText(f.value)} ${mdText(f.unit)}; statistical unit ${mdText(f.statistical_unit)}; geography ${mdText(f.geography_code)}; period ${mdText(f.period)}`,
       `  - ${sourceLine(f)}`, `  - Usage note: ${mdText(f.license_or_usage_note)}`, `  - Limitations: ${mdText(f.limitations)}`].join('\n');
   }));
   section('Market sizing', P.sizing, () => (P.sizing.items as Data[]).flatMap((v) => {
     if (v.state !== 'ok') return [`- ${mdText(v.kind)} ${mdText(v.ref_uid)}: ${mdText(String(v.state).replace(/_/g, ' '))}`];
     const lines = [`### Sizing version ${mdText(v.version_number)}, formula version ${mdText(v.formula_version)}`, ''];
-    for (const s of v.scenarios as Data[]) lines.push(`- ${mdText(s.scenario)}: TAM ${mdText(s.tam)} ${mdText(v.currency)}, SAM ${mdText(s.sam)}, SOM ${mdText(s.som)} — source: sizing version ${mdText(v.version_number)}, computed from the inputs below`);
-    lines.push('', 'Formula in words:', ...((v.formula_in_words as string[] | null) ?? [`${NOT_RECORDED} for this formula version`]).map((l) => `- ${mdText(l)}`), '', 'Inputs:');
-    for (const i of v.inputs as Data[]) lines.push(`- ${mdText(i.scenario)} ${mdText(i.input_key)}: ${mdText(i.value)} ${mdText(i.unit)} — source: ${i.source === 'assumption' ? 'assumption' : mdText(i.source)}${i.note ? '; ' + mdText(i.note) : ''}`);
+    const held = sizingWithheld(rights, v.ref_uid);
+    if (!held) return [...lines, `Figures and inputs ${SIZING_UNCONFIRMED}.`, ''];
+    const why = (names: string) => `withheld from export — ${mdText(names)}`;
+    for (const s of v.scenarios as Data[]) lines.push(held.scenario(s.scenario) ? `- ${mdText(s.scenario)}: ${why(`computed from ${held.scenario(s.scenario)}`)}`
+      : `- ${mdText(s.scenario)}: TAM ${mdText(s.tam)} ${mdText(v.currency)}, SAM ${mdText(s.sam)}, SOM ${mdText(s.som)} — source: sizing version ${mdText(v.version_number)}, computed from the inputs below`);
+    lines.push('', 'Formula in words:', ...(held.scenario('base') ? [`computed from ${held.scenario('base')}, withheld from export`] : (v.formula_in_words as string[] | null) ?? [`${NOT_RECORDED} for this formula version`]).map((l) => `- ${mdText(l)}`), '', 'Inputs:');
+    for (const i of v.inputs as Data[]) lines.push(held.input(i.scenario, i.input_key) ? `- ${mdText(i.scenario)} ${mdText(i.input_key)}: ${why(`source ${held.input(i.scenario, i.input_key)}`)}`
+      : `- ${mdText(i.scenario)} ${mdText(i.input_key)}: ${mdText(i.value)} ${mdText(i.unit)} — source: ${i.source === 'assumption' ? 'assumption' : mdText(i.source)}${i.note ? '; ' + mdText(i.note) : ''}`);
     const sens = v.sensitivity as Data;
-    lines.push('', sens.available ? `Sensitivity: ${(sens.ranked as Data[]).map((x) => `${mdText(x.input_key)} moves SOM by ${mdText(x.effect)}`).join('; ') || 'no input moved'}` : `Sensitivity: ${mdText(sens.reason)}`,
+    const anyHeld = ['base', 'low', 'high'].some((x) => held.scenario(x));
+    lines.push('', anyHeld ? 'Sensitivity: withheld from export, computed from the withheld inputs' : sens.available ? `Sensitivity: ${(sens.ranked as Data[]).map((x) => `${mdText(x.input_key)} moves SOM by ${mdText(x.effect)}`).join('; ') || 'no input moved'}` : `Sensitivity: ${mdText(sens.reason)}`,
       '', `Limitation: ${mdText(v.limitation)}`, '');
     return lines;
   }));
@@ -569,7 +658,7 @@ export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], s
   section('Entry plan', P.entry_plan, () => (P.entry_plan.channels as Data[]).map((ch) => {
     if (ch.state !== 'ok') return `- Channel ${mdText(ch.ref_uid)}: ${mdText(String(ch.state).replace(/_/g, ' '))}`;
     const c = ch.current as Data; const pb = ch.payback as Data;
-    return `- ${mdText(ch.label)}: month ${mdText(c.month)}, spend ${mdText(c.spend_cents)} cents ${mdText(c.currency)}, customers ${mdText(c.customers)}, CAC ${mdText(c.cac_cents)} cents — source: Grow; payback ${pb.state === 'recorded' ? mdText(Number(pb.months).toFixed(1)) + ' months' : mdText(pb.reason)}`;
+    return `- ${mdText(ch.label)}: month ${mdText(c.month)}, spend ${mdText(c.spend_cents)} cents ${mdText(c.currency)}, customers ${mdText(c.customers)}, CAC ${mdText(c.cac_cents)} cents — source: Grow; payback ${pb.state === 'recorded' && paybackWithheld(rights) ? 'withheld from export \\(computed from a withheld sizing input\\)' : pb.state === 'recorded' ? mdText(Number(pb.months).toFixed(1)) + ' months' : mdText(pb.reason)}`;
   }));
   out.push('## Brief', '');
   for (const s of P.brief.sections as Data[]) out.push(`### ${mdText(s.heading)}`, '', s.text ? mdText(s.text) : `${NOT_RECORDED}.`, ...(s.reviewed_label ? ['', `_${mdText(s.reviewed_label)}_`] : []), '');
@@ -583,8 +672,8 @@ export function reportMarkdown(head: ReportHead, parts: readonly StoredPart[], s
     for (const r of refs) out.push(`- ${mdText(r.label ?? r.kind)}: ${mdText((r.reasons as string[]).join(', ').replace(/_/g, ' '))}`);
     for (const f of fq) out.push(`- Finding ${mdText(f.finding_uid)}: the question it answers was reworded after it was linked`);
   }
-  const withheld = [...sources.values()].filter((s) => !s.allowed).map((s) => s.name);
-  if (withheld.length) out.push('', '## Withheld from export', '', ...withheld.map((n) => `- Source ${mdText(n)}: its terms do not allow export, so its values are left out.`));
+  const withheld = [...sources.values()].flatMap((s) => (s.withheld ? [{ name: s.name, words: WITHHELD_WORDS[s.withheld] }] : []));
+  if (withheld.length) out.push('', '## Withheld from export', '', ...withheld.map((s) => `- Source ${mdText(s.name)} ${s.words}, so its values, and figures computed from them, are left out.`));
   return out.join('\n') + '\n';
 }
 
@@ -592,7 +681,8 @@ export const EVIDENCE_CSV_HEADER = ['report_version', 'part', 'item', 'item_kind
   'item_source', 'item_url', 'item_retrieved_at', ...EXPORT_COLUMNS] as const;
 
 /** One line per cited item with its provenance. Written by the caller with `toSafeCsv`, so a formula is text. */
-export function evidenceRows(version: number, parts: readonly StoredPart[], sources: Map<string, { name: string; allowed: boolean }>): unknown[][] {
+export function evidenceRows(version: number, parts: readonly StoredPart[], rights: ExportRights): unknown[][] {
+  const { sources } = rights;
   const P = Object.fromEntries(parts.map((p) => [p.part, p.body])) as Record<StudyReportPart, Data>;
   const blankObs: unknown[] = EXPORT_COLUMNS.map(() => null);
   const row = (part: string, item: unknown, kind: unknown, o: Partial<Record<'direction' | 'state' | 'label' | 'text' | 'title' | 'page' | 'passage' | 'source' | 'url' | 'retrieved_at', unknown>>, obs = blankObs) =>
@@ -616,13 +706,17 @@ export function evidenceRows(version: number, parts: readonly StoredPart[], sour
   if (P.observations.state === 'recorded') for (const o of P.observations.items as Data[]) {
     if (o.state !== 'ok') { rows.push(row('observations', o.ref_uid, o.kind, { state: o.state })); continue; }
     const f = o.fields as Data; const src = sources.get(String(f.source_id));
-    if (!src?.allowed) rows.push(row('observations', o.ref_uid, o.kind, { state: 'withheld_source_bars_export', source: src?.name ?? f.source_name }));
+    if (!src || src.withheld) rows.push(row('observations', o.ref_uid, o.kind, { state: WITHHELD_STATE[src?.withheld ?? 'bars_export'], source: src?.name ?? f.source_name }));
     else rows.push(row('observations', o.ref_uid, o.kind, { label: o.label, source: f.source_name, url: f.source_url, retrieved_at: f.retrieved_at },
       EXPORT_COLUMNS.map((k) => f[k] ?? null)));
   }
   if (P.sizing.state === 'recorded') for (const v of P.sizing.items as Data[]) {
     if (v.state !== 'ok') { rows.push(row('sizing', v.ref_uid, v.kind, { state: v.state })); continue; }
-    for (const i of v.inputs as Data[]) rows.push(row('sizing', v.ref_uid, 'sizing_input', { label: `${i.scenario} ${i.input_key}`, text: `${i.value} ${i.unit}`,
+    const held = sizingWithheld(rights, v.ref_uid);
+    if (!held) { rows.push(row('sizing', v.ref_uid, 'sizing_version', { state: 'withheld_source_unconfirmed' })); continue; }
+    for (const i of v.inputs as Data[]) rows.push(held.input(i.scenario, i.input_key)
+      ? row('sizing', v.ref_uid, 'sizing_input', { state: held.state(i.scenario, i.input_key), label: `${i.scenario} ${i.input_key}`, source: held.input(i.scenario, i.input_key) })
+      : row('sizing', v.ref_uid, 'sizing_input', { label: `${i.scenario} ${i.input_key}`, text: `${i.value} ${i.unit}`,
       source: i.source === 'assumption' ? 'assumption' : i.source, url: i.source_url }));
   }
   if (P.alternatives.state === 'recorded') for (const a of P.alternatives.items as Data[]) for (const p of a.prices as Data[]) {
