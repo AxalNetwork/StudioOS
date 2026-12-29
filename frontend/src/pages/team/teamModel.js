@@ -487,7 +487,8 @@ const EVENTS = {
   paused: () => 'Paused',
   // D4387: the sweep resumes a cap pause at the month's start; a new sponsor resumes a `sponsor_left` pause.
   resumed: (d) => (d?.reason === 'cap_reset' ? 'Resumed at the start of the month'
-    : d?.reason === 'sponsor_changed' ? 'Resumed with its new sponsor' : 'Resumed'),
+    : d?.reason === 'sponsor_changed' ? 'Resumed with its new sponsor'
+      : d?.reason === 'handoff_cancelled' ? 'Resumed: the request to a new sponsor was cancelled' : 'Resumed'),
   removed: (d) => (Number(d?.proposals_withdrawn) > 0 ? `Removed; ${countWord(Number(d.proposals_withdrawn), 'open proposal')} withdrawn` : 'Removed'),
   cap_changed: (d) => {
     const from = money(d?.from_microusd, { whole: true });
@@ -533,6 +534,8 @@ const PAUSE = {
   // D1531 (#3742 E8, TM19d/TM19e): the pause reasons TM9b lacked, in the canvas's words; `hint` is the line under it.
   // D4387: `action: 'sponsor'` opens the sponsor sheet from "Choose a new sponsor".
   sponsor_left: () => ({ reason: 'Paused because the person who added it can no longer manage this team.', fix: 'Choose a new sponsor', action: 'sponsor' }),
+  // D10630 part 2: someone was asked to sponsor the agent and has not accepted.
+  handoff: () => ({ reason: 'Paused while its next sponsor decides whether to take it.', hint: 'It resumes when they accept, or when the request is cancelled.', fix: null }),
   tool_disconnected: (a) => {
     const server = a?.paused_server?.name || a?.paused_tool?.server_name || a?.paused_tool?.name || null;
     return { reason: server ? `A connected tool was disconnected: ${server} is disconnected` : 'A connected tool was disconnected', fix: 'Reconnect' };
