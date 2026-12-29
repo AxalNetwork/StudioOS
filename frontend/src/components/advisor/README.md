@@ -11,6 +11,7 @@ old "advisor" name, the copy does not (see `PersonalAdvisor.jsx`'s header).
 | `AdvisorProgressWidget.jsx` | The question widget's Proposed, Pending and Completed buckets, from `/advisor/queue` and `/advisor/answered`. |
 | `AdvisorFilledBanner.jsx` | The page banner naming the fields Eadwyn filled on this page, with Review. |
 | `EadwynPanels.jsx` | The chat's Tasks and My tickets tabs. |
+| `PacketTasks.jsx` | The Tasks tab's decision packets: those the member reviews, and one task's detail with its receipt. It reads only; the decision is made on the packet's page (D10613). |
 | `RecordSession.jsx` | D9280: the Record step: title, what it is, consent, this device or the notetaker. Loads when Record is pressed. |
 | `SessionCard.jsx` | D9280: a recording in the thread, from recording to its summary, findings and Build from this, and a finding's receipt. |
 | `sessionCardModel.js` | D9280: their pure rules: the setup call, where a recording stands, the findings, what Accept all sends and what Build from this fills. |

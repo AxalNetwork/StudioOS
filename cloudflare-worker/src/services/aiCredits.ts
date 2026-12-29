@@ -12,6 +12,7 @@
  * Every amount is integer micro-USD (`AI_USD_SCALE`), except a pack's face
  * value, which is Stripe's integer cents.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { paidInvestorTier } from './investorTiers';
 import { AI_USD_SCALE, planView } from './aiBudget';
@@ -531,10 +532,10 @@ export async function ledgerPage(env: Env, userId: number, opts: { before?: stri
     FROM ai_credit_ledger l
     LEFT JOIN ai_topup_purchases p ON p.payment_intent_id = l.payment_intent_id
     LEFT JOIN ai_token_packs k ON k.uid = l.pack_uid
-    WHERE l.user_id = ? AND l.kind IN (${kinds.map(() => '?').join(',')})
+    WHERE l.user_id = ? AND l.kind IN (SELECT value FROM json_each(?))
       AND (? IS NULL OR l.created_at < ? OR (l.created_at = ? AND l.uid < ?))
     ORDER BY l.created_at DESC, l.uid DESC LIMIT ?`)
-    .bind(userId, ...kinds, cursor?.at ?? null, cursor?.at ?? null, cursor?.at ?? null, cursor?.uid ?? null, limit + 1).all<any>();
+    .bind(userId, jsonList(kinds), cursor?.at ?? null, cursor?.at ?? null, cursor?.at ?? null, cursor?.uid ?? null, limit + 1).all<any>();
   if (res.success !== true) throw new Error('AI ledger unreadable');
   const rows = res.results ?? [];
   const page = rows.slice(0, limit);

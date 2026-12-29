@@ -13,6 +13,7 @@
  * interview agreed to be quoted. A suggestion's quote is `QUOTE_WITHHELD`
  * without that consent, for writers too, as D757 §2.5 draws the gate.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { MODULES, QUOTE_WITHHELD, type ModuleSlug } from './cycleValidate';
 import { FINDING_KINDS, findingLine, isFindingKind, type FindingKind } from './interviewFindings';
@@ -49,7 +50,6 @@ const interviewOf = (ref: unknown): number | null => {
   const m = /^interview:([1-9][0-9]{0,9})$/.exec(String(ref ?? ''));
   return m ? Number(m[1]) : null;
 };
-const ids = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
 /**
  * The project's pending suggestions from engine runs (`run_id` set) that land
@@ -75,8 +75,8 @@ export async function moduleSuggestions(env: Env, projectId: number, slug: Modul
   const interviews = new Map<number, { name: string | null; consent: boolean }>();
   if (interviewIds.length) {
     const res = await env.DB.prepare(
-      `SELECT id, interviewee_name, quote_consent FROM discovery_interviews WHERE project_id = ? AND id IN (${ids(interviewIds.length)})`,
-    ).bind(projectId, ...interviewIds).all<{ id: number; interviewee_name: string | null; quote_consent: number | null }>();
+      `SELECT id, interviewee_name, quote_consent FROM discovery_interviews WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))`,
+    ).bind(projectId, jsonList(interviewIds)).all<{ id: number; interviewee_name: string | null; quote_consent: number | null }>();
     for (const iv of res.results ?? []) interviews.set(Number(iv.id), { name: iv.interviewee_name ?? null, consent: Number(iv.quote_consent) === 1 });
   }
   const sessionIds = [...new Set(mine.map(({ r }) => Number(r.session_id)).filter((n) => Number.isInteger(n) && n > 0))];
@@ -85,9 +85,9 @@ export async function moduleSuggestions(env: Env, projectId: number, slug: Modul
     const res = await env.DB.prepare(
       `SELECT s.id, s.session_id, s.start_ms, s.end_ms, s.speaker_label
          FROM interview_transcript_segments s JOIN interview_sessions x ON x.id = s.session_id
-        WHERE x.project_id = ? AND s.session_id IN (${ids(sessionIds.length)}) AND s.source = 'final'
+        WHERE x.project_id = ? AND s.session_id IN (SELECT value FROM json_each(?)) AND s.source = 'final'
         ORDER BY s.session_id, COALESCE(s.start_ms, 0), s.id`,
-    ).bind(projectId, ...sessionIds).all<{ id: number; session_id: number; start_ms: number | null; end_ms: number | null; speaker_label: string | null }>();
+    ).bind(projectId, jsonList(sessionIds)).all<{ id: number; session_id: number; start_ms: number | null; end_ms: number | null; speaker_label: string | null }>();
     for (const s of res.results ?? []) {
       const list = segments.get(Number(s.session_id)) ?? [];
       const start = Number(s.start_ms ?? 0);
@@ -154,11 +154,11 @@ export async function findingsFor(
     `SELECT f.id, f.kind, f.payload_json, f.quote, f.interview_id, i.interviewee_name, i.quote_consent,
             (f.session_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM interview_sessions s WHERE s.id = f.session_id)) AS source_deleted
        FROM interview_findings f JOIN discovery_interviews i ON i.id = f.interview_id AND i.project_id = f.project_id
-      WHERE f.project_id = ? AND f.kind IN (${ids(kinds.length)})
+      WHERE f.project_id = ? AND f.kind IN (SELECT value FROM json_each(?))
         AND (? = 0 OR i.segment_id = ?) AND (? = 0 OR f.interview_id = ?)
       ORDER BY f.created_at DESC, f.id DESC LIMIT 200`,
   ).bind(
-    opts.projectId, ...kinds,
+    opts.projectId, jsonList(kinds),
     opts.segmentId != null ? 1 : 0, opts.segmentId ?? 0,
     opts.interviewId != null ? 1 : 0, opts.interviewId ?? 0,
   ).all<Record<string, any>>();
