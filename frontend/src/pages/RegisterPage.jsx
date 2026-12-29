@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { clearPendingPricingNext, destinationArea, storePendingNext, sanitizeNextPath } from '../lib/pendingNext';
 import { Link } from 'react-router-dom';
-import { Copy, Check, ChevronDown, Info, Mail, RefreshCw } from 'lucide-react';
+import { ChevronDown, Info, Mail, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
 import { track } from '../lib/funnel';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
@@ -33,7 +33,6 @@ export default function RegisterPage() {
   // #4577: which field the message is about, so that input can say so; the message is described to both.
   const [errorField, setErrorField] = useState(null);
   useEffect(() => { if (!error) setErrorField(null); }, [error]);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState('');
   // Task #10 — fail-visible Turnstile: true once the 50-attempt (~10s) poll
@@ -44,7 +43,6 @@ export default function RegisterPage() {
   // email → TOTP enrolment). Drives step-3 copy and the resend action.
   const [emailMode, setEmailMode] = useState('magic');
   const [emailWarning, setEmailWarning] = useState(false);
-  const [verificationUrl, setVerificationUrl] = useState('');
   const [refCode, setRefCode] = useState('');
   // D8676 (#8676): the role is part of the address. A plain /register is the question; `?lane=` is that role's form;
   // a remembered role is only pre-selected. Change role and browser Back move between them as history entries.
@@ -297,7 +295,6 @@ export default function RegisterPage() {
       // documentation/architecture/ANALYTICS_FUNNEL.md.
       track('register_success', { mode: 'classic', email_sent: res?.email_sent !== false });
       setEmailWarning(res?.email_sent === false);
-      if (res?.verification_url) setVerificationUrl(res.verification_url);
       setEmailMode('classic');
       setStep(3);
     } catch (e) {
@@ -319,10 +316,7 @@ export default function RegisterPage() {
         await api.magicStart(form.email.trim(), { purpose: linkPurpose });
       } else {
         const res = await api.resendVerification({ email: form.email });
-        if (res?.verification_url) {
-          setVerificationUrl(res.verification_url);
-          setEmailWarning(true);
-        }
+        if (!res?.already_verified) setEmailWarning(res?.email_sent === false);
       }
       setResendCooldown(60);
     } catch (e) { setError(e.message); }
@@ -514,7 +508,7 @@ export default function RegisterPage() {
               </h2>
               <p className="text-sm text-gray-600 mb-3 text-center">
                 {emailWarning
-                  ? 'Email delivery is not configured. Use the link below to verify:'
+                  ? "We couldn't send the verification email. Wait a minute, then send it again. If it still fails, write to support@axal.vc."
                   : emailMode === 'magic'
                     ? (linkPurpose === 'signin' ? REGISTER_ACTIONS.sentSignin : REGISTER_ACTIONS.sentSignup)
                     : `We've sent a verification link to`}
@@ -527,29 +521,7 @@ export default function RegisterPage() {
 
               {error && <div id="register-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">{error}</div>}
 
-              {emailWarning && verificationUrl ? (
-                <div className="mb-5">
-                  <a
-                    href={verificationUrl}
-                    className="block w-full text-center bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold rounded-lg py-3 transition-colors mb-3"
-                  >
-                    Click Here to Verify Your Email
-                  </a>
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                    <p className="text-[10px] text-gray-500 mb-1 uppercase font-medium">Or copy this verification link:</p>
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs text-violet-600 break-all flex-1">{verificationUrl}</p>
-                      <button
-                        onClick={() => { navigator.clipboard.writeText(verificationUrl); setCopiedLink(true); setTimeout(() => setCopiedLink(false), 2000); }}
-                        className="shrink-0 text-gray-500 hover:text-gray-800 p-1"
-                      >
-                        {copiedLink ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-gray-400 text-center mt-2">This link expires in 24 hours.</p>
-                </div>
-              ) : !emailWarning && (
+              {!emailWarning && (
                 <div className="flex items-start gap-2 bg-violet-50 border border-violet-300 rounded-lg p-3 mb-4">
                   <Mail size={16} className="text-violet-600 shrink-0 mt-0.5" />
                   <p className="text-xs text-violet-700">
@@ -585,7 +557,7 @@ export default function RegisterPage() {
                   <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                   {resendCooldown > 0 ? `Resend available in ${resendCooldown}s` : loading ? 'Sending...' : emailMode === 'magic' ? (linkPurpose === 'signin' ? REGISTER_ACTIONS.resendSignin : REGISTER_ACTIONS.resendSignup) : 'Resend Verification Email'}
                 </button>
-                <button onClick={() => { setStep(1); setError(''); setVerificationUrl(''); setEmailWarning(false); }}
+                <button onClick={() => { setStep(1); setError(''); setEmailWarning(false); }}
                   className="w-full text-sm text-gray-500 hover:text-gray-700 py-1 transition-colors">
                   Use a different email
                 </button>
