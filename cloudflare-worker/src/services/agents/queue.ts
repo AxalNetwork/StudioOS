@@ -32,7 +32,7 @@ import { disclaimerKeyForRole } from './disclaimers';
 import { moduleOf } from './catalogue';
 import { personaDto, personaOf } from './personas';
 import { SUPPORT_REFUSAL, askedInRoom, roomDecisionRefusal } from '../teamRoomRequests';
-import { NeverFillRefusal, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
+import { NeverFillRefusal, agentProposalStale, STALE_WORDS, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
 import { canManage, canRead, closedProjects, logEvent, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 
 export const QUEUE_PAGE = 25;
@@ -309,6 +309,7 @@ export async function queueDecide(env: Env, user: User, uid: string, decision: R
   if (await askedInRoom(env, r.uid) && await support()) return no(403, SUPPORT_REFUSAL.code, SUPPORT_REFUSAL.message);
   const named = await roomDecisionRefusal(env, r.uid, user.id, decision);
   if (named) return no(403, named.code, named.message, { approver: named.approver });
+  if (decision !== 'discard' && await agentProposalStale(env, r.uid)) return stale();
   let decided: RailProposal | null;
   try {
     decided = await decideRailAs(env, { ownerId: r.user_id, deciderId: user.id }, r.uid, decision, payload);
@@ -321,11 +322,17 @@ export async function queueDecide(env: Env, user: User, uid: string, decision: R
   }
   if (!decided) {
     const now = await rowByUid(env, uid);
-    return now && now.status !== 'proposed' ? closed(env, now) : no(409, 'not_open', 'That proposal could not be decided.');
+    if (now && now.status !== 'proposed') return closed(env, now);
+    return decision !== 'discard' && await agentProposalStale(env, r.uid) ? stale() : no(409, 'not_open', 'That proposal could not be decided.');
   }
   await logEvent(env, r.agent_id, user.id, 'proposal_decided', { decision, status: decided.status }, { proposalUid: r.uid, usageLogId: r.run_usage_log_id ?? r.usage_log_id ?? null });
   const fresh = await rowByUid(env, uid);
   return { ok: true, item: await toItem(env, fresh!) };
+}
+
+/** D10630 part 2: made for a sponsor who has since been replaced. */
+function stale(): QueueRefusal {
+  return no(409, 'approval_stale', STALE_WORDS);
 }
 
 /** 409 `not_open`, naming who decided it and when (or that the platform withdrew it). */
