@@ -16,9 +16,9 @@
 //     --test cloudflare-worker/test/role_qualification_8688.test.ts
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { runQualification, guard, type Row } from './_role_qualification_8688.ts';
+import { runQualification, guard, recorder, type Row } from './_role_qualification_8688.ts';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
-import { ROLES, STEPS, rowResult, unpublishable, syntheticEmail } from '../../scripts/lib/roleQualification.mjs';
+import { ROLES, ROW_IDS, STEPS, rowResult, unpublishable, syntheticEmail } from '../../scripts/lib/roleQualification.mjs';
 
 after(removeMigratedDatabases);
 
@@ -46,6 +46,9 @@ test('every role completes start, draft, reload, next action and the second-tena
   assert.deepEqual(STEPS.map((s) => pending.steps[s].result), ['pass', 'pass', 'pass', 'pass', 'pass'], failing(pending).join(' | '));
   assert.match(pending.authenticated_role, /^exploring → investor\b/);
   assert.deepEqual(pending.missing_steps, []);
+  // D10244: strict mode reads these, not the evidence sentence.
+  assert.deepEqual(pending.refusals, [{ surface: 'deal flow', status: 403 }, { surface: "another venture's Build", status: 403 }]);
+  assert.deepEqual(run.rows.map((r) => r.id), [...ROW_IDS], 'the run has the strict verdict\'s rows, once each');
   assert.equal(run.outside_requests, 0, 'a scenario attempted a request outside the process');
   assert.deepEqual(unpublishable(run.rows), [], 'the matrix carries an address, a link or a token-like value');
 });
@@ -63,4 +66,15 @@ test('the fixture refuses a production environment and a database holding a non-
     db.prepare("INSERT INTO users (name, email, role, is_active) VALUES ('Imported', 'imported-member-row', 'founder', 1)").run();
     assert.throws(() => guard(db, 'development'), /non_synthetic_accounts/);
   } finally { db.close(); }
+});
+
+test('a step that failed stays failed: neither a thrown error nor a later "missing" hides it (D10244)', async () => {
+  const r = recorder();
+  await r.step('start', async () => { throw new TypeError('the scenario broke'); });
+  r.missing('start', 'no product route');
+  assert.equal(r.steps.start.result, 'fail');
+  assert.match(r.steps.start.evidence, /TypeError: the scenario broke/);
+  r.missing('draft', 'no product route');
+  assert.equal(r.steps.draft.result, 'missing');
+  assert.equal(rowResult(r.steps), 'fail', 'the row is failed, not incomplete, with three steps never reached');
 });

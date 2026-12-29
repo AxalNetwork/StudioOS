@@ -184,10 +184,21 @@ async function write(worker, db) {
 }
 
 /**
+ * D4570: an authenticator code signs in once, and a rehearsal probes one database several times inside one 30-second
+ * step. A person signing in again would have a newer code, so the step recorded by the last probe is moved into the
+ * past: it stays recorded, as a Worker would find it, and only its age changes. A schema without the column has nothing to age.
+ */
+export function ageLastSignIn(db) {
+  const known = db.prepare("SELECT 1 AS x FROM pragma_table_info('auth_totp') WHERE name = 'last_used_step'").get();
+  if (known) db.exec('UPDATE auth_totp SET last_used_step = last_used_step - 10 WHERE last_used_step IS NOT NULL');
+}
+
+/**
  * The fixed questions. Each answer keeps only what must not change across a migration. `HEALTHY` in
  * lib/releaseWindow.mjs lists every probe an answer set must hold, and what each must answer (D10469).
  */
 async function probe(worker, db) {
+  ageLastSignIn(db);
   const send = await sender(worker, db);
   const { owner, member, outsider, project, asset, missingAsset } = FIXTURE;
   const out = {};
