@@ -97,7 +97,8 @@ async function post(env: any, path: string, body: unknown) {
   return { status: res.status, body: (await res.json().catch(() => ({}))) as any };
 }
 
-const validCode = (secret: string) => new TOTP({ secret: Secret.fromBase32(secret) }).generate({ timestamp: Date.now() });
+/** A code is accepted once (D4570 part 33), so a second step in one test takes the next one. */
+const validCode = (secret: string, next = 0) => new TOTP({ secret: Secret.fromBase32(secret) }).generate({ timestamp: Date.now() + next * 30_000 });
 const one = (db: any, sql: string, ...a: any[]) => db.prepare(sql).get(...a) as any;
 /** The two stores, parsed, in the order login reads them: users first. */
 function stores(db: any): { users: string[]; totp: string[] } {
@@ -152,7 +153,7 @@ test('D430: regenerate, then repair — the saved codes still work and the disca
 
   // The defect: repair re-read the stale auth_totp mirror and wrote it back
   // to both columns, so login accepted OLD_CODE again and refused `saved`.
-  const rep = await post(env, '/totp/repair', { totp_code: validCode(secret) });
+  const rep = await post(env, '/totp/repair', { totp_code: validCode(secret, 1) });
   assert.equal(rep.status, 200, JSON.stringify(rep.body));
   assert.equal(rep.body.ok, true);
 

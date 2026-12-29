@@ -83,6 +83,28 @@ export async function ddScope(env: Env, user: User, input: DdInput, ownsRoom: Ro
   const sections = (await env.DB.prepare('SELECT id, title, status, verdict, blocking, reviewer_notes_enc FROM dd_sections WHERE case_id = ? AND (? IS NULL OR id = ?) ORDER BY id').bind(cs.id, sectionId, sectionId).all<Row>()).results;
   return { cs, sections, sectionId, request: null, projectId: null, memo: input.option === 'dd:memo_draft' && allowed.memo_read, record };
 }
+/**
+ * Whether the caller may still read a draft made for them. A stored draft holds case evidence, so it follows the case:
+ * a removed reviewer, a replaced lead and a founder who no longer owns the venture lose it with their access. A section
+ * the draft does not name is the whole case, which only the people who run it may read.
+ */
+export async function mayReadDdDraft(env: Env, user: User, draft: { rail_option: string; record_ref: string | null; payload: Record<string, unknown> }, ownsRoom: RoomOwner): Promise<boolean> {
+  const uid = /^dd_case:(.+)$/.exec(draft.record_ref ?? '')?.[1];
+  const cs = uid ? await env.DB.prepare('SELECT id, uid, owner_user_id, lead_user_id, subject_type, subject_id, status FROM dd_cases WHERE uid = ?').bind(uid).first<Row>() : null;
+  if (!cs) return false;
+  if (draft.rail_option === 'dd:answer_from_room') {
+    if (cs.subject_type !== 'project' || await resolveSubjectUserId(env, cs) !== Number(user.id)) return false;
+    const project = await env.DB.prepare('SELECT uid FROM projects WHERE id = ?').bind(cs.subject_id).first<Row>();
+    return !!project && await ownsRoom(String(project.uid));
+  }
+  if (user.role === 'admin' || Number(cs.lead_user_id ?? cs.owner_user_id) === Number(user.id) || Number(cs.owner_user_id) === Number(user.id)) {
+    return draft.rail_option !== 'dd:memo_draft' || caseAllowed(user, cs, [], []).memo_read === true;
+  }
+  const section = Number(draft.payload.section_id);
+  if (!positive(section) || draft.rail_option === 'dd:memo_draft' || draft.rail_option === 'dd:request_drafts') return false;
+  const mine = await env.DB.prepare('SELECT role FROM dd_reviewers WHERE case_id = ? AND user_id = ? AND section_id = ? LIMIT 1').bind(cs.id, user.id, section).first<Row>();
+  return !!mine && (draft.rail_option === 'dd:summary' || mine.role !== 'observer');
+}
 async function plaintext(env: Env, table: string, column: string, row: Row, cipher: string): Promise<string> {
   if (!row[cipher]) return '';
   const value = await decField(env, table, column, row.id, row[cipher]);
