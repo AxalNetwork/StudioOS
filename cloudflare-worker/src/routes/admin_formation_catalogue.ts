@@ -380,6 +380,12 @@ r.put('/drafts/:version/:entity', async (c) => {
     const s = await c.env.DB.prepare('SELECT 1 FROM formation_sources WHERE id = ?').bind(row.source_id).first();
     if (!s) return refuse(c, 404, { code: 'source_not_found', message: 'There is no recorded source with that id. Record the source first.' });
   }
+  // A check covers what it was made on (#6702): a checked row whose value, amount, currency or source changes needs the day
+  // of a new check, or the record would name the earlier checker for something they never saw. A null day clears the check.
+  if (existing?.checked_on != null && spec.cols.includes('checked_by') && !Object.hasOwn(parsed.values, 'checked_on')
+      && ['value', 'amount_cents', 'currency', 'source_id'].some((k) => spec.cols.includes(k) && (row[k] ?? null) !== (existing[k] ?? null))) {
+    return refuse(c, 400, { code: 'recheck_required', message: 'What was checked has changed. Send the day of the new check as checked_on; nothing was saved.' });
+  }
   // A save with the same canonical content is a successful read-back, not a
   // change of editor. Parent IDs are resolved separately from the returned keys.
   if (existing && row.jurisdiction_id === existing.jurisdiction_id && row.form_id === existing.form_id

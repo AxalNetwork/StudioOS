@@ -12,14 +12,13 @@ test('deck NDA records acceptance without an access promise and never supplies i
   const {default: Modal}=await import('../src/components/ShareViewerSignupModal.jsx');
   const old=new Map();const calls=[];
   const replace=(key,value)=>{old.set(key,api[key]);api[key]=value;};
-  replace('deckShareSignup',async()=>({id:1,email:'synthetic@example.invalid',name:'Synthetic viewer'}));
+  // A signed-in viewer starts at the NDA (deck_share_email_proof has the signed-out path).
+  replace('deckShareContext',async()=>({viewer:{email:'synthetic@example.invalid',name:'Synthetic viewer'}}));
   replace('deckShareNda',async()=>({document_id:1,data_room_access_granted:false}));
   replace('deckShareDealPack',async(_token,body)=>{calls.push(body);throw Object.assign(new Error('Missing deal terms'),{data:{missing_fields:['check_size','valuation_cap','discount']}});});
   const ui=await mountForm(React.createElement(Modal,{category:'fundraising',shareToken:'synthetic',projectName:'Synthetic venture',onClose(){}}));
   const walk=n=>[n,...(n.childNodes||[]).flatMap(walk)];const nodes=()=>walk(ui.body);
   try {
-    const form=nodes().find(n=>n.tagName==='FORM');assert.ok(form);
-    await act(async()=>propsOf(form).onSubmit({preventDefault(){}}));
     assert.match(textOf(ui.body),/does not grant data-room access/);
     const accept=nodes().find(n=>n.tagName==='BUTTON'&&textOf(n).trim()==='I agree — record acceptance');assert.ok(accept);
     await act(async()=>propsOf(accept).onClick());
@@ -34,7 +33,8 @@ test('deal-pack reconciliation stays open until every requested e-signature is c
   const {default: Modal}=await import('../src/components/ShareViewerSignupModal.jsx');
   const old=new Map();let signed=[];
   const replace=(key,value)=>{old.set(key,api[key]);api[key]=value;};
-  replace('deckShareSignup',async()=>({id:1,email:'synthetic@example.invalid',name:'Synthetic viewer'}));
+  // A signed-in viewer starts at the NDA (deck_share_email_proof has the signed-out path).
+  replace('deckShareContext',async()=>({viewer:{email:'synthetic@example.invalid',name:'Synthetic viewer'}}));
   replace('deckShareNda',async()=>({document_id:1,data_room_access_granted:false}));
   replace('deckShareDealPack',async()=>({documents:[{id:1,title:'Synthetic SAFE',content:'Synthetic terms'},{id:2,title:'Synthetic sheet',content:'Synthetic terms'}]}));
   replace('deckShareSignDealPack',async()=>({signed_ids:signed}));
@@ -42,7 +42,6 @@ test('deal-pack reconciliation stays open until every requested e-signature is c
   const walk=n=>[n,...(n.childNodes||[]).flatMap(walk)];const nodes=()=>walk(ui.body);
   const click=async label=>{const node=nodes().find(n=>n.tagName==='BUTTON'&&textOf(n).trim()===label);assert.ok(node,label);await act(async()=>propsOf(node).onClick());};
   try {
-    await act(async()=>propsOf(nodes().find(n=>n.tagName==='FORM')).onSubmit({preventDefault(){}}));
     await click('I agree — record acceptance');
     for(const partial of [[],[1]]){
       signed=partial;await click('Record completed e-signatures');
