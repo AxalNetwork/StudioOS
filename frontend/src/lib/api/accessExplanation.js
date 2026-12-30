@@ -6,8 +6,7 @@ import { request } from '../api.js';
  *   founderLens() -> { allowed, sources: [{ kind, value, effective_to, payer, ... }], not_recorded, policy, as_of }
  *   aiHolds()     -> { month, holds, totals, reconciles, as_of }, amounts in integer micro-USD
  *   charge(orderRef) -> one of the member's orders: { amounts, invoice, refunds, disputes, licences, timeline, not_recorded }
- * No page draws them yet: "Why I have access" (EAX-01), Billing and orders (EAX-02) and the charge drawer (EAX-03)
- * are later parts.
+ * Drawn by pages/account/AccessReasons.jsx and ChargeSheet.jsx (part 4). The support reference (EAX-04) is a later part.
  */
 export const accessExplanationApi = {
   founderLens: () => request('/access-explanation/founder-lens'),
