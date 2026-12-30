@@ -74,6 +74,7 @@ files say how to act on it.
 | `runner-image-8008/` | Review the Linux candidate runtime contract, offline image inputs and qualification evidence gates (D8008). |
 | `RESEARCH_SOURCE_IMPORT.md` | D7745: preview, apply in bounded chunks, seal, reconcile and remove a private Research package; pacing, 429s and which digest proves what. |
 | `LANDING_BOT.md` | D6480: turn the landing bot off and on, change its caps, read its sticky comment and rotate its App key; only the owner changes the switch and the caps. |
+| `CLAIM_SUPPORT_EVAL_REVIEW.md` | Run the claim-support evaluation, read its counts, review what a person must, and settle a disputed gold label with a new case-set version (D10396). |
 
 ## Adding one
 
