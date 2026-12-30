@@ -119,6 +119,8 @@ import { getSQL } from '../db';
 import {
   createJWT,
   getCurrentUser,
+  isSupportToken,
+  selectJwt,
   setAuthCookies,
   generateCsrfToken,
   authCookieDomainAttr,
@@ -134,6 +136,7 @@ import { verifyGoogleIdToken, googleIsAuthoritative } from '../services/googleId
 import { recordSecurityEvent } from '../services/securityEvents';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
 import { isProductionEnv } from '../util/paymentMode';
+import { refuse } from '../util/refusal';
 
 // Google's token endpoint gets ten seconds. The catch below already returns
 // null on a network failure; without a signal a hung connection never reaches
@@ -356,6 +359,13 @@ authGoogle.get('/start', async (c) => {
   let uid: number | undefined;
   let from: LinkSession | undefined;
   if (action === 'link') {
+    // Linked from the member's own sign-in only (util/supportSession.ts).
+    if (isSupportToken((await selectJwt(c))?.payload)) {
+      return refuse(c, 403, {
+        code: 'support_session_refused',
+        message: 'A support session cannot change how a member signs in. Nothing was changed.',
+      });
+    }
     const user = await getCurrentUser(c);
     if (!user) return c.json({ error: 'Sign in first to link a Google account.' }, 401);
     const support = await refuseSupportSession(c, Number(user.id));

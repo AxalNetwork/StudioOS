@@ -77,6 +77,7 @@ import {
 import { bindingKey } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
 import { codeCheckLimit, rateGate } from '../services/authRateLimit';
+import { memberCredentialOnly } from '../util/supportSession';
 import { PUBLIC_PROFILE_FIELD_KEYS, effectiveFlags } from './public';
 import { effectiveCategoryDefaults, mergeCategoryPatch } from '../services/notificationPolicy';
 import { jsonWithEtag } from '../util/httpCache';
@@ -516,7 +517,7 @@ settings.get('/headshot/:uid', async (c) => {
 
 // --- Email change flow ------------------------------------------------------
 
-settings.post('/email-change/request', async (c) => {
+settings.post('/email-change/request', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -676,7 +677,7 @@ settings.post('/email-change/revoke', async (c) => {
  *   POST /totp/re-enrol/start         → { totp_secret, provisioning_uri, qr_code }
  *   POST /totp/re-enrol/confirm       { totp_secret, code } → { ok, recovery_codes }
  */
-settings.post('/totp/re-enrol/start', async (c) => {
+settings.post('/totp/re-enrol/start', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -698,7 +699,7 @@ settings.post('/totp/re-enrol/start', async (c) => {
   return c.json({ totp_secret: secret.base32, provisioning_uri: uri, qr_code: qrBase64 });
 });
 
-settings.post('/totp/re-enrol/confirm', async (c) => {
+settings.post('/totp/re-enrol/confirm', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -796,7 +797,7 @@ settings.post('/totp/re-enrol/confirm', async (c) => {
 // No rate limit on confirm: the client supplies the secret it is verifying
 // against, so guessing codes has zero attack value.
 
-settings.post('/totp/enrol/start', async (c) => {
+settings.post('/totp/enrol/start', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -817,7 +818,7 @@ settings.post('/totp/enrol/start', async (c) => {
   return c.json({ totp_secret: secret.base32, provisioning_uri: uri, qr_code: qrBase64 });
 });
 
-settings.post('/totp/enrol/confirm', async (c) => {
+settings.post('/totp/enrol/confirm', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -899,7 +900,7 @@ settings.post('/totp/enrol/confirm', async (c) => {
   });
 });
 
-settings.post('/totp/repair', async (c) => {
+settings.post('/totp/repair', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -1126,7 +1127,7 @@ function generateRecoveryCode(): string {
   return `${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}`;
 }
 
-settings.post('/totp/recovery-codes/regenerate', async (c) => {
+settings.post('/totp/recovery-codes/regenerate', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const support = await refuseSupportSession(c, user.id);
@@ -2228,7 +2229,7 @@ settings.get('/connected-accounts', async (c) => {
   });
 });
 
-settings.post('/connected-accounts/google/unlink', async (c) => {
+settings.post('/connected-accounts/google/unlink', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const sql = getSQL(c.env);
@@ -2263,7 +2264,7 @@ settings.post('/connected-accounts/google/unlink', async (c) => {
 });
 
 // D6957 — unlink Sign in with Apple, under the same no-orphan guard as Google.
-settings.post('/connected-accounts/apple/unlink', async (c) => {
+settings.post('/connected-accounts/apple/unlink', memberCredentialOnly, async (c) => {
   await ensureSchema(c.env);
   const user = await requireAuth(c);
   const sql = getSQL(c.env);

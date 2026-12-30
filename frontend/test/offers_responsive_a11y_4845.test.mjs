@@ -420,9 +420,8 @@ test('type and contrast: no Offers zone text under 12px or in axal-faint, and th
     'partner/offers/useGuardedWrite'].map((f) => `src/pages/${f}.jsx`).concat(['src/workspaces/partner/OfferReadiness.jsx']);
   for (const f of files) {
     const src = codeOnly(read(f));
-    const pass = f.includes('AudienceFitZone') ? src.replace(/function PassReasons[\s\S]*?\n}\n/, '') : src; // #4836's overlay
-    assert.ok(!/text-axal-faint/.test(pass), `${f} draws text in axal-faint (2.6:1)`);
-    assert.ok(!/text-\[(9|9\.5|10|10\.5|11)px\]/.test(pass), `${f} draws text under 12px`);
+    assert.ok(!/text-axal-faint/.test(src), `${f} draws text in axal-faint (2.6:1)`);
+    assert.ok(!/text-\[(9|9\.5|10|10\.5|11)px\]/.test(src), `${f} draws text under 12px`);
   }
   // The greys these files use for secondary text, on white and on the ground.
   for (const [ink, ground] of [['#4b5563', '#ffffff'], ['#6b6577', '#ffffff'], ['#6b6577', '#f4f3f7'], ['#4b5563', '#f4f3f7'], ['#b45309', '#ffffff']]) {

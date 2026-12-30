@@ -4394,7 +4394,9 @@ research.get('/fund-directory', async (c) => {
     // D7824 (fund_list, Q4 A): a Funds-page account reads the page unchanged; an account the Companies rule admits and
     // the Funds pages do not reads the fixed field list a company profile's fund list reads, and nothing else.
     return c.json(fundListFor(user, { ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY }));
-  } catch {
+  } catch (e) {
+    // D10428: a long name whose start fits too many funds is refused, never answered in part.
+    if (e instanceof DirectoryQueryError) return c.json({ detail: e.reason, field: e.field, code: e.code }, 400);
     // A failed read says so; it is never an empty directory.
     return c.json({ detail: 'Unreadable', reason: 'The fund directory could not be read' }, 503);
   }
