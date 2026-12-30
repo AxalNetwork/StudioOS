@@ -68,6 +68,8 @@ BUILT.exec(readFileSync(resolve(MIGRATIONS, '202611072010_program_approved_specs
 // D4807: People taking part reads the episode views, which sit over 565's mentor events and 560's enrolment events.
 BUILT.exec(readFileSync(resolve(MIGRATIONS, '565_advisor_cohort_assignment_events.sql'), 'utf8'));
 BUILT.exec(readFileSync(resolve(MIGRATIONS, '202611072215_programs_participation_episodes_4807.sql'), 'utf8'));
+// D10646: the live-perks count leaves out an offer whose verified provider terms have ended.
+BUILT.exec(readFileSync(resolve(MIGRATIONS, '202612231524_10646_perk_terms_versions.sql'), 'utf8'));
 
 /** A copy of BUILT, its schema and every row it holds (560's seed and 381's rules included). */
 function fresh(): DatabaseSync {

@@ -171,7 +171,7 @@ test('an unopened row is marked, and never called ignored', () => {
   assert.equal(cells.length, 5, 'the row no longer draws one cell per artboard column');
   assert.match(cells[0], /row\.founder_name \? \{ text: row\.founder_name \} : \{ nr: true \}/,
     'the client column no longer states an absent client');
-  assert.match(cells[1], /text: row\.title, sub: row\.version \? `v\$\{row\.version\}` : undefined/,
+  assert.match(cells[1], /text: row\.title, sub: versionLabel\(row\.version\)/,
     'the deliverable column no longer carries the version');
   // AGE IS SINCE SENDING, and an unsent draft has no age — which is not zero.
   assert.match(cells[3], /row\.days_since_sent == null\s*\n?\s*\? \{ nr: true \}/,
@@ -213,7 +213,8 @@ test('the chip row is the artboard’s four, with Never opened first', () => {
   }
   // AND THE DEFAULT IS THE FIRST ONE, because the artboard selects it: a log
   // that opens on everything buries the state it exists to surface.
-  assert.match(zone, /const \[view, setView\] = useState\('never_opened'\);/,
+  // #10640: except from a hand-off's own link, whose rows are not sent yet.
+  assert.match(zone, /const \[view, setView\] = useState\(params\.get\('view'\) === 'all' \? 'all' : 'never_opened'\);/,
     'the log no longer opens on the unopened rows');
 });
 
