@@ -2,7 +2,7 @@
 // Worker's own services and the migrated schema. Every member, plan and figure is made up.
 //
 //   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/access_screens_10656.test.mjs
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -16,6 +16,8 @@ import { AccessCard, HeldTokensCard, WhyAccess } from '../src/pages/account/Acce
 import { OrdersCard } from '../src/pages/account/AccountBilling.jsx';
 
 const h = React.createElement, NOW = new Date('2026-12-18T12:00:00Z'), ME = 2;
+// The plan rule reads the clock itself, so the clock is this file's own day.
+mock.timers.enable({ apis: ['Date'], now: NOW });
 const wire = (x) => JSON.parse(JSON.stringify(x));
 const fail = (status) => async () => { throw Object.assign(new Error('secret 815'), { status }); };
 const founder = (o = {}) => ({ id: ME, role: 'founder', email: 'me@example.test', licences: ['founder'], subscription_tier: 'growth', subscription_status: 'active', subscription_renews_at: '2027-01-01T12:00:00Z', stripe_subscription_id: 'sub_secret', ...o });
