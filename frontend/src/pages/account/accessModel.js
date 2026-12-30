@@ -90,3 +90,14 @@ export function invoiceWords({ invoice }) {
   if (invoice.matches_charge === null) return { tone: 'neutral', text: `Invoice ${invoice.number}` };
   return invoice.matches_charge ? { tone: 'ok', text: `✓ Matches invoice ${invoice.number}` } : { tone: 'warn', text: `! Does not match invoice ${invoice.number}` };
 }
+
+/** What a support request can be about and what can look wrong: `services/supportRequests.ts` accepts these and no others. */
+export const SUPPORT_REASONS = [
+  { id: 'unrecognised_charge', label: 'I don’t recognise this charge' }, { id: 'refund_or_credit', label: 'A refund or credit looks wrong' },
+  { id: 'held_usage', label: 'Held usage hasn’t been confirmed' }, { id: 'access', label: 'My access looks wrong' }, { id: 'something_else', label: 'Something else' },
+];
+export const SUPPORT_DETAILS_MAX = 2000;
+export const supportSubjects = (orderRef, item) => [
+  ...(orderRef ? [{ id: 'charge', label: item ? `This charge: ${item}` : 'This charge' }] : []),
+  { id: 'founder_lens', label: 'Why I have access to Market Intel’s founder lens' }, { id: 'billing', label: 'Something else in Billing and orders' },
+];

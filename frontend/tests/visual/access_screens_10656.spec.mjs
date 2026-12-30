@@ -29,6 +29,7 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
     if (path === '/api/access-explanation/founder-lens') return route.fulfill({ json: lens });
     if (path === '/api/access-explanation/ai-holds') return route.fulfill({ json: holds });
     if (path === '/api/access-explanation/charges/MRD-1') return route.fulfill({ json: charge });
+    if (path === '/api/access-explanation/support-requests') return route.fulfill({ status: 201, json: { reference: 'SR-8K2Q-41TZ', about: 'Synthetic course, ordered 2026-11-14', asked_at: AS_OF, ticket_id: 9, already_sent: false } });
     if (path === '/api/orders/mine') return route.fulfill({ json: { orders: [{ order_ref: 'MRD-1', status: 'paid', total: 5000, currency: 'eur', created_at: '2026-11-14T10:12:00Z', items: [{ name: 'Synthetic course' }] }] } });
     return route.fulfill({ json: { items: [] } });
   });
@@ -50,6 +51,12 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
   await open.click();
   await expect(t('charge-net')).toContainText('€30.00'); await expect(t('charge-invoice')).toContainText('Matches invoice INV-1');
   expect(await fits()).toBe(true); await clean('[data-testid="charge-sheet"]'); await shot(page, 'charge');
+  await t('charge-ask').click(); await expect(t('support-form')).toBeVisible();
+  if (width === 390) for (const id of ['support-send', 'support-cancel']) expect((await t(id).boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await t('support-refund_or_credit').check(); expect(await fits()).toBe(true); await clean('[data-testid="charge-sheet"]'); await shot(page, 'ask');
+  await t('support-send').click(); await expect(page.getByRole('heading', { name: 'Request sent' })).toBeFocused();
+  await expect(t('support-reference')).toHaveText('SR-8K2Q-41TZ'); await clean('[data-testid="charge-sheet"]'); await shot(page, 'sent');
+  await t('support-done').click(); await expect(t('charge-ask')).toBeFocused();
   await page.keyboard.press('Escape'); await expect(t('charge-sheet')).toHaveCount(0); await expect(open).toBeFocused();
 
   down = true; await t('access-refresh').click();

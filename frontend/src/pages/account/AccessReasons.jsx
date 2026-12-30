@@ -6,6 +6,7 @@ import Sheet from '../../ui/Sheet.jsx';
 import { BTN, LoadingRows, PanelCard, useAccountRead } from './AccountCenter';
 import { accessHeadline, accessTimeline, heldParts, openHolds, payerWords, sourceName, sourceState, stamp, untilWords } from './accessModel';
 import { dayLabel } from './accountCenterModel';
+import { SupportRequest, SupportSheet } from './SupportRequest';
 
 /**
  * D10656 part 4 (#10656): why the member has the founder lens (EAX-01, EAX-02) and what their AI token holds came to
@@ -16,10 +17,10 @@ const INK = 'text-axal-ink dark:text-gray-100';
 const QUIET = 'text-[12px] text-axal-muted dark:text-gray-400';
 const RULE = 'border-axal-hairline dark:border-gray-800';
 
-export function AccessReasons({ read, billingLink = true }) {
+export function AccessReasons({ read, onAsk, focusAsk = false, billingLink = true }) {
   if (read.status === 'loading') return <LoadingRows lines={3} />;
   const d = read.data;
-  if (read.status !== 'ready' || !Array.isArray(d?.sources)) return <Unreadable what="What gives you access" claim="This is not a claim that you have no access." onRetry={read.reload} />;
+  if (read.status !== 'ready' || !Array.isArray(d?.sources)) return <div><Unreadable what="What gives you access" claim="This is not a claim that you have no access." onRetry={read.reload} /><button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} onClick={onAsk} autoFocus={focusAsk} data-testid="access-ask">Ask support</button></div>;
   const policy = d.policy?.version;
   return (
     <div className="flex flex-col gap-3 text-[13px]" data-testid="access-reasons">
@@ -45,7 +46,7 @@ export function AccessReasons({ read, billingLink = true }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className={QUIET} data-testid="access-as-of">As of {stamp(d.as_of) || 'a time not recorded'}</span>
         <button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} onClick={read.reload} data-testid="access-refresh">Refresh</button>
         {billingLink ? <Link to="/account/billing" className={`${BTN.link} max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center`}>Billing and orders</Link> : null}
-        <Link to="/help/tickets" className={`${BTN.link} max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center`}>Ask support</Link></div>
+        <button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} onClick={onAsk} autoFocus={focusAsk} data-testid="access-ask">Ask support</button></div>
     </div>
   );
 }
@@ -53,12 +54,21 @@ export function AccessReasons({ read, billingLink = true }) {
 /** Billing's card: the founder lens is the one tool explained today. */
 export function AccessCard({ client = accessExplanationApi }) {
   const read = useAccountRead(() => client.founderLens());
-  return <PanelCard title="Why I have access" aside="Market Intel’s founder lens" data-testid="card-access"><AccessReasons read={read} billingLink={false} /></PanelCard>;
+  const [asking, setAsking] = useState(false);
+  return (
+    <PanelCard title="Why I have access" aside="Market Intel’s founder lens" data-testid="card-access"><AccessReasons read={read} onAsk={() => setAsking(true)} billingLink={false} />
+      {asking ? <SupportSheet about="founder_lens" client={client} onClose={() => setAsking(false)} /> : null}</PanelCard>
+  );
 }
 
 function AccessSheet({ client, onClose }) {
   const read = useAccountRead(() => client.founderLens());
-  return <Sheet title="Why I have access" sub="Market Intel’s founder lens" onClose={onClose} width={480} phone="sheet" testId="access-sheet"><div className="px-5 py-4"><AccessReasons read={read} /></div></Sheet>;
+  const [asking, setAsking] = useState(null);
+  return (
+    <Sheet title={asking ? 'Ask support' : 'Why I have access'} sub="Market Intel’s founder lens" onClose={onClose} width={480} phone="sheet" testId="access-sheet"><div className="px-5 py-4">
+      {asking ? <SupportRequest about="founder_lens" client={client} onDone={() => setAsking(false)} /> : <AccessReasons read={read} onAsk={() => setAsking(true)} focusAsk={asking === false} />}
+    </div></Sheet>
+  );
 }
 
 /** Beside the tool itself. It reads only when it is opened. */

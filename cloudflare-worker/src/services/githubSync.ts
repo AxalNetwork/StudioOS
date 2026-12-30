@@ -67,10 +67,12 @@ export function hasSyncMarker(body: unknown): boolean {
 export type MirrorSource = 'StudioOS' | 'StudioOS (backfilled)';
 
 export function mirrorIssueBody(
-  t: { id: number | string; description?: string | null; priority?: string | null; type?: string | null },
+  t: { id: number | string; description?: string | null; priority?: string | null; type?: string | null; support_reference?: string | null },
   source: MirrorSource,
 ): string {
-  return `${t.description || ''}\n\n---\n**Priority:** ${t.priority}\n**Type:** ${t.type || 'task'}\n**Source:** ${source}\n\n${syncMarker(t.id)}`;
+  // D10656 part 5: the tracker is public, so a billing support request is copied as its reference alone.
+  const said = t.support_reference ? `Billing support request ${t.support_reference}. What the member wrote is kept in StudioOS and is not copied here.` : t.description || '';
+  return `${said}\n\n---\n**Priority:** ${t.priority}\n**Type:** ${t.type || 'task'}\n**Source:** ${source}\n\n${syncMarker(t.id)}`;
 }
 
 /** The line a reply is signed with, by side. D604's ticket thread reads it back. */
