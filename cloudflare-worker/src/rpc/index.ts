@@ -27,6 +27,8 @@ import { branchSegmentOverview } from '../services/personaSegmentScopes';
 import { recordProgramUsage, type ProgramFigure } from '../services/programUsage';
 import type { PromoIssuedReport } from '../services/promoIssuedReport';
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { recordForwardedStripeEvent, type SignedEvent } from '../services/billingForward';
+import { forwardedSales } from '../services/billingForwardGap';
 import { promoCeilingReadback } from '../services/promoCeilingReadback';
 import type { Env } from '../types';
 import type { GameSet } from '../services/gameLibrary';
@@ -101,6 +103,9 @@ export class HqEntrypoint extends WorkerEntrypoint<Env> {
   }
 
   promoCeilingReadback() { return promoCeilingReadback(this.env); }
+
+  // D9747 — one Stripe event HQ signed for this branch. The signature is the check; it carries its own secret.
+  recordForwardedStripeEvent(msg: SignedEvent) { return recordForwardedStripeEvent(this.env, msg); }
 
   applyEscalationAnswer(a: EscalationAnswer) { return applyEscalationAnswer(this.env, a); }
 
@@ -214,8 +219,16 @@ export class BranchEntrypoint extends WorkerEntrypoint<Env> {
     return recordProgramUsage(this.env, callerCode, secret, period, reportedAt, figures);
   }
 
+  // D9747: whether HQ delivered every subscription invoice of a quarter to this branch. Counts, authenticated.
+  forwardedSales(callerCode: string, secret: string, start: string, end: string) {
+    return forwardedSales(this.env, callerCode, secret, start, end);
+  }
+
   // D266 — NO `promoCeiling` HERE. The ceiling already travels the other way:
   // HQ pushes it after every save (`applyPromoCeiling` above), and a branch
   // holds it in `branch_promo_ceiling`. A pull that answered the same row was
   // declared, never called, and would have been a second copy of one fact.
 }
+
+// D5566 part 3 (#5566): the private coding host's broker, bound nowhere.
+export { WorkspaceBrokerEntrypoint } from './workspaceBroker';

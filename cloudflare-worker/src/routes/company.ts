@@ -33,6 +33,7 @@ import { checkSlug, slugHolder, generateSlug } from '../services/slugs';
 import { legalPatch, MESSAGES as LEGAL_MESSAGES } from './company_legal';
 import { currencyCode, CURRENCY_INVALID_MESSAGE } from '../services/currencies';
 import { VOCAB_MESSAGES, checkRegionCodes, regionsOf } from '../services/companyProfileVocab';
+import { closeDeferrals } from '../services/talentGaps';
 import {
   MAX_LOGO_BYTES, LOGO_CONTENT_TYPE, LOGO_MESSAGES, checkLogo, logoHeaders, logoKeyFor, logoUrlFor, newLogoToken, storedLogoOf,
 } from '../services/companyLogo';
@@ -1647,6 +1648,7 @@ r.put('/company/:uid/team/coverage', async (c) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(newUid(), company.id, x.function_name, x.state, x.owner_note, x.fix_note, user.id, nowIso(), nowIso()));
     }
+    stmts.push(closeDeferrals(c.env, company.id, nowIso()));
     await c.env.DB.batch(stmts);
     const rows = await c.env.DB.prepare(
       'SELECT uid, function_name, state, owner_note, fix_note, updated_by, updated_at FROM company_function_coverage WHERE company_id = ? ORDER BY id',

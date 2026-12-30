@@ -174,6 +174,8 @@ function contactTicket(db: DatabaseSync, id = 400) {
   const u = db.prepare("INSERT INTO users (id, role, name, email, is_active) VALUES (?, 'founder', ?, ?, 1)");
   const s = db.prepare("INSERT INTO user_sessions (user_id, jti, factor) VALUES (?, ?, 'totp')");
   for (const c of CONTACTS) { u.run(c.id, `Ally ${c.id}`, c.email); s.run(c.id, `jti-${c.id}`); }
+  const k = db.prepare("INSERT INTO auth_trusted_contacts (user_id, contact_user_id, contact_email, status) VALUES (?, ?, ?, 'active')");
+  for (const c of CONTACTS) k.run(USER, c.id, c.email);
   const state = { contacts: CONTACTS.map((c) => ({ user_id: c.id, email: c.email })), attestations: [] };
   db.prepare("INSERT INTO auth_recovery_tickets (id, user_id, layer, status, state_json) VALUES (?, ?, 'trusted_contact', 'awaiting_contacts', ?)").run(id, USER, JSON.stringify(state));
   return id;
