@@ -167,6 +167,15 @@ export function withheldWhy(ct) {
 }
 
 /**
+ * D10614 part 5: the receipt for a passage a data room withdrew: which source, and when. It names no title and no text.
+ * Null when the Worker did not say when.
+ */
+export function withdrawalReceipt(ct) {
+  const day = dayWords(ct?.withheld?.withdrawn_at);
+  return day ? `Receipt: source ${ct.document_uid}, withdrawn ${day}.` : null;
+}
+
+/**
  * D6913 part 4 (Eadwyn's proposal, RS-14 rail): the room's files Eadwyn may propose. Only a file open to every invited
  * investor (`visibility === 'open'`) is ever named; a file behind an NDA is never proposed, even to an investor whose
  * NDA lets them open it. Nothing is proposed while the room's Library read is not ready, or when the founder has not

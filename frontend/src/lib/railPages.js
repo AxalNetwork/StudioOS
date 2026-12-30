@@ -65,6 +65,15 @@ const NETWORK = (P) => [
 ];
 
 /**
+ * D6885 (#6885): Due diligence for the profiles a case admits besides an Admin. The AI rail canvas draws no board
+ * for them, so the key is flagged off it; the rail lists the case runs filed under D6884's own page name.
+ */
+const DILIGENCE = (P) => [
+  off('/due-diligence', key(P, 'Due diligence')),
+  alias('/admin/due-diligence', key(P, 'Due diligence'), 'The same Due diligence list and cases, at the address an Admin opens them.'),
+];
+
+/**
  * Pages every member profile reaches, off the canvas. Each takes the
  * profile's own key, so a founder's Messages and an advisor's are two rows.
  */
@@ -198,6 +207,7 @@ const INVESTOR = [
   own('/research/markets', key(I, 'Research', 'Markets')),
   alias('/research/geographies', key(I, 'Research', 'Markets'), 'The investor’s research has no Geographies module; a geography is a market.'),
   own('/research/library', key(I, 'Research', 'Library')),
+  ...DILIGENCE(I),
   ...SHARED(I),
 ];
 
@@ -220,6 +230,7 @@ const ADVISOR = [
   alias('/research/geographies', key(A, 'Research', 'Markets'), 'The advisor’s research has no Geographies module; a geography is a market.'),
   own('/research/companies', key(A, 'Research', 'Companies')),
   own('/research/library', key(A, 'Research', 'Library')),
+  ...DILIGENCE(A),
   ...SHARED(A),
 ];
 
@@ -254,6 +265,7 @@ const PARTNER = [
   off('/build/competitors', key(O, 'Competitor analysis')),
   off('/raise/legal-engine', key(O, 'Legal engine')),
   off('/deals', key(O, 'Deal room')),
+  ...DILIGENCE(O),
   ...SHARED(O).filter((p) => p.route !== '/perks'),
 ];
 
@@ -524,16 +536,6 @@ export const NO_RAIL_ROUTES = [
   { route: '/build/plan', roles: ['partner', 'investor', 'advisor'], why: 'D1070 (#2940), VB15 and VB20a: an Operating Partner is forwarded to Progress, and an investor or advisor meets "This plan belongs to the venture’s founders"; the AI rail canvas has no Build plan board for these profiles.' },
   { route: '/build/plan/progress', roles: ['partner', 'investor', 'advisor'], why: 'D1070 (#2940), VB15 and VB20a: an Operating Partner reads Progress only, with no actions, and an investor or advisor meets "This plan belongs to the venture’s founders"; the AI rail canvas has no Build plan board for these profiles.' },
   { route: '/cap-tables/:projectId', roles: ['admin', 'advisor', 'partner'], why: 'D1026 (CT17, CT18): the cap table an Advisor, an Operating Partner or an Admin reads through D1019’s levels has no board on the AI rail canvas; part 14 (#2866) places it under each profile’s own page.' },
-  { route: '/admin/due-diligence', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/admin/due-diligence/my-reviews', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/admin/due-diligence/templates', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/admin/due-diligence/:uid', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/admin/due-diligence/:uid/:tab', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/due-diligence', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/due-diligence/my-reviews', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/due-diligence/templates', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/due-diligence/:uid', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
-  { route: '/due-diligence/:uid/:tab', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
   { route: '/partner/insights', roles: ['investor'], why: 'Demand’s rail is the operating partner’s (D773: PartnerWorkspaceTabs draws it for a partner only); an investor on it gets the page alone until their profile’s rollout gives them one.' },
   { route: '/comarketing', roles: ['founder'], why: 'D4439: a founder only forwards to Grow › Partner network here. Partners retain the Offers rail; investors are no longer admitted.' },
   { route: '/admin/programs/spinout-lab', prefix: true, roles: ['admin'], why: 'A Spin-Out Lab page: D317 keeps Eadwyn out of the Lab (D774), and D937 (#2374) keeps it so at the Lab’s address under Programs. The boards keep their keys.' },
