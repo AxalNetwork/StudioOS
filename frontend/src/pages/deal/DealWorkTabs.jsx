@@ -37,7 +37,7 @@ import { LINK_LINE, composeBody } from '../duediligence/ddCaseModel';
 import { DealDeckCard } from './DealDeck';
 import {
   ASK_MAX, CAP_TABLE_SLOT, LEGAL_SLOT, QUESTIONS_SLOT, ROUTES, ROUTE_NOTE, SYNDICATES_LINE, WITHDRAW_MAX,
-  closingStatus, commitmentActions, noteRow, routeCard, termsPreference, caseCard, caseDoors, caseForDeal, closedReason, icStep, myCommitment, openFlagRows, sectionProgress, templateChoices, paperRows, proposedTerms, requestRows, roomListing, roomStateOf, roundLines, withdrawError,
+  closingStatus, commitAction, commitmentActions, noteRow, routeCard, termsPreference, caseCard, caseDoors, caseForDeal, closedReason, icStep, myCommitment, openFlagRows, sectionProgress, templateChoices, paperRows, proposedTerms, requestRows, roomListing, roomStateOf, roundLines, withdrawError,
 } from './dealWorkModel';
 
 const FIELD = 'w-full rounded-axal-sm border border-axal-hairline bg-white px-3 py-2 text-[13px] text-axal-ink focus:border-axal-violet focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
@@ -599,9 +599,9 @@ export function DealCommitment({ deal, user, onChangeAmount, onShare }) {
             <>
               <p className={`m-0 ${SUB}`}>You have not committed to this deal. Committing records your intent; no money moves.</p>
               {/* D6191: Commit is offered only on an open deal; otherwise the tab says why. */}
-              {deal.status === 'active'
+              {deal.status === 'active' && !deal.nda_required
                 ? <button type="button" className={`${BTN_P} w-fit`} onClick={() => onChangeAmount?.(null)} data-testid="deal-commit-open">Commit</button>
-                : <p className={`m-0 ${SUB}`} data-testid="deal-commit-closed">{closedReason(deal)}</p>}
+                : <p className={`m-0 ${SUB}`} data-testid="deal-commit-closed">{commitAction(deal, c).reason}</p>}
             </>
           )}
           {c.state === 'ready' && (
@@ -665,6 +665,7 @@ export function DealCommitment({ deal, user, onChangeAmount, onShare }) {
         <Card title="Round" testId="deal-round">
           {r.state === 'loading' && <Reading />}
           {r.state === 'unreadable' && <Unreadable what="The round" claim="That is not a claim that nobody has committed." onRetry={reloadRound} />}
+          {r.state === 'withheld' && <p className={`m-0 ${SUB}`} data-testid="deal-round-withheld">{r.why}</p>}
           {r.state === 'ready' && (
             <>
               <p className="m-0 font-mono text-[15px] font-bold text-axal-ink dark:text-gray-100" data-testid="deal-round-total">{r.confirmed}</p>

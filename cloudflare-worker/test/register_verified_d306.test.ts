@@ -247,11 +247,11 @@ test('(c) an unverified account still takes the incomplete-signup path, exactly 
   assert.deepEqual(deferred.calls, []);
 
   // The classic request: the verification email is sent there and then. With
-  // no real provider it fails, and the page gets the fallback link — as before.
+  // no real provider it fails, and the page hears only that: the link goes to the address and nowhere else.
   const sent = await register(env, classic(UNVERIFIED_EMAIL, 'Dana Okoye'));
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   assert.equal(sent.body.email_sent, false);
-  assert.match(String(sent.body.verification_url), /^https:\/\/app\.example\.test\/verify-email\?token=/);
+  assert.doesNotMatch(JSON.stringify(sent.body), /verify-email|token/);
   s = accountState(db, UNVERIFIED);
   assert.equal(s.user!.role, 'exploring');
   assert.equal(s.review!.suggested_role, 'investor');

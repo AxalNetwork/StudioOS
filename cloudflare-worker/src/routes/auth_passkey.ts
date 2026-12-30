@@ -28,13 +28,16 @@ import { recordSecurityEvent } from '../services/securityEvents';
 import {
   createJWT, requireAuth, setAuthCookies, generateCsrfToken,
   revokeStaleCrossIdentitySession,
+  refuseSupportSession,
 } from '../auth';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
+import { refuseFactorChange } from '../services/factorChange';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
 import { hashEmail } from '../util/hashEmail';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { rpID, rpName, expectedOrigins } from '../util/webauthn';
 import { normalizeEmail } from '../util/accountEmail';
+import { refuse } from '../util/refusal';
 
 const passkey = new Hono<{ Bindings: Env }>();
 
@@ -88,6 +91,10 @@ passkey.get('/register-options', async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
+    const refused = await refuseFactorChange(c, user.id);
+    if (refused) return refused;
     const existing = await c.env.DB.prepare(
       `SELECT credential_id, transports FROM passkeys WHERE user_id = ?`,
     ).bind(user.id).all<{ credential_id: string; transports: string | null }>();
@@ -121,6 +128,10 @@ passkey.post('/register-verify', async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
+    const refused = await refuseFactorChange(c, user.id);
+    if (refused) return refused;
     const body = await readJson(c);
     const response = body?.response;
     const label = String(body?.label || '').trim().slice(0, 60) || 'Passkey';
@@ -295,6 +306,8 @@ passkey.post('/auth-verify', async (c) => {
       if (!rows.length) { await sql.end(); await passkeyRefuse('account_not_found', { userId: Number(stored.user_id) }); return c.json({ error: 'Account not found.' }, 401); }
       user = rows[0];
       if (Number(user.is_active ?? 1) === 0) { await sql.end(); await passkeyRefuse('inactive', { userId: Number(user.id), email: String(user.email) }); return c.json({ error: 'Your Axal account is inactive. Contact support.' }, 403); }
+      // As /login and SMS sign-in do: an account signs in only once its email is proven.
+      if (!user.email_verified) { await sql.end(); await passkeyRefuse('email_unverified', { userId: Number(user.id), email: String(user.email) }); return refuse(c, 403, { code: 'email_unverified', message: 'Confirm your email first: ask for a sign-in link on the sign-in page.' }); }
 
       const jti = crypto.randomUUID();
       const jwtToken = await createJWT(c.env, user.id, user.email, user.role, undefined, jti);
@@ -349,6 +362,10 @@ passkey.delete('/:id', async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
+    const refused = await refuseFactorChange(c, user.id);
+    if (refused) return refused;
     const id = Number(c.req.param('id'));
     if (!Number.isFinite(id)) return c.json({ error: 'Invalid passkey id' }, 400);
     const res = await c.env.DB.prepare(

@@ -14,7 +14,8 @@
  *   suspended ─▶ active (resume) | expired | terminated
  *   renewal_pending ─▶ active (renew) | expired | terminated
  *   expired ─▶ active (renew, with a new term) | terminated
- *   terminated: final, except that an Admin's grant re-opens an additional licence (D4472's re-grant).
+ *   terminated: final, except that an Admin's grant re-opens an additional licence (D4472's re-grant), and an Admin's
+ *   change of the account's role to it re-opens it as the primary one (D11267).
  * Access is held while the licence is `active` or `renewal_pending` (its current term is still in force).
  *
  * STALE WRITES. Every write names the revision it read. The licence row changes only when its revision and status
@@ -300,6 +301,40 @@ export function grantLicenceStatements(env: Env, userId: number, accessKey: stri
         WHERE l.licence_family = 'user' AND l.holder_id = ? AND l.licence_type = ? AND l.status = 'active'
           AND NOT EXISTS (SELECT 1 FROM user_licence_events e WHERE e.licence_uid = l.uid AND e.revision = l.revision)`,
     ).bind(userId, `Granted by an Admin (${source}).`, actorId, String(userId), type),
+  ];
+}
+
+/**
+ * D11267: an Admin's change of `users.role` to a licence gives the account that licence. A missing row is created; a
+ * terminated one, which no transition leaves, is re-opened at the next revision. Any other status stays: a suspension
+ * is lifted by `resume` and an expired licence by a renewal, never as a side effect here.
+ * Put these BEFORE the role write in its batch: each reads the old role, so saving the same role again writes nothing.
+ */
+export function primaryLicenceStatements(env: Env, userId: number, accessKey: string, actorId: number, source: string): D1PreparedStatement[] {
+  const type = typeOfAccessKey(accessKey);
+  if (!type) return [];
+  const holder = String(userId);
+  const reason = `The account’s role was changed to this licence (${source}).`;
+  const event = (from: UserLicenceStatus | null) => env.DB.prepare(
+    `INSERT INTO user_licence_events (licence_uid, user_id, licence_type, action, from_status, to_status, revision, reason, actor_id)
+     SELECT l.uid, ?, l.licence_type, 'grant', ?, l.status, l.revision, ?, ?
+       FROM licences l
+      WHERE changes() = 1 AND l.licence_family = 'user' AND l.holder_id = ? AND l.licence_type = ?`,
+  ).bind(userId, from, reason, actorId, holder, type);
+  return [
+    env.DB.prepare(
+      `INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, starts_on, revision, origin, created_at, created_by_user_id)
+       SELECT ?, ?, 'user', ?, 'user', ?, 'active', date('now'), 0, 'app', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?
+        WHERE NOT EXISTS (SELECT 1 FROM licences WHERE licence_family = 'user' AND holder_id = ? AND licence_type = ?)
+          AND EXISTS (SELECT 1 FROM users WHERE id = ? AND lower(role) <> ?)`,
+    ).bind(`ulic_${userId}_${type}`, `USR-${userId}-${type.toUpperCase()}`, type, holder, actorId, holder, type, userId, accessKey),
+    event(null),
+    env.DB.prepare(
+      `UPDATE licences SET status = 'active', revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_by_user_id = ?
+        WHERE licence_family = 'user' AND holder_id = ? AND licence_type = ? AND status = 'terminated'
+          AND EXISTS (SELECT 1 FROM users WHERE id = ? AND lower(role) <> ?)`,
+    ).bind(actorId, holder, type, userId, accessKey),
+    event('terminated'),
   ];
 }
 
