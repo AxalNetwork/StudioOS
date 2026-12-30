@@ -64,6 +64,12 @@ for (const width of [1440, 390]) for (const scheme of ['light', 'dark']) {
   await page.goto(`${url.href}#states`); await page.getByRole('button', { name: 'Try again' }).click(); await look('states');
   await page.goto(`${url.href}#cases-a`); await page.locator('[data-fit=C01]').waitFor(); await look('cases-a');
   await page.goto(`${url.href}#cases-b`); await page.locator('[data-fit=C24]').waitFor(); await look('cases-b');
+  // Only the three named addresses open a review page; anything else, an object's own member names included, is setup.
+  for (const hash of ['#', '#cases-c', '#constructor', '#__proto__', 'constructor']) {
+    await page.goto(url.href); await page.evaluate((h) => { location.hash = h; }, hash);
+    assert.equal(await page.locator('#slot').count(), 1, `${hash} opens setup`);
+  }
+  await page.goto(`${url.href}#cases-b`); await page.locator('[data-fit=C24]').waitFor();
   for (const id of ['C01', 'C16']) {
     const v = VIEW_OF.get(id), opener = page.locator(phoneOf(width) ? `[data-sheet=${id}]` : `[data-fields=${id}]`);
     // The one phrase the browser gives a screen reader for this company's fit is the one the test pins.

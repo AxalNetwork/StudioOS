@@ -80,6 +80,7 @@ const UNCLAIMABLE_LABEL = {
   founders_only: 'Founders only',
   cap_reached: 'Claim limit reached',
   perk_ended: 'Offer ended',
+  terms_expired: 'Provider terms ended',
 };
 
 /** A listing's review state, as the shared Pill's tones say it. */
@@ -383,7 +384,7 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
       setErr(e?.message || 'Could not claim this perk.');
       // The listing changed under the reader: re-read it so the modal shows
       // the state the refusal was about, not the one it opened on.
-      if (['cap_reached', 'perk_ended', 'insufficient_credits', 'tier_required'].includes(e?.code)) load();
+      if (['cap_reached', 'perk_ended', 'terms_expired', 'insufficient_credits', 'tier_required'].includes(e?.code)) load();
     } finally { setBusy(false); }
   }
 
@@ -498,7 +499,7 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
             {!d.claimable && d.reason === 'founders_only' && d.reason_text && (
               <p className="mt-3 text-sm text-amber-700">{d.reason_text}</p>
             )}
-            {!d.claimable && (d.reason === 'cap_reached' || d.reason === 'perk_ended') && (
+            {!d.claimable && ['cap_reached', 'perk_ended', 'terms_expired'].includes(d.reason) && (
               <p className="mt-3 text-sm text-amber-700">{UNCLAIMABLE_LABEL[d.reason]}.</p>
             )}
             {err && <p className="mt-3 text-sm text-red-600" role="alert">{err}</p>}
