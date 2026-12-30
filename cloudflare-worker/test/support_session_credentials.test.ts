@@ -118,22 +118,28 @@ test('a support token is told by its signed claims on both hosts', () => {
 
 test('Google link: an account deactivated while Google’s page was open links nothing', async () => {
   const w = world();
-  const start = await call(w.env, await w.token.own(), ROUTES[0]);
-  const { url } = await start.json() as any;
-  const cookie = /studioos_google_state=[^;]+/.exec(start.headers.get('set-cookie') ?? '')![0];
-  const state = new URL(url).searchParams.get('state')!;
+  const startLink = async () => {
+    const start = await call(w.env, await w.token.own(), ROUTES[0]);
+    assert.equal(start.status, 200);
+    const { url } = await start.json() as any;
+    const cookie = /studioos_google_state=[^;]+/.exec(start.headers.get('set-cookie') ?? '')![0];
+    const state = new URL(url).searchParams.get('state')!;
+    return { cookie, state };
+  };
+  const original = await startLink();
   const real = globalThis.fetch;
   const claims = { aud: 'gid', iss: 'https://accounts.google.com', sub: 'g-1', email: 'member@example.test', email_verified: true, exp: Math.floor(Date.now() / 1000) + 600 }; // clock-ok: relative
   const seg = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
   globalThis.fetch = (async () => Response.json({ id_token: `${seg({ alg: 'none' })}.${seg(claims)}.x` })) as any;
-  const back = async () => (await app.fetch(new Request(`https://axal.vc/google/callback?code=c&state=${encodeURIComponent(state)}`, { headers: { host: 'axal.vc', cookie } }), w.env)).headers.get('location') ?? '';
+  const back = async ({ cookie, state }: { cookie: string; state: string }) => (await app.fetch(new Request(`https://axal.vc/google/callback?code=c&state=${encodeURIComponent(state)}`, { headers: { host: 'axal.vc', cookie } }), w.env)).headers.get('location') ?? '';
   const links = () => Number((w.db.prepare('SELECT COUNT(*) AS n FROM user_google_links').get() as any).n);
   try {
     w.db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(MEMBER);
-    assert.match(await back(), /google_error=account_inactive/);
+    assert.match(await back(original), /google_error=session_ended/);
     assert.equal(links(), 0);
     w.db.prepare('UPDATE users SET is_active = 1 WHERE id = ?').run(MEMBER);
-    assert.match(await back(), /google_linked=1/);
+    // A newly started link uses the reactivated member's own current session.
+    assert.match(await back(await startLink()), /google_linked=1/);
     assert.equal(links(), 1);
   } finally { globalThis.fetch = real; }
 });
