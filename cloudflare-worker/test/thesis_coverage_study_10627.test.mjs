@@ -339,6 +339,7 @@ test('#10627 the page is one file that can reach nothing, and nothing the produc
   const own = readFileSync(`${FOLDER}prototype.mjs`, 'utf8');
   assert.doesNotMatch(own, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie/);
   assert.doesNotMatch(own, /<textarea|type="(text|email|search|tel)"|contenteditable/, 'there is nowhere to type');
+  assert.doesNotMatch(own, /\[\s*location\b/, 'the address never picks a function by name');
   const found = [], walk = (dir) => { for (const f of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, f.name); if (f.isDirectory()) { if (f.name !== 'node_modules') walk(p); } else if (/\.(jsx?|tsx?|mjs)$/.test(f.name) && readFileSync(p, 'utf8').includes('thesis-coverage-10627')) found.push(p); } };
   for (const dir of ['../src', '../../frontend/src']) walk(fileURLToPath(new URL(dir, import.meta.url)));
   assert.deepEqual(found, []);

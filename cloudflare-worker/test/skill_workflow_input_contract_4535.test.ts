@@ -173,5 +173,5 @@ test('the matrix: every contract is an HQ skill’s, every need has a known kind
     assert.equal(inputContractOf({ slug: s.slug, scope: 'company' }), null);
   }
   const unserved = FIRST_TEN.flatMap((s) => inputContractOf({ slug: s.slug, scope: 'hq' })!.filter((n) => !n.served).map((n) => `${s.slug}:${n.read}${n.required ? '' : '?'}`));
-  assert.deepEqual(unserved, ['board-meeting-brief:compliance.calendar?', 'contract-risk-issue-spotting:manual:review_policy', 'pipeline-health-diagnostics:raise.records?']);
+  assert.deepEqual(unserved, ['contract-risk-issue-spotting:manual:review_policy', 'pipeline-health-diagnostics:raise.records?']);
 });

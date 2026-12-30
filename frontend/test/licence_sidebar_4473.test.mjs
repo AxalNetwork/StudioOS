@@ -126,7 +126,7 @@ test('Licences page words: absent values are "Not recorded"; refusals are fixed 
   assert.equal(sourceLabel('something_new'), NOT_RECORDED);
   assert.equal(planLabel(null), NOT_RECORDED);
   assert.equal(planLabel({ key: 'founder:free', name: 'Founder Free' }), 'Founder Free');
-  assert.deepEqual(licencesView({ held: 'x' }), { held: [], addable: [] });
+  assert.deepEqual(licencesView({ held: 'x' }), { held: [], withheld: [], addable: [] });
   assert.equal(refusalWords({ code: 'primary_licence', message: 'raw' }), 'The primary licence cannot be revoked here.');
   assert.equal(refusalWords(new Error('boom')), 'That change could not be saved. Nothing was changed.');
   const page = read('pages/account/AccountLicences.jsx');

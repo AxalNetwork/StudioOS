@@ -40,7 +40,7 @@ function Consequences({ action, revisionNo, live }) {
   if (action === 'approve') return <p>Approval covers exactly revision {revisionNo}. Any later edit, a changed package or audience, or the project moving to another company clears it. Approving does not publish.</p>;
   if (action === 'request_changes') return <p>Revision {revisionNo} stays private. Your reason is internal and never shown to investors.</p>;
   if (action === 'reopen') return <p>Revision {revisionNo} goes back to draft. Any approval it held stays in History and no longer applies; it needs a new review before it can be published.</p>;
-  if (action === 'publish') return <p>Publishing makes revision {revisionNo} visible to its approved audience{live ? ` in place of revision ${live.revision_no}, which stays in History` : ''}. It is not an investment decision, a signature, a commitment or a payment, and it sends no notice.</p>;
+  if (action === 'publish') return <p>Publishing makes revision {revisionNo} visible to its approved audience{live ? ` in place of revision ${live.revision_no}, which stays in History` : ''}. It is not an investment decision, a signature, a commitment or a payment, and it sends no notice. The investors it names are invited to the deal. An investor it leaves out loses an unanswered invitation from an earlier release.</p>;
   if (action === 'withdraw') return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div><p className="font-semibold">Stops</p><ul className="list-disc pl-5"><li>Investors in the audience can no longer open revision {revisionNo}</li><li>No new commitments on it</li></ul></div>
@@ -448,7 +448,7 @@ export function AudienceSection({ content, baseline, setValue, error, disabled }
           selectedIds={recipients} canAdd={!full} onToggle={toggle} describe={(person) => person.name || `Investor #${person.id}`} />
       </div>}
       {unsaved && <p className={warning + ' mt-3'} role="status" data-testid="audience-unsaved">The audience has unsaved changes. Readiness below checks the last saved revision, not these picks.</p>}
-      <p className={quiet + ' mt-3'}>No mass invitations: publishing to this audience is a separate step, and notifying them is a separate choice on the publish confirmation.</p>
+      <p className={quiet + ' mt-3'}>Publishing is a separate step. It invites the investors named here to the deal, and notifying them is a separate choice after that.</p>
     </section>
   );
 }
