@@ -2,7 +2,7 @@
 import type { Env, User } from '../types';
 import { ensureRoleProfile } from './ensureRoleProfile';
 import { seedObligations } from './trust';
-import { grantLicenceStatements, hasLifecycle, revokeLicenceStatements } from './userLicences';
+import { grantLicenceStatements, hasLifecycle, primaryLicenceStatements, revokeLicenceStatements } from './userLicences';
 
 export const LICENCE_ORDER = ['founder', 'investor', 'advisor', 'partner'] as const;
 export type Licence = typeof LICENCE_ORDER[number];
@@ -130,6 +130,18 @@ export async function grantLicence(db: D1Database, change: Change): Promise<'gra
   try { await seedObligations(env, userId, String(licence)); }
   catch (error) { console.error('[accountLicences] trust seeding failed', error); }
   return 'granted';
+}
+
+/**
+ * D11267: the one way an Admin's role change is written. The licence the new role names and `users.role` land in one
+ * batch, so an account is never left on a role whose licence was ended earlier. The person's own answers never come here.
+ */
+export async function changePrimaryRole(db: D1Database, change: { userId: number; role: string; actorId: number; source: string }): Promise<void> {
+  const { userId, role, actorId, source } = change;
+  const write = db.prepare('UPDATE users SET role = ? WHERE id = ?').bind(role, userId);
+  const licence = isLicence(role) && await hasLifecycle(db) ? primaryLicenceStatements({ DB: db } as Env, userId, role, actorId, source) : [];
+  if (licence.length) await db.batch([...licence, write]);
+  else await write.run();
 }
 
 export async function revokeLicence(db: D1Database, change: Change): Promise<'revoked' | 'not_held'> {
