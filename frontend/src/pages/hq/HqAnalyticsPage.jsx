@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, LineChart } from 'lucide-react';
 import { api } from '../../lib/api';
 import { reportError } from '../../lib/log';
@@ -10,6 +10,8 @@ import {
   RangePills, KpiTile, NotRecordedCard, ApprovalAgeList, rangeLabel, signed,
 } from '../../components/AnalyticsParts';
 import { Card, RailFrame, WorkerRail, Unrecorded, Unreadable } from '../../ui';
+import AcceptedWork from './AcceptedWork.jsx';
+import AnalyticsTabs from './AnalyticsTabs.jsx';
 
 /**
  * HQ · Analytics — one line per branch, and one for HQ's own deployment (H15,
@@ -481,7 +483,13 @@ export function ActiveAccountsCard({ data, onRetry }) {
   );
 }
 
+/** D10615: two views at one address. Each reads its own store, so one still opens when the other's read fails. */
 export default function HqAnalyticsPage() {
+  const [params] = useSearchParams();
+  return params.get('view') === 'accepted-work' ? <AcceptedWork /> : <AccountActivity />;
+}
+
+function AccountActivity() {
   const [range, setRange] = useState('8w');
   const [data, setData] = useState(null); // null = reading, UNAVAILABLE = failed
   const [attempt, setAttempt] = useState(0);
@@ -504,6 +512,8 @@ export default function HqAnalyticsPage() {
     return () => { current = false; };
   }, [range, attempt]);
   const retry = () => setAttempt((n) => n + 1);
+  const { state: nav } = useLocation();
+  useEffect(() => { if (nav?.tabFocus) document.getElementById('analytics-tab-activity')?.focus(); }, [nav]);
 
   const ready = Boolean(data) && data !== UNAVAILABLE;
   const coverage = hqAnalyticsCoverage(data);
@@ -549,6 +559,8 @@ export default function HqAnalyticsPage() {
             </p>
           )}
         </div>
+
+        <AnalyticsTabs view="activity" />
 
         {data === null && <p className="text-[12.5px] text-axal-muted">Reading the analytics&hellip;</p>}
         {data === UNAVAILABLE && (

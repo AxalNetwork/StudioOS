@@ -271,6 +271,9 @@ function TabVideo({ stream }) {
 
 /** The page's theme, followed as the root's `dark` class changes: the ring draws its palette from it. */
 
+/** What a chat recording is (D9279's purposes), beside its title. */
+const CHAT_WORD = { team_meeting: 'Team meeting', founder_notes: 'Founder notes', call: 'Call' };
+
 export default function RecordingView({ st, now = Date.now(), theme = 'light', reduced = false, you = '', actions = {}, onExit, onOpen, ai = null }) {
   const exitRef = useRef(null);
   const stopRef = useRef(null);
@@ -279,8 +282,10 @@ export default function RecordingView({ st, now = Date.now(), theme = 'light', r
   const l = layers(st, { reduced });
   const s = st?.session || {};
   const dark = theme === 'dark';
-  const name = String(st?.interview?.interviewee_name || '').trim() || 'Name not recorded';
-  const company = String(st?.interview?.interviewee_company || '').trim() || 'Not recorded';
+  // D9280: a chat recording has no interviewee; it is named by its title and what it is.
+  const chat = s.kind === 'conversation';
+  const name = String((chat ? s.conversation_title : st?.interview?.interviewee_name) || '').trim() || 'Name not recorded';
+  const company = chat ? CHAT_WORD[s.conversation_purpose] || 'Recording' : String(st?.interview?.interviewee_company || '').trim() || 'Not recorded';
   const elapsed = elapsedMs(s, now);
   const lang = l.denied || l.refused ? null : languageName(s.language);
   const liveOn = st?.cap?.live ?? !!s.live_model;

@@ -172,6 +172,13 @@ A grant older than a raised session floor is also refused on every tool call (`g
 - [ ] `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` – outbound email; setup and rotation in [GMAIL_OAUTH.md](../operations/GMAIL_OAUTH.md).
 - [ ] `MAGIC_INSERT_CANARY_EMAIL` — dedicated synthetic sign-in mailbox on the HQ Worker. The production release sets it from the existing GitHub `MAGIC_PROBE_EMAIL` secret. Clearing that source disables scheduled sends on the next HQ release.
 - [ ] `STRIPE_ATLAS_API_KEY`, `STRIPE_WEBHOOK_SECRET` – spin-out incorporation.
+- [ ] `BILLING_FORWARD_KEY` (HQ) and `BILLING_FORWARD_SECRET` (each branch) –
+      forwarding a branch customer's Stripe events (D9747). Optional: unset,
+      nothing is sent and a branch accepts nothing. HQ's is 32 or more random
+      characters; each branch's is derived from it by
+      `scripts/billing-forward-secret.mjs`, never copied. The switch is the HQ
+      variable `BILLING_EVENT_FORWARDING`, off unless it is exactly `on`; only
+      the owner sets it.
 - [ ] `AI_PROVIDER_ANTHROPIC_KEY` – the platform's Anthropic API key for model-provider runs (D851, `services/aiProviders.ts`). Used only while the wrangler var `AI_PROVIDER_ANTHROPIC` is exactly `"on"` (unset is off). It is not `ANTHROPIC_API_KEY`, which stays dev-only (Task #31). Never stored in D1 and never logged. Set it with `npx wrangler secret put AI_PROVIDER_ANTHROPIC_KEY --config wrangler.toml --env production`.
 - [ ] `AGENT_AI_GATEWAY_TOKEN` – the `agents` AI Gateway's Run token, sent as `cf-aig-authorization` on the agent model accounts' provider-native calls (D7073-p2, `services/agents/agentAccounts.ts`). The provider keys are not Worker secrets: `agent-gateway-keys.yml` stores them on the gateway by alias. Unset: a run the engine starts is refused `accounts_unconfigured`. Never logged. Set it with `npx wrangler secret put AGENT_AI_GATEWAY_TOKEN --config wrangler.toml --env production`.
 - [ ] `AI_PROVIDER_BRIA` – a wrangler var, not a secret (D1534, #3778 phase 2): the deck's background removal (Bria RMBG 2.0 on the Workers AI binding, billed per image from AI Gateway credits). Off unless exactly `"on"`. Set it only after the owner's steps on #1008: AI Gateway prepaid credits bought, and Bria's 10-day sub-processor notice sent (DPA §6.1). No key: the binding carries the account.

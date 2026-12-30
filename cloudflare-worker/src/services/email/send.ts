@@ -242,18 +242,27 @@ export async function send(
   const rendered = wrap(tmpl, vars, { appUrl, unsubscribeUrl, to });
   const notificationId = await mirrorToInbox(env, tmpl, rendered, vars, opts);
 
-  // Log row first so the queue consumer can find + update it by id.
-  await ensureSendLog(env);
-  let logId: number | null = null;
-  try {
+  // Log row first so the queue consumer can find + update it by id. #8755: the
+  // table is created only when the insert finds it missing, not before every
+  // send: on production that statement was a round trip that changed nothing.
+  const logRow = async (): Promise<number | null> => {
     const r: any = await env.DB.prepare(
       `INSERT INTO email_send_log
          (user_id, to_addr, template_key, category, status)
        VALUES (?, ?, ?, ?, 'queued')`,
     ).bind(opts.userId ?? null, to, tmpl.key, tmpl.category).run();
-    logId = Number(r?.meta?.last_row_id || 0) || null;
+    return Number(r?.meta?.last_row_id || 0) || null;
+  };
+  let logId: number | null = null;
+  try {
+    logId = await logRow();
   } catch (e) {
-    console.warn('[email/send] log insert failed', e);
+    try {
+      if (!/no such table/i.test(String((e as Error)?.message)) || !(await ensureSendLog(env))) throw e;
+      logId = await logRow();
+    } catch (last) {
+      console.warn('[email/send] log insert failed', last);
+    }
   }
 
   const payload = {

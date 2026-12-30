@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { holdsOnlyLicence } from '../services/accountLicences';
 /**
  * Portfolio-company update inbox (Support stage).
@@ -190,8 +191,8 @@ async function readableUpdates(c: any, user: User): Promise<{ where: string; par
       const ids = await readerProjectIds(c, user);
       if (ids.length === 0) where += ' AND 1 = 0';
       else {
-        where += ` AND project_id IN (${ids.map(() => '?').join(',')})`;
-        params.push(...ids);
+        where += ' AND project_id IN (SELECT value FROM json_each(?))';
+        params.push(jsonList(ids));
         where += ` AND ${isInvestor(user) ? INVESTOR_GRANT : TEAM_GRANT}`;
         params.push(user.id);
       }
