@@ -204,7 +204,7 @@ const EXPECTED: Record<string, string[]> = {
   'services/interviewProcessing.ts': ['AI_SURFACE.validateInterviews'],
   // D684's voice-note call in routes/channels.ts is gone: since D756 (#1978) every
   // consented note is transcribed by interviewProcessing.ts's voice-note mode, above.
-  'routes/research.ts': ['AI_SURFACE.researchAsk'],
+  'routes/research.ts': ['AI_SURFACE.researchAsk', 'AI_SURFACE.researchAsk'], // D10453: the answer, and its per-claim check (off by default)
   'routes/brand.ts': ['AI_SURFACE.buildBrand', 'AI_SURFACE.buildBrand', 'AI_SURFACE.buildBrand', 'AI_SURFACE.buildBrand'], // D766: + the logo
   'services/competitorAnalysis.ts': ['AI_SURFACE.researchCompanies'],
   'services/conversationItems.ts': ['AI_SURFACE.validateInterviews'], // D859: a chat's items
