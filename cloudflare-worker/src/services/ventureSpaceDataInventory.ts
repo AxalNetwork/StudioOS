@@ -247,6 +247,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['formation_steps', 'p', 'cascade'],
   ['founder_checkins', 'p', 'cleanup'],
   ['founder_contributions', 'p', 'cascade'],
+  ['founder_investor_briefs', 'p', 'cascade'], // D10632 part 2: a venture's own brief goes with it
   ['founder_invites', 'p', 'left'],
   ['founder_needs', 'p', 'left'],
   ['fund_fee_offsets', 'p', 'refuses'],
@@ -363,6 +364,10 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['raise_prospect_invites', 'p', 'cascade'],
   ['raise_prospect_signals', 'p', 'cascade'],
   ['raise_prospects', 'p', 'left'],
+  ['raise_round_gaps', 'p', 'cascade'],
+  ['raise_round_revision_events', 'p', 'cascade'],
+  ['raise_round_revisions', 'p', 'cascade'],
+  ['raise_round_term_states', 'p', 'cascade'],
   ['raise_rounds', 'p', 'left'],
   ['raise_share_pdf_copies', 'p', 'cascade'],
   ['readiness_items', 'p', 'cascade'],
