@@ -23,9 +23,10 @@ import { openAddTokens } from '../../lib/aiTokens.js';
 import Sheet from '../../ui/Sheet.jsx';
 import AddToResearch from './AddToResearch.jsx';
 import AnswerConclusions from './AnswerConclusions.jsx';
+import ReviewRequests from './ReviewRequests.jsx';
 import { canAddToResearch } from './researchComparisons.js';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
-import { citationRoom, withheldPassage, withheldWhy } from './roomLibraryModel.js';
+import { citationRoom, withdrawalReceipt, withheldPassage, withheldWhy } from './roomLibraryModel.js';
 import { CitationRoomFacts, OpenInRoom } from './RoomLibrary.jsx';
 
 const mark = (s) => <><span aria-hidden="true">{s.glyph}</span> {s.label}</>;
@@ -273,6 +274,11 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
       setOlderFailed(true);
     } finally { setLoadingOlder(false); }
   };
+
+  // D10614 part 4: the request just sent, shown under its answer without reading the thread again.
+  const showReviews = (uid, reviews) => setThread((c) => (c.payload ? {
+    ...c, payload: { ...c.payload, items: (c.payload.items || []).map((x) => (x.uid === uid ? { ...x, reviews } : x)) },
+  } : c));
 
   useEffect(() => { loadLib(); }, [loadLib]);
   // The scope is what changes the READ. A narrowing chip must not refetch —
@@ -705,6 +711,7 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
               </p>
 
               {t.reason === 'answered' ? <AnswerConclusions answer={t} busy={busy} onAskAgain={() => setQuestion(t.question)} /> : null}
+              <ReviewRequests answer={t} onSent={(reviews) => showReviews(t.uid, reviews)} />
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {(t.citations || []).length ? (
@@ -920,6 +927,9 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                 {ct.passage}{ct.passage_truncated ? '…' : ''}
               </blockquote>
             ) : <p className="mt-3 text-[12px] text-gray-600 dark:text-gray-400">Passage not recorded for this answer.</p>}
+            {withdrawalReceipt(ct) ? (
+              <p className="mt-2 break-words text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-receipt">{withdrawalReceipt(ct)}</p>
+            ) : null}
             {sourceVersionNote(ct) && availKey !== 'gone' && !room?.lost && !withheldWhy(ct) ? (
               <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-changed">{sourceVersionNote(ct)}</p>
             ) : null}

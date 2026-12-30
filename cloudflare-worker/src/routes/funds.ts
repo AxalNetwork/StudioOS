@@ -1,5 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
-import { optionalInteger, optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
+import { invalidField, optionalInteger, optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { holdsLicence } from '../services/accountLicences';
 /**
  * VC Funds + Limited Partners + LPAs + Distributions.
@@ -1115,6 +1115,17 @@ funds.post('/:id/lps', async (c) => {
   const { user } = gp;
   const body = await readJsonObject(c);
   if (body instanceof Response) return body;
+  const invalid = validateCreateFields(c, body, {
+    name: optionalText(200),
+    email: optionalText(320),
+    commitment_amount: optionalNumber,
+    invested_amount: optionalNumber,
+    returns: optionalNumber,
+    status: optionalText(200),
+    first_call_cents: optionalNumber,
+  });
+  if (invalid) return invalid;
+  if (body.user_id != null) return invalidField(c, 'user_id', 'An LP is linked to an account by email address, not by account id.');
   // D714: an LP with a first call issues a call — a Super Admin act — so a
   // plain Admin's request is refused whole, and nothing is written.
   const firstCall = !!(body?.first_call_cents && body.first_call_cents > 0);
@@ -1126,11 +1137,14 @@ funds.post('/:id/lps', async (c) => {
     const held = await assertFundCallPayable(c.env, [fundId]);
     if (held) return refuse(c, 409, { code: held.code, message: held.message });
   }
-  const lp = await LPs.create(c.env, { ...body, fund_id: fundId });
+  // The fields an LP record takes from the form, one by one. An account is
+  // linked by its verified address (below), never by an id in the body.
+  const { name, email, commitment_amount, invested_amount, returns, status } = body as Parameters<typeof LPs.create>[1];
+  const lp = await LPs.create(c.env, { name, email, commitment_amount, invested_amount, returns, status, fund_id: fundId });
   if (!lp) return c.json({ error: 'create failed' }, 500);
   // D5318 H8: an account already holding this address is linked now, not at
-  // its next sign-in. A row given an explicit user_id is not touched.
-  if ((lp as any).user_id == null) await claimLpRowsForAddress(c.env, (lp as any).email, fundId);
+  // its next sign-in.
+  await claimLpRowsForAddress(c.env, (lp as any).email, fundId);
   // First-call automation: enqueue a notice immediately if amount provided.
   // Task #197 — `call_uid` identifies THIS call, so the job's ledger rows are
   // idempotent across retries without two presses colliding. See

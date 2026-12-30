@@ -17,7 +17,7 @@ import { readJsonObject } from '../util/jsonBody';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { verifyTurnstile } from '../services/turnstile';
-import { ensureJobBoardSchema } from '../services/jobBoardSchema';
+import { ensureJobBoardSchema, JOB_BOARD_NOT_READY } from '../services/jobBoardSchema';
 import { publicCompensation, shapeJobPosting, safeHttpUrl, buildPublicJobFeedWhere } from '../services/jobBoardCommon';
 import { putResumeFromDataUri } from '../services/r2';
 import { notify } from '../services/notify';
@@ -27,7 +27,7 @@ import { normalizeEmail } from '../util/accountEmail';
 const jobsPublic = new Hono<{ Bindings: Env }>();
 
 jobsPublic.use('*', async (c, next) => {
-  await ensureJobBoardSchema(c.env);
+  if (!(await ensureJobBoardSchema(c.env))) return refuse(c, 503, JOB_BOARD_NOT_READY);
   await next();
 });
 

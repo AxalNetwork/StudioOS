@@ -15,6 +15,9 @@
  * on success, so a D1 that answers slowly (or not at all) made every request
  * re-run all eleven and wait again. Now the whole bootstrap shares one deadline
  * and a cooldown, and sign-in proceeds without it rather than behind it.
+ *
+ * AND IT ASKS FIRST (#8755). A database that already has everything answers one
+ * read and runs no DDL; the statements run only when something is missing.
  */
 import type { Env } from '../types';
 import { withDeadline } from '../util/deadline';
@@ -60,8 +63,33 @@ export async function ensureAuthBlockersSchema(env: Env): Promise<void> {
   }
 }
 
+// #8755: what `bootstrap` would create, counted in ONE read. On a migrated database the twelve statements below are
+// twelve sequential round trips that change nothing; the production canary measured them as the largest part of a
+// slow sign-in start. The names are the DDL's own, and `auth_blockers_probe_8755.test.ts` holds the two together.
+export const EXPECTED_OBJECTS = 12;
+const PRESENT_SQL = `SELECT
+  (SELECT COUNT(*) FROM sqlite_master
+    WHERE (type = 'table' AND name IN ('magic_link_tokens', 'passkeys', 'webauthn_challenges'))
+       OR (type = 'index' AND name IN ('idx_magic_link_email', 'idx_magic_link_hash', 'idx_passkeys_user', 'idx_passkeys_cred', 'idx_webauthn_chal')))
+  + (SELECT COUNT(*) FROM pragma_table_info('user_sessions')
+    WHERE name IN ('last_step_up_at', 'step_up_due_at', 'assurance_level', 'factor')) AS present`;
+
+/** True only when every object is there. A failed or short count runs the bootstrap, as before. */
+async function alreadyMigrated(env: Env): Promise<boolean> {
+  try {
+    const row = await env.DB.prepare(PRESENT_SQL).first<{ present: number }>();
+    return Number(row?.present) === EXPECTED_OBJECTS;
+  } catch {
+    return false;
+  }
+}
+
 async function bootstrap(env: Env): Promise<void> {
   const db = env.DB;
+  if (await alreadyMigrated(env)) {
+    READY.set(bindingKey(env), true);
+    return;
+  }
 
   try {
     await db.prepare(
