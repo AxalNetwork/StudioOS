@@ -25,7 +25,8 @@ export function github(steps, { pulls = {}, fail = () => false, main = steps.at(
   const order = steps.map(s => sha(s.id));
   const message = s => s.message ?? [`synthetic ${s.id}${s.pr ? ` (#${s.pr})` : ''}`, '',
     ...(s.requires ?? []).map(n => `Release-Requires: #${n}`)].join('\n');
-  const commits = steps.map(s => ({ sha: sha(s.id), commit: { message: message(s) } }));
+  // `parents` (step ids) makes a merge history; without it a commit carries none and main is read as linear.
+  const commits = steps.map(s => ({ sha: sha(s.id), commit: { message: message(s) }, ...(s.parents ? { parents: s.parents.map(id => ({ sha: sha(id) })) } : {}) }));
   const at = x => order.indexOf(x);
   const dated = i => ({ sha: order[i], commit: { ...commits[i].commit, committer: { date: new Date(T0 + i * minutes * 60_000).toISOString() } } });
   const reads = [];
@@ -35,13 +36,15 @@ export function github(steps, { pulls = {}, fail = () => false, main = steps.at(
     const named = /head_sha=([0-9a-f]{40})/.exec(path);
     if (named) lastCandidate = named[1];
     if (fail(path)) throw new Error('GitHub verification request failed (502).');
-    const cmp = new RegExp(`^${apiRoot}/compare/([0-9a-f]{40})\\.\\.\\.([0-9a-f]{40})$`).exec(path);
+    const cmp = new RegExp(`^${apiRoot}/compare/([0-9a-f]{40})\\.\\.\\.([0-9a-f]{40})(?:\\?per_page=(\\d+)&page=(\\d+))?$`).exec(path);
     if (cmp) {
       const [base, head] = [at(cmp[1]), at(cmp[2])];
       if (base < 0 || head < 0) throw new Error('GitHub verification request failed (404).');
       const list = head > base ? commits.slice(base + 1, head + 1) : [];
       return { status: head === base ? 'identical' : head > base ? 'ahead' : 'behind',
-        ahead_by: Math.max(head - base, 0), behind_by: Math.max(base - head, 0), total_commits: list.length, commits: list,
+        ahead_by: Math.max(head - base, 0), behind_by: Math.max(base - head, 0), total_commits: list.length,
+        // As GitHub lists them: the newest 250 without a page, or the page asked for, oldest first.
+        commits: cmp[3] ? list.slice((cmp[4] - 1) * cmp[3], cmp[4] * cmp[3]) : list.slice(-250),
         base_commit: dated(base), merge_base_commit: dated(Math.min(base, head)) };
     }
     if (path === `${apiRoot}/git/ref/heads/main`) return { ref: 'refs/heads/main', object: { type: 'commit', sha: sha(main) } };

@@ -1,5 +1,5 @@
 import { readJsonObject } from '../util/jsonBody';
-import { optionalInteger, optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
+import { invalidField, optionalInteger, optionalNumber, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { holdsLicence } from '../services/accountLicences';
 /**
  * VC Funds + Limited Partners + LPAs + Distributions.
@@ -20,7 +20,8 @@ import { isRehearsalIssue, REHEARSAL_ISSUE_MESSAGE } from '../util/fundCloseRehe
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { requireFundGp, requireFundCreator, fundManageScope } from '../services/fundGpAccess';
 import { assertFundAct, assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
-import { DISTRIBUTION_LPS_SQL, splitDistribution } from '../services/fundDistributionSplit';
+import { splitDistribution } from '../services/fundDistributionSplit';
+import { fundPosition, refuseNewEvent } from '../services/fundCarryRecords';
 import { IDEMPOTENCY_KEY_RE, receiptOf, recordExecution } from '../services/fundDistributionExecutions';
 import { Funds, LPs } from '../models/funds';
 import { Jobs } from '../models/jobs';
@@ -1117,6 +1118,17 @@ funds.post('/:id/lps', async (c) => {
   const { user } = gp;
   const body = await readJsonObject(c);
   if (body instanceof Response) return body;
+  const invalid = validateCreateFields(c, body, {
+    name: optionalText(200),
+    email: optionalText(320),
+    commitment_amount: optionalNumber,
+    invested_amount: optionalNumber,
+    returns: optionalNumber,
+    status: optionalText(200),
+    first_call_cents: optionalNumber,
+  });
+  if (invalid) return invalid;
+  if (body.user_id != null) return invalidField(c, 'user_id', 'An LP is linked to an account by email address, not by account id.');
   // D714: an LP with a first call issues a call — a Super Admin act — so a
   // plain Admin's request is refused whole, and nothing is written.
   const firstCall = !!(body?.first_call_cents && body.first_call_cents > 0);
@@ -1128,11 +1140,14 @@ funds.post('/:id/lps', async (c) => {
     const held = await assertFundCallPayable(c.env, [fundId]);
     if (held) return refuse(c, 409, { code: held.code, message: held.message });
   }
-  const lp = await LPs.create(c.env, { ...body, fund_id: fundId });
+  // The fields an LP record takes from the form, one by one. An account is
+  // linked by its verified address (below), never by an id in the body.
+  const { name, email, commitment_amount, invested_amount, returns, status } = body as Parameters<typeof LPs.create>[1];
+  const lp = await LPs.create(c.env, { name, email, commitment_amount, invested_amount, returns, status, fund_id: fundId });
   if (!lp) return c.json({ error: 'create failed' }, 500);
   // D5318 H8: an account already holding this address is linked now, not at
-  // its next sign-in. A row given an explicit user_id is not touched.
-  if ((lp as any).user_id == null) await claimLpRowsForAddress(c.env, (lp as any).email, fundId);
+  // its next sign-in.
+  await claimLpRowsForAddress(c.env, (lp as any).email, fundId);
   // First-call automation: enqueue a notice immediately if amount provided.
   // Task #197 — `call_uid` identifies THIS call, so the job's ledger rows are
   // idempotent across retries without two presses colliding. See
@@ -1770,7 +1785,7 @@ funds.post('/distributions/execute', async (c) => {
   // writes a placeholder event per request, so two keyless requests would be
   // two events and every LP would be paid twice. The key is then required from
   // every caller, admins included; with a named event, the per-LP guard in
-  // `Distributions.insertMany` folds a repeat, and only a GP of record needs it.
+  // `recordDistributionEvent` folds a repeat, and only a GP of record needs it.
   if (!key && (!gp.viaAdmin || eventId === null)) {
     return refuse(c, 400, { code: 'idempotency_key_required', message: 'Confirm the distribution again: the request carried no confirmation key, so nothing was recorded.' });
   }
@@ -1778,7 +1793,9 @@ funds.post('/distributions/execute', async (c) => {
   const outcome = await recordExecution(c.env, {
     fundId, proceedsCents: proceeds, liquidityEventId: eventId, subsidiaryId,
     actorId: Number(user.id), idempotencyKey: key,
-  });
+  }, () => refuseNewEvent(c.env, { fundId, carriedInterest: gp.fund?.carried_interest, liquidityEventId: eventId, proceedsCents: proceeds }));
+  // D10900: what the job would refuse is refused before an execution is recorded.
+  if (outcome.kind === 'refused') return refuse(c, 409, outcome.refusal);
   if (outcome.kind === 'key_reused') {
     return refuse(c, 409, {
       code: 'idempotency_key_reused',
@@ -1819,11 +1836,15 @@ funds.post('/:id/distributions/preview', async (c) => {
   if (!Number.isSafeInteger(proceeds) || proceeds <= 0) {
     return refuse(c, 400, { code: 'invalid_amount', message: 'A distribution needs proceeds above zero, in whole cents.' });
   }
-  const lps = (await c.env.DB.prepare(DISTRIBUTION_LPS_SQL).bind(fundId)
-    .all<{ id: number; lp_name: string | null; commitment_amount: number; invested_amount: number }>()).results || [];
-  const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps);
+  // D10900: the split continues from the fund's running records. When they
+  // cannot answer, the preview says why instead of showing a figure.
+  const { lps, records, rebuilt, refusal } = await fundPosition(c.env, fundId, gp.fund?.carried_interest);
+  if (refusal) return refuse(c, 409, refusal);
+  const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps, records);
   await auditFundAct(c.env, gp.user, 'distribution.preview', { fund_id: fundId, proceeds_cents: proceeds });
   return c.json({ ok: true, fund_id: fundId, ...split,
+    // Earlier events this split continues from that Execute would record, rebuilt from their lines.
+    rebuilt_events: rebuilt.map(({ entries: _entries, ...event }) => event),
     lines: split.lines.map((line) => ({ ...line, lp_name: lps.find((lp) => Number(lp.id) === line.lp_id)?.lp_name ?? null })),
   });
 });

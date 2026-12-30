@@ -334,7 +334,9 @@ test('D249: the role override takes demote\'s bar, tells the person, and the car
   assert.match(h, /if \(isOverride\) \{\s*if \(!isSuperAdmin\(adminUser as any\)\) \{/);
   const factor = h.indexOf("await requireFactor(c, 'totp');");
   const stepUp = h.indexOf('await requireStepUp(c);');
-  const write = h.indexOf('UPDATE users SET role');
+  // D11267 moved the write into changePrimaryRole, with the licence; a write of its own here would skip that.
+  const write = h.indexOf('await changePrimaryRole(');
+  assert.doesNotMatch(h, /UPDATE users SET role/, 'the route writes the role beside changePrimaryRole');
   assert.ok(factor > 0 && factor < stepUp && stepUp < write, 'the override\'s authenticator and step-up are not checked before the write');
   assert.match(h, /without a completed binding agreement: a Super Admin override\. Reason: \$\{reason\}/,
     'the person\'s own row no longer says it was an override');

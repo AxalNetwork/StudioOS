@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { readJsonObject } from '../util/jsonBody';
 import { optionalFormId, optionalFormInteger, optionalText, requiredText, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
@@ -248,10 +249,9 @@ networkfx.get('/syndicates', async (c) => {
   const ids = (rows as any[]).map(r => r.id);
   let memberMap: Record<number, any> = {};
   if (ids.length) {
-    const placeholders = ids.map(() => '?').join(',');
     const memRows = await c.env.DB.prepare(
-      `SELECT syndicate_id, COUNT(*) as members, COALESCE(SUM(commitment_cents), 0) as committed FROM syndicate_members WHERE syndicate_id IN (${placeholders}) GROUP BY syndicate_id`
-    ).bind(...ids).all();
+      `SELECT syndicate_id, COUNT(*) as members, COALESCE(SUM(commitment_cents), 0) as committed FROM syndicate_members WHERE syndicate_id IN (SELECT value FROM json_each(?)) GROUP BY syndicate_id`
+    ).bind(jsonList(ids)).all();
     for (const r of (memRows.results || []) as any[]) memberMap[r.syndicate_id] = { members: r.members, committed_cents: r.committed };
   }
   const enriched = (rows as any[]).map(r => ({ ...r, ...(memberMap[r.id] || { members: 0, committed_cents: 0 }) }));

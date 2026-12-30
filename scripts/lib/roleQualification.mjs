@@ -1,8 +1,8 @@
 /**
  * D8688 (#8688): the rules of the role qualification — which target it may run
  * against (it fails closed), what a synthetic identity looks like, the build
- * identity a row records, and how a row's steps become its result and its line
- * in the pass/fail matrix. Pure: the CLI (`scripts/qualification/role-matrix.mjs`)
+ * identity a row records, how a row's steps become its result and its line
+ * in the pass/fail matrix, and the strict acceptance verdict (D10244). Pure: the CLI (`scripts/qualification/role-matrix.mjs`)
  * runs git and writes files, and the scenarios
  * (`cloudflare-worker/test/_role_qualification_8688.ts`) drive the real Worker.
  *
@@ -22,6 +22,7 @@
  *     isolated qualification database, whatever its name says.
  * Each refusal is named, so the operator learns which fact stopped the run.
  */
+import { createHash } from 'node:crypto';
 
 /** The reserved top-level domain (RFC 2606) every synthetic identity's address is under. */
 export const SYNTHETIC_DOMAIN = 'qualification.invalid';
@@ -159,14 +160,15 @@ export function buildIds(git) {
 const RESULTS = new Set(['pass', 'fail', 'missing']);
 
 /**
- * A row's result from its steps: `fail` when any step failed, `incomplete`
- * when none failed but one is missing (no product route, or not run here),
- * `pass` otherwise. A row with no steps is `incomplete`, never a pass.
+ * A row's result from its steps: `fail` when any step failed, whatever the
+ * others hold; `incomplete` when none failed but one is missing (no product
+ * route, or not run here) or unreadable; `pass` otherwise. A row with no steps is `incomplete`, never a pass.
  */
 export function rowResult(steps) {
   const values = STEPS.map((s) => steps?.[s]?.result);
-  if (values.some((v) => !RESULTS.has(v))) return 'incomplete';
+  // D10244: a recorded failure is read first. An absent or unknown result beside it never softens it.
   if (values.includes('fail')) return 'fail';
+  if (values.some((v) => !RESULTS.has(v))) return 'incomplete';
   if (values.includes('missing')) return 'incomplete';
   return 'pass';
 }
@@ -178,6 +180,93 @@ export function overallResult(row) {
   if (api === 'fail' || phone === 'fail') return 'fail';
   if (api === 'incomplete' || phone !== 'pass') return 'incomplete';
   return 'pass';
+}
+
+/** The six rows a run has: the five roles and the pending-review control. */
+export const ROW_IDS = Object.freeze(['admin', 'founder', 'investor', 'advisor', 'partner', 'pending']);
+
+/** The fields of a `--phone` file that say what produced it (D10244). Every other key is a row id. */
+export const PHONE_IDENTITY = Object.freeze(['commit', 'app', 'worker', 'fixture', 'browser']);
+
+/** The fixture's id: a digest of the scenario source that seeds every identity and record. */
+export function fixtureId(source) {
+  return createHash('sha256').update(String(source)).digest('hex').slice(0, 12);
+}
+
+/**
+ * A `--phone` file split into its identity, its rows and the row ids no run has. Throws a sentence when it is not
+ * an object of rows, or a row has no pass or fail with an evidence sentence.
+ */
+export function readPhoneFile(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('it is not an object of rows');
+  const identity = {};
+  const rows = {};
+  const unknown = [];
+  for (const [key, v] of Object.entries(raw)) {
+    if (PHONE_IDENTITY.includes(key)) { identity[key] = v; continue; }
+    if (!['pass', 'fail'].includes(v?.result) || typeof v?.evidence !== 'string') throw new Error(`${key} needs result pass or fail and an evidence sentence`);
+    if (ROW_IDS.includes(key)) rows[key] = { result: v.result, evidence: v.evidence }; else unknown.push(key);
+  }
+  return { identity, rows, unknown };
+}
+
+/**
+ * The strict acceptance verdict (D10244): accepted only when every one of these holds, and each one that does not
+ * is named. Nothing here reads "not run" or "missing" as good enough.
+ *
+ * run = {
+ *   rows,              // runQualification()'s rows
+ *   phone,             // readPhoneFile()'s answer, or null when no browser run was given
+ *   build,             // buildIds()'s answer for this run
+ *   fixture,           // fixtureId() of this run's fixture
+ *   outside_requests,  // must be zero
+ * }
+ */
+export function strictVerdict({ rows = [], phone = null, build = {}, fixture = '', outside_requests = null } = {}) {
+  const reasons = [];
+  const no = (code, message) => reasons.push({ code, message });
+
+  if (!build.commit || build.commit === 'unknown') no('build_unknown', 'This run names no commit.');
+  if ([build.app, build.worker].some((id) => !id || id === 'unknown' || String(id).endsWith('+dirty'))) {
+    no('build_not_committed', 'The app or the Worker source differs from the commit this run would name.');
+  }
+  if (outside_requests !== 0) no('outside_requests', 'The run attempted a request outside its process, or did not count them.');
+
+  for (const row of rows) if (!ROW_IDS.includes(row.id)) no('row_unknown', `The run has a row it should not: ${row.id}.`);
+  let passed = 0;
+  for (const id of ROW_IDS) {
+    const found = rows.filter((r) => r.id === id);
+    if (!found.length) { no('row_missing', `The ${id} row is missing.`); continue; }
+    if (found.length > 1) { no('row_duplicated', `The ${id} row is present ${found.length} times.`); continue; }
+    const row = found[0];
+    if (row.preview_only !== false) no('preview_only', `The ${id} row is an HQ preview, not the role itself.`);
+    for (const s of STEPS) {
+      const result = row.steps?.[s]?.result;
+      if (result === 'pass') passed += 1;
+      else no(result === 'fail' ? 'step_failed' : 'step_missing', `${id}, ${s}: ${result === 'fail' ? 'failed' : 'has no passing result'}.`);
+    }
+    // The control passes by being refused: without a recorded refusal its passing steps prove nothing.
+    if (id === 'pending' && !(row.refusals ?? []).some((r) => r?.status === 403)) {
+      no('pending_not_refused', 'The pending row records no refusal while its membership was under review.');
+    }
+  }
+
+  if (!phone) no('phone_missing', 'No 390 px browser run was given (--phone).');
+  else {
+    const mine = { commit: build.commit, app: build.app, worker: build.worker, fixture };
+    for (const key of Object.keys(mine)) {
+      if (!phone.identity?.[key]) no('phone_unidentified', `The 390 px run does not name its ${key}.`);
+      else if (phone.identity[key] !== mine[key]) no('phone_other_run', `The 390 px run has a different ${key} from this run.`);
+    }
+    if (typeof phone.identity?.browser !== 'string' || !phone.identity.browser.trim()) no('phone_unidentified', 'The 390 px run does not name its browser.');
+    for (const id of phone.unknown ?? []) no('phone_row_unknown', `The 390 px run has a row this run does not: ${id}.`);
+    for (const id of ROW_IDS) {
+      const result = phone.rows?.[id]?.result;
+      if (result === 'fail') no('phone_failed', `The ${id} row failed at 390 px.`);
+      else if (result !== 'pass') no('phone_row_missing', `The 390 px run has no ${id} row.`);
+    }
+  }
+  return { accepted: reasons.length === 0, api_steps_passed: passed, api_steps_required: ROW_IDS.length * STEPS.length, reasons };
 }
 
 /** Text that may go in the public matrix: no address, URL, bearer value or long token-like run. */

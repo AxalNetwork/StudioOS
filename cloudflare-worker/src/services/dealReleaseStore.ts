@@ -17,7 +17,8 @@
  * PUBLISH re-checks everything at the final write: the Super Admin who did not write the revision, the approval of
  * this exact revision, content, manifest and audience under this policy version, a reviewer who still holds admin
  * authority, the issuer pair, and D5457 readiness evaluated now. It allocates or updates the `deals` row, records
- * the release, supersedes the previous one and moves the pointers in the same batch. It notifies nobody.
+ * the release, supersedes the previous one, invites the people it names (part 9) and moves the pointers in the same
+ * batch. It notifies nobody.
  *
  * NOTICES are a separate press (one durable intent per recipient, keyed by `noticeIntentKey`) and a separate
  * dispatch that re-checks eligibility, sends after the commit, and records only what the provider answered.
@@ -144,7 +145,13 @@ function operationStatement(env: Env, actorId: number, action: ReleaseAction, ui
     case 'approved_at_lock':
       return env.DB.prepare(`INSERT INTO deal_release_operations (scope_code, actor_user_id, action, target_uid, op_key, payload_sha256, outcome_json, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM deal_preparations WHERE uid = ? AND scope_code = ?
-          AND preparation_state = 'approved' AND approved_revision_id = ? AND lock_version = ? AND deal_id IS ? AND released_revision_id IS ?`).bind(...head, ...condBinds);
+          AND preparation_state = 'approved' AND approved_revision_id = ? AND lock_version = ? AND deal_id IS ? AND released_revision_id IS ?
+          AND EXISTS (SELECT 1 FROM users a JOIN super_admins s ON s.user_id = a.id WHERE a.id = ? AND a.role = 'admin' AND a.is_active = 1)
+          AND EXISTS (SELECT 1 FROM users v WHERE v.id = ? AND v.role = 'admin' AND v.is_active = 1)
+          AND EXISTS (SELECT 1 FROM projects j JOIN company_profiles co ON co.id = j.company_id
+                WHERE j.id = ? AND j.company_id = ? AND j.deleted_at IS NULL AND co.archived_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM json_each(?) t LEFT JOIN users u ON u.id = CAST(t.value AS INTEGER) WHERE u.id IS NULL OR u.is_active <> 1)`)
+        .bind(...head, ...condBinds);
     case 'live_release':
       return env.DB.prepare(`INSERT INTO deal_release_operations (scope_code, actor_user_id, action, target_uid, op_key, payload_sha256, outcome_json, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM deal_preparations WHERE uid = ? AND scope_code = ?
@@ -157,7 +164,9 @@ async function commit(env: Env, stmts: any[], actorId: number, action: ReleaseAc
   ifMissing: () => Promise<Refusal>) {
   let failed = false;
   try { await env.DB.batch(stmts); } catch (err) { failed = true; console.warn('[deal-release] batch failed', { action, code: 'batch_failed' }); }
-  const op = await readOperation(env, actorId, action, uid, key);
+  let op: Awaited<ReturnType<typeof readOperation>>;
+  // The batch may have committed; without the ledger nobody can say. The same key finds out.
+  try { op = await readOperation(env, actorId, action, uid, key); } catch { return refuse(503, 'action_outcome_unknown'); }
   if (op) {
     if (op.payload_sha256 !== digest) return refuse(409, 'operation_key_reused');
     return { ok: true as const, replayed: false, ...JSON.parse(op.outcome_json) };
@@ -373,6 +382,40 @@ function editorialValues(content: Record<string, unknown>): Record<(typeof RELEA
   return out;
 }
 
+/** The audiences that name their people. `marketplace_teaser` names nobody. */
+const NAMES_RECIPIENTS: ReadonlySet<string> = new Set<ReleaseAudience>(['invited', 'invited_nda']);
+
+/**
+ * D5458 part 9: publishing a release to an invited audience invites its recipients, in the same batch. An invitation is
+ * what the deal page asks for (`dealAudience`), so without one a named recipient could not open the release.
+ *
+ * The first statement takes back what an earlier release of this preparation gave to somebody the new one leaves out:
+ * an invitation that carries that release's time and publisher, that nobody has answered, and that has no commitment.
+ * An invitation an admin made by hand carries neither, so it stays. The second invites everyone on the release who has
+ * no invitation yet; an existing one keeps its answer. Any other audience names nobody and changes no invitation.
+ * Nobody is told: the notice is a separate press.
+ */
+function invitationStatements(env: Env, prep: any, manifest: Manifest, actorId: number, at: string, g: { binds: unknown[] }) {
+  const audience = manifest.audience;
+  if (!audience || !NAMES_RECIPIENTS.has(audience.audience)) return [];
+  const recipients = JSON.stringify(audience.recipients);
+  return [
+    env.DB.prepare(`DELETE FROM deal_invitations
+        WHERE deal_id = (SELECT deal_id FROM deal_preparations WHERE id = ?) AND status = 'invited' AND responded_at IS NULL
+          AND investor_user_id NOT IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+          AND EXISTS (SELECT 1 FROM deal_preparation_releases r WHERE r.preparation_id = ? AND r.published_at = deal_invitations.created_at
+                AND r.published_by_user_id = deal_invitations.invited_by_user_id)
+          AND NOT EXISTS (SELECT 1 FROM commitments k WHERE k.deal_id = deal_invitations.deal_id AND k.investor_user_id = deal_invitations.investor_user_id)
+          AND EXISTS (SELECT 1 FROM deal_release_operations WHERE scope_code = ? AND actor_user_id = ? AND action = ? AND target_uid = ? AND op_key = ?)`)
+      .bind(Number(prep.id), recipients, Number(prep.id), ...g.binds),
+    env.DB.prepare(`INSERT INTO deal_invitations (deal_id, investor_user_id, invited_by_user_id, email_opt_in, status, created_at)
+        SELECT p.deal_id, CAST(t.value AS INTEGER), ?, 0, 'invited', ? FROM deal_preparations p, json_each(?) t
+         WHERE p.id = ? AND EXISTS (SELECT 1 FROM deal_release_operations WHERE scope_code = ? AND actor_user_id = ? AND action = ? AND target_uid = ? AND op_key = ?)
+        ON CONFLICT (deal_id, investor_user_id) DO NOTHING`)
+      .bind(actorId, at, recipients, Number(prep.id), ...g.binds),
+  ];
+}
+
 /**
  * Publishes the approved revision. Every guard is evaluated again here, at the final write; the batch is
  * conditional on the preparation exactly as read, so a concurrent publish, review or reopen leaves this one with
@@ -459,7 +502,9 @@ export async function publishRelease(env: Env, actor: User, uid: string, input: 
   await ensureAdminAuditLogTable(env);
   const stmts: any[] = [
     operationStatement(env, actorId, 'publish', uid, key, digest, outcome, at,
-      'approved_at_lock', [Number(rev.id), Number(prep.lock_version), prep.deal_id ?? null, prep.released_revision_id ?? null]),
+      // The people and the issuer are read again inside the write: what the checks above saw may have changed since.
+      'approved_at_lock', [Number(rev.id), Number(prep.lock_version), prep.deal_id ?? null, prep.released_revision_id ?? null,
+        actorId, Number(approval.actor_user_id), Number(rev.project_id), Number(rev.company_id), JSON.stringify(id.manifest.audience?.recipients ?? [])]),
   ];
   if (dealUid) {
     stmts.push(env.DB.prepare(
@@ -493,6 +538,7 @@ export async function publishRelease(env: Env, actor: User, uid: string, input: 
         currency = ?, updated_at = ?
         WHERE id = (SELECT deal_id FROM deal_preparations WHERE id = ?) AND EXISTS (SELECT 1 FROM deal_release_operations WHERE scope_code = ? AND actor_user_id = ? AND action = ? AND target_uid = ? AND op_key = ?)`)
       .bind(...RELEASE_EDITORIAL_COLUMNS.map((c) => editorial[c]), currency, at, Number(prep.id), ...g.binds),
+    ...invitationStatements(env, prep, id.manifest, actorId, at, g),
   );
   return commit(env, stmts, actorId, 'publish', uid, key, digest, async () => {
     const now = await readPreparation(env, uid);
@@ -500,7 +546,8 @@ export async function publishRelease(env: Env, actor: User, uid: string, input: 
     const released = await env.DB.prepare('SELECT uid FROM deal_preparation_releases WHERE preparation_id = ? AND revision_id = ?')
       .bind(Number(prep.id), Number(rev.id)).first<{ uid: string }>();
     if (released) return refuse(409, 'revision_already_released', { release_uid: released.uid });
-    if (Number(now.lock_version) === Number(prep.lock_version)) return refuse(503, 'action_outcome_unknown');
+    // The preparation is as it was read, so the write refused on a person or the issuer. Publishing again says which.
+    if (Number(now.lock_version) === Number(prep.lock_version)) return refuse(409, 'release_not_ready', { blocking: ['changed_while_publishing'] });
     return STATE_REFUSAL(now);
   });
 }

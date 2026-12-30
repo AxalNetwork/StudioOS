@@ -169,6 +169,7 @@ test('R4 the publish confirmation names what is released and sends no notice; a 
     assert.match(text, /Audience\s*Invited investors with an NDA in force/);
     assert.match(text, /Published revision 2 \(stays in History\)/);
     assert.match(text, /None\. Publishing sends no notice\./);
+    assert.match(text, /The investors it names are invited to the deal\. An investor it leaves out loses an unanswered invitation/, 'D5458-p9');
     await page.click('Publish revision 3');
     await page.flush();
     assert.match(page.text(), /a second Super Admin must\. Nothing was published\./);

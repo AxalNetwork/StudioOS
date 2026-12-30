@@ -36,10 +36,20 @@ export function planLabel(plan) {
   return plan?.name ? plan.name : NOT_RECORDED;
 }
 
-/** `{ held, addable }` as the page draws them; anything not an array is an empty list. */
+const WITHHELD_WORDS = Object.freeze({
+  suspended: 'Suspended', expired: 'Expired', terminated: 'Ended', proposed: 'Not started',
+});
+
+/** Why a primary licence is not in force (D11267), from its lifecycle status. */
+export function withheldLabel(status) {
+  return WITHHELD_WORDS[status] || NOT_RECORDED;
+}
+
+/** `{ held, withheld, addable }` as the page draws them; anything not an array is an empty list. */
 export function licencesView(body) {
   return {
     held: Array.isArray(body?.held) ? body.held : [],
+    withheld: Array.isArray(body?.withheld) ? body.withheld : [],
     addable: Array.isArray(body?.addable) ? body.addable : [],
   };
 }

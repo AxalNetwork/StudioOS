@@ -216,7 +216,8 @@ function Process({ p }) {
 /** DE19 and DE22: the ask and the instrument each say Not recorded in words, never a blank or 0. */
 function Round({ r, inline = false }) {
   const NR = (what) => <span className="block italic text-gray-500 dark:text-gray-400" data-testid="dr-round-nr">— {what} not recorded</span>;
-  const ask = r.ask ? <b className="font-mono text-gray-900 dark:text-gray-100">{r.ask}</b> : NR('Ask');
+  const ask = r.ask ? <b className="font-mono text-gray-900 dark:text-gray-100">{r.ask}</b>
+    : r.nda ? <span className="block italic text-gray-500 dark:text-gray-400" data-testid="dr-round-nda">Terms need the venture’s NDA</span> : NR('Ask');
   const instrument = r.instrument ? <span className="text-gray-900 dark:text-gray-100">{r.instrument}</span> : NR('Instrument');
   const conf = r.confirmed != null ? <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">{r.confirmed} confirmed</span> : null;
   if (inline) return <span className="flex flex-col items-end text-right text-[13px]"><span className="flex flex-wrap justify-end gap-x-1">{ask} {instrument}</span>{conf}</span>;

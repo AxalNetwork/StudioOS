@@ -154,6 +154,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['company_filing_suggestion_dismissals', 'p', 'cascade'],
   ['company_financials', 'c', 'company'],
   ['company_function_coverage', 'c', 'company'],
+  ['company_function_deferrals', 'c', 'company'],
   ['company_funding_rounds', 'c', 'company'],
   ['company_headcount_plan', 'c', 'company'],
   ['company_invitations', 'c', 'company'],
@@ -246,6 +247,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['formation_steps', 'p', 'cascade'],
   ['founder_checkins', 'p', 'cleanup'],
   ['founder_contributions', 'p', 'cascade'],
+  ['founder_investor_briefs', 'p', 'cascade'], // D10632 part 2: a venture's own brief goes with it
   ['founder_invites', 'p', 'left'],
   ['founder_needs', 'p', 'left'],
   ['fund_fee_offsets', 'p', 'refuses'],
@@ -315,6 +317,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['pain_group_aliases', 'p', 'cascade'],
   ['pain_grouping_proposals', 'p', 'cascade'],
   ['pain_groups', 'p', 'cascade'],
+  ['perk_claims', 'p', 'set_null'], // D10646: the founder's own claim; its project_id only names the venture it was for
+  ['perk_use_reports', 'p', 'set_null'], // D10646 part 3: a report on the founder's own claim, kept with it
   ['perks', 'c', 'company'],
   ['pitch_deck_proposals', 'p', 'cleanup'],
   ['pitch_decks', 'p', 'cleanup'],
@@ -362,6 +366,10 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['raise_prospect_invites', 'p', 'cascade'],
   ['raise_prospect_signals', 'p', 'cascade'],
   ['raise_prospects', 'p', 'left'],
+  ['raise_round_gaps', 'p', 'cascade'],
+  ['raise_round_revision_events', 'p', 'cascade'],
+  ['raise_round_revisions', 'p', 'cascade'],
+  ['raise_round_term_states', 'p', 'cascade'],
   ['raise_rounds', 'p', 'left'],
   ['raise_share_pdf_copies', 'p', 'cascade'],
   ['readiness_items', 'p', 'cascade'],
@@ -405,6 +413,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['roadmap_okrs', 'p', 'cleanup'],
   ['roadmap_releases', 'p', 'cascade'],
   ['roadmap_scenarios', 'p', 'left'],
+  ['role_requests', 'p', 'cascade'],
   ['round_calls', 'pc', 'cleanup'],
   ['rounds', 'p', 'left'],
   ['runway_pack_choices', 'p', 'cascade'],
