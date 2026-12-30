@@ -267,7 +267,9 @@ function seedCompanies(h: { db: DatabaseSync }) {
   h.db.exec(`
     INSERT INTO company_profiles (id, uid, company_name) VALUES (21, 'synthetic-c21', 'Synthetic One'), (22, 'synthetic-c22', 'Synthetic Two');
     INSERT INTO user_company_links (uid, user_id, company_id, authority) VALUES ('synthetic-l21', 2, 21, 'admin'), ('synthetic-l22', 2, 22, 'admin');
-    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (31, 'synthetic-p31', 'Venture of One', 100, 21), (32, 'synthetic-p32', 'Venture of Two', 100, 22);
+    -- The list orders by created_at DESC. Make its expected order independent of the test clock and SQLite's tie order.
+    UPDATE projects SET created_at = '2026-01-02T00:00:00Z' WHERE id = 1;
+    INSERT INTO projects (id, uid, name, founder_id, company_id, created_at) VALUES (31, 'synthetic-p31', 'Venture of One', 100, 21, '2026-01-01T00:00:00Z'), (32, 'synthetic-p32', 'Venture of Two', 100, 22, '2026-01-01T00:00:00Z');
   `);
 }
 
