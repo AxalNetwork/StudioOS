@@ -103,10 +103,10 @@ export function BrowseTab({ user, isFounder }) {
         <Filter size={14} className="text-gray-500" />
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-2.5 text-gray-400" />
-          <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search title or description"
+          <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search title or description" aria-label="Search the catalogue"
             className="pl-8 border border-gray-300 rounded-md px-3 py-1.5 text-sm dark:border-gray-700" />
         </div>
-        <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })} className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white dark:border-gray-700 dark:bg-gray-900">
+        <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })} aria-label="Category" className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white dark:border-gray-700 dark:bg-gray-900">
           <option value="">All categories</option>
           {CATEGORIES.map((c) => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}
         </select>
@@ -208,7 +208,10 @@ function OfferingDetailModal({ offering, user, isFounder, onClose }) {
         <div className="flex items-center gap-3">
           <span className="text-lg font-semibold text-gray-900 dark:text-gray-100">{priceLabel(offering)}</span>
         </div>
-        <Field label="Description"><p className="text-gray-800 whitespace-pre-line dark:text-gray-200">{offering.summary}</p></Field>
+        <div>
+          <div className={FIELD_LABEL}>Description</div>
+          <p className="text-gray-800 whitespace-pre-line dark:text-gray-200">{offering.summary}</p>
+        </div>
         {/* NO `Deliverables` FIELD: there is no such column, so this rendered an
             empty paragraph under a confident heading on every offering. */}
 
@@ -845,12 +848,14 @@ export function StripeTab() {
 // ---------------------------------------------------------------------------
 // Shared bits (small clones of NeedsBoardPage helpers — kept local for clarity)
 // ---------------------------------------------------------------------------
+const FIELD_LABEL = 'block text-[12px] uppercase tracking-wide text-gray-500 mb-1';
+/** One control and its label: the label is the control's name to a screen reader, and a press on it opens the control. */
 function Field({ label, children }) {
   return (
-    <div>
-      <div className="text-[12px] uppercase tracking-wide text-gray-500 mb-1">{label}</div>
+    <label className="block">
+      <span className={FIELD_LABEL}>{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 function ErrorBox({ message }) {
