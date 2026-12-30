@@ -1,0 +1,59 @@
+/*
+ * `/demo`, Request a walkthrough (D7010, #7010), from boards SITE-03, SITE-03B,
+ * SITE-04, SITE-06 and SITE-08 (D6980). Light only, like the rest of the site.
+ */
+.ax-site .dm { padding: 64px 0 72px; background: var(--ax-wash); }
+.ax-site .dm-w { max-width: 860px; margin: 0 auto; padding: 0 34px; display: flex; flex-direction: column; gap: 24px; }
+.ax-site .dm-h1 { margin-top: 10px; }
+.ax-site .dm-lede { margin: 10px 0 0; font-size: 17px; line-height: 1.55; color: var(--ax-body); }
+
+.ax-site .dm-subs { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ax-site .dm-subs legend { padding: 0; margin-bottom: 8px; }
+.ax-site .dm-subs-in { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; }
+.ax-site .dm-sub {
+  position: relative; display: flex; gap: 12px; padding: 17px 19px; border-radius: 15px; background: #fff; cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--ax-line-3); font-size: 14px; line-height: 1.5; color: var(--ax-body);
+}
+.ax-site .dm-sub.is-on { background: #f4f0fe; box-shadow: inset 0 0 0 2px var(--ax-violet); }
+.ax-site .dm-sub input { position: absolute; opacity: 0; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ax-violet); }
+.ax-site .dm-sub:has(input:focus-visible) { outline: 2px solid var(--ax-violet); outline-offset: 3px; }
+.ax-site .dm-sub-x { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ax-site .dm-sub b { font-size: 15px; color: var(--ax-ink); }
+
+.ax-site .dm-card { display: flex; flex-direction: column; gap: 16px; padding: 26px; background: #fff; border: 1px solid var(--ax-line-2); border-radius: 15px; }
+.ax-site .dm-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ax-site .dm-f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ax-site .dm-f label { font-size: 13px; font-weight: 700; color: var(--ax-ink); }
+.ax-site .dm-in { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #8f8a9c; border-radius: 11px; background: #fff; color: var(--ax-ink); font-family: inherit; font-size: 16px; line-height: 1.45; }
+.ax-site .dm-in:focus-visible { border-radius: 11px; }
+.ax-site .dm-in[readonly] { background: var(--ax-wash); }
+.ax-site textarea.dm-in { resize: vertical; }
+.ax-site .dm-fine { margin: 0; font-size: 12px; color: var(--ax-muted); }
+.ax-site .dm-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.ax-site .dm-send { min-height: 44px; }
+.ax-site .dm-send[aria-disabled='true'] { background: var(--ax-violet-hover); cursor: progress; }
+.ax-site .dm-write { display: inline-flex; align-items: center; min-height: 44px; font-size: 14.5px; }
+.ax-site .dm-again { align-self: flex-start; min-height: 44px; padding: 0; background: none; border: 0; font-family: inherit; font-size: 14.5px; cursor: pointer; }
+.ax-site .dm-cal { width: 100%; min-height: 720px; border: 0; }
+
+.ax-site .dm-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 11px; border: 1px solid var(--ax-line-3); background: var(--ax-wash); color: var(--ax-ink); font-size: 14px; line-height: 1.55; }
+.ax-site .dm-note.is-bad { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.ax-site .dm-note.is-ok { background: #e9f8f1; border-color: #a7f3d0; color: #065f46; }
+.ax-site .dm-note-i { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 12px; font-weight: 800; }
+.ax-site .dm-sent:focus { outline: none; }
+.ax-site .dm-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: dmSpin .8s linear infinite; }
+@keyframes dmSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ax-site .dm-spin { animation: none; } }
+
+/* SITE-06: on a phone the subjects stack and show their radio buttons. */
+@media (max-width: 760px) {
+  .ax-site .dm-subs-in { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ax-site .dm-sub input { position: static; opacity: 1; flex: none; }
+}
+@media (max-width: 640px) {
+  .ax-site .dm { padding: 32px 0 40px; }
+  .ax-site .dm-w { padding: 0 16px; gap: 16px; }
+  .ax-site .dm-card { padding: 16px; }
+  .ax-site .dm-pair { grid-template-columns: minmax(0, 1fr); }
+  .ax-site .dm-send { width: 100%; }
+}

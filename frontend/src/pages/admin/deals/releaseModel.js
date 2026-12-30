@@ -50,6 +50,17 @@ export function releasePointers(items) {
   return { working: find('working'), submitted: find('submitted'), approved: find('approved'), released: find('released') };
 }
 
+/**
+ * D5460-p3: whether the saved audience is an invited one that names nobody. The server saves, submits and approves such
+ * a revision, and refuses it only at publication (`recipients_missing`), so Submit says it first. No audience, or a
+ * teaser, is not this case: the server answers those itself.
+ */
+export function invitedWithoutRecipients(manifest) {
+  const audience = manifest?.audience;
+  return (audience === 'invited' || audience === 'invited_nda')
+    && !(Array.isArray(manifest.recipients) && manifest.recipients.length > 0);
+}
+
 const wrote = (actor, revision) => revision != null && Number(revision.created_by_user_id) === Number(actor?.id);
 
 /**
@@ -71,7 +82,10 @@ export function releaseActions({ detail, pointers, actor, dirty, liveRelease }) 
     const n = detail.revision_no;
     out.push({ key: 'submit', label: n == null ? 'Submit for review' : `Submit revision ${n} for review`,
       ...(dirty ? no('Save your changes first. Only a saved revision can be reviewed.')
-        : n == null ? no('Save the draft once before submitting it.') : yes) });
+        : n == null ? no('Save the draft once before submitting it.')
+          : invitedWithoutRecipients(detail.preparation.content?.audience_manifest)
+            ? no('Name at least one invited investor in Audience first. An invited release with no one named cannot be published.')
+            : yes) });
   }
   if (state === 'in_review' && caps.has('review')) {
     const rev = pointers.submitted;

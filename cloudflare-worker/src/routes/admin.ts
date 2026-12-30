@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import { clampLimit, parseOffset } from '../util/pagination';
 import { hashEmail } from '../util/hashEmail';
@@ -944,12 +945,11 @@ admin.post('/users/:user_id/conversations/advisor/export', async (c) => {
   const convIds = Array.from(new Set(rows.map((m) => m.conversation_id))).filter(Boolean);
   const writeMap = new Map<string, string>();
   if (convIds.length) {
-    const placeholders = convIds.map(() => '?').join(',');
     const ans: any = await c.env.DB.prepare(
       `SELECT conversation_id, question_id, saved_to_table, saved_to_column
          FROM advisor_answers
-        WHERE conversation_id IN (${placeholders}) AND saved_to_table IS NOT NULL`,
-    ).bind(...convIds).all();
+        WHERE conversation_id IN (SELECT value FROM json_each(?)) AND saved_to_table IS NOT NULL`,
+    ).bind(jsonList(convIds)).all();
     for (const a of (ans?.results || []) as any[]) {
       if (!a.question_id) continue;
       const key = `${a.conversation_id}:${a.question_id}`;
@@ -1261,13 +1261,12 @@ admin.get('/spinout-participants', async (c) => {
   let applicationsUnreadable = false;
   if (deduped.length > 0) {
     try {
-      const placeholders = deduped.map(() => '?').join(',');
       const ms = await c.env.DB.prepare(
         `SELECT user_id, milestone_key, week, completed_at
          FROM spinout_lab_milestones
-         WHERE user_id IN (${placeholders})
+         WHERE user_id IN (SELECT value FROM json_each(?))
          ORDER BY week ASC, completed_at ASC`,
-      ).bind(...deduped.map((r) => r.id)).all();
+      ).bind(jsonList(deduped.map((r) => r.id))).all();
       for (const m of (ms.results ?? []) as any[]) {
         const list = msMap.get(m.user_id) ?? [];
         list.push({ key: m.milestone_key, week: Number(m.week), completed_at: m.completed_at });
@@ -1288,14 +1287,13 @@ admin.get('/spinout-participants', async (c) => {
   const appMap = new Map<number, any>();
   if (deduped.length > 0) {
     try {
-      const placeholders = deduped.map(() => '?').join(',');
       const apps = await c.env.DB.prepare(
         `SELECT user_id, id, company_name, incorporated, stage, jurisdiction,
                 cohort, status, created_at, decided_at
          FROM spinout_applications
-         WHERE user_id IN (${placeholders})
+         WHERE user_id IN (SELECT value FROM json_each(?))
          ORDER BY user_id ASC, created_at DESC, id DESC`,
-      ).bind(...deduped.map((r) => r.id)).all();
+      ).bind(jsonList(deduped.map((r) => r.id))).all();
       for (const a of (apps.results ?? []) as any[]) {
         if (!appMap.has(a.user_id)) {
           const { user_id: _uid, ...rest } = a;
@@ -1986,7 +1984,9 @@ admin.patch('/users/:userId/role', async (c) => {
   }
 
   if (role === 'exploring') await ensureExploringSchema(c.env);
-  await sql`UPDATE users SET role = ${role} WHERE id = ${userId}`;
+  // D11267: with the licence the new role names, in one batch.
+  const { changePrimaryRole } = await import('../services/accountLicences');
+  await changePrimaryRole(c.env.DB, { userId, role, actorId: adminUser.id, source: 'admin_role_change' });
 
   // Task #9 follow-up — moving a user INTO 'exploring' resets any stale
   // assignment state from a prior review cycle so they reappear in the

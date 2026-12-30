@@ -171,10 +171,14 @@ the Spin-Out Lab canvas under the shared admin page header (D936). Its tabs
 mount `AdminSpinoutLab.jsx`'s consoles one section at a time;
 `/admin/spinout-lab` and its `/preview` redirect to it — see its own README.
 
-`formation/` is D6702's HQ › Formation editors (boards HQI-05 to HQI-09 of the
-DB3 canvas): the partner directory and page, the catalogue, the country and form
-editor, and the rules. They are standalone components with no route yet; #6701
-mounts them under `/admin/formation/*` — the routes and props are in D6702.
+`formation/` is HQ's formation console at `/admin/formation` (Programs ›
+Formation), built to the HQ Formation Console canvas. D6701 mounts the queue
+(`FormationQueue.jsx`), one case with its action sheets (`FormationCase.jsx`,
+`formationSheets.jsx`) and the filings board (`FormationFilings.jsx`) inside
+`FormationShell.jsx`, with the rules in `formationConsoleModel.js`. D6702's
+editors (the partner directory and page, the catalogue, the country and form
+editor, and the rules) are standalone components with no route yet: #6702 adds
+their tabs and routes the way D6701 lists.
 
 `insights/` is D893's Admin › Insights at `/admin/insights`, built to the Admin
 Insights canvas from the reads that exist; `/admin/held/insights` redirects to

@@ -44,11 +44,6 @@ export function newUid(): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Convenience: bind a list of values into `?,?,?,...` placeholders. */
-export function placeholders(n: number): string {
-  return Array.from({ length: n }, () => '?').join(',');
-}
-
 /** Safe JSON parse with default. */
 export function jload<T>(s: string | null | undefined, def: T): T {
   if (!s) return def;

@@ -484,6 +484,12 @@ const ALLOWED = [
     phrase: 'That URL did not return a page.',
     why: 'POST /competitors/fetch answers 200 {ok:false, error:<code>} — the Worker should refuse instead; filed with task 435',
   },
+  {
+    rule: 'equality',
+    file: 'pages/admin/formation/formationConsoleModel.js',
+    phrase: "e?.message === 'step_up_cancelled'",
+    why: "D6701: requestStepUp in lib/api.js rejects with its own Error('step_up_cancelled') when the member closes the prompt — no HTTP refusal, so no code",
+  },
 ];
 
 const isAllowed = (f) => ALLOWED.some((a) => a.rule === f.rule && a.file === f.file && f.lineText.includes(a.phrase));

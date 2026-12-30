@@ -246,7 +246,7 @@ export function SwitcherTriggerFace({ selection, abbr }) {
 }
 
 function CompanySwitcher({ collapsed, role }) {
-  const { company, setCompany, companies, setCompanies } = _useActiveCompany();
+  const { company, setCompany, companies, setCompanies, markAnswered } = _useActiveCompany();
   const { switchTo, create } = useCompanySwitch();
   const activeProject = useActiveProject();
   const [projectsRead, setProjectsRead] = useState({ status: 'loading', byCompany: null, standalone: null });
@@ -304,11 +304,14 @@ function CompanySwitcher({ collapsed, role }) {
         const next = restored || arr[0] || null;
         setActiveCompanyId(next?.id ?? null);
         setCompany(next);
+        // With setCompany, in one render: the page then mounts once, already on this company (#11314).
+        markAnswered?.();
         setLoadError('');
         setReadState({ loading: false, failed: false });
       })
       .catch((err) => {
         if (pendingRead.current !== attempt) return;
+        markAnswered?.();
         setLoadError(err?.message || 'Could not load your companies.');
         setReadState({ loading: false, failed: true });
       })
@@ -317,7 +320,7 @@ function CompanySwitcher({ collapsed, role }) {
         pendingRead.current = null;
         setLoading(false);
       });
-  }, [setCompanies, setCompany]);
+  }, [setCompanies, setCompany, markAnswered]);
 
   useEffect(() => {
     readCompanies();

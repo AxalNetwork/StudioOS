@@ -199,8 +199,7 @@ export function buildWorld(stores: readonly Store[], withhold: ReadonlySet<strin
       (${CONTROL_OWNER}, 'founder', 'Control owner', 'control-owner-8530@example.invalid', ${CONTROL_FOUNDER}, 1);
     INSERT INTO company_profiles (id, uid, company_name) VALUES (${HOME}, 'co-home', 'Home'), (${CONTROL_COMPANY}, 'co-control', 'Control'), (${DESTINATION}, 'co-destination', 'Destination');
     INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin) VALUES ('l-8530-destination', ${DESTINATION}, ${OWNER}, 'Admin', 1);
-    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${VENTURE}, 'p-venture', 'Synthetic venture', ${FOUNDER}, ${HOME}), (${CONTROL}, 'p-control', 'Control venture', ${CONTROL_FOUNDER}, ${CONTROL_COMPANY});
-    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (11, 'p-stays-home', 'Venture that stays', ${FOUNDER}, ${HOME});`);
+    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${VENTURE}, 'p-venture', 'Synthetic venture', ${FOUNDER}, ${HOME}), (${CONTROL}, 'p-control', 'Control venture', ${CONTROL_FOUNDER}, ${CONTROL_COMPANY});`);
   const rows: World['rows'] = new Map();
   const keys: World['keys'] = new Map();
   const objects = new Map<string, string>();
@@ -265,7 +264,11 @@ export async function runEvent(world: World, event: LifecycleEvent): Promise<{ s
   console.log = console.warn = console.error = () => {};
   try {
     switch (event) {
-      case 'move': return await call(world, OWNER, 'POST', `/api/projects/${VENTURE}/move`, { company_id: DESTINATION });
+      case 'move': {
+        // This extra venture is needed only for the move, not for the restore's plan-cap test.
+        world.db.exec(`INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (11, 'p-stays-home', 'Venture that stays', ${FOUNDER}, ${HOME})`);
+        return await call(world, OWNER, 'POST', `/api/projects/${VENTURE}/move`, { company_id: DESTINATION });
+      }
       case 'archive': return await call(world, OWNER, 'DELETE', `/api/projects/${VENTURE}`);
       case 'restore': {
         const trashed = await call(world, OWNER, 'DELETE', `/api/projects/${VENTURE}`);
