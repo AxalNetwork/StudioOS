@@ -60,6 +60,8 @@ import { getSQL } from '../db';
 import {
   createJWT,
   getCurrentUser,
+  isSupportToken,
+  selectJwt,
   setAuthCookies,
   generateCsrfToken,
   authCookieDomainAttr,
@@ -82,6 +84,7 @@ import {
 import type { AppleIdentity } from '../services/appleIdToken';
 import { sanitizeRedirect, withLandingMarker } from './auth_google';
 import type { RouteMount } from '../util/routeRegistry';
+import { refuse } from '../util/refusal';
 
 const authApple = new Hono<{ Bindings: Env }>();
 type Ctx = Context<{ Bindings: Env }>;
@@ -332,6 +335,13 @@ authApple.get('/start', async (c) => {
   let uid: number | undefined;
   let from: LinkSession | undefined;
   if (action === 'link') {
+    // Linked from the member's own sign-in only (util/supportSession.ts).
+    if (isSupportToken((await selectJwt(c))?.payload)) {
+      return refuse(c, 403, {
+        code: 'support_session_refused',
+        message: 'A support session cannot change how a member signs in. Nothing was changed.',
+      });
+    }
     const user = await getCurrentUser(c);
     if (!user) return c.json({ error: 'Sign in first to link an Apple ID.', code: 'unauthenticated' }, 401);
     const support = await refuseSupportSession(c, Number(user.id));
