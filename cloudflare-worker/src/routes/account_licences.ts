@@ -2,7 +2,8 @@
 import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth, requireAdmin, requireSuperAdmin } from '../auth';
-import { LICENCE_ORDER, isLicence, grantLicence, revokeLicence, LicenceRefusal } from '../services/accountLicences';
+import { LICENCE_ORDER, isLicence, heldLicences, grantLicence, revokeLicence, LicenceRefusal } from '../services/accountLicences';
+import { typeOfAccessKey } from '../services/userLicences';
 import { licencePlanTier, planKeyOf } from '../services/licencePlans';
 import { planByKey } from '../services/planCatalogue';
 import { PROFILE_WORDS } from './admin_accounts';
@@ -47,6 +48,12 @@ async function planOf(env: Env, user: Record<string, unknown> & { id: number }, 
     return entry ? { key: entry.key, name: entry.name } : null;
   } catch { return null; }
 }
+/** The lifecycle status that withholds a primary licence (D5058), as its row records it. */
+async function primaryStatus(env: Env, userId: number, licence: typeof LICENCE_ORDER[number]): Promise<string | null> {
+  const row = await env.DB.prepare(`SELECT status FROM licences WHERE licence_family = 'user' AND holder_type = 'user' AND holder_id = ? AND licence_type = ?`)
+    .bind(String(userId), typeOfAccessKey(licence)).first<{ status: string }>();
+  return row?.status ?? null;
+}
 async function view(env: Env, userId: number) {
   const db = env.DB;
   const user = await db.prepare(`SELECT id, role, subscription_tier, subscription_status, subscription_renews_at,
@@ -56,14 +63,17 @@ async function view(env: Env, userId: number) {
   const grants = (await db.prepare(`SELECT licence, granted_at, source FROM account_licences
     WHERE user_id = ? AND revoked_at IS NULL`).bind(userId).all<{ licence: string; granted_at: string; source: string }>()).results;
   const primaryRole = String(user.role).toLowerCase();
-  const heldKeys = LICENCE_ORDER.filter(licence => licence === primaryRole || grants.some(row => row.licence === licence));
+  // D11267: what access reads, not a second rule. A primary licence whose lifecycle row is not in force is not held.
+  const heldKeys = await heldLicences(db, user);
+  const withheld = isLicence(primaryRole) && !heldKeys.includes(primaryRole)
+    ? [{ licence: primaryRole, label: PROFILE_WORDS[primaryRole], is_primary: true, status: await primaryStatus(env, userId, primaryRole) }] : [];
   const held = await Promise.all(heldKeys.map(async licence => {
       const primary = licence === primaryRole;
       const grant = grants.find(row => row.licence === licence);
       return { licence, label: PROFILE_WORDS[licence], granted_at: primary ? null : grant!.granted_at,
         source: primary ? 'primary' : grant!.source, is_primary: primary, plan: await planOf(env, user, licence, heldKeys) };
     }));
-  return { primary: user.role, held, addable: LICENCE_ORDER.filter(licence => !held.some(row => row.licence === licence))
+  return { primary: user.role, held, withheld, addable: LICENCE_ORDER.filter(licence => licence !== primaryRole && !held.some(row => row.licence === licence))
     .map(licence => ({ licence, label: PROFILE_WORDS[licence], how: 'contact' as const })) };
 }
 r.get('/account/licences', async c => {
