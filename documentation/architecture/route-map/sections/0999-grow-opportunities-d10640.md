@@ -1,6 +1,6 @@
 ### Customer opportunities (D10640, #10640; part of #10610)
 
-Canvas: `design/incoming/grow-customer-opportunities/`, boards COR-01 to COR-22. **Built: the founder's list (part 7) and an opportunity's detail (parts 8 and 9).**
+Canvas: `design/incoming/grow-customer-opportunities/`, boards COR-01 to COR-22. **Built: the founder's list (part 7) and an opportunity's detail (parts 8 and 9), and the operating partner's pages (part 11).**
 The founder flow opens over `/grow/customers` and the partner flow over `/pipeline/leads`, with no new address.
 **Part 1, Worker only:** `grow_opportunities.ts` at `/api/grow/opportunities` (`GET /`, `GET /:uid`, `POST /`,
 `PATCH /:uid`, `POST /import`), from `services/growOpportunities.ts`: the record, its next action and an import that
@@ -19,4 +19,7 @@ merges a repeated row and sends nothing. **Part 2, Worker only:** `services/grow
 **Part 10, Worker only:** `partner_opportunities.ts` at `/api/partner/opportunities` (`GET /`, `GET /:need`, `PUT /:need`, `POST /:need/handoff`,
 `GET /deliverables`, `POST /deliverables/:id/disputes`, `POST /deliverables/:id/disputes/:dispute/answer`), from `services/partnerOpportunities.ts`:
 an operating partner's opportunities, the hand-off of a signed scope to Delivery, and a client's dispute (COR-06 to COR-08).
-Left: the pages of COR-06 to COR-08, and the four functions inside a firm (COR-20).
+**Part 11, the partner's pages:** `/pipeline/leads` opens with the firm's opportunities (COR-06, `pages/partner/pipeline/PartnerOpportunities.jsx`), the shared
+opportunity sheet starts with the owner, the five states and the hand-off (COR-07, `OpportunityWork.jsx`; `?opportunity=<need id>` opens it), and each row of
+`/delivery/deliverables` shows who delivers it, its due date and the client's disputes (COR-08, `pages/partner/delivery/DeliveryFacts.jsx`).
+Left: the four functions inside a firm (COR-20).

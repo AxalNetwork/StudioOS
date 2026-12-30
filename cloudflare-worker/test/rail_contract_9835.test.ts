@@ -337,7 +337,7 @@ test('refused before any read: an unknown control, a support session, a bad spac
   assert.equal((await f.call(11, 'POST', '/api/ai/rail/quote', { page: SEGMENT_PAGE, control: 'draft:segment_who', space: { scope: 'team', id: 1 }, record: 501 })).body.error, 'space_invalid');
   assert.equal((await runSegment(f, 'x', { scope: 'project' })).body.error, 'space_invalid');
   assert.equal(f.calls.quote.length + f.calls.run.length, 0);
-  assert.deepEqual(PAGE_CONTROLS.map((x) => `${x.page} ${x.key}`), ['Founder · Grow summarise:channels', 'Founder · Grow draft:pricing_test'], 'each surface registers its own controls (D4865)');
+  assert.deepEqual(PAGE_CONTROLS.filter((x) => x.page === 'Founder · Grow').map((x) => `${x.page} ${x.key}`), ['Founder · Grow summarise:channels', 'Founder · Grow draft:pricing_test'], 'each surface registers its own controls (D4865)');
   assert.equal(controlFor([SEGMENT_CONTROL], SEGMENT_PAGE.toUpperCase(), 'draft:segment_who'), SEGMENT_CONTROL);
   assert.equal(controlFor([SEGMENT_CONTROL], SEGMENT_PAGE, 'Draft:Segment'), null);
 });
