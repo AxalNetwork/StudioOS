@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { accountLicencesApi } from '../../lib/api/accountLicences.js';
-import { CONTACT_TO_ADD, READ_FAILED, grantedLabel, licencesView, planLabel, sourceLabel } from './licencesModel.js';
+import { CONTACT_TO_ADD, READ_FAILED, grantedLabel, licencesView, planLabel, sourceLabel, withheldLabel } from './licencesModel.js';
 
 /**
  * D4473 (#4473) — Account › Licences, `/account/licences`.
@@ -12,12 +12,12 @@ import { CONTACT_TO_ADD, READ_FAILED, grantedLabel, licencesView, planLabel, sou
  * chooses between them.
  */
 export default function AccountLicences() {
-  const [state, setState] = useState({ status: 'loading', held: [], addable: [] });
+  const [state, setState] = useState({ status: 'loading', held: [], withheld: [], addable: [] });
   useEffect(() => {
     let alive = true;
     accountLicencesApi.mine()
       .then((body) => { if (alive) setState({ status: 'ready', ...licencesView(body) }); })
-      .catch(() => { if (alive) setState({ status: 'error', held: [], addable: [] }); });
+      .catch(() => { if (alive) setState({ status: 'error', held: [], withheld: [], addable: [] }); });
     return () => { alive = false; };
   }, []);
 
@@ -49,6 +49,12 @@ export default function AccountLicences() {
                     <dt>How</dt><dd>{sourceLabel(row.source)}</dd>
                     <dt>Plan</dt><dd>{planLabel(row.plan)}</dd>
                   </dl>
+                </li>
+              ))}
+              {state.withheld.map((row) => (
+                <li key={row.licence} className="py-3 text-[13px]" data-testid={`withheld-${row.licence}`}>
+                  <div className="font-semibold text-axal-ink dark:text-gray-100">{row.label || row.licence} · {withheldLabel(row.status)}</div>
+                  <p className="mt-1 text-axal-muted dark:text-gray-400">This is your primary licence. It is not in force, so its pages are closed. Contact Axal VC about it.</p>
                 </li>
               ))}
             </ul>
