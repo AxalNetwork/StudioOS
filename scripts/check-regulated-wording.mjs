@@ -62,6 +62,7 @@ export const SURFACES = [
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],
   ['copy', 'frontend/src/components/advisor/PersonalAdvisor.jsx', 'the chatbot UI — header, placeholder, empty states'],
+  ['copy', 'frontend/src/components/advisor/PacketTasks.jsx', 'the decision packets in Eadwyn\'s Tasks tab, which say Eadwyn decides none of them (D10613)'],
   ['copy', 'frontend/src/components/advisor/AdvisorFilledBanner.jsx', 'tells the user the model filled their fields'],
   ['copy', 'frontend/src/components/advisor/AdvisorProgressWidget.jsx', 'the chatbot progress rail'],
   ['copy', 'frontend/src/components/PageExplainer.jsx', 'AI page explanations rendered as prose'],

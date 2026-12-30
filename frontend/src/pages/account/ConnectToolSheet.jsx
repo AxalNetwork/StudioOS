@@ -10,7 +10,7 @@ import { successBanner } from './githubSync';
 import { Banner, ConnectorPanel, Group, Row, SheetFrame, disconnect, openingView, useConnectors } from './ConnectorSheet';
 import {
   PHONE_STEP, TOOL_FILTERS, accountDisconnectNote, companiesWith, companiesWithout, companyBanner, disconnectResult, disconnectReview, linkPrompt, phoneSetup,
-  projectCompany, retryOutcome, rowLastRead, scopeLadder, servesCompany, stopForCompanyNote, toolBanner, toolDeepLink, toolGroups, toolRow, ventureOwner,
+  projectCompany, retryOutcome, rowInBuild, rowLastRead, scopeLadder, servesCompany, stopForCompanyNote, toolBanner, toolDeepLink, toolGroups, toolRow, ventureOwner,
 } from './connectorsModel';
 import { cyclesApi } from '../../lib/api/cycles.js';
 import { useViewMode } from '../../contexts/ViewModeContext.js';
@@ -393,7 +393,7 @@ export function ConnectToolView({ data, onClose, project = false, projectId = nu
                 {confirm?.key === p.key && (
                   <StopSteps p={p} sheet={sheets} opener={stopOpener} step={confirm.step} choice={confirm.choice} result={confirm.result} scoped={scoped} busy={busy === p.key}
                     scopeNote={scoped ? stopForCompanyNote(p, scope, data.companies) : null} accountNote={accountDisconnectNote(p, data.companies)}
-                    review={disconnectReview(p, confirm.choice, facts())} companyName={scope?.name || 'this company'}
+                    review={disconnectReview(p, confirm.choice, { ...facts(), inBuild: p.key === 'github' ? rowInBuild(ventureRead?.tools) : null })} companyName={scope?.name || 'this company'}
                     onChoose={(choice) => setConfirm({ key: p.key, step: 'scope', choice })}
                     onReview={() => setConfirm((c) => ({ ...c, step: 'review' }))}
                     onBack={() => (scoped ? setConfirm((c) => ({ ...c, step: 'scope' })) : setConfirm(null))}

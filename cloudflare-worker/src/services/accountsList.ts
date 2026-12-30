@@ -25,6 +25,7 @@
  * column null and is named in `unreadable`; a filter or sort that needs it is
  * refused (503 `filter_unreadable`) rather than answered as "none match".
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { likeNeedle } from '../util/likeSearch';
 
@@ -169,7 +170,6 @@ async function stores(env: Env) {
   return { persona, lp, tester, mentor, trust, col };
 }
 
-const ph = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const sqlTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 
 /**
@@ -216,19 +216,19 @@ function where(q: AccountsQuery, nowMs: number, skip: 'status' | null = null): {
     parts.push("(a.name LIKE ? ESCAPE '\\' OR a.email LIKE ? ESCAPE '\\' OR a.uid LIKE ? ESCAPE '\\')");
     binds.push(q.q, q.q, q.q);
   }
-  if (q.profile.length) { parts.push('a.role IN (' + ph(q.profile.length) + ')'); binds.push(...q.profile); }
+  if (q.profile.length) { parts.push('a.role IN (SELECT value FROM json_each(?))'); binds.push(jsonList(q.profile)); }
   any(q.sub.map((s) => (s === 'lp' ? 'a.is_lp = 1' : s === 'tester' ? 'a.is_tester = 1' : '(a.is_lp = 0 AND a.is_tester = 0)')));
   if (skip !== 'status') any(q.status.map((s) => (s === 'active' ? 'a.is_active <> 0' : 'a.is_active = 0')));
   any(q.email.map((s) => (s === 'verified' ? 'a.email_verified = 1' : 'COALESCE(a.email_verified, 0) = 0')));
   if (q.identity.length) {
     // A row with no status recorded is "Not started", as `users.kyc_status` defaults.
-    parts.push("COALESCE(a.kyc_status, 'not_started') IN (" + ph(q.identity.length) + ')');
-    binds.push(...q.identity);
+    parts.push("COALESCE(a.kyc_status, 'not_started') IN (SELECT value FROM json_each(?))");
+    binds.push(jsonList(q.identity));
   }
   any(q.limited.map((s) => (s === 'on' ? "a.access_level = 'limited'" : "COALESCE(a.access_level, '') <> 'limited'")));
-  if (q.plan.length) { parts.push("lower(COALESCE(a.subscription_tier, 'free')) IN (" + ph(q.plan.length) + ')'); binds.push(...q.plan); }
-  if (q.country.length) { parts.push('lower(a.country) IN (' + ph(q.country.length) + ')'); binds.push(...q.country.map((c) => c.toLowerCase())); }
-  if (q.persona.length) { parts.push('a.persona IN (' + ph(q.persona.length) + ')'); binds.push(...q.persona); }
+  if (q.plan.length) { parts.push("lower(COALESCE(a.subscription_tier, 'free')) IN (SELECT value FROM json_each(?))"); binds.push(jsonList(q.plan)); }
+  if (q.country.length) { parts.push('lower(a.country) IN (SELECT value FROM json_each(?))'); binds.push(jsonList(q.country.map((c) => c.toLowerCase()))); }
+  if (q.persona.length) { parts.push('a.persona IN (SELECT value FROM json_each(?))'); binds.push(jsonList(q.persona)); }
   any(q.program.map((p) => (p === 'lab' ? 'a.in_lab = 1' : p === 'mentor' ? 'a.in_mentor = 1' : 'a.is_tester = 1')));
   any(q.trust.map((t) => (t === 'under_50' ? 'a.trust_score < 50'
     : t === '50_79' ? 'a.trust_score BETWEEN 50 AND 79'

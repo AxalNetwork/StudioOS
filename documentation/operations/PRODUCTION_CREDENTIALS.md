@@ -46,6 +46,24 @@ The follow-up design requires an explicit change to secret selection or environm
 
 The existing compute-preview workflow requires a separate `agent-compute-preview` environment with independent review. Its job also reads the generic token name. Supply a preview-only token there before removing the repository fallback. Configure that environment and approval gate before enabling its deploy.
 
+## The release follow-ups (D10404, D10493)
+
+This takes effect when the owner lands the workflow lines from the #10493 pull request. Until then both jobs enter
+`production` on every release.
+
+- **`schema-drift` moves to `production-monitoring`.** It reads D1 only, so it waits for no reviewer.
+- **`branch-inventory` is new.** It reads the branch registry with no environment and no secret.
+- **`branches` stays in `production`**, and asks for an approval only when the inventory lists a branch. A registry
+  that cannot be read turns the run red and starts no rollout.
+
+**Before those lines land, for `production-monitoring` (operator):**
+
+1. Store `CLOUDFLARE_API_TOKEN` (D1 Read only) and `CLOUDFLARE_ACCOUNT_ID` in the environment. GitHub falls back to a
+   repository secret of the same name when the environment has none. The comparison would then run with that broader
+   token and with no reviewer.
+2. Read the environment back: deployment branches `main` only, no required reviewer, no admin bypass.
+3. Confirm that one `node scripts/check-baseline-drift.mjs` read of `studioos-db` succeeds with that token.
+
 ## Scheduled jobs run without a reviewer (D8754)
 
 `production-ops` has a required reviewer, so a scheduled job there waits for a person. From 2026-11-22 the daily D1
@@ -83,8 +101,8 @@ The inventory includes the application-only `WORKGRAPH_INGEST_TOKEN`, because th
 | `backup-d1.yml` | `backup` | schedule, manual | `production-backup` |
 | `branch-provision.yml` | `provision` | manual | `production-ops` |
 | `cloudflare-worker-deploy.yml` | `deploy` | main push, manual | `production` |
-| `cloudflare-worker-deploy.yml` | `schema-drift` | main push, manual | `production` |
-| `cloudflare-worker-deploy.yml` | `branches` | main push, manual | `production` |
+| `cloudflare-worker-deploy.yml` | `schema-drift` | main push, manual | `production`; `production-monitoring` once the D10493 lines land |
+| `cloudflare-worker-deploy.yml` | `branches` | main push, manual | `production`; once the D10493 lines land, entered only when the branch registry lists a branch to redeploy |
 | `d1-migrate.yml` | `migrate` | manual | `production` |
 | `dr-drill.yml` | `drill` | schedule, manual | `production-ops` |
 | `file-recovery.yml` | `snapshot` | schedule, manual | `production-ops` |

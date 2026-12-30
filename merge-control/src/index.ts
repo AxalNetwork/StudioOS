@@ -1,4 +1,4 @@
-/** D5618: independent authenticated webhook ingress, queue dispatch, status and fenced issue claims. D8834: the owner's sign-off route. */
+/** D5618: independent authenticated webhook ingress, queue dispatch, status and fenced issue claims. D8834: the owner's sign-off route. D5580: a read-only lease route. */
 import { RepoControl } from './repoControl.ts';
 import { CapacityControl } from './ciCapacityRuntime.ts';
 import { POLICY_VERSION } from './policy.ts';
@@ -23,6 +23,14 @@ export default {
         return await env.CAPACITY_CONTROL.getByName(env.REPOSITORY).fetch(request);
       }
       if (path === '/webhook' && request.method === 'POST') return await webhook(request, env);
+      // D5580 part 9: the one route LEASE_READ_TOKEN opens. It reads named issues' leases and writes nothing.
+      if (path === '/claims' && request.method === 'GET') {
+        if (!ownerAuthorized(request, env.LEASE_READ_TOKEN) && !ownerAuthorized(request, env.OWNER_TOKEN)) return new Response('unauthorized', { status: 401 });
+        const asked = new URL(request.url).searchParams.get('issues') ?? '';
+        const issues = [...new Set(asked.split(',').map(Number))];
+        if (!/^[1-9]\d{0,6}(,[1-9]\d{0,6})*$/.test(asked) || issues.length > 50) return new Response('invalid issues', { status: 400 });
+        return Response.json(await env.REPO_CONTROL.getByName(env.REPOSITORY).leases(issues), { headers: { 'cache-control': 'no-store' } });
+      }
       if (!ownerAuthorized(request, env.OWNER_TOKEN)) return new Response('unauthorized', { status: 401 });
       const control = env.REPO_CONTROL.getByName(env.REPOSITORY);
       if (path === SIGNOFF_ROUTE) return await signoffRequest(request, env);

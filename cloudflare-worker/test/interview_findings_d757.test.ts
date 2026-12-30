@@ -62,6 +62,7 @@ function world({ findings = true } = {}) {
   db.exec('ALTER TABLE projects ADD COLUMN icp_definition_meta TEXT');
   db.exec(mig('255_hypothesis_verdict_history.sql'));
   db.exec(mig('311_revenue_entries.sql').replace(/REFERENCES documents\(id\)/, ''));
+  db.exec(mig('202612230755_7836_competitor_candidate_identity_leads.sql')); // D7836: a candidate's stored identity, and leads
   db.exec(mig('440_validate_cycle_stores.sql'));
   applyAcceptRetryKeys(db); // D5352
   db.exec('ALTER TABLE mvp_features ADD COLUMN pain_group_id INTEGER REFERENCES pain_groups(id)');
