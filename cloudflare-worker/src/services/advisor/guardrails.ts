@@ -29,7 +29,7 @@
 import type { Env, User } from '../../types';
 import * as aiRouter from '../aiRouter';
 import { decide, parseVerdict, sliceForGuard, type GuardCode } from '../ai/guard';
-import { bindingKey } from '../../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../../util/schemaBootstrap';
 import { advisorKillState, ADVISOR_DISABLED_MESSAGE } from './rollout';
 
 // ---------------------------------------------------------------------------
@@ -537,32 +537,20 @@ export interface TurnAudit {
 const AUDIT_SCHEMA_READY = new WeakMap<object, boolean>();
 export async function ensureAuditSchema(env: Env): Promise<void> {
   if (AUDIT_SCHEMA_READY.get(bindingKey(env))) return;
-  try {
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS advisor_turn_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, conversation_id INTEGER, model TEXT, prompt_hash TEXT NOT NULL, tool_calls_json TEXT, ai_spend_usd REAL NOT NULL DEFAULT 0, safety_score REAL, sanitisation_actions_json TEXT, refusal_reason TEXT, shadow_flagged INTEGER NOT NULL DEFAULT 0, guardrail_category TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
-    );
+  const ok = await runSchemaGroups(env, 'advisor.guardrails audit', [[
+    "CREATE TABLE IF NOT EXISTS advisor_turn_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, conversation_id INTEGER, model TEXT, prompt_hash TEXT NOT NULL, tool_calls_json TEXT, ai_spend_usd REAL NOT NULL DEFAULT 0, safety_score REAL, sanitisation_actions_json TEXT, refusal_reason TEXT, shadow_flagged INTEGER NOT NULL DEFAULT 0, guardrail_category TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
     // D158 — AND THE ADD COLUMN, BECAUSE THE CREATE ABOVE CANNOT DO IT.
     // `CREATE TABLE IF NOT EXISTS` is a no-op against a database that already
     // has this table, so migration 270's column would be missing wherever the
     // bootstrap ran first and the migration had not. That is the
     // `metrics_snapshots` collision (#183, #202): one table, two definitions,
-    // and which shape you get depends on the order. The PRAGMA guard is copied
-    // from `ensureGuardrailColumns` below rather than invented.
-    try {
-      const cols = await env.DB.prepare(`PRAGMA table_info(advisor_turn_audit)`).all<{ name: string }>();
-      const have = new Set((cols.results || []).map((r) => r.name));
-      if (!have.has('guardrail_category')) {
-        try { await env.DB.exec(`ALTER TABLE advisor_turn_audit ADD COLUMN guardrail_category TEXT`); }
-        catch (e) { void e; }
-      }
-    } catch (e) { void e; }
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_turn_audit_user    ON advisor_turn_audit(user_id, created_at DESC)");
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_turn_audit_flagged ON advisor_turn_audit(shadow_flagged, created_at DESC)");
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_advisor_turn_audit_category ON advisor_turn_audit(guardrail_category, created_at DESC)");
-    AUDIT_SCHEMA_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.warn('[advisor.guardrails] audit schema:', (e as Error).message);
-  }
+    // and which shape you get depends on the order.
+    'ALTER TABLE advisor_turn_audit ADD COLUMN guardrail_category TEXT',
+    'CREATE INDEX IF NOT EXISTS idx_advisor_turn_audit_user    ON advisor_turn_audit(user_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_advisor_turn_audit_flagged ON advisor_turn_audit(shadow_flagged, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_advisor_turn_audit_category ON advisor_turn_audit(guardrail_category, created_at DESC)',
+  ]]);
+  if (ok) AUDIT_SCHEMA_READY.set(bindingKey(env), true);
 }
 
 export async function writeTurnAudit(env: Env, a: TurnAudit): Promise<void> {
@@ -603,31 +591,17 @@ export async function writeTurnAudit(env: Env, a: TurnAudit): Promise<void> {
 const USER_COLS_READY = new WeakMap<object, boolean>();
 export async function ensureGuardrailColumns(env: Env): Promise<void> {
   if (USER_COLS_READY.get(bindingKey(env))) return;
-  try {
-    const ucols = await env.DB.prepare(`PRAGMA table_info(users)`).all<{ name: string }>();
-    const uhave = new Set((ucols.results || []).map((r) => r.name));
-    if (!uhave.has('advisor_locked')) {
-      try { await env.DB.exec(`ALTER TABLE users ADD COLUMN advisor_locked INTEGER NOT NULL DEFAULT 0`); }
-      catch (e) { void e; }
-    }
-    if (!uhave.has('advisor_shadow_flag')) {
-      try { await env.DB.exec(`ALTER TABLE users ADD COLUMN advisor_shadow_flag INTEGER NOT NULL DEFAULT 0`); }
-      catch (e) { void e; }
-    }
-    const mcols = await env.DB.prepare(`PRAGMA table_info(advisor_messages)`).all<{ name: string }>();
-    const mhave = new Set((mcols.results || []).map((r) => r.name));
-    if (!mhave.has('safety_score')) {
-      try { await env.DB.exec(`ALTER TABLE advisor_messages ADD COLUMN safety_score REAL`); }
-      catch (e) { void e; }
-    }
-    if (!mhave.has('sanitisation_actions_json')) {
-      try { await env.DB.exec(`ALTER TABLE advisor_messages ADD COLUMN sanitisation_actions_json TEXT`); }
-      catch (e) { void e; }
-    }
-    USER_COLS_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.warn('[advisor.guardrails] ensureGuardrailColumns:', (e as Error).message);
-  }
+  const ok = await runSchemaGroups(env, 'advisor.guardrails columns', [
+    [
+      'ALTER TABLE users ADD COLUMN advisor_locked INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE users ADD COLUMN advisor_shadow_flag INTEGER NOT NULL DEFAULT 0',
+    ],
+    [
+      'ALTER TABLE advisor_messages ADD COLUMN safety_score REAL',
+      'ALTER TABLE advisor_messages ADD COLUMN sanitisation_actions_json TEXT',
+    ],
+  ]);
+  if (ok) USER_COLS_READY.set(bindingKey(env), true);
 }
 
 export interface KillSwitchResult {

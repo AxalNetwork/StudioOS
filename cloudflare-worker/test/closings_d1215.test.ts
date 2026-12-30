@@ -24,6 +24,7 @@
  *     --test cloudflare-worker/test/closings_d1215.test.ts
  */
 import { test, beforeEach, afterEach } from 'node:test';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -68,6 +69,7 @@ function freshDb() {
     db.exec(MIG('202611161505_6195_commitment_route_preference.sql')); // D6195: commitments.route_preference
   // Migration 607's prospect cents, the one column of it a closing reads.
   db.exec('ALTER TABLE raise_prospects ADD COLUMN amount_cents INTEGER');
+  addCommitmentColumns(db); // D6076
   // Rows written BEFORE 612: the copy must give them cents.
   db.exec(`
     INSERT INTO founders (id, name, email) VALUES (31, 'Fay Founder', 'fay@example.test'), (32, 'Otis Other', 'otis@example.test');
@@ -286,10 +288,15 @@ test('every write appends exactly one event, a refused write none, and no event 
   const open = await step('POST', '/api/closings', ADMIN, { deal_id: DEAL }, 201, 'open');
   const uid = open.body.uid;
   const [a, b] = open.body.lines.map((l: any) => l.uid);
-  db.exec("INSERT INTO raise_prospects (uid, project_id, name, amount, amount_cents) VALUES ('rp-1', 7, 'Pru Prospect', 3000, 300000)");
+  db.exec("INSERT INTO raise_prospects (uid, project_id, name, amount, amount_cents, commitment_minor, commitment_currency, commitment_revision) VALUES ('rp-1', 7, 'Pru Prospect', 3000, 300000, 250000, 'USD', 1)");
   const pid = (db.prepare("SELECT id FROM raise_prospects WHERE uid = 'rp-1'").get() as any).id;
   const p = await step('POST', `/api/closings/${uid}/lines`, ADMIN, { prospect_id: pid }, 201, 'add a prospect line');
   await step('POST', `/api/closings/${uid}/lines`, ADMIN, { prospect_id: pid }, 409, 'the same prospect twice');
+  // D6076: a line takes the saved commitment, and one saved in another currency than the closing's is no line.
+  assert.equal((db.prepare('SELECT amount_cents FROM closing_lines WHERE uid = ?').get(p.body.uid) as any).amount_cents, 250000);
+  db.exec("INSERT INTO raise_prospects (uid, project_id, name, amount_cents, commitment_minor, commitment_currency, commitment_revision) VALUES ('rp-2', 7, 'Pia Prospect', 300000, 250000, 'EUR', 1)");
+  const other = await step('POST', `/api/closings/${uid}/lines`, ADMIN, { prospect_id: (db.prepare("SELECT id FROM raise_prospects WHERE uid = 'rp-2'").get() as any).id }, 409, 'another currency');
+  assert.equal(other.body.error, 'commitment_other_currency');
   await step('PUT', `/api/closings/${uid}/lines/${a}/route`, ADMIN, { route: 'direct' }, 200, 'route');
   await step('PUT', `/api/closings/${uid}/lines/${a}/route`, ADMIN, { route: 'wire_it_anywhere' }, 400, 'a bad route');
   await step('POST', `/api/closings/${uid}/lines/${b}/withdraw`, ADMIN, {}, 200, 'withdraw a line');

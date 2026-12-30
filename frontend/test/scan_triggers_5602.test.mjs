@@ -207,6 +207,35 @@ test('artifact proof redeems a different main run with actions:read, follows no 
   await assert.rejects(verifyArtifactRead(env, api, async () => ({ status: 403 })));
 });
 
+test('the artifact proof skips cancelled main runs that left none, newest first, and still fails when no run has one', async () => {
+  const env = { GITHUB_REPOSITORY: 'synthetic/repo', GITHUB_RUN_ID: '20', GH_TOKEN: 'synthetic-token' };
+  const prove = async (kept, status = 302) => {
+    const read = [], redeemed = [];
+    const api = async path => {
+      const run = path.match(/\/actions\/runs\/(\d+)\/artifacts\?/);
+      if (!run) {
+        assert.match(path, /\/workflows\/ci\.yml\/runs\?branch=main&event=push&status=completed&per_page=10$/);
+        // More runs than were asked for, so the look-back is bounded here too.
+        return { workflow_runs: [{ id: null }, ...Array.from({ length: 12 }, (_, i) => ({ id: 19 - i }))] };
+      }
+      read.push(Number(run[1]));
+      return { artifacts: kept[run[1]] || [] };
+    };
+    const done = verifyArtifactRead(env, api, async url => { redeemed.push(url.match(/artifacts\/(\d+)\/zip$/)[1]); return { status }; });
+    const error = await done.then(() => null, e => e.message);
+    return { read, redeemed, error };
+  };
+  const live = id => [{ id, expired: false }];
+  assert.deepEqual(await prove({ 17: live(100), 16: live(200) }), { read: [19, 18, 17], redeemed: ['100'], error: null });
+  assert.deepEqual(await prove({ 19: [{ id: 300, expired: true }], 18: live(400) }), { read: [19, 18], redeemed: ['400'], error: null });
+  const none = await prove({ 9: live(500) });
+  assert.deepEqual([none.read, none.redeemed], [[19, 18, 17, 16, 15, 14, 13, 12, 11, 10], []]);
+  assert.match(none.error, /No retained main artifact/);
+  // A refused read is a failure, never a reason to try an older run.
+  assert.deepEqual(await prove({ 19: live(600), 18: live(700) }, 403),
+    { read: [19], redeemed: ['600'], error: 'actions:read could not redeem a different run artifact' });
+});
+
 function stateApi({ prior = true, artifact = true, incident = null } = {}) {
   return async path => {
     if (path.endsWith('/actions/runs/20')) return { head_branch: 'main', event: 'push', workflow_id: 9 };

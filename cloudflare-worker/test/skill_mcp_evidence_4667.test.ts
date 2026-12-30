@@ -67,7 +67,9 @@ test('readiness is native only: a skill not ready is refused before any MCP call
   } finally { f.w.close(); }
 });
 
-test('a ready run carries native evidence and approved-MCP evidence apart, each cited by its own kind of reference', async () => {
+test('a ready run carries native evidence and approved-MCP evidence apart, each cited by its own kind of reference', async (t) => {
+  // A run reads the last quarter that has ended. The fixture's Q3 marks are that quarter until 2027 (#7124).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T12:00:00Z') });
   const f = mcpWorld();
   try {
     const r: any = await manual(f.w, { record: `vc_fund:${FUND}`, toolReads: [READ], toolDeps: f.toolDeps });

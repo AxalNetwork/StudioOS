@@ -10,7 +10,7 @@
 // `ensureLegalTemplatesSchema` below mirrors the esign.ts pattern so reads
 // self-heal on a D1 that has not had the migration applied yet.
 import type { Env } from '../types';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { formatFixed, validateFormat, FormatError } from './templateFormat';
 
 export const LEGAL_TEMPLATE_CATEGORIES = ['gp', 'fund', 'portfolio', 'compliance'] as const;
@@ -69,7 +69,7 @@ interface RawRow {
 const SCHEMA_READY = new WeakMap<object, boolean>();
 export async function ensureLegalTemplatesSchema(env: Env): Promise<void> {
   if (SCHEMA_READY.get(bindingKey(env))) return;
-  const stmts = [
+  const templates = [
     `CREATE TABLE IF NOT EXISTS legal_templates (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slug TEXT NOT NULL UNIQUE,
@@ -87,6 +87,11 @@ export async function ensureLegalTemplatesSchema(env: Env): Promise<void> {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_legal_templates_category ON legal_templates(category)`,
     `CREATE INDEX IF NOT EXISTS idx_legal_templates_active ON legal_templates(is_active)`,
+    // D717 (#1782), as migration 479: the stored kind and Axal party.
+    `ALTER TABLE legal_templates ADD COLUMN doc_kind TEXT CHECK (doc_kind IS NULL OR doc_kind IN ('agreement','corporate','resolution','unilateral','policy','notice','booklet'))`,
+    `ALTER TABLE legal_templates ADD COLUMN axal_party TEXT CHECK (axal_party IS NULL OR axal_party IN ('management','holdings','gp','fund','none'))`,
+  ];
+  const versions = [
     `CREATE TABLE IF NOT EXISTS legal_template_versions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       template_id INTEGER NOT NULL,
@@ -102,20 +107,10 @@ export async function ensureLegalTemplatesSchema(env: Env): Promise<void> {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_legal_template_versions_tpl ON legal_template_versions(template_id)`,
     // D717 (#1782), as migration 479: the stored kind and Axal party.
-    `ALTER TABLE legal_templates ADD COLUMN doc_kind TEXT CHECK (doc_kind IS NULL OR doc_kind IN ('agreement','corporate','resolution','unilateral','policy','notice','booklet'))`,
-    `ALTER TABLE legal_templates ADD COLUMN axal_party TEXT CHECK (axal_party IS NULL OR axal_party IN ('management','holdings','gp','fund','none'))`,
     `ALTER TABLE legal_template_versions ADD COLUMN doc_kind TEXT CHECK (doc_kind IS NULL OR doc_kind IN ('agreement','corporate','resolution','unilateral','policy','notice','booklet'))`,
     `ALTER TABLE legal_template_versions ADD COLUMN axal_party TEXT CHECK (axal_party IS NULL OR axal_party IN ('management','holdings','gp','fund','none'))`,
   ];
-  for (const s of stmts) {
-    try {
-      await env.DB.prepare(s).run();
-    } catch (e) {
-      // Idempotent bootstrap — duplicate-object errors are expected on re-run.
-      console.warn('[legalTemplateStore] ensureSchema stmt skipped:', (e as Error)?.message);
-    }
-  }
-  SCHEMA_READY.set(bindingKey(env), true);
+  if (await runSchemaGroups(env, 'legalTemplateStore', [templates, versions])) SCHEMA_READY.set(bindingKey(env), true);
 }
 
 const MERGE_TOKEN = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;

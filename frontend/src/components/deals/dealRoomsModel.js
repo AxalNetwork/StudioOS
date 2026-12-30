@@ -69,7 +69,8 @@ export function roomRow(d, { invitations, flow }) {
     sector: d.project_sector || null,
     company: COMPANY[String(d.status)] || NOT_RECORDED,
     process,
-    round: { ask: ask == null ? null : dealMoney(Number(ask), currency), instrument, confirmed },
+    // D5458 part 6: a release to an invited audience shows its terms only under the venture's NDA.
+    round: { ask: ask == null ? null : dealMoney(Number(ask), currency), instrument, confirmed, nda: d.nda_required === true },
     invitation,
     access: roomAccess(d),
     member,

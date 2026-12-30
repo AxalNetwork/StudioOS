@@ -128,7 +128,7 @@ partnerPipeline.get('/activity', async (c) => {
 });
 
 /** The partner row for the caller, or a throw `mapError` will shape. */
-async function actingPartner(c: any): Promise<{ user: User; partnerId: number; companyId: number | null }> {
+export async function actingPartner(c: any): Promise<{ user: User; partnerId: number; companyId: number | null }> {
   const user = (await requireAuth(c)) as User;
   requirePartnerRole(user);
   const partner = await requirePartnerProfile(c.env, user);
@@ -1019,10 +1019,13 @@ function termDto(r: any) {
   };
 }
 
-const WIP_STAGES = ['scoping', 'terms', 'legal', 'ready_to_sign'];
+export const WIP_STAGES = ['scoping', 'terms', 'legal', 'ready_to_sign'];
 const STAGES = [...WIP_STAGES, 'closed'];
 
-async function readNegotiationWipLimits(env: Env, partnerId: number) {
+/** A lane's limit: a whole number from 0, or null for no limit (the caller's own case). */
+export const laneLimitOk = (limit: unknown): limit is number => typeof limit === 'number' && Number.isSafeInteger(limit) && limit >= 0;
+
+export async function readNegotiationWipLimits(env: Env, partnerId: number) {
   const { results } = await env.DB.prepare(
     'SELECT stage, wip_limit FROM partner_negotiation_wip_limits WHERE partner_id = ?',
   ).bind(partnerId).all<{ stage: string; wip_limit: number }>();
@@ -1030,18 +1033,21 @@ async function readNegotiationWipLimits(env: Env, partnerId: number) {
   return Object.fromEntries(WIP_STAGES.map(stage => [stage, stored.get(stage) ?? null]));
 }
 
+type LimitChange = { stage: string; set_at: string; set_by_name: string | null };
+const limitChangesOf = (env: Env, partnerId: number) => env.DB.prepare(
+  `SELECT ch.stage, ch.set_at, u.name AS set_by_name
+     FROM partner_negotiation_wip_limit_changes ch
+     LEFT JOIN users u ON u.id = ch.set_by_user_id
+    WHERE ch.partner_id = ?`,
+).bind(partnerId);
+
 /**
  * D9819: who last set or cleared each lane's limit, and when. `null` for a lane means no change is recorded (never
  * set, or set before #9819). `set_by_name` is null when the editor's account is gone. Read beside `wip_limits`, so
  * that map keeps its D5944 shape.
  */
 async function readNegotiationWipLimitChanges(env: Env, partnerId: number) {
-  const { results } = await env.DB.prepare(
-    `SELECT ch.stage, ch.set_at, u.name AS set_by_name
-       FROM partner_negotiation_wip_limit_changes ch
-       LEFT JOIN users u ON u.id = ch.set_by_user_id
-      WHERE ch.partner_id = ?`,
-  ).bind(partnerId).all<{ stage: string; set_at: string; set_by_name: string | null }>();
+  const { results } = await limitChangesOf(env, partnerId).all<LimitChange>();
   const stored = new Map(results.map(r => [r.stage, { set_by_name: r.set_by_name ?? null, set_at: r.set_at }]));
   return Object.fromEntries(WIP_STAGES.map(stage => [stage, stored.get(stage) ?? null]));
 }
@@ -1176,7 +1182,7 @@ partnerPipeline.put('/negotiations/wip-limits/:stage', async (c) => {
     const stage = c.req.param('stage');
     if (!WIP_STAGES.includes(stage)) return c.json({ detail: 'Unknown negotiation lane' }, 400);
     const limit: unknown = (await body<{ limit?: unknown } | null>(c))?.limit;
-    if (limit !== null && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)) {
+    if (limit !== null && !laneLimitOk(limit)) {
       return c.json({ detail: 'Limit must be a non-negative whole number or null' }, 400);
     }
     // D9819: the limit and who changed it, with the time, in one batch, so neither lands without the other.
@@ -1195,8 +1201,9 @@ partnerPipeline.put('/negotiations/wip-limits/:stage', async (c) => {
        VALUES (?, ?, ?, ?)
        ON CONFLICT (partner_id, stage) DO UPDATE SET set_by_user_id = excluded.set_by_user_id, set_at = excluded.set_at`,
     ).bind(partnerId, stage, Number(user.id), setAt);
-    await c.env.DB.batch([write, attribution]);
-    const change = (await readNegotiationWipLimitChanges(c.env, partnerId))[stage];
+    // #9817: read back in the same batch, so the receipt names this save's editor even when a colleague saves next.
+    const [, , after] = await c.env.DB.batch<LimitChange>([write, attribution, limitChangesOf(c.env, partnerId)]);
+    const change = after.results.find((r) => r.stage === stage);
     return c.json({ stage, limit, set_by_name: change?.set_by_name ?? null, set_at: change?.set_at ?? setAt });
   } catch (e) { return mapError(c, e); }
 });

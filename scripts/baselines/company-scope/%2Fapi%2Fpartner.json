@@ -26,6 +26,9 @@
   "GET /api/partner/pipeline/leads/:needId/draft": {
     "kind": "target"
   },
+  "GET /api/partner/pipeline/limit-drafts": {
+    "kind": "filter"
+  },
   "GET /api/partner/pipeline/negotiations": {
     "kind": "filter"
   },
@@ -42,6 +45,12 @@
     "kind": "target"
   },
   "POST /api/partner/pipeline/leads/rank": {
+    "kind": "target"
+  },
+  "POST /api/partner/pipeline/limit-drafts/quote": {
+    "kind": "target"
+  },
+  "POST /api/partner/pipeline/limit-drafts/run": {
     "kind": "target"
   },
   "POST /api/partner/pipeline/negotiations/:quoteId/terms": {

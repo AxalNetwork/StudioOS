@@ -80,7 +80,7 @@ import {
 import { consentRefusal, digestConsentRefusal, modelFrom, processingBusy, refusedBody, refusedStatus } from './founder_validate_structure';
 import { digestSession, withdrawDigest } from '../services/validateEngine';
 import { activeSessionsOf } from '../services/sessionSweeper';
-import { conversationCapRefusal, interviewCapRefusal } from '../middleware/requireTier';
+import { conversationAllowance, conversationCapRefusal, interviewCapRefusal } from '../middleware/requireTier';
 import { logCycleWriteStatement } from '../services/cycleActivity';
 import { QUOTE_WITHHELD } from '../services/cycleValidate';
 import { redactContacts, redactSummaryJson, redactSummaryValue } from '../services/contactRedaction';
@@ -185,6 +185,35 @@ sessions.post('/sessions/:id/outputs/:output/retry', async (c) => {
 sessions.get('/sessions/active', async (c) => {
   const user = (await requireAuth(c)) as User;
   return json({ items: await activeSessionsOf(c.env, user.id) });
+});
+
+// D9280 (#9280) — the caller's own chat recordings in one venture, newest first, for the cards in the Eadwyn chat
+// and their recovery after a reload, with the month's allowance the Record step says. A recording is its recorder's:
+// another writer of the venture is never listed one here. A draft never started is not a recording; one the
+// notetaker is joining is. Ten at a time: `before` is the last id shown, and `more` says older ones wait (part 2,
+// Validate's list). Declared above `/sessions/:id`, as `active` is.
+const CONVERSATIONS_PAGE = 10; // the read asks for one more, to know whether older ones wait
+sessions.get('/sessions/conversations', async (c) => {
+  const user = (await requireAuth(c)) as User;
+  const projectId = Number(c.req.query('project_id'));
+  if (!Number.isSafeInteger(projectId) || projectId <= 0) return json({ detail: 'project_id_required' }, 400);
+  const project = await c.env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ?').bind(projectId).first() as ProjectRef | null;
+  if (!project || !canWrite(project, user)) return notFound('Project');
+  const asked = c.req.query('before');
+  const before = asked === undefined ? Number.MAX_SAFE_INTEGER : Number(asked);
+  if (!Number.isSafeInteger(before) || before <= 0) return json({ detail: 'before_invalid' }, 400);
+  const rows = await c.env.DB.prepare(
+    `SELECT * FROM interview_sessions
+      WHERE project_id = ? AND created_by_user_id = ? AND id < ? AND kind = 'conversation' AND setup_complete_at IS NOT NULL
+        AND (status <> 'draft' OR submitted_via = 'meeting_bot')
+      ORDER BY id DESC LIMIT 11`,
+  ).bind(projectId, user.id, before).all<SessionRow>();
+  const found = rows.results || [];
+  return json({
+    more: found.length > CONVERSATIONS_PAGE,
+    items: found.slice(0, CONVERSATIONS_PAGE).map((s) => ({ session: s, processing: processingOf(s) })),
+    allowance: await conversationAllowance(c.env, user.id, projectId),
+  });
 });
 
 // D877 (#2524) — how long the caller's call audio is kept. Declared above

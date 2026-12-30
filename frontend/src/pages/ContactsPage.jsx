@@ -69,12 +69,13 @@ export function ContactsPanel() {
         if (form.message) payload.message = form.message;
         const res = await api.contactInvite(payload);
         if (res && res.email_sent === false) {
-          setErr(`Contact added, but the invite email couldn't be sent${res.email_error ? `: ${res.email_error}` : '.'}`);
+          setErr(`${res.existing ? 'They were already in your contacts' : 'Contact added'}, but the invite email couldn't be sent${res.email_error ? `: ${res.email_error}` : '.'}`);
         } else {
           setNotice(`Invitation email sent to ${form.email}.`);
         }
       } else {
-        await api.contactCreate(payload);
+        const res = await api.contactCreate(payload);
+        if (res?.existing) setNotice(`${form.email} was already in your contacts, so no second contact was made.`);
       }
       setCreating(false);
       setForm({ project_id: '', email: '', name: '', audience: 'customer', invite: false, message: '' });
