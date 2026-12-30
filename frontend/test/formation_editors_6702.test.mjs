@@ -18,13 +18,14 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { partner, A, A_PLAIN, B, CONTENT, D, REVIEW_IN, answerFor } from './_formationEditorsFixture.mjs';
 import FormationPartners from '../src/pages/admin/formation/FormationPartners.jsx';
 import FormationPartner from '../src/pages/admin/formation/FormationPartner.jsx';
 import FormationCatalogue from '../src/pages/admin/formation/FormationCatalogue.jsx';
 import FormationFormEditor from '../src/pages/admin/formation/FormationFormEditor.jsx';
 import FormationRules from '../src/pages/admin/formation/FormationRules.jsx';
 import {
-  factSaveProblem, feeSaveProblem, gatesKnown, minorFrom, moneyText, publishBlock, signOffs, singlePartnerForms, suspendImpact, verifyBlock,
+  catalogueFoot, catalogueRows, factSaveProblem, impactSentence, feeSaveProblem, gatesKnown, minorFrom, moneyText, publishBlock, signOffs, singlePartnerForms, suspendImpact, verifyBlock,
 } from '../src/pages/admin/formation/formationEditorsModel.js';
 
 const h = React.createElement;
@@ -36,74 +37,13 @@ const TODAY = '2026-11-20';
 const SUPER = { id: 7, is_super_admin: 1 };
 const ADMIN = { id: 8, is_super_admin: 0 };
 
-// ── sample partners ─────────────────────────────────────────────────────────
-const cover = (uid, country, form_key, on = true, prices = []) => ({ uid, country, form_key, service: 'formation', target_hours: null, priority: 1, on, switched: null, prices });
-const partner = (uid, name, over = {}) => ({
-  uid, partner: { uid: `firm-${uid}`, name, company: null }, status: 'verified', deal_id: 11,
-  verification: { by: 7, at: '2026-09-04 10:00:00', what_was_checked: 'contract, data agreement, licences', next_review_on: '2027-03-01' },
-  next_review_on: '2027-03-01',
-  data_terms: { data_role: 'processor', dpa_document_id: 3, dpa_signed_on: '2026-09-02', transfer_mechanism: null, retention_terms: null, deletion_contact: null, restricted_places: [] },
-  status_change: null,
-  credentials: [{ uid: `${uid}-c1`, country: 'GB', licence_type: 'AML supervision', licence_number: 'L-000', regulator: 'Sample supervisor', valid_until: '2027-06-30', current: true, evidence_document_id: 4, checked: { by: 7, on: '2026-09-04' } }],
-  coverage: [], members: [], cost_visible: false, created_at: '2026-09-01', updated_at: '2026-09-04', ...over,
-});
-const PRICE = { uid: 'pr1', founder_price_minor: 45000, currency: 'GBP', cadence: 'one_time', effective_from: '2026-09-01', effective_to: null, created_at: '2026-09-01' };
-const A = partner('pa', 'Sample Partner A', { coverage: [cover('a1', 'GB', 'uk_ltd', true, [{ ...PRICE, cost_minor: 30000 }]), cover('a2', 'GB', 'uk_llp'), cover('a3', 'IE', 'ie_ltd')], cost_visible: true });
-const A_PLAIN = { ...A, cost_visible: false, coverage: A.coverage.map((c) => ({ ...c, prices: c.prices.map(({ cost_minor, ...rest }) => rest) })) };
-const B = partner('pb', 'Sample Partner B', { coverage: [cover('b1', 'GB', 'uk_ltd'), cover('b2', 'SG', 'sg_pte')] });
-const D = partner('pd', 'Sample Partner D', {
-  status: 'draft', verification: null, deal_id: 12,
-  data_terms: { data_role: null, dpa_document_id: null, dpa_signed_on: null, transfer_mechanism: null, retention_terms: null, deletion_contact: null, restricted_places: [] },
-  credentials: [], coverage: [cover('d1', 'GB', 'uk_ltd', false)],
-});
-const listItem = (p) => ({ uid: p.uid, status: p.status, partner: p.partner, verified_at: null, next_review_on: p.next_review_on, dpa_signed: Boolean(p.data_terms.dpa_signed_on), coverage_on: 0, coverage_total: 0, licensed_countries: 1, members: 0 });
-
-// ── sample catalogue ────────────────────────────────────────────────────────
-const VERSIONS = { versions: [
-  { version: 4, status: 'draft', is_current: false, notes: null, created_by: 8, created_at: '2026-11-10', published_by: null, published_at: null, retired_at: null },
-  { version: 3, status: 'published', is_current: true, notes: null, created_by: 8, created_at: '2026-10-20', published_by: 9, published_at: '2026-10-28T10:00:00Z', retired_at: null },
-] };
-const FORMS = [
-  { form_key: 'uk_ltd', country: 'GB', subdivision: null, label: 'Private limited company (Ltd)', offer_mode: 'orderable', legal_form_family: null, legacy_gate: null, legacy_display: null, allow_axal_collection: 0, revision: 'r-f1' },
-  { form_key: 'sg_pte', country: 'SG', subdivision: null, label: 'Private company limited by shares (Pte Ltd)', offer_mode: 'orderable', legal_form_family: null, legacy_gate: null, legacy_display: null, allow_axal_collection: 0, revision: 'r-f2' },
-  { form_key: 'us_de_ccorp', country: 'US', subdivision: 'DE', label: 'Delaware C corporation', offer_mode: 'orderable', legal_form_family: null, legacy_gate: '1', legacy_display: null, allow_axal_collection: 1, revision: 'r-f3' },
-];
-const FACTS = [
-  { form_key: 'sg_pte', fact_key: 'min_directors', value: '1', status: 'recorded', blocking: 1, source_id: 1, checked_on: '2026-10-01', checked_by: 8, revision: 'r-x1' },
-  { form_key: 'sg_pte', fact_key: 'registration_fee', value: null, status: 'provisional', blocking: 1, source_id: null, checked_on: null, checked_by: null, revision: 'r-x2' },
-];
-const FEES = [{ form_key: 'sg_pte', line_key: 'gov_fee', label: 'Government fee', payee: 'Registry', collected_by: 'provider', currency: 'SGD', amount_cents: null, timing: 'at_formation', source_id: null, checked_on: null, checked_by: null, revision: 'r-e1' }];
-const CONTENT = (v, status) => ({
-  version: { version: v, status }, content: { countries: [], forms: FORMS, facts: FACTS, fees: FEES, pack: [], questions: [], scenarios: [
-    { form_key: 'sg_pte', scenario_key: 'corporate_shareholder', route: 'refer_counsel', waiver_allowed: 1, conditions: {}, revision: 'r-s1' },
-  ], rules: [{ rule_key: 'r1', kind: 'block', rule: { when: 'restricted_place' }, position: 1, revision: 'r-r1' }] },
-  content_sha256: 'sha-content', rules_sha256: 'sha-rules', form_templates: [],
-});
-const PUBLISHED = { version: { version: 3, published_at: '2026-10-28' }, forms: [
-  { key: 'uk_ltd', availability: 'orderable' }, { key: 'sg_pte', availability: 'information_only' }, { key: 'us_de_ccorp', availability: 'orderable' },
-] };
-const REVIEW_IN = { version: 4, status: 'in_review', last_editor_id: 7, review_round: 'round-1', content_sha256: 'sha-content', review_rules_sha256: 'sha-r', required_countries: ['SG'],
-  reviews: [{ id: 1, jurisdiction: 'SG', reviewer_id: 20, decision: null, decided_at: null, admitted: 1 }] };
-
 function handler(over = {}) {
   return (url, options = {}) => {
     const method = options.method || 'GET';
     for (const [k, f] of Object.entries(over)) if (url.includes(k) && (!f.method || f.method === method)) return f.answer(url, options);
     if (method !== 'GET') return response({ ok: true });
-    if (/\/admin\/formation\/partners\?status=verified$/.test(url)) return response({ items: [A, B].map(listItem) });
-    if (/\/admin\/formation\/partners$/.test(url)) return response({ items: [A, B, D].map(listItem) });
-    const one = /\/admin\/formation\/partners\/([a-z]+)$/.exec(url);
-    if (one) return response({ pa: A, pb: B, pd: D }[one[1]]);
-    if (url.endsWith('/admin/formation/catalogue/versions')) return response(VERSIONS);
-    if (/\/catalogue\/versions\/4$/.test(url)) return response(CONTENT(4, 'draft'));
-    if (/\/catalogue\/versions\/4\/diff$/.test(url)) return response({ from: { version: 3 }, to: { version: 4 }, totals: {}, changes: [] });
-    if (/\/catalogue\/versions\/4\/attention$/.test(url)) return response({ version: 4, max_age_days: 183, fresh_since: '2026-05-20', stale: [], disputed: [] });
-    if (url.endsWith('/catalogue/sources')) return response({ sources: [{ id: 1, kind: 'registry', title: 'Sample registry guidance' }] });
-    if (url.endsWith('/catalogue/restricted')) return response({ places: [] });
-    if (url.endsWith('/api/formation/catalogue')) return response(PUBLISHED);
-    if (/\/reviews\/versions\/4$/.test(url)) return response(REVIEW_IN);
-    if (url.endsWith('/reviews/admissions')) return response({ admissions: [{ user_id: 20, country: 'SG' }] });
-    if (url.endsWith('/admin/partners/directory')) return response({ partners: [{ uid: 'firm-new', name: 'Sample Firm N' }, { uid: 'firm-pa', name: 'Sample Partner A' }] });
+    const body = answerFor(url);
+    if (body) return response(body);
     return response({}, 404);
   };
 }
@@ -410,5 +350,169 @@ test('the five components stand alone: default exports, no route of their own, n
     const src = read(`frontend/src/pages/admin/formation/${f}.jsx`);
     assert.match(src, new RegExp(`export default function ${f}\\(`));
     assert.doesNotMatch(src, /<Route\b|useParams\(|routes\/formation/, `${f} reads its own route`);
+  }
+});
+
+// ── what the second read of #11117 found ────────────────────────────────────
+
+test('a partner whose licence for the country has expired, or whose agreement is unsigned, keeps no form orderable', () => {
+  const expired = { ...B, credentials: B.credentials.map((c) => ({ ...c, current: false })) };
+  const elsewhere = { ...B, credentials: B.credentials.filter((c) => c.country !== 'GB') };
+  const unsigned = { ...B, data_terms: { ...B.data_terms, dpa_signed_on: null } };
+  for (const other of [expired, elsewhere, unsigned]) {
+    const impact = suspendImpact(A, [other]);
+    assert.ok(impact.offline.some((f) => f.form_key === 'uk_ltd'), 'uk_ltd goes offline with A');
+    assert.deepEqual(impact.stays, []);
+  }
+  // A partner that makes nothing orderable takes nothing offline, and no other partner is claimed.
+  const none = suspendImpact(D, [A, B]);
+  assert.match(impactSentence(none, 'Ending'), /^Ending this partner takes no form offline: it makes no form orderable today\.$/);
+  assert.match(impactSentence(suspendImpact(B, [{ ...A, coverage: [...A.coverage, ...B.coverage], credentials: [...A.credentials, ...B.credentials] }])), /every form it covers has another verified partner/);
+});
+
+test('HQI-06: switching coverage sends the opposite value and reads the partner again', async () => {
+  let on = true;
+  const v = await mounted(h(FormationPartner, { uid: 'pa', viewer: ADMIN, today: TODAY }), { handle: handler({
+    '/coverage/a1': { method: 'PATCH', answer: (_, o) => { on = JSON.parse(o.body).on; return response({ ok: true }); } },
+    '/partners/pa': { method: 'GET', answer: () => response({ ...A, coverage: A.coverage.map((c) => (c.uid === 'a1' ? { ...c, on } : c)) }) },
+  }) });
+  try {
+    assert.match(v.textOf('formation-partner-coverage-toggle-a1'), /On/);
+    await v.click('formation-partner-coverage-toggle-a1');
+    assert.equal(v.textOf('formation-partner-coverage-toggle-a1'), 'Off', 'the button still reads On');
+    await v.click('formation-partner-coverage-toggle-a1');
+    assert.match(v.textOf('formation-partner-coverage-toggle-a1'), /On/);
+    assert.deepEqual(writes(v).map((w) => w.body), [{ on: false }, { on: true }]);
+  } finally { await v.close(); }
+});
+
+test('HQI-06: the data agreement sends only the terms that changed, and nothing when none did', async () => {
+  const kept = { ...A, data_terms: { ...A.data_terms, retention_terms: '6 years', deletion_contact: 'Sample contact' } };
+  const v = await mounted(h(FormationPartner, { uid: 'pa', viewer: ADMIN, today: TODAY }), { handle: handler({ '/partners/pa': { method: 'GET', answer: () => response(kept) } }) });
+  try {
+    await v.click('formation-partner-dpa-edit');
+    assert.equal(v.props('formation-partner-dpa-sheet-go').disabled, true, 'Save works with nothing changed');
+    await v.type('formation-partner-dpa-retention', '7 years');
+    await v.type('formation-partner-dpa-deletion', '');
+    await v.click('formation-partner-dpa-sheet-go');
+    assert.deepEqual(writes(v).map((w) => w.body), [{ retention_terms: '7 years', deletion_contact: null }]);
+  } finally { await v.close(); }
+});
+
+test('HQI-08: a changed value or source needs the day of a new check, and the save sends it', async () => {
+  const sources = { '/catalogue/sources': { answer: () => response({ sources: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] }) } };
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler(sources) });
+  const disabled = () => v.props('formation-editor-fact-sheet-go').disabled;
+  const day = () => v.props('formation-editor-fact-checked').value;
+  const open = async () => {
+    await v.click('formation-editor-fact-edit-min_directors');
+    await v.type('formation-editor-fact-reason', 'Registry guidance changed.');
+  };
+  const save = async () => {
+    await v.click('formation-editor-fact-sheet-go');
+    await v.click('formation-editor-fact-sheet-done');
+    return writes(v).at(-1).body.fields;
+  };
+  try {
+    const stored = { value: '1', status: 'recorded', blocking: 1, source_id: 1 };
+    // Nothing that was checked changes: the save names no day, so the checker stays.
+    await open();
+    assert.deepEqual(await save(), stored);
+    for (const [id, value, back, fields] of [['value', '2', '1', { value: '2' }], ['source', '2', '1', { source_id: 2 }]]) {
+      await open();
+      await v.type(`formation-editor-fact-${id}`, value);
+      assert.deepEqual([day(), disabled()], ['', true], `${id}: the earlier day is taken out and Save waits`);
+      assert.match(v.textOf('formation-editor-fact-recheck'), /The check of 1 Oct 2026 does not cover this change/);
+      // Put back as it was, the earlier check stands again.
+      await v.type(`formation-editor-fact-${id}`, back);
+      assert.deepEqual([day(), disabled(), v.has('formation-editor-fact-recheck')], ['2026-10-01', false, false]);
+      await v.type(`formation-editor-fact-${id}`, value);
+      // The same day typed again is a new check, and is sent.
+      await v.type('formation-editor-fact-checked', '2026-10-01');
+      assert.deepEqual(await save(), { ...stored, ...fields, checked_on: '2026-10-01' });
+    }
+    // A day typed first is the new check's, so a later change of value keeps it.
+    await open();
+    await v.type('formation-editor-fact-checked', '2026-11-18');
+    await v.type('formation-editor-fact-value', '2');
+    assert.deepEqual(await save(), { ...stored, value: '2', checked_on: '2026-11-18' });
+  } finally { await v.close(); }
+});
+
+test('HQI-08: a changed fee amount needs the day of a new check; the same amount written another way does not', async () => {
+  const content = CONTENT(4, 'draft');
+  content.content = { ...content.content, fees: content.content.fees.map((x) => ({ ...x, amount_cents: 31500, source_id: 1, checked_on: '2026-10-01', checked_by: 8 })) };
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/versions/4': { answer: (url) => response(/\/4$/.test(url) ? content : answerFor(url)) } }) });
+  try {
+    await v.click('formation-editor-fee-edit-gov_fee');
+    await v.type('formation-editor-fee-reason', 'The registry raised its fee.');
+    await v.type('formation-editor-fee-amount', '315');
+    assert.equal(v.props('formation-editor-fee-checked').value, '2026-10-01');
+    await v.type('formation-editor-fee-amount', '320.00');
+    assert.deepEqual([v.props('formation-editor-fee-checked').value, v.props('formation-editor-fee-sheet-go').disabled], ['', true]);
+    assert.ok(v.has('formation-editor-fee-recheck'));
+    await v.type('formation-editor-fee-checked', '2026-11-18');
+    await v.click('formation-editor-fee-sheet-go');
+    assert.deepEqual(writes(v)[0].body.fields, { amount_cents: 32000, source_id: 1, checked_on: '2026-11-18' });
+  } finally { await v.close(); }
+});
+
+test('HQI-11D: after a conflict, Cancel reads the row again, so the next save carries the new revision', async () => {
+  let saved = false;
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({
+    '/drafts/4/facts': { method: 'PUT', answer: (_, o) => {
+      if (JSON.parse(o.body).revision === 'r-new') return response({ ok: true });
+      saved = true;
+      return response({ error: { code: 'revision_conflict', message: 'The row changed since you read it.' } }, 409);
+    } },
+    '/catalogue/versions/4': { answer: (url) => {
+      if (!/\/4$/.test(url)) return response(answerFor(url));
+      const c = CONTENT(4, 'draft');
+      return response(saved ? { ...c, content: { ...c.content, facts: c.content.facts.map((x) => (x.fact_key === 'min_directors' ? { ...x, value: '3', revision: 'r-new' } : x)) } } : c);
+    } },
+  }) });
+  try {
+    await v.click('formation-editor-fact-edit-min_directors');
+    await v.type('formation-editor-fact-value', '2');
+    await v.type('formation-editor-fact-reason', 'Registry guidance changed.');
+    await v.click('formation-editor-fact-sheet-go');
+    assert.match(v.textOf('formation-editor-fact-sheet-refusal'), /open the row again/);
+    await v.click('formation-editor-fact-sheet-cancel');
+    assert.match(v.textOf('formation-editor-fact-min_directors'), /3/);
+    await v.click('formation-editor-fact-edit-min_directors');
+    await v.type('formation-editor-fact-reason', 'Checked against the new row.');
+    await v.click('formation-editor-fact-sheet-go');
+    assert.equal(writes(v).at(-1).body.revision, 'r-new');
+  } finally { await v.close(); }
+});
+
+test('HQI-07: when availability cannot be read, no form is called unpublished and nothing is counted', async () => {
+  const v = await mounted(h(FormationCatalogue, { viewer: ADMIN }), { handle: handler({ '/api/formation/catalogue': { answer: () => response({}, 500) } }) });
+  try {
+    assert.equal(v.textOf('formation-catalogue-state-uk_ltd'), 'Unavailable');
+    assert.match(v.textOf('formation-catalogue-gates-uk_ltd'), /Not known until availability reads/);
+    assert.match(v.textOf('formation-catalogue-foot'), /3 forms in 3 countries · how many are orderable is not known/);
+    assert.doesNotMatch(v.textOf('formation-catalogue-table'), /Not published|in v4 only/);
+  } finally { await v.close(); }
+  // Read, and the form is not in the published version: that is known.
+  const rows = catalogueRows(CONTENT(4, 'draft').content, { forms: [] });
+  assert.match(catalogueFoot(rows), /0 orderable/);
+  assert.equal(gatesKnown(rows.find((r) => r.key === 'uk_ltd')).kind, 'unread');
+});
+
+test('HQI-08: an unknown version is said to be unknown; a failed read still offers Retry; no source is not an offer to add one', async () => {
+  const at = (status, body) => ({ handle: handler({ '/catalogue/versions/9': { answer: () => response(body, status) } }) });
+  const none = await mounted(h(FormationFormEditor, { version: 9, formKey: 'sg_pte' }), at(404, { error: 'version_not_found', message: 'There is no catalogue version with that number.' }));
+  try { assert.match(none.textOf('formation-editor-no-version'), /No catalogue version is numbered 9/); assert.ok(!none.has('formation-editor-read-unreadable')); } finally { await none.close(); }
+  const down = await mounted(h(FormationFormEditor, { version: 9, formKey: 'sg_pte' }), at(500, { error: 'server_error' }));
+  try { assert.ok(!down.has('formation-editor-no-version')); assert.ok(down.has('formation-editor-read-unreadable')); } finally { await down.close(); }
+  const bare = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/sources': { answer: () => response({ sources: [] }) } }) });
+  try { await bare.click('formation-editor-fact-edit-min_directors'); assert.match(bare.textOf('formation-editor-fact-source'), /No source is recorded/); } finally { await bare.close(); }
+});
+
+test('HQI-05: with no partner firm at all, Add a partner says so; with every firm registered, it says that', async () => {
+  for (const [partners, said] of [[[], /No partner firm is recorded/], [[{ uid: 'firm-pa', name: 'Sample Partner A' }], /Every firm is already registered/]]) {
+    const v = await mounted(h(FormationPartners), { handle: handler({ '/admin/partners/directory': { answer: () => response({ partners }) } }) });
+    try { await v.click('formation-partners-add'); assert.match(v.textOf('formation-partner-add-pick'), said); } finally { await v.close(); }
   }
 });

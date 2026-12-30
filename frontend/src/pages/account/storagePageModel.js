@@ -293,6 +293,7 @@ export const AREA_PLACE = Object.freeze({
   articles: ['your articles', '/articles/draft'],
   agent_compute: ['your agent results', null],
   work_graph_media: ['Creative media', null],
+  advisor_deliverables: ['your practice deliverables', '/practice/delivery'],
 });
 
 function day(iso) {

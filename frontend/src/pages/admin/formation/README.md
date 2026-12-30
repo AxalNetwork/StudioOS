@@ -17,8 +17,10 @@ Mounted (D6701):
 - `formationConsoleParts.jsx`: the party glyph, the age band and a block that
   fails alone.
 
-Built, not mounted yet (D6702; #6702 adds their tabs and routes):
+Mounted (D6702; `D6702-p2.md` for the addresses):
 
+- `FormationEditorPages.jsx`: the one page file of the five editors below. It
+  reads the address and the account; an editor reads neither.
 - `FormationPartners.jsx`, `FormationPartner.jsx`: the partner directory and page.
 - `FormationCatalogue.jsx`, `FormationFormEditor.jsx`: the catalogue and one form.
 - `FormationRules.jsx`: scenarios, rules, review and publish.
