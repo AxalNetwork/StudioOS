@@ -37,6 +37,7 @@ import { hashEmail } from '../util/hashEmail';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { rpID, rpName, expectedOrigins } from '../util/webauthn';
 import { normalizeEmail } from '../util/accountEmail';
+import { memberCredentialOnly } from '../util/supportSession';
 import { refuse } from '../util/refusal';
 
 const passkey = new Hono<{ Bindings: Env }>();
@@ -87,7 +88,7 @@ async function claimChallenge(env: Env, challenge: string, kind: 'registration' 
 }
 
 // ───────────────────────────────────────────── registration (enrolment) ──
-passkey.get('/register-options', async (c) => {
+passkey.get('/register-options', memberCredentialOnly, async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
@@ -124,7 +125,7 @@ passkey.get('/register-options', async (c) => {
   }
 });
 
-passkey.post('/register-verify', async (c) => {
+passkey.post('/register-verify', memberCredentialOnly, async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
@@ -358,7 +359,7 @@ passkey.get('/list', async (c) => {
   }
 });
 
-passkey.delete('/:id', async (c) => {
+passkey.delete('/:id', memberCredentialOnly, async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
