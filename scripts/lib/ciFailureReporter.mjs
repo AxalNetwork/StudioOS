@@ -14,7 +14,9 @@ export default async function* report(source) {
     if (files.size < 20000) files.add(file); else truncated = true;
     // Older Node reporters cannot prove ancestry for nested equal titles. Keep that file's diagnoses unknown (D5502).
     if (data.nesting > 0 || String(data.name).length > 240) { if (uncertain.size < 20000) uncertain.add(file); else truncated = true; }
-    if (type === 'test:fail' && data.details?.type !== 'suite') {
+    // #11372: node:test also emits test:fail for a failing todo test, though it never fails the run. `todo` is its
+    // reason, `true`, or an empty string, so only `undefined` means a test that really failed.
+    if (type === 'test:fail' && data.details?.type !== 'suite' && data.todo === undefined) {
       if (++count <= 200) yield `${JSON.stringify({ file, test: String(data.name).slice(0, 240), errorCode: data.details?.error?.cause?.code || data.details?.error?.code })}\n`;
       else truncated = true;
     }
