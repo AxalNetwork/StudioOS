@@ -1,0 +1,16 @@
+# frontend/src/pages/raise/round — the round review on the Raise war-room
+
+The numbered revisions of a raise round, drawn at `/raise/status` (`../../founder/FounderRaiseStatus.jsx`) from `/api/round-revisions` (D10647). Built to `design/incoming/raise-round-revision/`. It has no route of its own: the checklist is `?view=readiness`.
+
+| File | What it is |
+|---|---|
+| `RoundReview.jsx` | The read (`useRoundReview`) and RRV-01, RRV-P1: the revision bar with Send for review, the funding goal, cash bridge, ownership before and after, money in by state, and the readiness card. Also the loading, refused, unavailable and empty states. |
+| `RoundReadiness.jsx` | RRV-02, RRV-P2: the readiness checklist, its counts, the blocked "Mark done" with its reason, and the status with Undo. |
+| `RoundGapSheets.jsx` | The checklist's dialogs: assign an owner, one gap's evidence and state, add a gap. |
+| `RoundGoalSheet.jsx` | Set a funding goal, or change its terms. Either saves the next revision. |
+| `RoundParts.jsx` | The chip, the button that says why it is off, and the unreadable or not-recorded block. |
+| `roundReviewModel.js` | Pure: words, chips, ownership rows and the form's request. |
+
+**Rules.** Every figure, state and reason is the Worker's; nothing here works out a dilution, a total or a runway. No revision is ever edited. Without every term there is no dilution figure and no range. A currency is never added to another. A co-founder reads and is told why the buttons are off.
+
+Tests: `frontend/test/round_review_10647.test.mjs` runs these screens over the Worker's own services and schema.
