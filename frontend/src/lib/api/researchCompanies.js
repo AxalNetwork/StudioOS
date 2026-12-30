@@ -3,10 +3,13 @@
 //
 // `list` takes q, country, country_code, sector_label (`none` for no label),
 // founded_from, founded_to, has, sort, limit and offset, and answers
-// { items, total, limit, offset, sort, coverage, facets }. `get` answers one
+// { items, total, snapshot, limit, offset, sort, coverage, facets }. `get` answers one
 // company with its metrics, evidence, tracked sector and peers. A bad filter
 // is a 400 with `detail` and `field`; a failed read is a 503 "Unreadable",
 // never an empty list.
+// D10427: `snapshot` is true when `total` and `items` were read from one state
+// of the directory, and false with no filter, where `total` is the stored
+// summary's. The facets and coverage are always separate reads.
 import { request } from '../api.js';
 
 const qs = (params = {}) => {
