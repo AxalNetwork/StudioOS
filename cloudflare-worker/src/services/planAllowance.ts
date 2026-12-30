@@ -31,6 +31,7 @@
  */
 import type { Env } from '../types';
 import { effectiveInvestorTier } from '../middleware/requireInvestorTier';
+import { subscriptionPeriodEnd } from './stripeInvoiceShape';
 
 /** D783: the share of a plan's monthly-equivalent price included as AI allowance. */
 export const PLAN_AI_SHARE = 0.25;
@@ -198,7 +199,7 @@ export async function recordSubscriptionAmount(env: Env, obj: Record<string, unk
   const charge = chargeOf(obj);
   if (!owner || !charge) return 'skipped';
   const status = typeof obj.status === 'string' ? obj.status : 'active';
-  const periodEnd = typeof obj.current_period_end === 'number' ? new Date(obj.current_period_end * 1000).toISOString() : null;
+  const periodEnd = subscriptionPeriodEnd(obj);
   await env.DB.prepare(`INSERT INTO member_subscription_amounts
       (subscription_id, user_id, plan_family, amount_cents, currency, interval, interval_count, status, period_end, price_id, event_created)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

@@ -18,6 +18,7 @@
  */
 import type { Env } from '../types';
 import { bindingKey } from '../util/schemaBootstrap';
+import { subscriptionPeriodEnd } from './stripeInvoiceShape';
 
 const MIGRATED = new WeakMap<object, boolean>();
 
@@ -100,9 +101,7 @@ export function accountFieldsFromStripeSub(obj: Record<string, unknown>): {
   trialEnd: string | null;
 } {
   const status = (obj.status as string) || 'active';
-  const periodEnd = obj.current_period_end
-    ? new Date(Number(obj.current_period_end) * 1000).toISOString()
-    : null;
+  const periodEnd = subscriptionPeriodEnd(obj);
   const trialEnd = obj.trial_end
     ? new Date(Number(obj.trial_end) * 1000).toISOString()
     : null;
