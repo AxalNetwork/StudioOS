@@ -7,17 +7,18 @@
  * that space, what it asks the model, and how it reads the answer into a proposal's payload.
  *
  * Each surface issue registers its own controls in `PAGE_CONTROLS` (D5130.md:39 maps them); this file and
- * `routes/rail_run.ts` only give them one contract. Grow's two came first (D4865). A press with no control
+ * `routes/rail_run.ts` only give them one contract. Grow's two came first (D4865), then Calls' three (D7512). A press with no control
  * registered answers `unknown_control`, and the tests register fixtures through `railRunRoutes({ controls })`.
  *
  * THE RECORD BELONGS TO THE SPACE. `read` is given the space the member was just found to be in, and must bind it:
  * a project control reads a row `WHERE project_id = space.projectId`, a company control a row of `space.companyId`.
  * A record of another project or company is therefore "not found", never read.
  */
-import type { Env } from '../../types';
+import type { Env, User } from '../../types';
 import type { Space, SpaceKind } from '../eadwynSpace';
 import type { RunOptions } from '../aiRouter';
 import { GROW_CONTROLS } from '../growPageControls';
+import { CALL_CONTROLS } from '../callPageControls';
 
 /** A control's key: the rail option grammar's `<verb>:<object>`. */
 export const CONTROL_KEY_RE = /^[a-z]{1,24}:[a-z0-9_-]{1,60}$/;
@@ -39,8 +40,11 @@ export interface PageControl {
   /** The router task the run is priced and run as. */
   task: RunOptions['task'];
   scopes: readonly SpaceKind[];
-  /** The record in this space, or null when it is not there (another space's record reads as missing). */
-  read(env: Env, space: Space, recordId: number | null): Promise<ControlRecord | null>;
+  /**
+   * The record in this space, or null when it is not there (another space's record reads as missing). `user` is the
+   * member who pressed, for a record with a rule of its own on who may act on it (D7512); refused reads as missing.
+   */
+  read(env: Env, space: Space, recordId: number | null, user: User): Promise<ControlRecord | null>;
   /**
    * D4865 (ERL-20): why the record holds too little to run on, in a sentence for the member, or null when it is
    * enough. Asked before a price is read and again before the run: a short record is never priced and never run.
@@ -55,7 +59,7 @@ export interface PageControl {
 }
 
 /** Surface issues add their controls here. */
-export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS]);
+export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS, ...CALL_CONTROLS]);
 
 /** The control registered for this page and key, or null. Pages match without regard to case, as the matrix does. */
 export function controlFor(controls: readonly PageControl[], page: unknown, key: unknown): PageControl | null {
