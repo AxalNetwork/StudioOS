@@ -150,7 +150,7 @@ export function pathsFor(slug: string, readers: Partial<Record<string, unknown>>
 }
 
 /** A native reader gives a shape; a need is met only by that shape. */
-function satisfies(n: Need): boolean {
+export function satisfies(n: Need): boolean {
   const gives = READER_PROVIDES[n.read];
   return gives !== undefined && gives === n.expects;
 }

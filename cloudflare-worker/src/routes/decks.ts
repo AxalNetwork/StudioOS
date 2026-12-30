@@ -1155,7 +1155,8 @@ export async function effectiveSlidesFor(env: Env, deckRow: any, opts: { kind: '
   const cards = rowToDeck(deckRow).slides || [];
   if (opts.kind === 'export') return visibleCards(cards);
   const order = opts.variantUid ? await variantOrderOf(env, cards, Number(deckRow.id), { uid: opts.variantUid }) : null;
-  return shareSlides(order ? variantSlides(cards, order) : cards, parseShareInclude(opts.include));
+  // D8771 part 4: with the venture's consents and permissions, as the share read serves them; without them the preview left out a quote or logo the link sends.
+  return shareSlides(order ? variantSlides(cards, order) : cards, parseShareInclude(opts.include), await shareGatesFor(env, Number(deckRow.project_id)));
 }
 
 /** D895: unknown counts and an unlimited cap are distinct from measured zero. One rule, shared with the link records (D1111). */
