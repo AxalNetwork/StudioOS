@@ -78,6 +78,23 @@ test('a shortlist save records each served fact with its exact source version, a
   assert.doesNotMatch(JSON.stringify(basis), /hash-one|rec-1|sha256|[0-9a-f]{64}/);
 });
 
+test('the catalogue row takes its version from the record that created it, under the same list name', async () => {
+  const f = await fixture();
+  const origin = (key: string, mode: string, list: string, hash: string) => f.db.prepare(`INSERT INTO research_source_promotion_origins(source_key,provider_record_id,catalogue_uid,
+    mode,source_name,row_hash,link_revision,statements,run_uid,request_key,promoted_at) VALUES (?,?,'fund-two',?,?,?,1,0,'run-2','request-key-2','2026-11-02')`).run(key, `rec-${hash}`, mode, list, hash);
+  origin('invented_a', 'linked', A, 'hash-linked');
+  origin('invented_b', 'created', B, 'hash-other-list');
+  const [one, two] = await saved(f, ['fund-one', 'fund-two']);
+  const versions = (uid: string) => (f.db.prepare(`SELECT DISTINCT s.source_version AS v FROM research_fund_saved_facts s JOIN research_funds r ON r.id = s.fund_id
+    WHERE r.uid = ? AND s.origin = 'row'`).all(uid) as any[]).map((r) => r.v);
+  assert.deepEqual([versions(one), versions(two)], [[null], [null]]);
+  const g = await fixture();
+  g.db.exec(`INSERT INTO research_source_promotion_origins(source_key,provider_record_id,catalogue_uid,mode,source_name,row_hash,link_revision,statements,run_uid,request_key,promoted_at)
+    VALUES ('invented_a','rec-7','fund-two','created','${A}','hash-created',1,0,'run-2','request-key-2','2026-11-02')`);
+  await saved(g, ['fund-two']);
+  assert.deepEqual(g.db.prepare("SELECT DISTINCT source_version AS v FROM research_fund_saved_facts WHERE origin = 'row'").all().map((r: any) => r.v), ['hash-created']);
+});
+
 test('a correction marks only the fact it changed, and another list that still says the same keeps it standing', async () => {
   const f = await fixture(); const [uid] = await saved(f);
   await state(f, [statement('initial_cheque', 'EUR 3m to EUR 4m', { reported_on: '2026-12-01' })]);

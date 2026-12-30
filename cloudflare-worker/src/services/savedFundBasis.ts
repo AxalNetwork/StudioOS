@@ -19,6 +19,7 @@ import type { Env } from '../types';
 import { SERVED_FACTS } from './researchFundObservations';
 import { servedSource } from './researchFundTermsGate';
 import { sha256Hex } from './researchSourceRecords';
+import { DIRECTORY_ROW_VERSION, STATEMENT_VERSION } from './researchSourceVersions';
 
 type Origin = 'row' | 'statement' | 'vehicle_fact';
 type Verdict = 'republish allowed' | 'cite only' | 'not allowed';
@@ -46,7 +47,7 @@ type HeldRow = Pick<HeldFact, 'fund_uid' | 'source_name' | 'source_version' | 's
 const ROW_SQL = `WITH d AS (SELECT r.*, ${servedSource('r.source_name')} AS served, ${VERDICT('r.source_name')} AS verdict
   FROM research_fund_directory r WHERE r.uid IN (${UIDS}))
   SELECT uid AS fund_uid, source_name, as_of AS stated_on, verdict, served,
-    (SELECT o.row_hash FROM research_source_promotion_origins o WHERE o.catalogue_uid = d.uid AND o.mode = 'created' AND o.source_name = d.source_name) AS source_version,
+    ${DIRECTORY_ROW_VERSION} AS source_version,
     ${ROW_TEXT.map((c) => `TRIM(COALESCE(${c}, '')) <> '' AS has_${c}, CASE WHEN served THEN ${c} END AS ${c}`).join(', ')},
     fund_size_cents IS NOT NULL AS has_fund_size_cents, CASE WHEN served THEN fund_size_cents END AS fund_size_cents,
     CASE WHEN served THEN fund_size_currency END AS fund_size_currency FROM d`;
@@ -66,8 +67,7 @@ const STATEMENT_SQL = `WITH o AS (SELECT x.*, COALESCE(m.new_uid, x.fund_uid) AS
   FROM research_fund_observations x LEFT JOIN research_fund_directory_uid_moves m ON m.old_uid = x.fund_uid
   WHERE COALESCE(m.new_uid, x.fund_uid) IN (${UIDS}))
   SELECT uid AS fund_uid, 'statement' AS origin, fact, source_name, source_record_ref AS source_ref,
-    (SELECT p.row_hash FROM research_source_promotion_origins p
-      WHERE p.catalogue_uid = o.fund_uid AND p.source_key || '/' || p.provider_record_id = o.source_record_ref) AS source_version,
+    ${STATEMENT_VERSION} AS source_version,
     COALESCE(reported_on, imported_on) AS stated_on, verdict, served, CASE WHEN served THEN wording END AS wording,
     CASE WHEN served THEN qualifier END AS qualifier, CASE WHEN served THEN min_cents END AS min_cents,
     CASE WHEN served THEN max_cents END AS max_cents, CASE WHEN served THEN point_cents END AS point_cents,
