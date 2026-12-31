@@ -135,6 +135,10 @@ export function usdShort(v: unknown): string | null {
   return `$${v.toLocaleString('en-US')}`;
 }
 
+/** #11264: the same short form in a round's own currency: "$900k", "EUR 900k". */
+const moneyShort = (v: number, code: string | undefined): string | null =>
+  (!code || code === 'USD' ? usdShort(v) : usdShort(v)?.replace('$', `${code} `) ?? null);
+
 const CYCLE_WORD: Record<string, string> = { validate: 'Validate', build: 'Build', raise: 'Raise', grow: 'Grow' };
 const inApp = (href: unknown) => typeof href === 'string' && /^\/(?!\/)/.test(href);
 
@@ -407,11 +411,11 @@ function raiseMeter(figures: Figure[]): Meter | null {
   if (Array.isArray(f.value)) {
     const [amt, target] = (f.value as unknown as number[]).map(Number);
     if (!num(amt) || !num(target)) return null;
-    return { key: 'committed', label: 'Signed or received', count: amt, target, target_reason: null, detail: f.reason ?? null, display: `${usdShort(amt)} of ${usdShort(target)}` };
+    return { key: 'committed', label: 'Signed or received', count: amt, target, target_reason: null, detail: f.reason ?? null, display: `${moneyShort(amt, f.currency)} of ${moneyShort(target, f.currency)}` };
   }
   const amt = Number(f.value);
   if (!num(amt)) return null;
-  return { key: 'committed', label: 'Signed or received', count: amt, target: null, target_reason: 'no active round target is recorded', detail: f.reason ?? null, display: usdShort(amt) };
+  return { key: 'committed', label: 'Signed or received', count: amt, target: null, target_reason: 'no active round target is recorded', detail: f.reason ?? null, display: moneyShort(amt, f.currency) };
 }
 
 function raiseIndex(ctx: RaiseCtx, figures: Figure[], cards: Card[], calls: CallsRead): IndexRow[] {
