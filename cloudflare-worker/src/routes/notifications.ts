@@ -261,8 +261,14 @@ notifications.get('/prefs', async (c) => {
       try { prefs = JSON.parse(r.notification_prefs); } catch { prefs = {}; }
     }
     return c.json({ prefs });
-  } catch {
-    return c.json({ prefs: {} });
+  } catch (e) {
+    // #11276: never answered as `{}`. The page saves the whole map, so a failed
+    // read shown as empty would erase every opt-out on the next save.
+    return refuse(c, 503, {
+      code: 'notification_prefs_unreadable',
+      message: 'Your notification settings could not be loaded right now. Nothing changed; try again in a moment.',
+      raw: e,
+    });
   }
 });
 
