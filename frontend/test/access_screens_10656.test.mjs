@@ -12,6 +12,8 @@ import { openSchema } from '../../cloudflare-worker/test/_schema_once.mjs';
 import { d1Over } from '../../cloudflare-worker/test/_d1_sqlite.mjs';
 import { explainAiHolds, explainFounderLens } from '../../cloudflare-worker/src/services/accessExplanation.ts';
 import { explainCharge } from '../../cloudflare-worker/src/services/chargeExplanation.ts';
+import { DETAILS_MAX, SUPPORT_REASONS as WORKER_REASONS, fileSupportRequest, parseSupportAsk } from '../../cloudflare-worker/src/services/supportRequests.ts';
+import { SUPPORT_DETAILS_MAX, SUPPORT_REASONS } from '../src/pages/account/accessModel.js';
 import { AccessCard, HeldTokensCard, WhyAccess } from '../src/pages/account/AccessReasons.jsx';
 import { OrdersCard } from '../src/pages/account/AccountBilling.jsx';
 
@@ -38,7 +40,7 @@ async function page(element, run) {
   const by = (id) => walk(box).find((n) => pr(n)['data-testid'] === id);
   const must = (id) => { const n = by(id); assert.ok(n, `no ${id}`); return n; };
   await act(async () => root.render(h(MemoryRouter, null, element))); await flush();
-  try { await run({ by, text: () => text(box), textOf: (id) => text(must(id)), async click(id) { await act(async () => pr(must(id)).onClick({ preventDefault() {}, stopPropagation() {} })); await flush(); } }); }
+  try { await run({ by, text: () => text(box), textOf: (id) => text(must(id)), async fire(id, name, e = {}) { await act(async () => pr(must(id))[name]({ preventDefault() {}, stopPropagation() {}, ...e })); await flush(); }, async click(id) { await act(async () => pr(must(id)).onClick({ preventDefault() {}, stopPropagation() {} })); await flush(); } }); }
   finally { await act(async () => root.unmount()); globalThis.matchMedia = previous; restore(); }
 }
 
@@ -114,4 +116,52 @@ test('where a charge came from: the order’s own amounts, its invoice, the date
     assert.match(v.textOf('charge-timeline'), /Course marked removed · Not verified/); assert.match(v.textOf('charge-removed'), /not verified/); assert.match(v.textOf('charge-other-payment'), /Another payment was made/);
   });
   await page(h(OrdersCard, { orders, chargeClient: { charge: fail(503) } }), async (v) => { await v.click('button-charge-MRD-1'); assert.match(v.textOf('charge-sheet'), /not a claim that nothing was charged or refunded/); });
+});
+
+/** `askSupport` over the Worker's own rules and schema. */
+function support() {
+  const db = openSchema(), env = { DB: d1Over(db) }, bodies = [];
+  db.exec(`INSERT INTO users (id, role, name, email, is_active) VALUES (2, 'founder', 'Me', 'me@example.test', 1);
+    INSERT INTO orders (id, order_ref, user_id, status, currency, subtotal_cents, vat_cents, total_cents, items_json, payment_intent_id, created_at, paid_at) VALUES ('o1', 'MRD-1', 2, 'paid', 'eur', 4800, 200, 5000, '[{"name":"Course"}]', 'pi_secret', '2026-11-14 10:12:00', '2026-11-14 10:13:00');`);
+  const askSupport = async (body) => {
+    bodies.push(body); const parsed = parseSupportAsk(wire(body)); if (!parsed.ok) throw Object.assign(new Error(parsed.error), { status: 400 });
+    const f = await fileSupportRequest(env, { id: ME, name: 'Me' }, parsed.value); if (f.state === 'order_not_found') return fail(404)();
+    return wire({ reference: f.reference, about: f.about, asked_at: f.ticket.created_at, ticket_id: f.ticket.id, already_sent: f.state === 'already_filed' });
+  };
+  return { db, env, bodies, askSupport, rows: () => db.prepare('SELECT * FROM tickets').all() };
+}
+
+test('asking about a charge: the choices are the Worker’s, one is needed, and the reference comes back', async () => {
+  assert.deepEqual(SUPPORT_REASONS.map((r) => [r.id, r.label.replaceAll('’', "'")]), Object.entries(WORKER_REASONS)); assert.equal(SUPPORT_DETAILS_MAX, DETAILS_MAX);
+  const s = support(), orders = { status: 'ready', reload() {}, data: { orders: [{ order_ref: 'MRD-1', status: 'paid', total: 5000, currency: 'eur', items: [{ name: 'Course' }] }] } };
+  const client = { charge: async (ref) => wire(await explainCharge(s.env, ME, ref, NOW)), askSupport: s.askSupport };
+  await page(h(OrdersCard, { orders, chargeClient: client }), async (v) => {
+    await v.click('button-charge-MRD-1'); await v.click('charge-ask');
+    assert.match(v.textOf('support-form'), /safe reference, not your records.*This charge: Course.*I don’t recognise this charge/); assert.ok(!v.by('charge-body'));
+    await v.fire('support-form', 'onSubmit'); assert.match(v.textOf('support-form'), /Choose what looks wrong\./); assert.equal(s.bodies.length, 0);
+    await v.fire('support-refund_or_credit', 'onChange'); await v.fire('support-details', 'onChange', { target: { value: ' My words ' } }); await v.fire('support-form', 'onSubmit');
+    assert.equal(s.bodies[0].details, 'My words'); const [t] = s.rows(); assert.match(t.description, /About: Course, ordered 2026-11-14\nReason: A refund or credit looks wrong\n\nMy words$/);
+    assert.equal(v.textOf('support-reference'), t.support_reference); assert.match(v.textOf('support-sent'), /AboutCourse, ordered 2026-11-14.*copied to a public tracker/);
+    await v.click('support-done'); assert.ok(v.by('charge-body') && !v.by('support-sent'));
+  });
+});
+
+test('a lost answer is sent again under the same key; a changed request gets its own; a refusal keeps the Worker’s words', async () => {
+  const s = support(); let mode = 'lost';
+  const client = { founderLens: fail(503), askSupport: async (b) => { if (mode === 'refuse') throw Object.assign(new Error('Too many requests.'), { status: 429 }); const r = await s.askSupport(b); if (mode === 'lost') throw new Error('Failed to fetch'); return r; } };
+  await page(h(AccessCard, { client }), async (v) => {
+    await v.click('access-ask'); assert.ok(v.by('support-sheet')); await v.fire('support-access', 'onChange'); await v.fire('support-form', 'onSubmit');
+    assert.match(v.textOf('support-form'), /could not confirm that your request was sent.*not be filed twice/); assert.doesNotMatch(v.text(), /Failed to fetch/);
+    mode = 'refuse'; await v.fire('support-form', 'onSubmit'); assert.match(v.textOf('support-form'), /Too many requests/);
+    mode = 'ok'; await v.fire('support-form', 'onSubmit'); assert.ok(v.by('support-sent'));
+    assert.equal(s.rows().length, 1); assert.deepEqual([s.bodies[0].about, s.bodies[0].order_ref, s.bodies[1].request_key], ['founder_lens', null, s.bodies[0].request_key]);
+    await v.click('support-done'); assert.ok(!v.by('support-sheet'));
+  });
+  mode = 'lost';
+  await page(h(WhyAccess, { client: { ...client, founderLens: async () => wire(explainFounderLens(founder(), NOW)) } }), async (v) => {
+    await v.click('button-why-access'); await v.click('access-ask'); await v.fire('support-access', 'onChange'); await v.fire('support-form', 'onSubmit');
+    mode = 'ok'; await v.fire('support-something_else', 'onChange'); await v.fire('support-form', 'onSubmit');
+    assert.notEqual(s.bodies.at(-1).request_key, s.bodies.at(-2).request_key); assert.equal(s.rows().length, 3);
+    await v.click('support-done'); assert.ok(v.by('access-reasons'));
+  });
 });

@@ -1,8 +1,9 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
 import { accessExplanationApi } from '../../lib/api/accessExplanation.js';
 import { Pill, Unreadable } from '../../ui';
 import Sheet from '../../ui/Sheet.jsx';
 import { BTN, LoadingRows, useAccountRead } from './AccountCenter';
+import { SupportRequest } from './SupportRequest';
 import { chargeAmounts, chargeEvents, invoiceWords, stamp } from './accessModel';
 
 /**
@@ -15,14 +16,17 @@ const QUIET = 'text-[12px] text-axal-muted dark:text-gray-400';
 
 export default function ChargeSheet({ orderRef, item, onClose, client = accessExplanationApi }) {
   const read = useAccountRead(() => client.charge(orderRef));
+  const [asking, setAsking] = useState(null);
+  const onAsk = () => setAsking(true);
   const d = read.status === 'ready' && Array.isArray(read.data?.timeline) ? read.data : null;
   const invoice = d ? invoiceWords(d) : null;
   return (
-    <Sheet title="Where this charge came from" eyebrow={`Order ${orderRef}`} sub={item || undefined} onClose={onClose} width={520} phone="sheet" testId="charge-sheet">
+    <Sheet title={asking ? 'Ask support' : 'Where this charge came from'} eyebrow={`Order ${orderRef}`} sub={item || undefined} onClose={onClose} width={520} phone="sheet" testId="charge-sheet">
       <div className="px-5 py-4 text-[13px]">
-        {read.status === 'loading' ? <LoadingRows lines={5} />
+        {asking ? <SupportRequest about="charge" orderRef={orderRef} item={item} client={client} onDone={() => setAsking(false)} doneLabel="Done, back to this charge" />
+          : read.status === 'loading' ? <LoadingRows lines={5} />
           : !d ? (read.httpStatus === 404 ? <p className={`m-0 ${INK}`} data-testid="charge-not-found">No order of yours has this reference.</p>
-            : <Unreadable what="This charge" claim="This is not a claim that nothing was charged or refunded." onRetry={read.reload} />)
+            : <div><Unreadable what="This charge" claim="This is not a claim that nothing was charged or refunded." onRetry={read.reload} /><button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} onClick={onAsk} autoFocus={asking === false} data-testid="charge-ask">Ask support</button></div>)
             : (
               <div className="flex flex-col gap-4" data-testid="charge-body">
                 <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-3">{chargeAmounts(d).map((a) => (
@@ -38,7 +42,7 @@ export default function ChargeSheet({ orderRef, item, onClose, client = accessEx
                 <p className={`m-0 ${QUIET}`}>A refund’s date is the day we last recorded it. When it was asked for, and when your bank settled it, are not recorded. Neither is which AI run used the tokens from this order.</p>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className={QUIET}>As of {stamp(d.as_of) || 'a time not recorded'}</span>
                   <button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} onClick={read.reload} data-testid="charge-refresh">Refresh</button>
-                  <Link to="/help/tickets" className={`${BTN.link} max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center`}>Ask support</Link></div>
+                  <button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} onClick={onAsk} autoFocus={asking === false} data-testid="charge-ask">Ask support</button></div>
               </div>
             )}
       </div>
