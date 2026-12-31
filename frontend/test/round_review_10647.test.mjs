@@ -213,6 +213,13 @@ test('send for review names the reviewer, says what goes with it, and can be wit
   });
 });
 
+test('a reviewer who could not be notified is said, and the request stands', async () => {
+  const w = world(); await w.save(0);
+  await page(w, { over: { review: async (_p, uid, b) => ({ ...(await setReview(w.env, w.scope(), uid, b, TODAY)), told: false }) } }, async (v) => {
+    await v.click('rrv-send'); await v.click('rrv-send-go'); assert.match(v.textOf('rrv-said'), /r1 is sent to Cid\. StudioOS could not notify them, so tell them yourself\./); assert.match(v.textOf('rrv-state'), /In review/);
+  });
+});
+
 test('nobody to review it, or a list that could not be read, is said beside the button', async () => {
   const w = world(); await w.save(0); w.db.exec('DELETE FROM project_members');
   await page(w, {}, async (v) => {

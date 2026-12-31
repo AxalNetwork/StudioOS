@@ -298,7 +298,7 @@ const reviewUid = async (env: any) => (await latest(env)).review.uid as string;
 const complete = { ...TERMS, instruments: [{ instrument_uid: 'safe-1', terms: { discount: 'none' } }] };
 
 test('a revision is sent to a named reviewer, with what it adds up to frozen, and can be withdrawn; a later one withdraws it', async () => {
-  const w = world(); plan(w.db); const r1 = await save(w.env, 0, complete); await gap(w.env, r1.uid);
+  const w = world(); plan(w.db); const r1 = await save(w.env, 0, complete); await gap(w.env, r1.uid); await gap(w.env, r1.uid, { label: 'Closed already', state: 'done', evidence_ref: 'data_room_files:10' });
   for (const s of ['accepted', 'issued', 'approved', 'draft']) assert.deepEqual([(await ask(w.env, r1.uid, 0, { state: s })).status, (await ask(w.env, r1.uid, 0, { state: s })).body.error], [400, 'state_invalid']);
   assert.throws(() => w.db.exec("INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id) VALUES (50, 1, 1, 'accepted', 1)"), /CHECK/);
   assert.equal((await ask(w.env, r1.uid, 0, { state: 'withdrawn' })).body.error, 'not_in_review');
@@ -314,7 +314,7 @@ test('a revision is sent to a named reviewer, with what it adds up to frozen, an
   let o = await round(w.env);
   assert.deepEqual([o.latest.state, o.latest.review.seq, o.latest.review.reviewer, o.latest.review.mine, o.latest.review.moved, o.issued.state], ['in_review', 1, { user_id: CID, name: 'Cid' }, false, false, 'none']);
   const p = o.latest.review.packet;
-  assert.deepEqual([p.revision, p.terms.target_minor, p.founders_before_pct, p.after.fully_diluted_shares, p.after_reason, p.missing, p.horizon_months, p.gaps], [1, 300_000_000, 80, o.latest.ownership.after.figures.fully_diluted_shares, null, [], 18, { total: 1, open: [{ label: 'Board consent for the pool', holds_up: 'Closing' }] }]);
+  assert.deepEqual([p.revision, p.terms.target_minor, p.founders_before_pct, p.after.fully_diluted_shares, p.after_reason, p.missing, p.horizon_months, p.gaps], [1, 300_000_000, 80, o.latest.ownership.after.figures.fully_diluted_shares, null, [], 18, { total: 2, open: [{ label: 'Board consent for the pool', holds_up: 'Closing' }] }]);
   assert.equal((await round(w.env, CID)).latest.review.mine, true);
   assert.deepEqual([(await ask(w.env, r1.uid, 1, { state: 'withdrawn' })).body.told, (await latest(w.env)).state, (await round(w.env, CID)).latest.review.mine], [true, 'withdrawn', false]);
   assert.equal((await ask(w.env, r1.uid, 2, { state: 'withdrawn' })).body.state, 'unchanged');
@@ -341,6 +341,8 @@ test('the reviewer decides once on the version they saw, and nobody else does', 
   assert.equal((await ask(w.env, r1.uid, 1, { state: 'withdrawn' })).body.error, 'verdict_given');
   const v = await latest(w.env);
   assert.deepEqual([v.state, v.review.verdict.verdict, v.review.verdict.reason, v.review.mine], ['returned', 'returned', 'One.\nTwo.', false]);
+  assert.equal((await round(w.env, CID)).latest.review.mine, false, 'nothing is left for its reviewer to decide');
+  assert.throws(() => w.db.exec('INSERT INTO raise_round_issued (project_id, round_id, seq, revision_id, review_id, issued_by_user_id) VALUES (50, 1, 1, 1, 1, 1)'), /not_accepted/, 'a returned revision');
   assert.equal((await issue(w.env, r1.uid, q)).body.error, 'not_accepted');
   assert.deepEqual((await ask(w.env, r1.uid, 1)).body.seq, 2, 'a returned revision can be sent again as it is');
   assert.equal((await latest(w.env)).state, 'in_review');
@@ -357,6 +359,13 @@ test('a revision with one reviewer is not sent to another until that request is 
   assert.equal((await decide(w.env, await reviewUid(w.env), 'accepted', {}, 8)).body.error, 'not_the_reviewer', 'another co-founder does not decide');
   await ask(w.env, r1.uid, 1, { state: 'withdrawn' }); assert.equal((await ask(w.env, r1.uid, 2, { reviewer_user_id: 8 })).body.state, 'saved');
   assert.equal((await latest(w.env)).review.reviewer.name, 'Dee');
+});
+
+test('whoever made a revision does not review it, even once somebody else owns the venture', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete);
+  w.db.exec("UPDATE projects SET founder_id = 20 WHERE id = 50; INSERT INTO project_members (project_id, user_id, role, status) VALUES (50, 1, 'cofounder', 'accepted')");
+  assert.deepEqual((await latest(w.env, CID)).reviewers.items, []);
+  assert.equal((await ask(w.env, r1.uid, 0, { reviewer_user_id: FAY }, CID)).body.error, 'reviewer_cannot_review');
 });
 
 test('a verdict on an old version is refused by name, and one on a withdrawn request is refused', async () => {

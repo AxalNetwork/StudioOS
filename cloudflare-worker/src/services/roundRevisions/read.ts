@@ -77,8 +77,8 @@ async function detail(env: Env, s: Scope, r: RevisionRow, before: RevisionRow | 
   const live = packetOf({ ...row, ownership: ownershipRead, uses, gaps }), sent = r.review_uid ? readPacket(r.packet_json) : null;
   return {
     ...row, people, gaps, uses, cash, commitments, reviewers: reviewersOf(people, r, s),
-    // `mine`: this caller is the reviewer it waits for. `moved`: the figures are not the ones that were sent; null when that cannot be told.
-    review: { ...row.review, mine: !!r.latest && r.review_state === 'in_review' && !r.verdict && r.reviewer_user_id === s.user.id, packet: sent, moved: sent && live.ok ? moved(sent, live.packet) : null },
+    // `mine`: this caller is the reviewer it waits for. A withdrawn request has no reviewer on its row. `moved`: the figures are not the ones that were sent; null when that cannot be told.
+    review: { ...row.review, mine: !!r.latest && !r.verdict && r.reviewer_user_id === s.user.id, packet: sent, moved: sent && live.ok ? moved(sent, live.packet) : null },
     instruments: failed ?? { state: 'ok' as const, items: instrumentsView(outstanding((cap as { record: RecordRead }).record), (rows as { rows: TermRow[] }).rows) },
     ownership: ownershipRead,
   };
