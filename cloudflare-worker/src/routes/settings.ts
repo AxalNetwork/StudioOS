@@ -297,8 +297,9 @@ const getRootSettings = async (c: Context<{ Bindings: Env }>) => {
     const safeOne = async (q: () => Promise<any[]>): Promise<boolean> => {
       try { const r = await q(); return r.length > 0; } catch { return false; }
     };
+    // #11244: LinkedIn is a sign-in, with no token kept; `linkedin_sub` is what /api/linkedin/status reads.
     const candidates: Array<[string, () => Promise<any[]>]> = [
-      ['linkedin', () => sql`SELECT 1 FROM linkedin_oauth_tokens WHERE user_id = ${user.id} LIMIT 1`],
+      ['linkedin', () => sql`SELECT 1 FROM users WHERE id = ${user.id} AND linkedin_sub IS NOT NULL`],
       ['google',   () => sql`SELECT 1 FROM google_oauth_tokens   WHERE user_id = ${user.id} LIMIT 1`],
       ['outlook',  () => sql`SELECT 1 FROM microsoft_oauth_tokens WHERE user_id = ${user.id} LIMIT 1`],
     ];
@@ -2142,7 +2143,8 @@ settings.get('/integrations', async (c) => {
   const safeOne = async (q: () => Promise<any[]>): Promise<boolean> => {
     try { const r = await q(); return r.length > 0; } catch { return false; }
   };
-  const linkedin = await safeOne(() => sql`SELECT 1 FROM linkedin_oauth_tokens WHERE user_id = ${user.id} LIMIT 1`);
+  // #11244: as /api/linkedin/status; Disconnect clears it. No LinkedIn token is kept.
+  const linkedin = await safeOne(() => sql`SELECT 1 FROM users WHERE id = ${user.id} AND linkedin_sub IS NOT NULL`);
   const google = await safeOne(() => sql`SELECT 1 FROM google_oauth_tokens WHERE user_id = ${user.id} LIMIT 1`);
   const microsoft = await safeOne(() => sql`SELECT 1 FROM microsoft_oauth_tokens WHERE user_id = ${user.id} LIMIT 1`);
   await sql.end();
