@@ -12,7 +12,7 @@ import { TERM_CHIP, keyKeeper, termChoices, termValue } from './roundReviewModel
  * unreadable. Saving makes the next revision.
  */
 export function TermsSheet({ review, uid, query, onClose, onSaved }) {
-  const [{ latest, asked }] = useState(() => ({ latest: review.latest, asked: review.latest.review.state === 'in_review' }));
+  const [{ latest, asked }] = useState(() => ({ latest: review.latest, asked: review.latest.state === 'in_review' }));
   const it = latest.instruments.items?.find((i) => i.instrument_uid === uid);
   const [said, setSaid] = useState({});
   const send = useSend(), key = useRef(null);

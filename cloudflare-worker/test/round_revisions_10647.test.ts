@@ -290,21 +290,168 @@ test('with no active round there is nothing to revise, and the read says so', as
 
 // ───────────────────────────────────────────────────────────── review
 
-test('a revision is sent for review, never accepted; a later one withdraws the request', async () => {
-  const w = world(); const r1 = await save(w.env, 0, TERMS);
-  const review = (uid: string, state: string, expected_seq: number) => call(w.env, 'POST', `/${P}/revisions/${uid}/review`, FAY, { state, expected_seq });
-  for (const s of ['accepted', 'issued', 'approved', 'draft']) assert.deepEqual([(await review(r1.uid, s, 0)).status, (await review(r1.uid, s, 0)).body.error], [400, 'state_invalid']);
+const ask = (env: any, uid: string, expected_seq: number, o: object = {}, who = FAY) => call(env, 'POST', `/${P}/revisions/${uid}/review`, who, { state: 'in_review', reviewer_user_id: CID, expected_seq, ...o });
+const decide = (env: any, review: string, verdict: string, o: object = {}, who = CID) => call(env, 'POST', `/${P}/reviews/${review}/verdict`, who, { verdict, request_key: key(), ...(verdict === 'accepted' ? {} : { reason: 'The price is not explained.' }), ...o });
+const issue = (env: any, uid: string, review_uid: string, who = FAY) => call(env, 'POST', `/${P}/revisions/${uid}/issue`, who, { review_uid });
+const round = async (env: any, who = FAY) => (await call(env, 'GET', `/${P}`, who)).body;
+const reviewUid = async (env: any) => (await latest(env)).review.uid as string;
+const complete = { ...TERMS, instruments: [{ instrument_uid: 'safe-1', terms: { discount: 'none' } }] };
+
+test('a revision is sent to a named reviewer, with what it adds up to frozen, and can be withdrawn; a later one withdraws it', async () => {
+  const w = world(); plan(w.db); const r1 = await save(w.env, 0, complete); await gap(w.env, r1.uid);
+  for (const s of ['accepted', 'issued', 'approved', 'draft']) assert.deepEqual([(await ask(w.env, r1.uid, 0, { state: s })).status, (await ask(w.env, r1.uid, 0, { state: s })).body.error], [400, 'state_invalid']);
   assert.throws(() => w.db.exec("INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id) VALUES (50, 1, 1, 'accepted', 1)"), /CHECK/);
-  assert.equal((await review(r1.uid, 'withdrawn', 0)).body.error, 'not_in_review');
-  assert.equal((await review(r1.uid, 'in_review', 3)).body.error, 'revision_changed');
-  assert.deepEqual((await review(r1.uid, 'in_review', 0)).body, { state: 'saved', uid: r1.uid, review: 'in_review', seq: 1 });
-  assert.equal((await review(r1.uid, 'in_review', 0)).body.state, 'unchanged');
-  let o = (await call(w.env, 'GET', `/${P}`)).body;
-  assert.deepEqual([o.latest.state, o.latest.review.seq, o.issued.state], ['in_review', 1, 'not_recorded']);
+  assert.equal((await ask(w.env, r1.uid, 0, { state: 'withdrawn' })).body.error, 'not_in_review');
+  assert.equal((await ask(w.env, r1.uid, 3)).body.error, 'revision_changed');
+  assert.equal(count(w.db, 'raise_round_reviews'), 0, 'a refused request leaves no row');
+  for (const id of [undefined, null, '2']) assert.equal((await ask(w.env, r1.uid, 0, { reviewer_user_id: id })).body.error, 'reviewer_required');
+  for (const id of [FAY, AVA, SOL, IVY, ADA, BEA, 999]) assert.equal((await ask(w.env, r1.uid, 0, { reviewer_user_id: id })).body.error, 'reviewer_cannot_review', String(id));
+  assert.deepEqual((await latest(w.env)).reviewers.items.map((p: any) => p.user_id), [CID]);
+  assert.deepEqual((await ask(w.env, r1.uid, 0)).body, { state: 'saved', uid: r1.uid, review: 'in_review', seq: 1, told: true });
+  assert.equal((await ask(w.env, r1.uid, 0)).body.state, 'unchanged');
+  const told = w.db.prepare('SELECT user_id, type, link, title FROM notifications_inbox').all().map((x: any) => ({ ...x }));
+  assert.deepEqual(told, [{ user_id: CID, type: 'round_review_asked', link: '/raise/status?project_id=50', title: 'You are asked to review round revision r1.' }]);
+  let o = await round(w.env);
+  assert.deepEqual([o.latest.state, o.latest.review.seq, o.latest.review.reviewer, o.latest.review.mine, o.latest.review.moved, o.issued.state], ['in_review', 1, { user_id: CID, name: 'Cid' }, false, false, 'none']);
+  const p = o.latest.review.packet;
+  assert.deepEqual([p.revision, p.terms.target_minor, p.founders_before_pct, p.after.fully_diluted_shares, p.after_reason, p.missing, p.horizon_months, p.gaps], [1, 300_000_000, 80, o.latest.ownership.after.figures.fully_diluted_shares, null, [], 18, { total: 1, open: [{ label: 'Board consent for the pool', holds_up: 'Closing' }] }]);
+  assert.equal((await round(w.env, CID)).latest.review.mine, true);
+  assert.deepEqual([(await ask(w.env, r1.uid, 1, { state: 'withdrawn' })).body.told, (await latest(w.env)).state, (await round(w.env, CID)).latest.review.mine], [true, 'withdrawn', false]);
+  assert.equal((await ask(w.env, r1.uid, 2, { state: 'withdrawn' })).body.state, 'unchanged');
+  assert.equal((await ask(w.env, r1.uid, 2)).body.seq, 3);
   await save(w.env, 1, { price_per_share_micros: 1_000_000 });
-  o = (await call(w.env, 'GET', `/${P}`)).body;
+  o = await round(w.env);
   assert.deepEqual(o.revisions.map((r: any) => [r.revision, r.state, r.review.state]), [[2, 'draft', null], [1, 'superseded', 'withdrawn']]);
-  assert.equal((await review(r1.uid, 'in_review', 2)).body.error, 'revision_superseded');
+  assert.equal((await ask(w.env, r1.uid, 4)).body.error, 'revision_superseded');
+});
+
+test('the reviewer decides once on the version they saw, and nobody else does', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env);
+  for (const [who, status, code] of [[FAY, 403, 'not_the_reviewer'], [AVA, 404, 'project_not_found'], [BEA, 404, 'project_not_found'], [SOL, 404, 'project_not_found'], [ADA, 403, 'founders_only']] as const) { const x = await decide(w.env, q, 'accepted', {}, who); assert.deepEqual([x.status, x.body.error], [status, code], String(who)); }
+  assert.equal((await decide(w.env, 'nope', 'accepted')).body.error, 'review_not_found');
+  assert.equal((await decide(w.env, q, 'approved')).body.field, 'verdict');
+  for (const v of ['returned', 'declined']) assert.equal((await decide(w.env, q, v, { reason: '  ' })).body.field, 'reason');
+  assert.equal((await decide(w.env, q, 'returned', { reason: 'x'.repeat(1001) })).body.field, 'reason');
+  assert.equal(count(w.db, 'raise_round_verdicts'), 0);
+  const k = key(), first = await decide(w.env, q, 'returned', { request_key: k, reason: 'One.\nTwo.' });
+  assert.deepEqual(first.body, { state: 'saved', uid: r1.uid, verdict: 'returned', told: true });
+  assert.equal((await decide(w.env, q, 'returned', { request_key: k, reason: 'One.\nTwo.' })).body.state, 'repeated');
+  assert.equal((await decide(w.env, q, 'declined', { request_key: k })).body.error, 'request_key_reused');
+  assert.equal((await decide(w.env, q, 'accepted')).body.error, 'verdict_given');
+  assert.equal((await ask(w.env, r1.uid, 1, { state: 'withdrawn' })).body.error, 'verdict_given');
+  const v = await latest(w.env);
+  assert.deepEqual([v.state, v.review.verdict.verdict, v.review.verdict.reason, v.review.mine], ['returned', 'returned', 'One.\nTwo.', false]);
+  assert.equal((await issue(w.env, r1.uid, q)).body.error, 'not_accepted');
+  assert.deepEqual((await ask(w.env, r1.uid, 1)).body.seq, 2, 'a returned revision can be sent again as it is');
+  assert.equal((await latest(w.env)).state, 'in_review');
+  assert.equal((await decide(w.env, q, 'accepted')).body.error, 'request_withdrawn', 'the first request is over');
+  assert.equal((await decide(w.env, await reviewUid(w.env), 'declined')).status, 200);
+  await save(w.env, 1, { price_per_share_micros: 1_000_000 });
+  assert.deepEqual((await round(w.env)).revisions.map((r: any) => [r.state, r.review.state, r.review.verdict?.verdict ?? null]), [['draft', null, null], ['superseded', 'in_review', 'declined']], 'an answered request is not marked withdrawn');
+});
+
+test('a verdict on an old version is refused by name, and one on a withdrawn request is refused', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env);
+  await ask(w.env, r1.uid, 1, { state: 'withdrawn' });
+  assert.equal((await decide(w.env, q, 'accepted')).body.error, 'request_withdrawn');
+  await ask(w.env, r1.uid, 2); const q2 = await reviewUid(w.env);
+  await save(w.env, 1, { price_per_share_micros: 1_000_000 });
+  const x = await decide(w.env, q2, 'accepted');
+  assert.deepEqual([x.status, x.body.error, x.body.message ?? x.body.detail, x.body.current_revision], [409, 'revision_superseded', 'That was for r1; r2 is the current draft. Nothing was saved.', 2]);
+  assert.equal(count(w.db, 'raise_round_verdicts'), 0);
+});
+
+test('only an accepted revision becomes the investor view, and it stays that until another is accepted and issued', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete);
+  assert.equal((await issue(w.env, r1.uid, 'x')).body.error, 'not_accepted');
+  await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env);
+  assert.equal((await issue(w.env, r1.uid, q)).body.error, 'not_accepted');
+  assert.throws(() => w.db.exec('INSERT INTO raise_round_issued (project_id, round_id, seq, revision_id, review_id, issued_by_user_id) VALUES (50, 1, 1, 1, 1, 1)'), /not_accepted/);
+  assert.throws(() => w.db.exec("INSERT INTO raise_round_verdicts (project_id, review_id, verdict, reviewer_user_id, request_key, request_hash) VALUES (50, 1, 'accepted', 1, 'k', printf('%064d', 0))"), /not_the_reviewer/);
+  assert.equal((await decide(w.env, q, 'accepted')).status, 200);
+  assert.deepEqual([(await latest(w.env)).state, (await round(w.env)).issued.state], ['accepted', 'none'], 'accepting does not issue');
+  assert.equal((await ask(w.env, r1.uid, 1)).body.error, 'already_accepted');
+  assert.equal((await issue(w.env, r1.uid, 'another')).body.error, 'revision_changed');
+  assert.deepEqual([(await issue(w.env, r1.uid, q, CID)).body.error, (await issue(w.env, r1.uid, q)).body], ['owner_only', { state: 'saved', uid: r1.uid, revision: 1 }]);
+  assert.equal((await issue(w.env, r1.uid, q)).body.state, 'unchanged'); assert.equal((await ask(w.env, r1.uid, 1)).body.error, 'already_issued');
+  const before = (await round(w.env)).issued;
+  assert.deepEqual([before.state, before.revision, before.review.reviewer.name, before.packet.terms.price_per_share_micros, before.issued_by.name], ['issued', 1, 'Cid', 1_200_000, 'Fay']);
+  const r2 = await save(w.env, 1, { price_per_share_micros: 1_000_000 }); await ask(w.env, r2.uid, 0); const q2 = await reviewUid(w.env);
+  const during = await round(w.env);
+  assert.deepEqual([during.issued, during.revisions.map((r: any) => r.state)], [before, ['in_review', 'issued']], 'r1 stays exactly as issued');
+  for (const [uid, q_] of [[r2.uid, q2], [r2.uid, q]]) assert.equal((await issue(w.env, uid, q_)).body.error, 'not_accepted');
+  await decide(w.env, q2, 'accepted'); assert.equal((await issue(w.env, r2.uid, q2)).status, 200);
+  const after = await round(w.env);
+  assert.deepEqual([after.issued.revision, after.issued.packet.terms.price_per_share_micros, after.revisions.map((r: any) => r.state)], [2, 1_000_000, ['issued', 'superseded']]);
+  await save(w.env, 2, { price_per_share_micros: 900_000 });
+  assert.equal((await issue(w.env, r1.uid, q)).body.error, 'revision_superseded', 'an earlier view is not put back; its terms return as a new revision');
+  for (const t of ['raise_round_reviews', 'raise_round_verdicts', 'raise_round_issued']) assert.throws(() => w.db.exec(`UPDATE ${t} SET id = id`), /immutable/, t);
+  assert.deepEqual(w.db.prepare("SELECT action FROM activity_logs WHERE action LIKE 'round_revision_%' ORDER BY id").all().map((x: any) => x.action),
+    ['round_revision_saved', 'round_revision_sent_for_review', 'round_revision_accepted', 'round_revision_issued', 'round_revision_saved', 'round_revision_sent_for_review', 'round_revision_accepted', 'round_revision_issued', 'round_revision_saved']);
+});
+
+test('figures that moved after the revision was sent stop accepting and issuing it, not returning it', async () => {
+  const grow = "INSERT INTO cap_table_issuances (uid, project_id, kind, holder_id, class_id, shares, issued_on, source, status, origin) VALUES ('f-new', 50, 'founding', 3, 1, 500000, '2025-01-02', 'typed', 'recorded', 'owner')";
+  const w = world(); plan(w.db); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env);
+  const g = (await gap(w.env, r1.uid)).body; assert.ok(g.uid); assert.equal((await latest(w.env)).review.moved, false, 'the readiness list moving on is not another round');
+  w.db.exec(grow);
+  assert.equal((await latest(w.env)).review.moved, true);
+  const x = await decide(w.env, q, 'accepted'); assert.deepEqual([x.status, x.body.error], [409, 'packet_changed']);
+  assert.equal((await decide(w.env, q, 'returned')).status, 200);
+  await ask(w.env, r1.uid, 1); const q2 = await reviewUid(w.env); assert.equal((await decide(w.env, q2, 'accepted')).status, 200);
+  w.db.exec('UPDATE uof_scenarios SET target_runway_months = 12');
+  assert.equal((await issue(w.env, r1.uid, q2)).body.error, 'packet_changed');
+  assert.equal(count(w.db, 'raise_round_issued'), 0);
+  assert.equal((await ask(w.env, r1.uid, 2)).status, 200, 'accepted on other figures, so it can be sent again');
+  const q3 = await reviewUid(w.env); await decide(w.env, q3, 'accepted'); assert.equal((await issue(w.env, r1.uid, q3)).status, 200);
+  w.db.exec('UPDATE uof_scenarios SET target_runway_months = 9');
+  assert.equal((await round(w.env)).issued.packet.horizon_months, 12, 'the view keeps the figures that were accepted');
+});
+
+test('a revision with a missing term can be reviewed, and what it waits for goes with it', async () => {
+  const w = world(); partialSafe(w.db); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0);
+  const p = (await latest(w.env)).review.packet;
+  assert.equal(p.after, null); assert.match(p.after_reason, /no dilution figure/); assert.ok(p.missing.some((m: any) => m.name === 'Angel Two' && /cap/i.test(m.sentence)));
+  const q = await reviewUid(w.env); await decide(w.env, q, 'accepted'); await issue(w.env, r1.uid, q);
+  assert.equal((await round(w.env)).issued.packet.after, null);
+});
+
+test('nothing is frozen from a part that could not be read, and a round with nobody to review it says so', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete);
+  for (const t of ['raise_round_gaps', 'cap_table_issuances', 'uof_scenarios']) { const x = await call(failing(w.env, t), 'POST', `/${P}/revisions/${r1.uid}/review`, FAY, { state: 'in_review', reviewer_user_id: CID, expected_seq: 0 }); assert.deepEqual([x.status, x.body.error], [503, 'packet_unreadable'], t); }
+  assert.deepEqual([count(w.db, 'raise_round_reviews'), count(w.db, 'raise_round_revision_events')], [0, 0]);
+  // An event from before reviewers were named has nobody to answer it.
+  w.db.exec("INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id) VALUES (50, 1, 1, 'in_review', 1)");
+  assert.equal((await latest(w.env)).state, 'draft'); assert.equal((await ask(w.env, r1.uid, 1)).body.state, 'saved');
+  w.db.prepare('DELETE FROM project_members WHERE user_id = ?').run(CID);
+  const v = await latest(w.env); assert.deepEqual(v.reviewers.items, []); assert.match(v.reviewers.reason, /Nobody else can open this round/);
+  assert.equal((await decide(w.env, v.review.uid, 'accepted')).status, 404, 'someone who left the venture does not decide');
+  assert.equal((await call(failing(w.env, 'raise_round_issued'), 'GET', `/${P}`)).status, 503);
+});
+
+test('a notice that does not go out leaves the request saved and says so', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete);
+  const x = await call(failing(w.env, 'notifications_inbox'), 'POST', `/${P}/revisions/${r1.uid}/review`, FAY, { state: 'in_review', reviewer_user_id: CID, expected_seq: 0 });
+  assert.deepEqual([x.status, x.body.state, x.body.told, (await latest(w.env)).state], [200, 'saved', false, 'in_review']);
+});
+
+test('of a verdict and a withdrawal at the same moment, one is stored', async () => {
+  for (const first of ['verdict', 'withdrawal']) {
+    const w = world(); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env);
+    // The other write lands after this one has read, and before it stores.
+    let raced = false;
+    const racing = (then: () => Promise<unknown>) => ({ ...w.env, DB: new Proxy(w.env.DB, { get: (t: any, k) => (k === 'batch' ? async (st: any) => { if (!raced) { raced = true; await then(); } return t.batch(st); } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) });
+    const slow = first === 'verdict' ? await ask(racing(() => decide(w.env, q, 'accepted')), r1.uid, 1, { state: 'withdrawn' }) : await decide(racing(() => ask(w.env, r1.uid, 1, { state: 'withdrawn' })), q, 'accepted');
+    assert.deepEqual([slow.status, slow.body.error], [409, first === 'verdict' ? 'revision_changed' : 'request_withdrawn']);
+    assert.deepEqual([(await latest(w.env)).state, count(w.db, 'raise_round_verdicts')], first === 'verdict' ? ['accepted', 1] : ['withdrawn', 0]);
+  }
+});
+
+test('a new revision saved while the owner issues the old one keeps the old one from being issued', async () => {
+  const w = world(); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env); await decide(w.env, q, 'accepted');
+  let raced = false;
+  const env = { ...w.env, DB: new Proxy(w.env.DB, { get: (t: any, k) => (k === 'batch' ? async (st: any) => { if (!raced) { raced = true; await save(w.env, 1, { price_per_share_micros: 1_000_000 }); } return t.batch(st); } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) };
+  assert.equal((await issue(env, r1.uid, q)).body.error, 'revision_superseded'); assert.equal(count(w.db, 'raise_round_issued'), 0);
 });
 
 // ───────────────────────────────────────────────────────────── readiness gaps
@@ -770,11 +917,13 @@ test('only the venture’s founders reach it, and only its owner writes', async 
   const w = world(); const r = await save(w.env, 0, TERMS); const g = (await gap(w.env, r.uid)).body;
   const reads = [`/${P}`, `/${P}/revisions/${r.uid}`, `/${P}/compare?a=revision:${r.uid}&b=revision:${r.uid}`];
   const writes: [string, string, object][] = [['POST', `/${P}/revisions`, { ...TERMS, target_minor: 1, expected_revision: 1, request_key: key() }], ['POST', `/${P}/revisions/${r.uid}/return`, { expected_revision: 1, request_key: key() }],
-    ['POST', `/${P}/revisions/${r.uid}/review`, { state: 'in_review', expected_seq: 0 }], ['POST', `/${P}/revisions/${r.uid}/gaps`, { label: 'x', holds_up: 'y', request_key: key() }], ['PATCH', `/${P}/gaps/${g.uid}`, { state: 'in_progress', expected_version: 1 }]];
+    ['POST', `/${P}/revisions/${r.uid}/review`, { state: 'in_review', expected_seq: 0 }], ['POST', `/${P}/revisions/${r.uid}/gaps`, { label: 'x', holds_up: 'y', request_key: key() }], ['PATCH', `/${P}/gaps/${g.uid}`, { state: 'in_progress', expected_version: 1 }], ['POST', `/${P}/revisions/${r.uid}/issue`, { review_uid: 'x' }]];
+  // A verdict is the one write that is not the owner's; the same people are kept out of it.
+  const verdict: [string, string, object] = ['POST', `/${P}/reviews/x/verdict`, { verdict: 'accepted', request_key: key() }];
   const all = async (who: number | null, claims: object = {}) => {
     const out = new Set<string>();
     for (const p of reads) { const x = await call(w.env, 'GET', p, who, undefined, claims); out.add(`${x.status} ${x.body?.error ?? ''}`); }
-    for (const [m, p, b] of writes) { const x = await call(w.env, m, p, who, b, claims); out.add(`${x.status} ${x.body?.error ?? ''}`); }
+    for (const [m, p, b] of [...writes, verdict]) { const x = await call(w.env, m, p, who, b, claims); out.add(`${x.status} ${x.body?.error ?? ''}`); }
     return [...out];
   };
   // Another founder, an advisor, an investor on the venture, and a co-founder who holds an investor licence.

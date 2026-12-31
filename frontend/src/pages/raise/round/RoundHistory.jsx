@@ -5,7 +5,7 @@ import { BTN_GHOST, MUTED, Skeleton, useRead } from '../useoffunds/UseOfFundsPar
 import { BOX, Chip, INK, TD, TH, WhyButton } from './RoundParts.jsx';
 import { CompareTable, RoundPage, SideMissing } from './RoundCompare.jsx';
 import { Footer, useSend } from './RoundGapSheets.jsx';
-import { REVISION_CHIP, changedWords, dayText, keyKeeper, personName, plural, returnRows, reopened } from './roundReviewModel.js';
+import { REVISION_CHIP, changedWords, dayText, keyKeeper, personName, plural, returnRows, reopened, verdictWords } from './roundReviewModel.js';
 
 /**
  * D10647 part 4 (#10647): the round's revisions and "Return to" an earlier one (RRV-05, RRV-P5). Returning saves the
@@ -17,6 +17,8 @@ export function HistoryView({ review, phone, onBack, onCompare }) {
   const off = view.viewer.owner ? null : view.viewer.reason;
   const chosen = view.revisions.find((r) => r.uid === open);
   const what = (r, i) => { const w = changedWords(r, view.revisions[i + 1]); return !r.terms ? r.terms_reason : w ? w[0].toUpperCase() + w.slice(1) : 'What changed is not in hand'; };
+  // An answer is kept with the version it was about, whatever came later.
+  const answer = (r) => (r.review.verdict ? <span className={`block text-[12px] ${MUTED}`} data-testid={`rrv-answer-${r.revision}`}>{verdictWords(r.review)}{r.review.verdict.reason ? <>: <span className="whitespace-pre-wrap break-words">{r.review.verdict.reason}</span></> : ''}</span> : null);
   const actions = (r) => (r.uid === latest.uid ? <span className={`text-[12px] ${MUTED}`}>Latest</span> : (
     <span className="flex flex-wrap items-center gap-2">
       <button type="button" className={BTN_GHOST} onClick={() => onCompare(`revision:${r.uid}`)} aria-label={`Compare r${r.revision} with r${latest.revision}`} data-testid={`rrv-compare-${r.revision}`}>Compare</button>
@@ -32,13 +34,13 @@ export function HistoryView({ review, phone, onBack, onCompare }) {
           <ul className="m-0 flex list-none flex-col p-0">{view.revisions.map((r, i) => (
             <li key={r.uid} className="flex flex-col gap-1.5 border-t border-axal-hairline py-3 first:border-0 dark:border-gray-800" data-testid={`rrv-rev-${r.revision}`}>
               <span className={`flex flex-wrap items-center gap-2 text-[13px] ${INK}`}><b>r{r.revision}</b>{state(r)}<span className={MUTED}>{dayText(r.made_at)} · {personName(r.made_by)}</span></span>
-              <span className={`text-[12.5px] ${INK}`}>{what(r, i)}</span>{actions(r)}</li>
+              <span className={`text-[12.5px] ${INK}`}>{what(r, i)}{answer(r)}</span>{actions(r)}</li>
           ))}</ul>
         ) : (
           <table className="w-full border-collapse"><caption className="sr-only">The round’s revisions, newest first</caption>
             <thead><tr>{['Rev.', 'State', 'What changed', 'By', 'When', 'Action'].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr></thead>
             <tbody>{view.revisions.map((r, i) => (
-              <tr key={r.uid} data-testid={`rrv-rev-${r.revision}`}><th scope="row" className={`${TD} text-left font-bold`}>r{r.revision}</th><td className={TD}>{state(r)}</td><td className={TD}>{what(r, i)}</td><td className={TD}>{personName(r.made_by)}</td><td className={`${TD} whitespace-nowrap`}>{dayText(r.made_at)}</td><td className={TD}>{actions(r)}</td></tr>
+              <tr key={r.uid} data-testid={`rrv-rev-${r.revision}`}><th scope="row" className={`${TD} text-left font-bold`}>r{r.revision}</th><td className={TD}>{state(r)}</td><td className={TD}>{what(r, i)}{answer(r)}</td><td className={TD}>{personName(r.made_by)}</td><td className={`${TD} whitespace-nowrap`}>{dayText(r.made_at)}</td><td className={TD}>{actions(r)}</td></tr>
             ))}</tbody></table>
         )}
         {view.revisions_not_listed ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="rrv-not-listed">{plural(view.revisions_not_listed, 'earlier revision')} not listed here.</p> : null}
@@ -72,7 +74,7 @@ function ReturnSheet({ review, to, onClose, onDone }) {
               {gaps === null ? null : gaps.length ? <p className={`m-0 ${INK}`} data-testid="rrv-return-gaps"><b>{plural(gaps.length, 'readiness gap')}</b> {gaps.length === 1 ? 'gives' : 'give'} up {gaps.length === 1 ? 'its' : 'their'} evidence, and {gaps.length === 1 ? 'opens' : 'open'} again if done: {gaps.map((g) => g.label).join(', ')}.</p> : null}
             </>
           )}
-        <p className={`m-0 ${MUTED}`}>Nothing is sent to an investor.{latest.review.state === 'in_review' ? ` The review request for r${latest.revision} is withdrawn.` : ''} What is known of each instrument stays as it is today.</p>
+        <p className={`m-0 ${MUTED}`}>Nothing is sent to an investor.{latest.state === 'in_review' ? ` The review request for r${latest.revision} is withdrawn.` : ''} What is known of each instrument stays as it is today.</p>
       </div>
     </Sheet>
   );

@@ -11,9 +11,10 @@ The numbered revisions of a raise round, drawn at `/raise/status` (`../../founde
 | `RoundCompare.jsx` | RRV-03, RRV-P3: two revisions or saved scenarios beside today, and one of them sent for review. Also the page frame and table the history uses. |
 | `RoundHistory.jsx` | RRV-05, RRV-P5: every revision, and the "Return to" dialog. |
 | `RoundTermsSheet.jsx` | RRV-04, RRV-P4: one instrument's terms and what the founder says of each. |
+| `RoundVerdict.jsx` | RRV-06, RRV-P6: send a revision to a reviewer, their decision, and the investor view with the button that replaces it. |
 | `RoundParts.jsx` | The chip, the button that says why it is off, and the unreadable or not-recorded block. |
 | `roundReviewModel.js` | Pure: words, chips, ownership rows and the form's request. |
 
-**Rules.** Every figure, state and reason is the Worker's; nothing here works out a dilution, a total or a runway. No revision is ever edited. Without every term there is no dilution figure and no range. A currency is never added to another. A co-founder reads and is told why the buttons are off.
+**Rules.** Every figure, state and reason is the Worker's; nothing here works out a dilution, a total or a runway. No revision is ever edited. Without every term there is no dilution figure and no range. A currency is never added to another. A revision becomes the investor view only after its reviewer accepted it, and the page never says an investor was sent anything. A co-founder reads and is told why the buttons are off.
 
 Tests: `frontend/test/round_review_10647.test.mjs` runs these screens over the Worker's own services and schema.

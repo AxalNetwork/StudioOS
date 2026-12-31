@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { roundRevisionsApi } from '../../../lib/api/roundRevisions.js';
 import { formatMicro } from '../../../lib/money.js';
-import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
 import { StateChip } from '../../../ui/Honesty.jsx';
 import { BTN, BTN_GHOST, EYEBROW, LINK, MONO, MUTED, Skeleton, useRead } from '../useoffunds/UseOfFundsParts';
@@ -13,11 +12,13 @@ import { ReadinessList } from './RoundReadiness.jsx';
 import { CompareView } from './RoundCompare.jsx';
 import { HistoryView } from './RoundHistory.jsx';
 import { TermsSheet } from './RoundTermsSheet.jsx';
-import { GAP_CHIP, REVISION_CHIP, amount, changedWords, count, dayText, gapState, openOf, ownerWords, ownershipRows, percent, periodText, personName, plural, roundName, useRows } from './roundReviewModel.js';
+import { useSend } from './RoundGapSheets.jsx';
+import { ReviewCards, SendSheet } from './RoundVerdict.jsx';
+import { GAP_CHIP, REVISION_CHIP, amount, changedWords, count, dayText, gapState, openOf, ownerWords, ownershipRows, percent, periodText, personName, plural, roundName, sendBlock, useRows, verdictWords } from './roundReviewModel.js';
 
 /**
  * D10647 part 3 (#10647): the round review on the Raise war-room (RRV-01, RRV-P1) and its readiness checklist
- * (RRV-02, RRV-P2). Part 4 adds the pages beside it: compare, history and an instrument's terms. All of it is over `/api/round-revisions`. A price, pool or any other term changes by saving the next revision;
+ * (RRV-02, RRV-P2). Part 4 adds the pages beside it: compare, history and an instrument's terms. Part 5 adds the reviewer's decision and the investor view (`RoundVerdict.jsx`). All of it is over `/api/round-revisions`. A price, pool or any other term changes by saving the next revision;
  * nothing here edits one. Each card carries its own state, so one failed read leaves the others standing.
  */
 export function useRoundReview(projectId, client = roundRevisionsApi) {
@@ -34,12 +35,13 @@ export function RoundReview({ review, query = '', page = null, onPage, settings 
   const [said, setSaid] = useState(null);
   const [terms, setTerms] = useState(null);
   const [first, setFirst] = useState(null);
+  const [sending, setSending] = useState(false);
   const { view, status, latest } = review;
   if (!view) return <Whole review={review} status={status} />;
   const saved = (text) => { setGoal(false); setSaid({ text }); review.reload(); };
   const off = view.viewer.owner ? null : view.viewer.reason;
   const sheet = goal ? <GoalSheet review={review} rounds={rounds} settings={settings} onClose={() => setGoal(false)} onSaved={saved} /> : null;
-  const status_ = <p role="status" className={`m-0 text-[12.5px] font-semibold text-emerald-700 empty:hidden dark:text-emerald-300`} data-testid="rrv-said">{said?.text || ''}</p>;
+  const status_ = <p role="status" className={`m-0 text-[12.5px] font-semibold empty:hidden ${said?.refused ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`} data-testid="rrv-said">{said?.text || ''}</p>;
   if (!latest) {
     return (
       <section className={BOX} data-testid="rrv-empty" aria-label="Round review">
@@ -59,17 +61,19 @@ export function RoundReview({ review, query = '', page = null, onPage, settings 
   if (page === 'compare') return <>{status_}<CompareView review={review} query={query} phone={phone} first={first} onBack={back} onTerms={setTerms} onHistory={() => go('history')} />{termsSheet}</>;
   const onReadiness = () => go('readiness');
   const p = { r: latest, view, query, off, phone };
-  const send = <SendForReview r={latest} review={review} off={off} onSaid={(text) => setSaid({ text })} />;
+  const say = (text, refused = false) => setSaid({ text, refused });
+  const send = <SendForReview r={latest} review={review} off={off} onSaid={say} onSend={() => setSending(true)} />;
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="rrv-review">
       <RevisionBar {...p} onPage={go} send={phone ? null : send} />
       {status_}
+      <ReviewCards key={latest.review.uid || latest.uid} review={review} off={off} onSaid={say} onEdit={() => setGoal(true)} />
       <Goal {...p} onEdit={() => setGoal(true)} onReadiness={onReadiness} />
       <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2"><Cash {...p} /><Ownership {...p} onTerms={setTerms} /></div>
       <MoneyIn {...p} />
       <ReadinessCard {...p} onReadiness={onReadiness} />
       {phone ? <div className="sticky bottom-2 z-10 flex flex-col gap-1.5 rounded-xl border border-axal-hairline bg-white p-2.5 shadow-md dark:border-gray-700 dark:bg-gray-950" data-testid="rrv-foot">{send}</div> : null}
-      {sheet}{termsSheet}
+      {sheet}{termsSheet}{sending ? <SendSheet review={review} onClose={() => setSending(false)} onSent={(text) => { setSending(false); say(text); review.reload(); }} /> : null}
     </div>
   );
 }
@@ -88,35 +92,28 @@ function Whole({ review, status }) {
   );
 }
 
-/** Send the latest revision for review, or withdraw that request: one button, in the bar or at the phone's foot. */
-function SendForReview({ r, review, off, onSaid }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const asked = r.review.state === 'in_review';
-  const go = async () => {
-    setBusy(true); setError('');
-    try {
-      await review.client.review(review.projectId, r.uid, { state: asked ? 'withdrawn' : 'in_review', expected_seq: r.review.seq });
-      onSaid(asked ? `The review request for r${r.revision} is withdrawn.` : `r${r.revision} is marked In review. Nobody was sent a message, and nothing changed for investors.`);
-      review.reload();
-    } catch (e) { setError(userFacingRaiseError(e, { fallback: 'That was not saved: it could not reach StudioOS. Try again.' })); }
-    setBusy(false);
-  };
+/** Send the latest revision to a reviewer, or withdraw that request: one button, in the bar or at the phone's foot. */
+function SendForReview({ r, review, off, onSaid, onSend }) {
+  const send = useSend(), asked = r.state === 'in_review';
+  const withdraw = () => send.run(() => review.client.review(review.projectId, r.uid, { state: 'withdrawn', expected_seq: r.review.seq }), () => { onSaid(`The review request for r${r.revision} is withdrawn.`); review.reload(); });
+  // A round with nobody else on it says so here, beside the button, before anything is opened.
+  const why = asked ? null : sendBlock(r) || (r.reviewers.state === 'ok' && r.reviewers.items.length ? null : r.reviewers.reason);
   return (
     <>
-      <WhyButton why={off} showWhy={false} className={asked ? BTN_GHOST : BTN} onClick={() => { if (!busy) go(); }} testId="rrv-send">{busy ? 'Saving…' : asked ? 'Withdraw the request' : `Send r${r.revision} for review`}</WhyButton>
-      <ErrorLine testId="rrv-send-error">{error}</ErrorLine>
+      <WhyButton why={off || why} showWhy={!off} className={asked ? BTN_GHOST : BTN} onClick={() => { if (!send.busy) (asked ? withdraw : onSend)(); }} testId="rrv-send">{send.busy ? 'Saving…' : asked ? 'Withdraw the request' : `Send r${r.revision} for review`}</WhyButton>
+      <ErrorLine testId="rrv-send-error">{send.error}</ErrorLine>
     </>
   );
 }
 
 function RevisionBar({ r, view, onPage, off, send }) {
-  const why = changedWords(r, view.revisions[1]);
+  const why = changedWords(r, view.revisions[1]), q = r.review;
+  const sentTo = r.state === 'in_review' ? ` · sent to ${personName(q.reviewer)} for review on ${dayText(q.at)}` : ['accepted', 'returned', 'declined'].includes(r.state) ? ` · ${verdictWords(q)} on ${dayText(q.verdict.at)}` : '';
   return (
     <section aria-label="Round revision" className="flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 dark:border-violet-800 dark:bg-violet-950/40" data-testid="rrv-bar">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
         <Chip chip={REVISION_CHIP[r.state] || REVISION_CHIP.draft} testId="rrv-state" />
-        <p className={`m-0 min-w-[220px] flex-1 text-[13px] ${INK}`}><b>{roundName(view.round)} · revision r{r.revision}</b> <span className={MUTED}>· made {dayText(r.made_at)} by {personName(r.made_by)}{why ? ` ${why}` : ''}</span></p>
+        <p className={`m-0 min-w-[220px] flex-1 text-[13px] ${INK}`}><b>{roundName(view.round)} · revision r{r.revision}</b> <span className={MUTED}>· made {dayText(r.made_at)} by {personName(r.made_by)}{why ? ` ${why}` : ''}{sentTo}</span></p>
         <button type="button" className={BTN_GHOST} onClick={() => onPage('history')} data-testid="rrv-history-open">History</button>
         <button type="button" className={BTN_GHOST} onClick={() => onPage('compare')} data-testid="rrv-compare-open">Compare scenarios</button>
         {send}

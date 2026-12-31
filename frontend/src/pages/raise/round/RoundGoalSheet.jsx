@@ -16,7 +16,7 @@ const MAX_ITEMS = 30;
 export function GoalSheet({ review, rounds, settings, onClose, onSaved }) {
   const { view, latest } = review;
   // What was open when the form opened. A revision saved meanwhile is refused by the Worker, never written over.
-  const [opened] = useState(() => ({ revision: latest?.revision ?? 0, hasRound: !!view.round, asked: latest?.review.state === 'in_review' }));
+  const [opened] = useState(() => ({ revision: latest?.revision ?? 0, hasRound: !!view.round, asked: latest?.state === 'in_review' }));
   const [f, setF] = useState(() => goalForm(latest?.terms, { ...view.round, ...settings }));
   const [bad, setBad] = useState(null);
   const key = useRef(null), started = useRef(opened.hasRound);

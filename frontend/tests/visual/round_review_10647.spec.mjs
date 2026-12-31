@@ -1,4 +1,4 @@
-/** D10647 part 3 (#10647): the round review on the war-room and its checklist, at desktop, 390 and dark, from the built page. */
+/** D10647 parts 3 to 5 (#10647): the round review on the war-room, its checklist and its review, at desktop, 390 and dark, from the built page. */
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { prepare } from './_editor.mjs';
@@ -13,14 +13,14 @@ const FAY = { user_id: 1, name: 'Synthetic Fay' }, CID = { user_id: 2, name: 'Sy
 const gaps = [gap('g1', { label: 'Synthetic SAFE valuation cap', holds_up: 'A dilution figure', about: 'instrument', instrument_uid: 's2', term: 'cap', assignee: { ...FAY, can_reach: true }, due_on: '2026-12-20' }),
   gap('g2', { label: 'Go-to-market hiring plan', holds_up: 'The go-to-market line' }), gap('g3', { label: 'Board consent for the pool', state: 'done', assignee: { ...FAY, can_reach: true }, evidence: { ref: 'data_room_files:71', state: 'attached' } })];
 const holder = (name, type, pct) => ({ holder: name, type, shares: 1000, pct });
-const rev = { uid: 'r3', revision: 3, state: 'draft', latest: true, review: { state: null, seq: 0, at: null }, returned_from: null, made_by: FAY, made_at: '2026-10-16T14:20:00Z', terms, terms_state: 'ok', terms_reason: null, changed: ['pool'] };
+const rev = { uid: 'r3', revision: 3, state: 'draft', latest: true, review: { state: null, seq: 0, at: null, uid: null, reviewer: null, verdict: null }, issued_at: null, returned_from: null, made_by: FAY, made_at: '2026-10-16T14:20:00Z', terms, terms_state: 'ok', terms_reason: null, changed: ['pool'] };
 const view = () => ({
   today: '2026-10-20', round: { uid: 'r', name: 'Synthetic Seed', close_date: null }, round_reason: null, revisions_not_listed: 0, viewer: { owner: true, reason: null },
-  issued: { state: 'not_recorded', reason: 'Which revision investors see is not recorded yet. Nothing on this page is shown to an investor.' },
+  issued: { state: 'none', reason: 'No revision is the investor view yet. Nothing on this page is shown to an investor.' },
   revisions: [rev, { ...rev, uid: 'r2', revision: 2, state: 'superseded', latest: false, terms: { ...terms, pool_top_up_shares: 500000 } }],
   scenarios: { state: 'ok', items: [{ uid: 'low', name: 'Synthetic lower valuation' }], more: false },
   latest: {
-    ...rev, people: { state: 'ok', items: [FAY, CID] }, gaps: { state: 'ok', items: structuredClone(gaps), counts: {} },
+    ...rev, reviewers: { state: 'ok', items: [CID], reason: null }, people: { state: 'ok', items: [FAY, CID] }, gaps: { state: 'ok', items: structuredClone(gaps), counts: {} },
     uses: { state: 'recorded', reason: null, currency: 'USD', as_of: null, horizon_months: 18, lines: [{ key: 'product', label: 'Product and engineering', minor: 165000000 }, { key: 'gtm', label: 'Go-to-market', minor: 90000000 }, { key: 'ops', label: 'Operations', minor: 45000000 }], total_minor: 300000000, target_minor: 300000000, difference_minor: 0 },
     cash: { state: 'recorded', reason: null, ledgers: [], opening: { ledger: 'x', currency: 'USD', as_of: '2026-08-31', unrestricted_minor: 42000000, stale: true }, after_plan_minor: 42000000, after_plan_reason: null },
     commitments: { state: 'recorded', reason: null, covers: 'Every commitment recorded for this venture, whichever round it was made in.', received_reason: null, withdrawn_reason: null,
@@ -40,13 +40,19 @@ const compared = (b) => {
     difference: back ? null : { pre_money_minor: -200000000, price_per_share_micros: -200000, new_money_minor: 0, new_shares: 500000, pool_top_up_shares: 0, fully_diluted_shares: 500000, new_investors_pct: 2.85, pool_pct: -0.45, founders_pct: -1.99, holders: y.holders.map((h, i) => ({ holder: h.holder, type: h.type, shares: 1, pct: h.pct - x.holders[i].pct })) }, difference_reason: back ? 'One side is not definitive, so there is no difference to show.' : null };
 };
 
+// Part 5: r2 is the investor view, r3 is with its reviewer, and `viewer` is who looks.
+const packet = (revision, pool, after) => ({ revision, terms: { ...terms, pool_top_up_shares: pool }, founders_before_pct: 80, after, after_reason: after ? null : 'Terms are missing.', missing: after ? [] : [{ key: 's2 cap', name: 'Synthetic Angel', sentence: 'Valuation cap is not recorded.' }], horizon_months: 18, gaps: { total: 3, open: after ? [] : [{ label: 'Synthetic SAFE valuation cap', holds_up: 'A dilution figure' }, { label: 'Go-to-market hiring plan', holds_up: 'The go-to-market line' }] } });
+const inReview = (mine) => { const v = structuredClone(view()), review = { state: 'in_review', seq: 1, at: '2026-10-17T09:05:00Z', uid: 'q3', reviewer: CID, verdict: null, mine, moved: false, packet: packet(3, 800000, null) };
+  v.issued = { state: 'issued', uid: 'r2', revision: 2, issued_at: '2026-10-10T09:00:00Z', issued_by: FAY, review: { reviewer: CID, verdict: { verdict: 'accepted', reason: null, at: '2026-10-09T09:00:00Z' } }, packet: packet(2, 500000, { founders_pct: 58.72, pool_pct: 11, new_investors_pct: 18.35, fully_diluted_shares: 13625000 }), packet_reason: null, reason: 'r2 is the investor view. It is a record in StudioOS: nobody is sent it, and no investor page shows it.' };
+  Object.assign(v.latest, { state: 'in_review', review }); Object.assign(v.revisions[0], { state: 'in_review', review }); v.revisions[1].state = 'issued'; v.viewer = mine ? { owner: false, reason: 'Only the venture’s owner changes the round. You can read every revision and its figures.' } : { owner: true, reason: null }; return v; };
+
 for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, false], ['dark', 1440, true], ['phone dark', 390, true]]) test(`round review, ${mode}`, async ({ page, request }) => {
   const m = await prepare(page, request, { as: 'security' });
   const user = { ...m.security.user, role: 'founder', is_superadmin: false, kyc_status: 'approved' };
   await page.addInitScript((u) => { localStorage.setItem('user', JSON.stringify(u)); localStorage.setItem('viewMode', 'founder'); }, user);
   await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
-  const now = view(), writes = [];
+  let now = view(); const writes = [];
   await page.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname;
     if (path === '/api/auth/me') return route.fulfill({ json: user });
@@ -55,6 +61,7 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
     if (path === '/api/projects') return route.fulfill({ json: [{ id: 3, uid: 'p3', name: 'Synthetic Venture' }] });
     if (path === '/api/contacts/raise-round') return route.fulfill({ json: { round: { name: 'Synthetic Seed', currency: 'USD', target_amount: 3000000 }, raised: 100000 } });
     if (path === '/api/round-revisions/3/compare') { const b = new URL(req.url()).searchParams.get('b'); return route.fulfill({ json: compared(b) }); }
+    if (path === '/api/round-revisions/3/revisions/r3/review') { writes.push(req.postDataJSON()); now = inReview(false); return route.fulfill({ json: { state: 'saved', uid: 'r3', review: 'in_review', seq: 1, told: true } }); }
     if (path === '/api/round-revisions/3') return route.fulfill({ json: now });
     if (path === '/api/round-revisions/3/gaps/g2') {
       const body = req.postDataJSON(); writes.push(body);
@@ -68,7 +75,7 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   const shot = async (name) => {
     if (!SHOTS) return;
-    const size = page.viewportSize(), whole = ['war-room', 'readiness', 'compare', 'history'].includes(name);
+    const size = page.viewportSize(), whole = ['war-room', 'readiness', 'compare', 'history', 'in-review', 'reviewer'].includes(name);
     if (whole) await page.setViewportSize({ width, height: 3400 });
     await (whole ? page.locator('.fr-status-review') : page).screenshot({ path: `${SHOTS}/${mode.replace(' ', '-')}-${name}.png` });
     if (whole) await page.setViewportSize(size);
@@ -111,4 +118,12 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
   await t('rrv-open-history').click(); await expect(page.getByRole('heading', { name: 'Round revisions' })).toBeFocused(); expect(await fits()).toBe(true); await clean('.fr-status-review'); await shot('history');
   await tall('rrv-return-2', 'rrv-compare-2'); await t('rrv-return-2').click(); await expect(t('rrv-return-table')).toContainText('500,000 · changed'); await expect(t('rrv-return-gaps')).toHaveCount(0);
   await clean('[data-testid="rrv-return-sheet"]'); await shot('return'); await page.keyboard.press('Escape'); await expect(t('rrv-return-2')).toBeFocused();
+
+  // Part 5: send it to a reviewer, the investor view beside it, and the reviewer's own page.
+  await t('rrv-back').click(); await t('rrv-send').click(); await expect(t('rrv-reviewer')).toHaveValue('2'); await tall('rrv-reviewer', 'rrv-send-go'); expect(await fits()).toBe(true); await clean('[data-testid="rrv-send-sheet"]'); await shot('send');
+  await t('rrv-send-go').click(); await expect(t('rrv-said')).toHaveText('r3 is sent to Synthetic Cid. No revision is the investor view yet.'); expect(writes.at(-1)).toEqual({ state: 'in_review', reviewer_user_id: 2, expected_seq: 0 });
+  await expect(t('rrv-sent-facts')).toContainText('800,000 shares'); await expect(t('rrv-replace')).toHaveAttribute('aria-disabled', 'true'); await t('rrv-replace').focus(); await expect(t('rrv-replace')).toBeFocused();
+  await tall('rrv-replace', 'rrv-change-sent'); expect(await fits()).toBe(true); await clean('.fr-status-review'); await shot('in-review');
+  now = inReview(true); await page.reload(); await expect(t('rrv-decide')).toBeVisible(); await t('rrv-say-returned').check(); await t('rrv-reason').fill('Explain the larger pool.'); await expect(t('rrv-decide-go')).toHaveText('Return r3');
+  await tall('rrv-reason', 'rrv-decide-go'); expect(await fits()).toBe(true); await clean('.fr-status-review'); await shot('reviewer');
 });
