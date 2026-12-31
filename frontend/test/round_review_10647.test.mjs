@@ -224,7 +224,8 @@ test('nobody to review it, or a list that could not be read, is said beside the 
   const w = world(); await w.save(0); w.db.exec('DELETE FROM project_members');
   await page(w, {}, async (v) => {
     assert.equal(v.props('rrv-send')['aria-disabled'], 'true'); assert.match(v.textOf('rrv-bar'), /Nobody else can open this round.*Add a co-founder/); await v.click('rrv-send'); assert.ok(!v.by('rrv-send-sheet'));
-    await v.click('rrv-compare-open');
+    await w.save(1, { ...TERMS, pool_top_up_shares: 800_000 }); await v.reread(); await v.click('rrv-compare-open'); await v.change('rrv-pick-a', 'on'); assert.match(v.textOf('rrv-no-reviewer'), /Nobody else can open this round/); assert.equal(v.props('rrv-send-pick')['aria-disabled'], 'true');
+    await v.click('rrv-send-pick'); assert.equal(v.sent('review').length, 0);
   });
   const view = await client(w).api.overview(); view.latest.reviewers = { state: 'unreadable', reason: 'The people on this venture could not be read. Try again.' };
   await page(w, { over: { overview: async () => view } }, async (v) => { assert.equal(v.props('rrv-send')['aria-disabled'], 'true'); assert.match(v.textOf('rrv-bar'), /could not be read/); });
@@ -271,10 +272,10 @@ test('a decision that comes too late is said, and the page reads the round again
 });
 
 test('a returned revision says why in the war-room and in History, and can be sent again', async () => {
-  const w = world(); await w.save(0); const r = await sent(w); await decide(w.env, w.scope(false), r.review.uid, { verdict: 'returned', reason: 'Explain the pool.', request_key: 'returned-1' }, TODAY);
+  const w = world(); await w.save(0, { ...TERMS, pool_top_up_shares: 800_000 }); await w.save(1); const r = await sent(w, 2); await decide(w.env, w.scope(false), r.review.uid, { verdict: 'returned', reason: 'Explain the pool.', request_key: 'returned-1' }, TODAY);
   await page(w, {}, async (v) => {
-    assert.match(v.textOf('rrv-state'), /Returned/); assert.match(v.textOf('rrv-verdict-said'), /Returned by Cid on .*: Explain the pool\./); await v.click('rrv-edit'); assert.doesNotMatch(v.textOf('rrv-goal-sheet'), /request for r1 is withdrawn/, 'an answered request is not withdrawn');
-    await v.click('rrv-history-open'); assert.match(v.textOf('rrv-answer-1'), /Returned by Cid: Explain the pool/); await v.click('rrv-back');
+    assert.match(v.textOf('rrv-state'), /Returned/); assert.match(v.textOf('rrv-verdict-said'), /Returned by Cid on .*: Explain the pool\./); await v.click('rrv-edit'); await v.click('rrv-terms-safe-1'); assert.match(v.textOf('rrv-terms'), /Saving makes r3/); assert.doesNotMatch(v.textOf('rrv-terms'), /request for r2 is withdrawn/); assert.doesNotMatch(v.textOf('rrv-goal-sheet'), /request for r2 is withdrawn/, 'an answered request is not withdrawn');
+    await v.click('rrv-history-open'); assert.match(v.textOf('rrv-answer-2'), /Returned by Cid: Explain the pool/); await v.click('rrv-return-1'); assert.match(v.textOf('rrv-return-sheet'), /Nothing is sent to an investor/); assert.doesNotMatch(v.textOf('rrv-return-sheet'), /request for r2 is withdrawn/); await v.click('rrv-back');
     await v.click('rrv-send'); await v.click('rrv-send-go'); assert.match(v.textOf('rrv-state'), /In review/); assert.equal(v.sent('review')[0].expected_seq, 1);
   });
 });
