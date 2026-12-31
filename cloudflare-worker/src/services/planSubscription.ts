@@ -24,7 +24,8 @@ import { INVESTOR_QUOTAS, type InvestorTier } from '../middleware/requireInvesto
 import { paidInvestorTier } from './investorTiers';
 import { classifyStripeError } from '../util/stripeError';
 import { findCatalogProductByPriceId } from './catalog';
-import { invoiceSubscriptionId, subscriptionPeriodEnd } from './stripeInvoiceShape';
+import { invoiceSubscriptionId } from './stripeInvoiceShape';
+import { subscriptionPeriodEnd } from './accountPlans';
 
 export type PlanMeta =
   | { kind: 'tier'; tier: 'growth' | 'studio' }

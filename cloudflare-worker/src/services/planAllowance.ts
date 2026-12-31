@@ -31,7 +31,7 @@
  */
 import type { Env } from '../types';
 import { effectiveInvestorTier } from '../middleware/requireInvestorTier';
-import { subscriptionPeriodEnd } from './stripeInvoiceShape';
+import { subscriptionPeriodEnd } from './accountPlans';
 
 /** D783: the share of a plan's monthly-equivalent price included as AI allowance. */
 export const PLAN_AI_SHARE = 0.25;

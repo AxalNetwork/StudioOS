@@ -19,7 +19,8 @@ import billing from '../src/routes/billing.ts';
 import { inGrace } from '../src/middleware/planSubscription.ts';
 import { userMeetsTier } from '../src/middleware/requireTier.ts';
 import { forwardBody } from '../src/services/billingForward.ts';
-import { invoiceSubscriptionMetadata, subscriptionPeriodEnd, subscriptionPeriodEndUnix } from '../src/services/stripeInvoiceShape.ts';
+import { invoiceSubscriptionMetadata } from '../src/services/stripeInvoiceShape.ts';
+import { subscriptionPeriodEnd, subscriptionPeriodEndUnix } from '../src/services/accountPlans.ts';
 import { loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 

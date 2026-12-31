@@ -29,6 +29,7 @@ import {
   upsertAccountPlanFromStripe,
   markAccountPlanDeleted,
   devUpgradeAccountPlan,
+  subscriptionPeriodEnd,
 } from '../services/accountPlans';
 import { automaticTaxParams, stripeTaxEnabled } from '../util/stripeTax';
 import { devPaymentFallbackAllowed } from '../util/paymentMode';
@@ -41,7 +42,7 @@ import {
 import { refuse } from '../util/refusal';
 import { planSubscriptionKey, planSwapKey } from '../util/stripeKey';
 import { assertStripeMoneyKind, type StripeMoneyKind } from '../services/moneyRails';
-import { invoiceClientSecret, subscriptionPeriodEnd } from '../services/stripeInvoiceShape';
+import { invoiceClientSecret } from '../services/stripeInvoiceShape';
 
 // Epic 6 — Market Intel Pro billing surface.
 //

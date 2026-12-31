@@ -18,7 +18,6 @@
  */
 import type { Env } from '../types';
 import { bindingKey } from '../util/schemaBootstrap';
-import { subscriptionPeriodEnd } from './stripeInvoiceShape';
 
 const MIGRATED = new WeakMap<object, boolean>();
 
@@ -92,6 +91,26 @@ export async function readAccountSubscription(
     .prepare('SELECT * FROM account_subscriptions WHERE user_id = ?')
     .bind(userId)
     .first<AccountSubRow>()) ?? null;
+}
+
+/**
+ * D11193 (#11193): a subscription's period end (unix seconds), read from both shapes. Basil moved
+ * `current_period_end` from the subscription to its items; the platform's subscriptions have one item, so the first
+ * item's is the subscription's. Null when neither names one. Here and not in `stripeInvoiceShape.ts`: the fund flow
+ * reaches the plan gates, which read this, and may reach no Stripe payment module (INV3, D8534).
+ */
+export function subscriptionPeriodEndUnix(sub: unknown): number | null {
+  if (!sub || typeof sub !== 'object') return null;
+  const s = sub as { current_period_end?: unknown; items?: { data?: unknown } | null };
+  const item = Array.isArray(s.items?.data) ? (s.items!.data as Array<{ current_period_end?: unknown } | null>)[0] : null;
+  const end = Number(s.current_period_end ?? item?.current_period_end);
+  return Number.isFinite(end) && end > 0 ? end : null;
+}
+
+/** The same, as the ISO string the billing tables hold. */
+export function subscriptionPeriodEnd(sub: unknown): string | null {
+  const end = subscriptionPeriodEndUnix(sub);
+  return end === null ? null : new Date(end * 1000).toISOString();
 }
 
 /** Normalise the fields we mirror from a Stripe subscription webhook object. */
