@@ -108,7 +108,8 @@ export async function decide(env: Env, s: Scope, reviewUid: string, body: Record
   const r = await revisionByUid(env, s.projectId, q.revision_uid);
   const stands = async (row: RevisionRow) => {
     if (!row.latest) throw late(row, await latestNumber(env, row.round_id));
-    if (row.review_id !== q.id || row.review_state !== 'in_review') throw new RoundRefusal(409, 'request_withdrawn', 'This request was withdrawn. Nothing was saved.');
+    // The row holds the review of its last event, and a withdrawal has none.
+    if (row.review_id !== q.id) throw new RoundRefusal(409, 'request_withdrawn', 'This request was withdrawn. Nothing was saved.');
     if (row.verdict) throw new RoundRefusal(409, 'verdict_given', 'You have already decided on this version. A decision is not changed.');
   };
   await stands(r);

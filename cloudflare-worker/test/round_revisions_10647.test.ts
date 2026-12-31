@@ -350,6 +350,15 @@ test('the reviewer decides once on the version they saw, and nobody else does', 
   assert.deepEqual((await round(w.env)).revisions.map((r: any) => [r.state, r.review.state, r.review.verdict?.verdict ?? null]), [['draft', null, null], ['superseded', 'in_review', 'declined']], 'an answered request is not marked withdrawn');
 });
 
+test('a revision with one reviewer is not sent to another until that request is withdrawn', async () => {
+  const w = world(); w.db.exec("INSERT INTO users (id, role, name, email, founder_id, is_active) VALUES (8, 'founder', 'Dee', 'dee@example.test', 80, 1); INSERT INTO project_members (project_id, user_id, role, status) VALUES (50, 8, 'cofounder', 'accepted')");
+  const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0);
+  assert.equal((await ask(w.env, r1.uid, 1, { reviewer_user_id: 8 })).body.error, 'already_in_review');
+  assert.equal((await decide(w.env, await reviewUid(w.env), 'accepted', {}, 8)).body.error, 'not_the_reviewer', 'another co-founder does not decide');
+  await ask(w.env, r1.uid, 1, { state: 'withdrawn' }); assert.equal((await ask(w.env, r1.uid, 2, { reviewer_user_id: 8 })).body.state, 'saved');
+  assert.equal((await latest(w.env)).review.reviewer.name, 'Dee');
+});
+
 test('a verdict on an old version is refused by name, and one on a withdrawn request is refused', async () => {
   const w = world(); const r1 = await save(w.env, 0, complete); await ask(w.env, r1.uid, 0); const q = await reviewUid(w.env);
   await ask(w.env, r1.uid, 1, { state: 'withdrawn' });
@@ -406,6 +415,7 @@ test('figures that moved after the revision was sent stop accepting and issuing 
   const q3 = await reviewUid(w.env); await decide(w.env, q3, 'accepted'); assert.equal((await issue(w.env, r1.uid, q3)).status, 200);
   w.db.exec('UPDATE uof_scenarios SET target_runway_months = 9');
   assert.equal((await round(w.env)).issued.packet.horizon_months, 12, 'the view keeps the figures that were accepted');
+  assert.equal((await issue(w.env, r1.uid, q3)).body.state, 'unchanged', 'pressed again, it is already the view');
 });
 
 test('a revision with a missing term can be reviewed, and what it waits for goes with it', async () => {
@@ -422,7 +432,9 @@ test('nothing is frozen from a part that could not be read, and a round with nob
   assert.deepEqual([count(w.db, 'raise_round_reviews'), count(w.db, 'raise_round_revision_events')], [0, 0]);
   // An event from before reviewers were named has nobody to answer it.
   w.db.exec("INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id) VALUES (50, 1, 1, 'in_review', 1)");
-  assert.equal((await latest(w.env)).state, 'draft'); assert.equal((await ask(w.env, r1.uid, 1)).body.state, 'saved');
+  assert.equal((await latest(w.env)).state, 'draft');
+  assert.equal((await ask(w.env, r1.uid, 0)).body.error, 'revision_changed'); assert.equal(count(w.db, 'raise_round_reviews'), 0, 'a refused request names no reviewer on the old one');
+  assert.equal((await ask(w.env, r1.uid, 1)).body.state, 'saved');
   w.db.prepare('DELETE FROM project_members WHERE user_id = ?').run(CID);
   const v = await latest(w.env); assert.deepEqual(v.reviewers.items, []); assert.match(v.reviewers.reason, /Nobody else can open this round/);
   assert.equal((await decide(w.env, v.review.uid, 'accepted')).status, 404, 'someone who left the venture does not decide');
