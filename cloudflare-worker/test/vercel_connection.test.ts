@@ -314,6 +314,39 @@ test('D1096: a good delivery is a nudge: it re-reads Vercel, stores nothing from
   assert.ok(!/secret-preview|body-name-never-stored|fixture_vercel_token/.test(logs), 'a log holds no body, name or token');
 });
 
+test('D11231: a build that finishes within 60 s of starting is read again; the same event twice still reads once', async () => {
+  for (const [finish, readyState, want] of [['deployment.succeeded', 'READY', 'live'], ['deployment.error', 'ERROR', 'failing']]) {
+    const { env, db } = fixture();
+    await signIn(env);
+    const uid = one(db, "SELECT uid FROM integrations WHERE provider_key = 'vercel'").uid;
+    await call(env, 'GET', `/api/connectors/${uid}/action/projects`);
+    await call(env, 'PATCH', `/api/connectors/${uid}/config`, FOUNDER, { projects: ['prj_web'], project_id: 100 });
+    // Vercel's answer for the project while deployment dpl_9 is in the given state.
+    const vercelSays = (state: string) => {
+      const f = fakeVercel({ projects: [{ ...PROJECTS[0], targets: { production: { id: 'dpl_9', readyState: state, ready: 1792886400000, createdAt: 1792886300000 } } }] as any, domains: DOMAINS });
+      globalThis.fetch = f.fetch as typeof fetch;
+      return f;
+    };
+    const send = async (type: string) => {
+      const { text, sig } = await signed({ type, payload: { configuration: { id: 'icfg_fixture' }, deployment: { id: 'dpl_9' }, project: { id: 'prj_web' } } });
+      return (await hook(env, text, sig)).body;
+    };
+    const state = () => one(db, 'SELECT live_state FROM vercel_projects').live_state;
+
+    vercelSays('BUILDING');
+    assert.deepEqual(await send('deployment.created'), { ok: true });
+    assert.equal(state(), 'building');
+    const f = vercelSays(readyState);
+    assert.equal((await send('deployment.created')).dropped, 'repeat');
+    assert.equal(f.calls.length, 0, 'the same event again reads nothing');
+    assert.deepEqual(await send(finish), { ok: true }, `${finish} is not a repeat of deployment.created`);
+    assert.equal(state(), want);
+    const reads = f.calls.length;
+    assert.equal((await send(finish)).dropped, 'repeat');
+    assert.equal(f.calls.length, reads);
+  }
+});
+
 test('D1096: integration-configuration.removed marks the connection Removed in Vercel and deletes its Vercel rows', async () => {
   const { env, db } = fixture();
   await signIn(env);
