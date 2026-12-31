@@ -10,11 +10,14 @@ import { BTN, BTN_GHOST, EYEBROW, LINK, MONO, MUTED, Skeleton, useRead } from '.
 import { BOX, BlockNote, Chip, ErrorLine, H2, INK, Missing, NUM, TD, TH, WhyButton } from './RoundParts.jsx';
 import { GoalSheet } from './RoundGoalSheet.jsx';
 import { ReadinessList } from './RoundReadiness.jsx';
+import { CompareView } from './RoundCompare.jsx';
+import { HistoryView } from './RoundHistory.jsx';
+import { TermsSheet } from './RoundTermsSheet.jsx';
 import { GAP_CHIP, REVISION_CHIP, amount, changedWords, count, dayText, gapState, openOf, ownerWords, ownershipRows, percent, periodText, personName, plural, roundName, useRows } from './roundReviewModel.js';
 
 /**
  * D10647 part 3 (#10647): the round review on the Raise war-room (RRV-01, RRV-P1) and its readiness checklist
- * (RRV-02, RRV-P2), over `/api/round-revisions`. A price, pool or any other term changes by saving the next revision;
+ * (RRV-02, RRV-P2). Part 4 adds the pages beside it: compare, history and an instrument's terms. All of it is over `/api/round-revisions`. A price, pool or any other term changes by saving the next revision;
  * nothing here edits one. Each card carries its own state, so one failed read leaves the others standing.
  */
 export function useRoundReview(projectId, client = roundRevisionsApi) {
@@ -25,10 +28,12 @@ export function useRoundReview(projectId, client = roundRevisionsApi) {
 }
 const REFUSED = ['project_not_found', 'founders_only', 'support_session_refused'];
 
-export function RoundReview({ review, query = '', readiness = false, onReadiness, onBack, settings = null, rounds = api }) {
+export function RoundReview({ review, query = '', page = null, onPage, settings = null, rounds = api }) {
   const phone = usePhoneWidth();
   const [goal, setGoal] = useState(false);
   const [said, setSaid] = useState(null);
+  const [terms, setTerms] = useState(null);
+  const [first, setFirst] = useState(null);
   const { view, status, latest } = review;
   if (!view) return <Whole review={review} status={status} />;
   const saved = (text) => { setGoal(false); setSaid({ text }); review.reload(); };
@@ -45,19 +50,26 @@ export function RoundReview({ review, query = '', readiness = false, onReadiness
       </section>
     );
   }
-  if (readiness) return <ReadinessList review={review} query={query} phone={phone} onBack={onBack} />;
+  const go = (to) => { setFirst(null); setSaid(null); onPage(to); };
+  // A page that saved something goes back to the war-room, which says what was saved and reads the round again.
+  const back = (text, reread = false) => { onPage(null); setSaid(typeof text === 'string' ? { text } : null); if (reread === true) review.reload(); };
+  const termsSheet = terms ? <TermsSheet key={terms} review={review} uid={terms} query={query} onClose={() => setTerms(null)} onSaved={(text) => { setTerms(null); setSaid({ text }); review.reload(); }} /> : null;
+  if (page === 'readiness') return <ReadinessList review={review} query={query} phone={phone} onBack={() => back()} />;
+  if (page === 'history') return <HistoryView review={review} phone={phone} onBack={back} onCompare={(ref) => { setFirst(ref); onPage('compare'); }} />;
+  if (page === 'compare') return <>{status_}<CompareView review={review} query={query} phone={phone} first={first} onBack={back} onTerms={setTerms} onHistory={() => go('history')} />{termsSheet}</>;
+  const onReadiness = () => go('readiness');
   const p = { r: latest, view, query, off, phone };
   const send = <SendForReview r={latest} review={review} off={off} onSaid={(text) => setSaid({ text })} />;
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="rrv-review">
-      <RevisionBar {...p} projectId={review.projectId} send={phone ? null : send} />
+      <RevisionBar {...p} onPage={go} send={phone ? null : send} />
       {status_}
       <Goal {...p} onEdit={() => setGoal(true)} onReadiness={onReadiness} />
-      <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2"><Cash {...p} /><Ownership {...p} /></div>
+      <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2"><Cash {...p} /><Ownership {...p} onTerms={setTerms} /></div>
       <MoneyIn {...p} />
       <ReadinessCard {...p} onReadiness={onReadiness} />
       {phone ? <div className="sticky bottom-2 z-10 flex flex-col gap-1.5 rounded-xl border border-axal-hairline bg-white p-2.5 shadow-md dark:border-gray-700 dark:bg-gray-950" data-testid="rrv-foot">{send}</div> : null}
-      {sheet}
+      {sheet}{termsSheet}
     </div>
   );
 }
@@ -98,14 +110,15 @@ function SendForReview({ r, review, off, onSaid }) {
   );
 }
 
-function RevisionBar({ r, view, projectId, off, send }) {
+function RevisionBar({ r, view, onPage, off, send }) {
   const why = changedWords(r, view.revisions[1]);
   return (
     <section aria-label="Round revision" className="flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 dark:border-violet-800 dark:bg-violet-950/40" data-testid="rrv-bar">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
         <Chip chip={REVISION_CHIP[r.state] || REVISION_CHIP.draft} testId="rrv-state" />
         <p className={`m-0 min-w-[220px] flex-1 text-[13px] ${INK}`}><b>{roundName(view.round)} · revision r{r.revision}</b> <span className={MUTED}>· made {dayText(r.made_at)} by {personName(r.made_by)}{why ? ` ${why}` : ''}</span></p>
-        <Link className={BTN_GHOST} to={`/raise/cap-table/scenarios${projectId ? `?project_id=${projectId}` : ''}`}>Compare scenarios</Link>
+        <button type="button" className={BTN_GHOST} onClick={() => onPage('history')} data-testid="rrv-history-open">History</button>
+        <button type="button" className={BTN_GHOST} onClick={() => onPage('compare')} data-testid="rrv-compare-open">Compare scenarios</button>
         {send}
       </div>
       <p className={`m-0 text-[12px] ${MUTED}`} data-testid="rrv-issued">{view.issued.reason}{off ? ` ${off}` : ''}</p>
@@ -186,7 +199,7 @@ function Cash({ r, query }) {
   );
 }
 
-function Ownership({ r, view, query, phone }) {
+function Ownership({ r, view, query, phone, onTerms }) {
   const o = r.ownership;
   const instrument = (m) => (m.instrument_uid ? `/raise/cap-table/instrument/${encodeURIComponent(m.instrument_uid)}${query}` : null);
   if (o.state !== 'ok') return <section className={BOX} data-testid="rrv-own"><h2 className={H2}>Ownership before and after · r{r.revision}</h2><BlockNote block={o} /></section>;
@@ -219,6 +232,8 @@ function Ownership({ r, view, query, phone }) {
           </div>
         </div>
       )}
+      {r.instruments.items?.length ? <div className="flex flex-wrap items-center gap-2 border-t border-axal-hairline pt-2.5 text-[12.5px] dark:border-gray-800" data-testid="rrv-instruments"><span className={MUTED}>What is known of each instrument:</span>
+        {r.instruments.items.map((i) => <button key={i.instrument_uid} type="button" className={BTN_GHOST} onClick={() => onTerms(i.instrument_uid)} data-testid={`rrv-terms-${i.instrument_uid}`}>{i.blocking.length ? <span aria-hidden="true">≈&nbsp;</span> : null}Terms of {i.name || 'an unnamed holder'}</button>)}</div> : null}
     </section>
   );
 }

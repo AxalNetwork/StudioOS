@@ -93,12 +93,12 @@ export default function FounderRaiseStatus() {
   }, [requestedId]);
 
   const project = projects.find((item) => Number(item.id) === Number(projectId));
-  // D10647 part 3 (#10647): the round's revisions, above the open items. `?view=readiness` is its checklist.
+  // D10647 part 3 (#10647): the round's revisions, above the open items. `?view=` is one of its own pages.
   const review = useRoundReview(project?.id || null);
-  const readiness = searchParams.get('view') === 'readiness' && !!review.latest;
-  const showReadiness = (on) => setSearchParams((old) => {
+  const roundPage = review.latest && ['readiness', 'history', 'compare'].includes(searchParams.get('view')) ? searchParams.get('view') : null;
+  const showRoundPage = (name) => setSearchParams((old) => {
     const next = new URLSearchParams(old);
-    if (on) next.set('view', 'readiness'); else next.delete('view');
+    if (name) next.set('view', name); else next.delete('view');
     return next;
   });
   const roundInfo = records.round || {};
@@ -160,20 +160,20 @@ export default function FounderRaiseStatus() {
     <div className="fr-status-shell">
       <section className="fr-status-main">
         <header className="fr-status-header">
-          <div className="fr-status-crumb"><Link to="/raise/pitch" data-testid="link-status-back"><ArrowLeft size={13} /> Raise</Link><span>/</span><strong>Status</strong>{readiness ? <><span>/</span><strong>Readiness</strong></> : null}</div>
+          <div className="fr-status-crumb"><Link to="/raise/pitch" data-testid="link-status-back"><ArrowLeft size={13} /> Raise</Link><span>/</span><strong>Status</strong>{roundPage ? <><span>/</span><strong>{{ readiness: 'Readiness', history: 'Round revisions', compare: 'Compare' }[roundPage]}</strong></> : null}</div>
           <div className="fr-status-title-row"><div><h1>Raise war-room</h1><p className="fr-status-subtitle">Blockers, investor list, timeline and the pace that decides the close.</p></div></div>
           <nav className="fr-status-zone-nav" aria-label="Raise sections">
             <LensLink to={query ? `/raise/status${query}` : '/raise/status'} className="is-active" data-testid="link-status-zone">Status</LensLink>
             <LensLink to={`/raise/pitch${query}`}>Pitch</LensLink><LensLink to={`/raise/capital${query}`}>Capital</LensLink><LensLink to={`/raise/legal${query}`}>Legal</LensLink><LensLink to={`/raise/data-room${query}`}>Data room</LensLink>
           </nav>
-          {readiness ? null : <ZoneToolbar
+          {roundPage ? null : <ZoneToolbar
               filters={founderZoneFilters('raise/status', { value: filter, onChange: setFilter })}
               actions={founderZoneActions('raise/status', { query, view: { scope: project?.name, header: ['Record', 'Source', 'Owner', 'State', 'Holds up', 'Last moved'], rows, cells: (r) => [r.label, r.source, r.owner, r.state, r.holds, r.at] } })}
             />}
         </header>
         {(errors.projects || Object.keys(errors).length > 0) && <div className="fr-status-alert" role="alert" data-testid="status-raise-status-partial"><AlertCircle size={16} /><span>{errors.projects || 'Some selected-project raise records are unavailable.'}</span><button type="button" onClick={load}><RefreshCw size={13} /> Retry</button></div>}
-        {!loading && !errors.projects && project ? <div className="fr-status-review"><RoundReview review={review} settings={round} query={query} readiness={readiness} onReadiness={() => showReadiness(true)} onBack={() => showReadiness(false)} /></div> : null}
-        {readiness && !loading ? null : loading ? <StatusSkeleton /> : errors.projects ? <UnavailableStatus onRetry={load} /> : !project ? <EmptyStatus /> : <StatusContent project={project} round={round} roundInfo={roundInfo} target={target} raised={raised} coverage={coverage} rows={visibleRows} allRows={rows} blockerCount={blockerCount} openDate={openDate} documents={documents} prospects={prospects} errors={errors} filter={filter} query={query} reviewed={!!review.latest} />}
+        {!loading && !errors.projects && project ? <div className="fr-status-review"><RoundReview review={review} settings={round} query={query} page={roundPage} onPage={showRoundPage} /></div> : null}
+        {roundPage && !loading ? null : loading ? <StatusSkeleton /> : errors.projects ? <UnavailableStatus onRetry={load} /> : !project ? <EmptyStatus /> : <StatusContent project={project} round={round} roundInfo={roundInfo} target={target} raised={raised} coverage={coverage} rows={visibleRows} allRows={rows} blockerCount={blockerCount} openDate={openDate} documents={documents} prospects={prospects} errors={errors} filter={filter} query={query} reviewed={!!review.latest} />}
       </section>
       <PageRail project={project} rows={rows} target={target} raised={raised} currency={round?.currency} errors={errors} reviewed={!!review.latest} />
     </div>

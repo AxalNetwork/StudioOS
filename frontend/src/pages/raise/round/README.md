@@ -1,6 +1,6 @@
 # frontend/src/pages/raise/round — the round review on the Raise war-room
 
-The numbered revisions of a raise round, drawn at `/raise/status` (`../../founder/FounderRaiseStatus.jsx`) from `/api/round-revisions` (D10647). Built to `design/incoming/raise-round-revision/`. It has no route of its own: the checklist is `?view=readiness`.
+The numbered revisions of a raise round, drawn at `/raise/status` (`../../founder/FounderRaiseStatus.jsx`) from `/api/round-revisions` (D10647). Built to `design/incoming/raise-round-revision/`. It has no route of its own: the checklist is `?view=readiness`, the comparison `?view=compare`, and the revisions `?view=history`.
 
 | File | What it is |
 |---|---|
@@ -8,6 +8,9 @@ The numbered revisions of a raise round, drawn at `/raise/status` (`../../founde
 | `RoundReadiness.jsx` | RRV-02, RRV-P2: the readiness checklist, its counts, the blocked "Mark done" with its reason, and the status with Undo. |
 | `RoundGapSheets.jsx` | The checklist's dialogs: assign an owner, one gap's evidence and state, add a gap. |
 | `RoundGoalSheet.jsx` | Set a funding goal, or change its terms. Either saves the next revision. |
+| `RoundCompare.jsx` | RRV-03, RRV-P3: two revisions or saved scenarios beside today, and one of them sent for review. Also the page frame and table the history uses. |
+| `RoundHistory.jsx` | RRV-05, RRV-P5: every revision, and the "Return to" dialog. |
+| `RoundTermsSheet.jsx` | RRV-04, RRV-P4: one instrument's terms and what the founder says of each. |
 | `RoundParts.jsx` | The chip, the button that says why it is off, and the unreadable or not-recorded block. |
 | `roundReviewModel.js` | Pure: words, chips, ownership rows and the form's request. |
 

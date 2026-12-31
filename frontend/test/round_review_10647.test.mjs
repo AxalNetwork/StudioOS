@@ -10,10 +10,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
 import { openSchema } from '../../cloudflare-worker/test/_schema_once.mjs';
 import { d1Over } from '../../cloudflare-worker/test/_d1_sqlite.mjs';
-import { overview } from '../../cloudflare-worker/src/services/roundRevisions/read.ts';
-import { addGap, saveRevision, setReview, updateGap } from '../../cloudflare-worker/src/services/roundRevisions/store.ts';
+import { compareRead, overview } from '../../cloudflare-worker/src/services/roundRevisions/read.ts';
+import { addGap, returnTo, saveRevision, setReview, updateGap } from '../../cloudflare-worker/src/services/roundRevisions/store.ts';
 import { RoundReview, useRoundReview } from '../src/pages/raise/round/RoundReview.jsx';
-import { changedWords, doneBlock, gapCounts, goalBody, goalForm, keyKeeper, ownershipRows, parseMicros, periodText, roundBody } from '../src/pages/raise/round/roundReviewModel.js';
+import { changedWords, compareSides, doneBlock, gapCounts, goalBody, goalForm, keyKeeper, ownershipRows, parseMicros, periodText, roundBody, selectPlan, termChoices, termValue } from '../src/pages/raise/round/roundReviewModel.js';
 
 const h = React.createElement, P = 50, TODAY = '2026-12-30';
 const TERMS = { target_minor: 300_000_000, currency: 'USD', period_start: '2027-01-01', period_end: '2027-06-30', close_on: '2027-06-30', price_per_share_micros: 1_200_000, pool_top_up_shares: 500_000 };
@@ -49,6 +49,7 @@ function client(w, { owner = true, over = {} } = {}) {
   const reason = 'Only the venture’s owner changes the round. You can read every revision and its figures.';
   const all = {
     overview: async () => JSON.parse(JSON.stringify({ ...(await overview(w.env, s, TODAY)), viewer: { owner, reason: owner ? null : reason } })),
+    compare: async (_p, a, b) => JSON.parse(JSON.stringify(await compareRead(w.env, s, a, b))), returnTo: (_p, uid, b) => returnTo(w.env, s, uid, b),
     save: (_p, b) => saveRevision(w.env, s, b), review: (_p, uid, b) => setReview(w.env, s, uid, b), addGap: (_p, uid, b) => addGap(w.env, s, uid, b), updateGap: (_p, uid, b) => updateGap(w.env, s, uid, b), ...over,
   };
   return { calls, open, api: Object.fromEntries(Object.entries(all).map(([k, f]) => [k, as(k, f)])) };
@@ -56,10 +57,10 @@ function client(w, { owner = true, over = {} } = {}) {
 function Page({ api, rounds, start, settings }) {
   const review = useRoundReview(P, api);
   api.reread = review.reload;
-  const [readiness, set] = React.useState(start);
-  return h(RoundReview, { review, query: '?project_id=50', readiness, onReadiness: () => set(true), onBack: () => set(false), rounds, settings });
+  const [at, set] = React.useState(start);
+  return h(RoundReview, { review, query: '?project_id=50', page: at, onPage: set, rounds, settings });
 }
-async function page(w, { phone = false, readiness = false, rounds = {}, settings = null, hangs = false, ...o } = {}, run) {
+async function page(w, { phone = false, readiness = false, at = null, rounds = {}, settings = null, hangs = false, ...o } = {}, run) {
   const restore = installDocument(), previous = globalThis.matchMedia;
   globalThis.matchMedia = () => ({ matches: phone, addEventListener() {}, removeEventListener() {} });
   const create = document.createElement.bind(document);
@@ -74,7 +75,7 @@ async function page(w, { phone = false, readiness = false, rounds = {}, settings
   const pr = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
   const by = (id) => walk(box).find((n) => pr(n)['data-testid'] === id);
   const must = (id) => { const n = by(id); assert.ok(n, `no ${id}`); return n; };
-  await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/raise/status?project_id=50'] }, h(Page, { api: c.api, rounds, start: readiness, settings }))));
+  await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/raise/status?project_id=50'] }, h(Page, { api: c.api, rounds, start: at ?? (readiness ? 'readiness' : null), settings }))));
   await flush();
   try {
     await run({
@@ -274,4 +275,120 @@ test('the model: exact prices and amounts, unread changes stay unsaid, and one k
   assert.deepEqual(gapCounts(g), { done: 1, in_progress: 1, open: 0, unassigned: 1 });
   assert.equal(ownershipRows({ holders: [{ type: 'common', holder: 'A', pct: 100 }] }, null, null)[0].after, null);
   let n = 0; const key = keyKeeper(() => { n += 1; return `k${n}`; }); assert.deepEqual([key({ a: 1 }), key({ a: 1 }), key({ a: 2 })], ['k1', 'k1', 'k2']);
+});
+
+// ─────────────────────────────────────────────── part 4: compare, terms, history
+
+const scenario = (w, uid, name, round = {}) => w.db.prepare('INSERT INTO cap_table_scenarios (uid, owner_user_id, project_id, name, inputs_json, is_variant) VALUES (?, 1, 50, ?, ?, 1)').run(uid, name, JSON.stringify({ rounds: [{ name: 'X', pre_money: 10_000_000, investment: 3_000_000, ...round }] }));
+const stored = (w) => w.db.prepare('SELECT revision, price_per_share_micros AS price, pool_top_up_shares AS pool, target_minor AS target, returned_from_id AS back FROM raise_round_revisions ORDER BY revision').all().map((r) => Object.values(r));
+const asked = (w) => w.db.prepare('SELECT r.revision, e.state FROM raise_round_revision_events e JOIN raise_round_revisions r ON r.id = e.revision_id ORDER BY e.id').all().map((r) => Object.values(r));
+
+test('two are compared with the Worker’s own difference, and the scenario picked becomes the next revision, in review', async () => {
+  const w = world(); scenario(w, 'low', 'Lower valuation'); await w.save(0);
+  await page(w, {}, async (v) => {
+    await v.click('rrv-compare-open');
+    assert.match(v.textOf('rrv-compare-table-price_per_share_micros'), /Price a share–\$1\.20\$1\.00−\$0\.20/);
+    assert.match(v.textOf('rrv-compare-table-new_shares'), /2,500,0003,000,000\+500,000/); assert.match(v.textOf('rrv-compare-table-new_money_minor'), /\$3,000,000\$3,000,000same/);
+    assert.match(v.textOf('rrv-compare-table-founders'), /80\.00%58\.72%58\.72%same/); assert.match(v.textOf('rrv-compare-table-preferred This round Investors'), /Seed investors–18\.35%22\.02%\+3\.67 pts/); assert.match(v.textOf('rrv-compare-table'), /Angel S, converted–/);
+    assert.doesNotMatch(v.textOf('rrv-compare'), /Not definitive/); assert.equal(v.props('rrv-send-pick')['aria-disabled'], 'true'); await v.click('rrv-send-pick'); assert.equal(stored(w).length, 1);
+    await v.change('rrv-pick-b', 'on'); assert.match(v.textOf('rrv-pick-note'), /r2 takes its price of \$1\.00 a share, its pool top-up of 0 shares and its new money of \$3,000,000.*r1 is kept/);
+    assert.equal(v.textOf('rrv-send-pick'), 'Send Lower valuation for review as r2'); await v.click('rrv-send-pick');
+    assert.deepEqual(stored(w)[1], [2, 1_000_000, 0, 300_000_000, null]); assert.deepEqual(asked(w), [[2, 'in_review']]);
+    assert.match(v.textOf('rrv-said'), /r2 is saved from Lower valuation and is marked In review. Nobody was sent a message/); assert.match(v.textOf('rrv-bar'), /In review.*revision r2/);
+  });
+});
+
+test('a scenario whose pool is paid by the holders there now says how the revision will read, before it is sent', async () => {
+  const w = world(); scenario(w, 'pool', 'Pool first', { post_round_pool_pct: 12 }); await w.save(0);
+  await page(w, { at: 'compare' }, async (v) => {
+    await v.change('rrv-pick-a', 'on'); assert.ok(!v.by('rrv-pick-differs')); await v.change('rrv-pick-b', 'on');
+    const said = /r2 will not read the same as Pool first.*As r2: (\$[\d,.]+) pre-money, not \$10,000,000.*founders at ([\d.]+%), not ([\d.]+%)/.exec(v.textOf('rrv-pick-differs')); assert.ok(said); assert.notEqual(said[2], said[3]);
+    await v.click('rrv-send-pick'); assert.match(v.textOf('rrv-own-founders'), new RegExp(`80\\.00%${said[2].replace('.', '\\.')}$`), 'the war-room reads what was said');
+  });
+});
+
+test('a review request that fails after the save is asked for again without saving a second time', async () => {
+  const w = world(); scenario(w, 'low', 'Lower valuation'); await w.save(0); let down = true;
+  await page(w, { at: 'compare', over: { review: async (_p, uid, b) => { if (down) throw new Error('Failed to fetch'); return setReview(w.env, w.scope(), uid, b); } } }, async (v) => {
+    await v.change('rrv-pick-b', 'on'); await v.click('rrv-send-pick'); assert.match(v.textOf('rrv-send-pick-error'), /^r2 is saved, but it was not sent for review/);
+    down = false; await v.click('rrv-send-pick'); assert.equal(stored(w).length, 2); assert.equal(v.sent('save').length, 1); assert.deepEqual(asked(w), [[2, 'in_review']]);
+  });
+});
+
+test('a side with a missing term has no figure and no difference, and its scenario cannot be picked', async () => {
+  const w = world({ safe2: true }); scenario(w, 'low', 'Lower valuation'); await w.save(0);
+  await page(w, { at: 'compare' }, async (v) => {
+    assert.match(v.textOf('rrv-compare-table-founders'), /80\.00%≈ none yet≈ none yet–/); assert.ok(v.by('rrv-no-difference')); assert.match(v.textOf('rrv-missing-scenario:low'), /Angel Two: Valuation cap is not recorded/);
+    await v.change('rrv-pick-b', 'on'); assert.equal(v.props('rrv-send-pick')['aria-disabled'], 'true'); assert.match(v.textOf('rrv-compare'), /no definitive figures, so its price and pool cannot be taken/);
+    // The round itself may still go to a reviewer with a term open, as from the war-room.
+    await v.change('rrv-pick-a', 'on'); await v.click('rrv-send-pick'); assert.deepEqual([stored(w).length, asked(w)], [1, [[1, 'in_review']]]);
+  });
+});
+
+test('nothing to compare with, the same one twice, unread scenarios and a failed comparison are each said', async () => {
+  const w = world(); await w.save(0);
+  await page(w, { at: 'compare' }, async (v) => { assert.ok(v.by('rrv-compare-none')); assert.match(v.textOf('rrv-compare'), /No cap-table scenario is saved/); await v.change('rrv-side-b', v.props('rrv-side-a').value); assert.ok(v.by('rrv-compare-same')); assert.ok(!v.calls.some(([k]) => k === 'compare')); });
+  await w.save(1, { ...TERMS, pool_top_up_shares: 1 }); const view = await client(w).api.overview(); view.scenarios = { state: 'unreadable', reason: 'The saved scenarios could not be read. Try again.' };
+  let down = true;
+  await page(w, { at: 'compare', over: { overview: async () => view, compare: async (_p, a, b) => { if (down) throw new Error('x'); return compareRead(w.env, w.scope(), a, b); } } }, async (v) => {
+    assert.match(v.textOf('rrv-scenarios-unread'), /could not be read.*Only this round’s revisions/); assert.match(v.textOf('rrv-compare-error'), /not a claim about either one/); assert.ok(!v.by('rrv-compare-table')); down = false; await v.click('rrv-compare-retry'); assert.ok(v.by('rrv-compare-table'));
+  });
+});
+
+test('returning: what would change, the gap that reopens, then a new revision with the later one kept', async () => {
+  const w = world(); await w.save(0); const r2 = await w.save(1, { ...TERMS, pool_top_up_shares: 800_000 });
+  await w.gap(r2.uid, { label: 'Board consent', about: 'pool', state: 'done', evidence_ref: 'data_room_files:10' }); await w.gap(r2.uid, { label: 'Hiring plan', about: 'costs', state: 'done', evidence_ref: 'data_room_files:10' });
+  await page(w, { at: 'history' }, async (v) => {
+    assert.match(v.textOf('rrv-rev-2'), /DraftChanging the option pool top-up from 500,000 to 800,000Fay.*Latest/); assert.match(v.textOf('rrv-rev-1'), /Superseded.*Return to r1/); assert.ok(!v.by('rrv-return-2'));
+    await v.click('rrv-return-1'); assert.match(v.textOf('rrv-return-sheet'), /Return to r1\?.*This makes r3.*r2 is kept. Nothing is deleted/);
+    assert.match(v.textOf('rrv-return-table-pool'), /800,000500,000 · changed/); assert.match(v.textOf('rrv-return-table-price'), /\$1\.20\$1\.20 · same/); assert.match(v.textOf('rrv-return-table-founders'), /57\.45%58\.72%/);
+    assert.match(v.textOf('rrv-return-gaps'), /^1 readiness gap gives up its evidence, and opens again if done: Board consent\.$/);
+    await v.click('rrv-return-go'); assert.equal(stored(w).length, 3); assert.deepEqual([stored(w)[2][2], stored(w)[2][4]], [500_000, 1]);
+    assert.match(v.textOf('rrv-said'), /r3 is saved with the terms of r1. r2 is kept/); assert.match(v.textOf('rrv-bar'), /revision r3.*with the terms of r1/);
+  });
+});
+
+test('returning is refused over a revision saved meanwhile, and a co-founder may compare but not return', async () => {
+  const w = world(); await w.save(0); await w.save(1, { ...TERMS, pool_top_up_shares: 800_000 });
+  await page(w, { at: 'history' }, async (v) => {
+    await v.click('rrv-return-1'); await w.save(2, { ...TERMS, pool_top_up_shares: 900_000 }); await v.click('rrv-return-go');
+    assert.match(v.textOf('rrv-return-go-error'), /at r3 now. Nothing of yours was saved/); assert.equal(stored(w).length, 3);
+  });
+  await page(w, { at: 'history', owner: false }, async (v) => {
+    assert.equal(v.props('rrv-return-1')['aria-disabled'], 'true'); await v.click('rrv-return-1'); assert.ok(!v.by('rrv-return-sheet')); await v.click('rrv-compare-1');
+    assert.match(v.textOf('rrv-compare-table-pool_top_up_shares'), /500,000900,000\+400,000/); await v.change('rrv-pick-a', 'on'); assert.equal(v.props('rrv-send-pick')['aria-disabled'], 'true');
+  });
+});
+
+test('an instrument’s terms: each state, “no cap” saved as the next revision, and the figure that then appears', async () => {
+  const w = world({ safe2: true }); w.db.exec("UPDATE cap_table_issuances SET basis = 'post_money', mfn = 0, issued_on = '2025-05-01' WHERE uid = 'safe-2'"); await w.save(0);
+  await page(w, {}, async (v) => {
+    assert.match(v.textOf('rrv-instruments'), /Terms of Angel S.*≈.*Terms of Angel Two/); await v.click('rrv-terms-safe-2');
+    assert.match(v.textOf('rrv-terms-blocking'), /Partly specified.*Valuation cap is not recorded/); assert.match(v.textOf('rrv-term-amount'), /\$250,000.*Recorded/); assert.match(v.textOf('rrv-term-discount'), /20%/); assert.match(v.textOf('rrv-term-cap'), /—Not recorded/);
+    assert.ok(v.links().includes('/raise/cap-table/instrument/safe-2?project_id=50')); assert.equal(v.props('rrv-terms-save')['aria-disabled'], 'true');
+    await v.change('rrv-say-cap', 'none'); await v.change('rrv-say-cap', ''); assert.equal(v.props('rrv-terms-save')['aria-disabled'], 'true', 'taken back');
+    await v.change('rrv-say-cap', 'none'); await v.click('rrv-terms-save');
+    const body = v.sent('save')[0]; assert.deepEqual([body.instruments, body.expected_revision, 'target_minor' in body], [[{ instrument_uid: 'safe-2', terms: { cap: 'none' } }], 1, false]);
+    assert.match(v.textOf('rrv-said'), /r2 is saved. r1 is kept/); assert.ok(!v.by('rrv-own-missing')); assert.match(v.textOf('rrv-own-table'), /After r2.*Angel Two.*converts\d+\.\d\d%/); await v.click('rrv-terms-safe-2'); assert.match(v.textOf('rrv-term-cap'), /No valuation cap.*Recorded.*Not recorded after all/);
+  });
+});
+
+test('a term changed on the cap table since is said, offers no choice, and saving takes today’s value', async () => {
+  const w = world(); await w.save(0); w.db.exec("UPDATE cap_table_issuances SET cap_cents = 900000000 WHERE uid = 'safe-1'");
+  await page(w, {}, async (v) => {
+    await v.click('rrv-terms-safe-1'); assert.match(v.textOf('rrv-term-cap'), /Changed on the cap table/); assert.ok(!v.by('rrv-say-cap')); assert.ok(v.by('rrv-terms-moved'));
+    await v.click('rrv-terms-save'); assert.deepEqual(Object.keys(v.sent('save')[0]).sort(), ['expected_revision', 'request_key']); assert.ok(!v.by('rrv-own-missing')); await v.click('rrv-terms-safe-1'); assert.match(v.textOf('rrv-term-cap'), /\$9,000,000/);
+  });
+  await page(w, { owner: false }, async (v) => { await v.click('rrv-terms-safe-1'); assert.ok(!v.by('rrv-say-cap')); assert.equal(v.props('rrv-terms-save')['aria-disabled'], 'true'); assert.match(v.textOf('rrv-terms'), /Only the venture’s owner changes the round/); });
+});
+
+test('the model: a scenario in another currency is never taken, and what may be said of a term', () => {
+  const latest = { uid: 'x', revision: 2, terms: { currency: 'EUR' }, review: { state: 'in_review' } }, f = { price_per_share_micros: 1, pool_top_up_shares: 0, new_money_minor: 1 };
+  assert.match(selectPlan({ ref: 'scenario:s', name: 'S', figures: f }, latest, {}, 'USD').why, /in EUR and the scenario in USD/); assert.match(selectPlan({ ref: 'revision:x', name: 'r2', figures: f }, latest, {}, 'EUR').why, /already in review/);
+  assert.equal(selectPlan({ ref: 'scenario:s', name: 'S', figures: { ...f, founders: { pct: null } }, as_revision: { same: true, figures: f } }, latest, {}, 'EUR').why, null);
+  assert.deepEqual(compareSides({ revisions: [], scenarios: { state: 'unreadable' } }), []);
+  const say = (t) => termChoices(t).map(([k]) => k);
+  assert.deepEqual(say({ term: 'cap', state: 'not_recorded', value: null }), ['none', 'unreadable']); assert.deepEqual(say({ term: 'basis', state: 'not_recorded', value: null }), ['unreadable']);
+  assert.deepEqual(say({ term: 'mfn', state: 'not_verified', value: 'yes' }), ['recorded', 'unreadable']); assert.deepEqual(say({ term: 'cap', state: 'recorded', none: true, value: null }), ['not_recorded', 'unreadable']);
+  assert.equal(termValue({ term: 'cap', value: null }, 'USD'), null); assert.equal(termValue({ term: 'cap', value: '100' }, null), 'Its currency is not recorded');
 });

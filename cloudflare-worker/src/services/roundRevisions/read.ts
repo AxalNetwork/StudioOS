@@ -6,7 +6,7 @@ import type { Env } from '../../types';
 import { readRecord } from '../capTableRecord';
 import { peopleOn, type Person } from './access';
 import { block, cashOf, commitmentsOf, linesOf, usesOf, type Scope } from './position';
-import { instrumentsView, outstanding, type RecordRead, type TermRow } from './instruments';
+import { instrumentsView, outstanding, snapshot, type RecordRead, type TermRow } from './instruments';
 import { differenceOf, sideOf, todayOf, type Ask, type Side } from './ownership';
 import { RoundRefusal } from './refusal';
 import { activeRound, evidenceThere, gapRows, revisionByUid, revisionsOf, stateOf, termRows, termsOf, type GapRow, type RevisionRow } from './store';
@@ -79,13 +79,21 @@ function ownership(record: RecordRead, rows: TermRow[], terms: Terms) {
 /** Nothing in this part records an issued revision, so the answer says that rather than "none". */
 const ISSUED = { state: 'not_recorded' as const, reason: 'Which revision investors see is not recorded yet. Nothing on this page is shown to an investor.' };
 
+/** The cap table's saved scenarios a round can be compared with, newest first. */
+const SCENARIOS_LISTED = 50;
+async function scenariosOf(env: Env, projectId: number) {
+  const rows = (await env.DB.prepare('SELECT uid, name FROM cap_table_scenarios WHERE project_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?').bind(projectId, SCENARIOS_LISTED + 1).all<{ uid: string; name: string | null }>()).results ?? [];
+  return { state: 'ok' as const, items: rows.slice(0, SCENARIOS_LISTED), more: rows.length > SCENARIOS_LISTED };
+}
+
 export async function overview(env: Env, s: Scope, today: string) {
   const round = await activeRound(env, s.projectId);
-  if (!round) return { today, round: null, round_reason: 'No active round is recorded.', revisions: [], revisions_not_listed: 0, latest: null, issued: ISSUED };
+  if (!round) return { today, round: null, round_reason: 'No active round is recorded.', revisions: [], revisions_not_listed: 0, scenarios: { state: 'ok' as const, items: [], more: false }, latest: null, issued: ISSUED };
   const { list, not_listed } = await revisionsOf(env, s.projectId, round.id);
   return {
     today, round: { uid: round.uid, name: round.name, close_date: round.close_date }, round_reason: null, issued: ISSUED,
     revisions: list.map((r, i) => summary(r, list[i + 1])), revisions_not_listed: not_listed,
+    scenarios: await block('The saved scenarios', () => scenariosOf(env, s.projectId)),
     latest: list[0] ? await detail(env, s, list[0], list[1], today) : null,
   };
 }
@@ -98,21 +106,35 @@ export async function revisionRead(env: Env, s: Scope, uid: string, today: strin
 
 const parse = (raw: string | null) => { try { const v = JSON.parse(raw ?? ''); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 
-/** `revision:<uid>` is one of this round's revisions; `scenario:<uid>` a cap-table scenario saved for this venture. */
+/**
+ * `revision:<uid>` is one of this round's revisions; `scenario:<uid>` a cap-table scenario saved for this venture;
+ * `return:<uid>` what going back to that revision would save: its terms, with what is known of each instrument today.
+ */
 async function sideRead(env: Env, s: Scope, ref: string | undefined, record: RecordRead, latest: RevisionRow | undefined) {
-  const m = /^(revision|scenario):([A-Za-z0-9-]{1,64})$/.exec(ref ?? '');
+  const m = /^(revision|scenario|return):([A-Za-z0-9-]{1,64})$/.exec(ref ?? '');
   if (!m) throw new RoundRefusal(400, 'side_invalid', 'Choose two of this venture’s revisions or saved scenarios to compare.');
   if (m[1] === 'revision') {
     const r = await revisionByUid(env, s.projectId, m[2]), terms = readable(r);
     const side: Side = terms ? sideOf(record, await termRows(env, s.projectId, r.id), { kind: 'revision', terms }) : { state: 'not_definitive', reason: BROKEN, missing: [], figures: null };
     return { ref, name: `r${r.revision}`, ...side };
   }
+  if (m[1] === 'return') {
+    const r = await revisionByUid(env, s.projectId, m[2]), terms = readable(r), now = latest ? readable(latest) : null;
+    if (!latest || r.round_id !== latest.round_id) throw new RoundRefusal(409, 'other_round', 'That revision belongs to an earlier round. Its terms are kept there.');
+    const side: Side = terms ? sideOf(record, snapshot(record, undefined, await termRows(env, s.projectId, latest.id)), { kind: 'revision', terms }) : { state: 'not_definitive', reason: BROKEN, missing: [], figures: null };
+    return { ref, name: `r${latest.revision + 1}`, changed: terms && now ? changedParts(now, terms) : null, ...side };
+  }
   const row = await env.DB.prepare('SELECT uid, name, inputs_json FROM cap_table_scenarios WHERE uid = ? AND project_id = ?').bind(m[2], s.projectId).first<{ uid: string; name: string | null; inputs_json: string | null }>();
   if (!row) throw new RoundRefusal(404, 'scenario_not_found', 'That scenario is not saved for this venture.');
   // A scenario says nothing of how sure each term is, so the round's latest revision does. With none yet, no term has been looked at.
   const terms = latest ? readable(latest) : null;
   const ask: Ask = { kind: 'scenario', inputs: parse(row.inputs_json), close_on: terms?.close_on ?? null };
-  return { ref, name: row.name, ...sideOf(record, latest ? await termRows(env, s.projectId, latest.id) : [], ask) };
+  const rows = latest ? await termRows(env, s.projectId, latest.id) : [], side = sideOf(record, rows, ask), f = side.figures;
+  // A revision adds its pool top-up after the new money. A scenario's may be paid before it, by the holders there now, so
+  // the same price and top-up can read differently once saved. This is that reading, before anybody saves it.
+  const saved = f && terms && terms.currency === record.currency.code
+    ? sideOf(record, rows, { kind: 'revision', terms: { ...terms, price_per_share_micros: f.price_per_share_micros, pool_top_up_shares: f.pool_top_up_shares, target_minor: f.new_money_minor } }) : null;
+  return { ref, name: row.name, ...side, as_revision: saved && { ...saved, same: JSON.stringify(saved.figures) === JSON.stringify(f) } };
 }
 
 export async function compareRead(env: Env, s: Scope, a: string | undefined, b: string | undefined) {

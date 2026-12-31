@@ -2,6 +2,7 @@
  * D10647 part 2 (#10647): a raise round's numbered revisions, readiness gaps and scenario comparison, on
  * cloudflare-worker/src/routes/round_revisions.ts at /api/round-revisions/:projectId. The war-room at
  * /raise/status draws it (part 3, pages/raise/round/).
+ * Part 4 draws compare, returnTo and the term states. A side of `compare` is `revision:<uid>`, `scenario:<uid>` or `return:<uid>`.
  */
 import { request } from '../api.js';
 

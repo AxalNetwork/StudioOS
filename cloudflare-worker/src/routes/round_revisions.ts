@@ -3,7 +3,7 @@
  * mounted at /api/round-revisions.
  *
  *   GET   /:projectId                           the active round, its revisions, and the latest with its figures
- *   GET   /:projectId/compare?a=&b=             today, A, B and the difference; each `revision:<uid>` or `scenario:<uid>`
+ *   GET   /:projectId/compare?a=&b=             today, A, B and the difference; each `revision:<uid>`, `scenario:<uid>` or `return:<uid>`
  *   GET   /:projectId/revisions/:uid            one revision with its figures
  *   POST  /:projectId/revisions                 the next revision {…terms, instruments?, expected_revision, request_key}
  *   POST  /:projectId/revisions/:uid/return     the next revision, with this one's terms {expected_revision, request_key}

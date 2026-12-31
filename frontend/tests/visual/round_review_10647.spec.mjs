@@ -17,18 +17,28 @@ const rev = { uid: 'r3', revision: 3, state: 'draft', latest: true, review: { st
 const view = () => ({
   today: '2026-10-20', round: { uid: 'r', name: 'Synthetic Seed', close_date: null }, round_reason: null, revisions_not_listed: 0, viewer: { owner: true, reason: null },
   issued: { state: 'not_recorded', reason: 'Which revision investors see is not recorded yet. Nothing on this page is shown to an investor.' },
-  revisions: [rev, { ...rev, uid: 'r2', revision: 2, latest: false, terms: { ...terms, pool_top_up_shares: 500000 } }],
+  revisions: [rev, { ...rev, uid: 'r2', revision: 2, state: 'superseded', latest: false, terms: { ...terms, pool_top_up_shares: 500000 } }],
+  scenarios: { state: 'ok', items: [{ uid: 'low', name: 'Synthetic lower valuation' }], more: false },
   latest: {
     ...rev, people: { state: 'ok', items: [FAY, CID] }, gaps: { state: 'ok', items: structuredClone(gaps), counts: {} },
     uses: { state: 'recorded', reason: null, currency: 'USD', as_of: null, horizon_months: 18, lines: [{ key: 'product', label: 'Product and engineering', minor: 165000000 }, { key: 'gtm', label: 'Go-to-market', minor: 90000000 }, { key: 'ops', label: 'Operations', minor: 45000000 }], total_minor: 300000000, target_minor: 300000000, difference_minor: 0 },
     cash: { state: 'recorded', reason: null, ledgers: [], opening: { ledger: 'x', currency: 'USD', as_of: '2026-08-31', unrestricted_minor: 42000000, stale: true }, after_plan_minor: 42000000, after_plan_reason: null },
     commitments: { state: 'recorded', reason: null, covers: 'Every commitment recorded for this venture, whichever round it was made in.', received_reason: null, withdrawn_reason: null,
       currencies: [line('EUR', { indicated: money(20000000, 1, '2026-10-10') }), line('USD', { indicated: money(120000000, 2, '2026-10-02'), signed: { ...money(150000000, 2, '2026-10-06'), from_check_minor: 0 }, received: money(75000000, 2, '2026-10-12'), withdrawn: money(30000000, 1, '2026-10-11') })] },
-    instruments: { state: 'ok', items: [{ instrument_uid: 's2', name: 'Synthetic Angel', kind: 'safe', terms: [{ term: 'cap', label: 'Valuation cap', state: 'not_recorded', none: false, value: null }], blocking: [] }] },
+    instruments: { state: 'ok', items: [{ instrument_uid: 's2', name: 'Synthetic Angel', kind: 'safe', terms: [{ term: 'cap', label: 'Valuation cap', state: 'not_recorded', none: false, value: null }], blocking: [{ instrument_uid: 's2', name: 'Synthetic Angel', term: 'cap', state: 'not_recorded', sentence: 'Valuation cap is not recorded.' }] }] },
     ownership: { state: 'ok', currency: 'USD', before: { state: 'recorded', reason: null, instruments_outstanding: 1, figures: { fully_diluted_shares: 10000000, holders: [holder('Synthetic Fay', 'common', 44), holder('Synthetic Cid', 'common', 36), holder('Synthetic Angel One', 'common', 10), holder('Pool', 'option_pool', 10)], founders: { pct: 80, reason: null }, pool_pct: 10 } },
       after: { state: 'not_definitive', reason: 'Terms are missing, so there is no dilution figure and no range.', figures: null, missing: [{ instrument_uid: 's2', name: 'Synthetic Angel', term: 'cap', state: 'not_recorded', sentence: 'Valuation cap is not recorded.' }] } },
   },
 });
+
+const figures = (price, fd, founders, seed, pool) => ({ fully_diluted_shares: fd, holders: [holder('Synthetic Fay', 'common', founders / 2), holder('Synthetic Cid', 'common', founders / 2), holder('Pool', 'option_pool', pool), holder('This round Investors', 'preferred', seed)], founders: { pct: founders, reason: null }, pool_pct: pool, price_per_share_micros: price, pre_money_minor: price * 1000, new_money_minor: 300000000, new_shares: 2500000, new_investors_pct: seed, pool_top_up_shares: 800000, converted: [] });
+const compared = (b) => {
+  const x = figures(1200000, 13925000, 57.45, 17.95, 12.93), y = figures(1000000, 14425000, 55.46, 20.8, 12.48), back = b.startsWith('return:');
+  const off = { state: 'not_definitive', reason: 'Terms are missing, so there is no dilution figure and no range.', figures: null, missing: [{ instrument_uid: 's2', name: 'Synthetic Angel', term: 'cap', state: 'not_recorded', sentence: 'Valuation cap is not recorded.' }] };
+  return { currency: 'USD', today: { state: 'recorded', reason: null, instruments_outstanding: 1, figures: view().latest.ownership.before.figures },
+    a: { ref: 'revision:r3', name: 'r3', state: 'definitive', reason: null, missing: [], figures: x }, b: back ? { ref: b, name: 'r4', changed: ['pool'], ...off } : { ref: b, name: 'Synthetic lower valuation', state: 'definitive', reason: null, missing: [], figures: y, as_revision: { state: 'definitive', reason: null, missing: [], same: false, figures: { ...y, founders: { pct: 55.61, reason: null }, pre_money_minor: 940000000 } } },
+    difference: back ? null : { pre_money_minor: -200000000, price_per_share_micros: -200000, new_money_minor: 0, new_shares: 500000, pool_top_up_shares: 0, fully_diluted_shares: 500000, new_investors_pct: 2.85, pool_pct: -0.45, founders_pct: -1.99, holders: y.holders.map((h, i) => ({ holder: h.holder, type: h.type, shares: 1, pct: h.pct - x.holders[i].pct })) }, difference_reason: back ? 'One side is not definitive, so there is no difference to show.' : null };
+};
 
 for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, false], ['dark', 1440, true], ['phone dark', 390, true]]) test(`round review, ${mode}`, async ({ page, request }) => {
   const m = await prepare(page, request, { as: 'security' });
@@ -44,6 +54,7 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
     if (path === '/api/settings/appearance') return route.fulfill({ json: { theme: dark ? 'dark' : 'light' } });
     if (path === '/api/projects') return route.fulfill({ json: [{ id: 3, uid: 'p3', name: 'Synthetic Venture' }] });
     if (path === '/api/contacts/raise-round') return route.fulfill({ json: { round: { name: 'Synthetic Seed', currency: 'USD', target_amount: 3000000 }, raised: 100000 } });
+    if (path === '/api/round-revisions/3/compare') { const b = new URL(req.url()).searchParams.get('b'); return route.fulfill({ json: compared(b) }); }
     if (path === '/api/round-revisions/3') return route.fulfill({ json: now });
     if (path === '/api/round-revisions/3/gaps/g2') {
       const body = req.postDataJSON(); writes.push(body);
@@ -57,7 +68,7 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   const shot = async (name) => {
     if (!SHOTS) return;
-    const size = page.viewportSize(), whole = name === 'war-room' || name === 'readiness';
+    const size = page.viewportSize(), whole = ['war-room', 'readiness', 'compare', 'history'].includes(name);
     if (whole) await page.setViewportSize({ width, height: 3400 });
     await (whole ? page.locator('.fr-status-review') : page).screenshot({ path: `${SHOTS}/${mode.replace(' ', '-')}-${name}.png` });
     if (whole) await page.setViewportSize(size);
@@ -88,4 +99,16 @@ for (const [mode, width, dark] of [['desktop', 1440, false], ['phone', 390, fals
   await t('rrv-edit').click(); await expect(t('rrv-goal-sheet')).toContainText('Change the terms: r4');
   await clean('[data-testid="rrv-goal-sheet"]'); await shot('goal');
   await page.keyboard.press('Escape'); await expect(t('rrv-edit')).toBeFocused();
+
+  // Part 4: an instrument's terms, two scenarios side by side, and the return dialog.
+  const tall = async (...ids) => { if (width === 390) for (const id of ids) expect((await t(id).boundingBox()).height).toBeGreaterThanOrEqual(44); };
+  await t('rrv-terms-s2').click(); await expect(t('rrv-term-cap')).toContainText('Not recorded'); await t('rrv-say-cap').selectOption('none');
+  await tall('rrv-say-cap', 'rrv-terms-save'); expect(await fits()).toBe(true); await clean('[data-testid="rrv-terms"]'); await shot('terms');
+  await page.keyboard.press('Escape'); await expect(t('rrv-terms-s2')).toBeFocused();
+  await t('rrv-compare-open').click(); await expect(page).toHaveURL(/view=compare/); await expect(page.getByRole('heading', { name: 'Compare two scenarios' })).toBeFocused();
+  await expect(t('rrv-compare-table')).toContainText('−$0.20'); await t('rrv-pick-b').check(); await expect(t('rrv-pick-differs')).toContainText('founders at 55.61%, not 55.46%'); await expect(t('rrv-send-pick')).toHaveText('Send Synthetic lower valuation for review as r4');
+  await tall('rrv-side-a', 'rrv-send-pick'); expect(await fits()).toBe(true); await clean('.fr-status-review'); await shot('compare');
+  await t('rrv-open-history').click(); await expect(page.getByRole('heading', { name: 'Round revisions' })).toBeFocused(); expect(await fits()).toBe(true); await clean('.fr-status-review'); await shot('history');
+  await tall('rrv-return-2', 'rrv-compare-2'); await t('rrv-return-2').click(); await expect(t('rrv-return-table')).toContainText('500,000 · changed'); await expect(t('rrv-return-gaps')).toHaveCount(0);
+  await clean('[data-testid="rrv-return-sheet"]'); await shot('return'); await page.keyboard.press('Escape'); await expect(t('rrv-return-2')).toBeFocused();
 });
