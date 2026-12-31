@@ -145,3 +145,104 @@ export function keyKeeper(make = () => globalThis.crypto.randomUUID()) {
   let held = null;
   return (body) => { const text = JSON.stringify(body); if (held?.text !== text) held = { text, key: make() }; return held.key; };
 }
+
+// ───────────────────────────────────────────────────────────── part 4: compare, terms, history
+
+/** What can be compared: this round's revisions, newest first, then the cap table's saved scenarios. */
+export const compareSides = (view) => [
+  ...view.revisions.map((r) => ({ ref: `revision:${r.uid}`, kind: 'revision', label: `r${r.revision}${r.latest ? ' · latest' : ''}` })),
+  ...(view.scenarios.items ?? []).map((s) => ({ ref: `scenario:${s.uid}`, kind: 'scenario', label: `Scenario: ${s.name}` })),
+];
+
+const signed = (n, text) => (n === null || n === undefined ? null : n === 0 ? 'same' : `${n > 0 ? '+' : '−'}${text(Math.abs(n))}`);
+const points = (n) => `${n.toFixed(2)} pts`;
+const share = (h) => (h ? percent(h.pct) : '–');
+const LINES = [
+  ['pre_money_minor', 'Pre-money valuation', amount], ['price_per_share_micros', 'Price a share', formatMicro], ['new_money_minor', 'New money', amount],
+  ['new_shares', 'New shares', count], ['pool_top_up_shares', 'Option pool top-up', count], ['fully_diluted_shares', 'Fully diluted shares', count],
+];
+const NONE = '≈ none yet';
+const holderKey = (h) => `${h.type} ${h.holder}`;
+function holderRows(sides, round) {
+  const keys = [...new Set(sides.flatMap((f) => (f?.holders ?? []).map(holderKey)))];
+  const at = (f, k) => f?.holders.find((h) => holderKey(h) === k);
+  return keys.map((k) => { const h = sides.map((f) => at(f, k)).find(Boolean); return { key: k, h, label: h.type === 'option_pool' ? 'Option pool' : h.holder === NEW_MONEY ? `${roundName(round)} investors` : h.type === 'safe' ? `${h.holder}, converted` : h.holder, at: sides.map((f) => at(f, k)) }; });
+}
+/** One row per line of the Worker's comparison: today, A, B and its own difference. Nothing is subtracted here. */
+export function compareRows({ currency, today, a, b, difference: d }, round) {
+  const [t, x, y] = [today.figures, a.figures, b.figures];
+  const cell = (f, get) => (f ? get(f) : NONE);
+  const rows = LINES.map(([k, label, as]) => ({ key: k, label, cells: [k === 'fully_diluted_shares' ? (t ? count(t[k]) : null) : '–', cell(x, (f) => as(f[k], currency)), cell(y, (f) => as(f[k], currency)), d ? signed(d[k], (n) => as(n, currency)) : '–'] }));
+  rows.push({ key: 'founders', label: 'Founders together', cells: [t ? percent(t.founders.pct) : null, cell(x, (f) => percent(f.founders.pct)), cell(y, (f) => percent(f.founders.pct)), d ? signed(d.founders_pct, points) : '–'] });
+  for (const r of holderRows([t, x, y], round)) {
+    const by = d?.holders.find((h) => holderKey(h) === r.key);
+    rows.push({ key: r.key, label: r.label, cells: [t ? share(r.at[0]) : null, cell(x, () => share(r.at[1])), cell(y, () => share(r.at[2])), d ? signed(by ? by.pct : 0, points) : '–'] });
+  }
+  return rows;
+}
+/** The dialog's two columns: each term from its revision, each result from the Worker's comparison. */
+export function returnRows(now, then, { a, b }, round) {
+  const term = (key, label, get, ...parts) => {
+    const [x, y] = [now, then].map((t) => (t ? get(t) : null)), same = now && then && parts.every((k) => JSON.stringify(now[k]) === JSON.stringify(then[k]));
+    return { key, label, cells: [x, y === null ? null : `${y} · ${same ? 'same' : 'changed'}`] };
+  };
+  const named = (list) => list.map((x) => x.label).join(', ') || null;
+  const [x, y] = [a.figures, b.figures], result = (key, label, get) => ({ key, label, cells: [x ? get(x) : NONE, y ? get(y) : NONE] });
+  return [
+    term('target', 'Target', (t) => amount(t.target_minor, t.currency), 'target_minor', 'currency'), term('period', 'Raise period', periodText, 'period_start', 'period_end'), term('close', 'Close by', (t) => (t.close_on ? dayText(t.close_on) : null), 'close_on'),
+    term('price', 'Price a share', (t) => (t.price_per_share_micros === null ? null : formatMicro(t.price_per_share_micros, t.currency)), 'price_per_share_micros', 'currency'), term('pool', 'Option pool top-up', (t) => (t.pool_top_up_shares === null ? null : count(t.pool_top_up_shares)), 'pool_top_up_shares'),
+    { ...term('milestones', 'Milestones', (t) => named(t.milestones), 'milestones'), words: true }, { ...term('evidence', 'Required evidence', (t) => named(t.required_evidence), 'required_evidence'), words: true },
+    result('fully_diluted', 'Fully diluted shares', (f) => count(f.fully_diluted_shares)), result('founders', 'Founders after', (f) => percent(f.founders.pct)),
+    result('investors', `${roundName(round)} investors after`, (f) => percent(f.new_investors_pct)), result('pool_pct', 'Option pool after', (f) => percent(f.pool_pct)),
+  ];
+}
+/** The gaps that lose their evidence because the part they are about goes back. */
+export const reopened = (gaps, changed) => (gaps.items ?? []).filter((g) => changed.includes(g.about) && (g.state === 'done' || g.evidence));
+
+/** What sending one side for review does: nothing to save for the latest revision, a return, or a scenario's terms as the next one. */
+export function selectPlan(side, latest, view, currency) {
+  const next = latest.revision + 1, [kind, uid] = side.ref.split(':');
+  const kept = ` r${latest.revision} is kept.`;
+  if (kind === 'revision') {
+    if (uid === latest.uid) return { why: latest.review.state === 'in_review' ? `r${latest.revision} is already in review.` : null, cta: `Send r${latest.revision} for review`, note: `r${latest.revision} is the latest revision, so nothing new is saved.`, body: null, save: async () => ({ uid: latest.uid, revision: latest.revision }) };
+    if (!view.revisions.find((r) => r.uid === uid)?.terms) return { why: 'Its stored terms could not be read, so it cannot be sent.' };
+    return { why: null, cta: `Send ${side.name} for review as r${next}`, note: `r${next} takes ${side.name}’s terms.${kept}`, body: { from: uid }, save: (client, project, o) => client.returnTo(project, uid, o) };
+  }
+  const f = side.figures;
+  if (!f) return { why: `${side.name} has no definitive figures, so its price and pool cannot be taken from it.` };
+  if (!latest.terms) return { why: latest.terms_reason };
+  if (latest.terms.currency !== currency) return { why: `The round is in ${latest.terms.currency} and the scenario in ${currency}. An amount is never converted.` };
+  const saved = side.as_revision, g = saved?.figures;
+  if (!g) return { why: saved?.reason || `What r${next} would add up to could not be worked out.` };
+  const body = { price_per_share_micros: f.price_per_share_micros, pool_top_up_shares: f.pool_top_up_shares, target_minor: f.new_money_minor };
+  return {
+    why: null, cta: `Send ${side.name} for review as r${next}`, body, save: (client, project, o) => client.save(project, { ...body, ...o }),
+    note: `r${next} takes its price of ${formatMicro(f.price_per_share_micros, currency)} a share, its pool top-up of ${plural(f.pool_top_up_shares, 'share')} and its new money of ${amount(f.new_money_minor, currency)} as the target. The dates, milestones and evidence stay.${kept}`,
+    differs: saved.same ? null : `r${next} will not read the same as ${side.name}. A revision adds its pool top-up after the new money, and this scenario takes it from the holders there now. As r${next}: ${amount(g.pre_money_minor, currency)} pre-money, not ${amount(f.pre_money_minor, currency)}; ${count(g.fully_diluted_shares)} fully diluted shares, not ${count(f.fully_diluted_shares)}${g.founders.pct === null ? '' : `; founders at ${percent(g.founders.pct)}, not ${percent(f.founders.pct)}`}.`,
+  };
+}
+
+/** Each term state's glyph, word and border (RRV-07). */
+export const TERM_CHIP = { recorded: ['✓', 'Recorded', 'green'], not_recorded: ['—', 'Not recorded', 'dashed'], not_verified: ['?', 'Not verified', 'amber'], unreadable: ['⌀', 'Unreadable source', 'dotted'], changed_since: ['◔', 'Changed on the cap table', 'violet'], not_in_revision: ['◔', 'New since this revision', 'violet'] };
+const NO_TERM = { cap: 'No valuation cap', discount: 'No discount', mfn: 'No most favoured nation term', interest: 'No interest' };
+export function termValue(t, currency) {
+  if (t.none) return NO_TERM[t.term];
+  if (t.value === null) return null;
+  if (t.term === 'amount' || t.term === 'cap') return currency ? amount(Number(t.value), currency) : 'Its currency is not recorded';
+  if (t.term === 'discount' || t.term === 'interest') return `${Number(t.value) / 100}%`;
+  if (t.term === 'basis') return { post_money: 'Post-money', pre_money: 'Pre-money' }[t.value] || t.value;
+  if (t.term === 'mfn') return t.value === 'yes' ? 'Yes' : 'No';
+  if (t.term === 'issued_on' || t.term === 'maturity') return dayText(t.value);
+  return t.term === 'source' ? 'On file' : t.value;
+}
+/** What a founder may say of a term. Not offered while the cap table holds something else: the next revision takes that first. */
+export function termChoices(t) {
+  if (t.state === 'changed_since' || t.state === 'not_in_revision') return [];
+  const has = t.value !== null, out = [];
+  if (!has && !t.none && NO_TERM[t.term]) out.push(['none', `It has none: ${NO_TERM[t.term].toLowerCase()}`]);
+  if (t.none) out.push(['not_recorded', 'Not recorded after all']);
+  if (has && t.state !== 'recorded') out.push(['recorded', 'Checked: it is right']);
+  if (has && t.state !== 'not_verified') out.push(['not_verified', 'Not verified']);
+  if (t.state !== 'unreadable') out.push(['unreadable', 'Its source can’t be read']);
+  return out;
+}

@@ -804,3 +804,54 @@ test('the owner’s ventures are narrowed to the company they are working in; an
   const down = await call(failing(w.env, 'project_members'), 'GET', `/${P}`, CID);
   assert.deepEqual([down.status, down.body.error], [503, 'round_access_unreadable']);
 });
+
+test('the read lists this venture’s saved scenarios, and a failed read of them leaves the round readable', async () => {
+  const w = world(); scenario(w.db, 'one', {}); scenario(w.db, 'two', {}); w.db.exec("UPDATE cap_table_scenarios SET project_id = 51 WHERE uid = 'two'");
+  await save(w.env, 0, TERMS);
+  assert.deepEqual((await call(w.env, 'GET', `/${P}`)).body.scenarios, { state: 'ok', items: [{ uid: 'one', name: 'one' }], more: false });
+  for (let i = 0; i < 50; i += 1) scenario(w.db, `s-${i}`, {});
+  const many = (await call(w.env, 'GET', `/${P}`)).body.scenarios; assert.deepEqual([many.items.length, many.more], [50, true]);
+  const down = (await call(failing(w.env, 'cap_table_scenarios'), 'GET', `/${P}`)).body;
+  assert.deepEqual([down.scenarios.state, down.latest.revision], ['unreadable', 1]);
+});
+
+test('what a return would save is worked out with today’s term states, matches what it then saves, and writes nothing', async () => {
+  const w = world();
+  const r1 = await save(w.env, 0, { ...TERMS, pool_top_up_shares: 500_000 });
+  const r2 = await save(w.env, 1, { pool_top_up_shares: 800_000, instruments: NO_DISCOUNT });
+  const cmp = async (b: string) => (await call(w.env, 'GET', `/${P}/compare?a=revision:${r2.uid}&b=${b}`));
+  assert.equal((await cmp(`revision:${r1.uid}`)).body.b.figures, null, 'r1 itself never knew of the discount');
+  const p = (await cmp(`return:${r1.uid}`)).body;
+  assert.deepEqual([p.b.name, p.b.changed, p.b.state, p.difference.pool_top_up_shares], ['r3', ['pool'], 'definitive', -300_000]);
+  assert.equal(count(w.db, 'raise_round_revisions'), 2);
+  await call(w.env, 'POST', `/${P}/revisions/${r1.uid}/return`, FAY, { expected_revision: 2, request_key: key() });
+  assert.deepEqual((await after(w.env)).figures, p.b.figures);
+  w.db.exec("UPDATE raise_rounds SET status = 'closed' WHERE id = 1; INSERT INTO raise_rounds (id, uid, project_id, name, status, target_cents, currency) VALUES (9, 'round-9', 50, 'A', 'active', 1, 'USD')");
+  const next = await save(w.env, 0, TERMS);
+  const x = await call(w.env, 'GET', `/${P}/compare?a=revision:${next.uid}&b=return:${r1.uid}`);
+  assert.equal(x.status, 409); assert.match(x.text, /other_round/);
+});
+
+test('“none” said by mistake is taken back, and never for a term the record knows', async () => {
+  const w = world(); await save(w.env, 0, { ...TERMS, instruments: NO_DISCOUNT });
+  const back = [{ instrument_uid: 'safe-1', terms: { discount: 'not_recorded' } }];
+  await save(w.env, 1, { instruments: back });
+  assert.deepEqual((await after(w.env)).missing.map((m: any) => [m.term, m.state]), [['discount', 'not_recorded']]);
+  await save(w.env, 2, { price_per_share_micros: 1_000_000 });
+  assert.equal((await after(w.env)).figures, null, 'it stays taken back');
+  const said = await call(w.env, 'POST', `/${P}/revisions`, FAY, { expected_revision: 3, request_key: key(), instruments: [{ instrument_uid: 'safe-1', terms: { cap: 'not_recorded' } }] });
+  assert.equal(said.status, 409); assert.equal(count(w.db, 'raise_round_revisions'), 3);
+});
+
+test('a scenario says what it would read as a revision, and that is what saving its price, pool and money gives', async () => {
+  for (const [round, same] of [[{}, true], [{ post_round_pool_pct: 12, top_up_payer: 'post_money' }, true], [{ post_round_pool_pct: 12 }, false]] as const) {
+    const w = world(); scenario(w.db, 'sc', round); const r = await save(w.env, 0, { ...TERMS, instruments: NO_DISCOUNT });
+    const { b } = await compared(w.env, r.uid, 'sc');
+    assert.equal(b.as_revision.same, same, JSON.stringify(round));
+    await save(w.env, 1, { price_per_share_micros: b.figures.price_per_share_micros, pool_top_up_shares: b.figures.pool_top_up_shares, target_minor: b.figures.new_money_minor });
+    assert.deepEqual((await after(w.env)).figures, b.as_revision.figures);
+    if (!same) assert.notEqual(b.as_revision.figures.founders.pct, b.figures.founders.pct);
+  }
+  const w = world(); scenario(w.db, 'sc', {}); const r = await save(w.env, 0, { ...TERMS, currency: 'EUR', instruments: NO_DISCOUNT });
+  assert.equal((await compared(w.env, r.uid, 'sc')).b.as_revision, null, 'another currency is not converted');
+});
