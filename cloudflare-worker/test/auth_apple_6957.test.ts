@@ -471,9 +471,18 @@ test('link from Settings: ownership is the signed-in session; already linked and
   assert.equal(st?.action, 'link');
   assert.equal(st?.uid, 21);
 
+  assert.equal(st?.from?.jti, jti, 'the state names the session that started the link');
+
   const gmail = { email: 'ada@gmail.com', is_private_email: false };
+  // A link whose session has ended since, or whose state names none, links nothing.
+  db.prepare("UPDATE user_sessions SET revoked_at = datetime('now') WHERE jti = ?").run(jti);
+  for (const from of [st!.from, undefined]) await withApple(await idToken(gmail), async () => {
+    const r = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 21, from, redirect: '/account/security' }));
+    assert.equal(r.location, 'https://axal.vc/account/security?apple_error=session_ended');
+  });
+  assert.equal(db.prepare('SELECT 1 FROM user_apple_links').get(), undefined);
   await withApple(await idToken(gmail), async () => {
-    const r = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 21, redirect: '/account/security' }));
+    const r = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 21, from: { iat: Math.floor(Date.now() / 1000) }, redirect: '/account/security' }));
     assert.equal(r.location, 'https://axal.vc/account/security?apple_linked=1');
     assert.ok(noSession(r.res), 'a link mints no new session');
   });
@@ -484,9 +493,9 @@ test('link from Settings: ownership is the signed-in session; already linked and
     assert.equal((await callback(env, await goodFields(env, gmail))).location, 'https://axal.vc/dashboard?apple=ok');
   });
   await withApple(await idToken(gmail), async () => {
-    const again = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 21 }));
+    const again = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 21, from: { iat: Math.floor(Date.now() / 1000) } }));
     assert.equal(again.location, 'https://axal.vc/account/security?apple_error=already_linked');
-    const other = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 22 }));
+    const other = await callback(env, await goodFields(env, gmail, { action: 'link', uid: 22, from: { iat: Math.floor(Date.now() / 1000) } }));
     assert.equal(other.location, 'https://axal.vc/account/security?apple_error=sub_owned_by_other');
   });
   assert.equal(count(db, 'SELECT COUNT(*) AS n FROM user_apple_links'), 1);

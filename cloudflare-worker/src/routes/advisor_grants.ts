@@ -275,7 +275,7 @@ grants.get('/:projectUid/documents', async (c) => {
   const project = await ownedProject(c, user, c.req.param('projectUid'));
   if (!project) return c.json({ detail: 'Project not found' }, 404);
   const rows = await c.env.DB.prepare(
-    `SELECT s.uid, s.status, s.created_at, d.uid AS document_uid, d.title, d.kind,
+    `SELECT s.uid, s.status, s.created_at, s.advisor_user_id, d.uid AS document_uid, d.title, d.kind,
             u.email AS advisor_email, u.name AS advisor_name, u.role AS advisor_role
        FROM advisor_client_document_shares s
        JOIN research_documents d ON d.id = s.document_id
@@ -284,6 +284,13 @@ grants.get('/:projectUid/documents', async (c) => {
         AND s.status = 'active'
       ORDER BY s.created_at DESC LIMIT 200`,
   ).bind(project.founder_id).all<any>();
+  // #11245: one licence read per advisor, however many documents they hold.
+  const licences = new Map<number, ReturnType<typeof heldLicences>>();
+  for (const r of rows.results || []) {
+    if (!licences.has(r.advisor_user_id)) {
+      licences.set(r.advisor_user_id, heldLicences(c.env.DB, { id: r.advisor_user_id, role: r.advisor_role }));
+    }
+  }
   return c.json({
     items: await Promise.all((rows.results || []).map(async (r: any) => ({
       uid: r.uid, document_uid: r.document_uid, title: r.title, kind: r.kind,
@@ -292,7 +299,7 @@ grants.get('/:projectUid/documents', async (c) => {
       // Same surfacing the grant list does: a share to someone who is no longer
       // an advisor is inert, and the founder should see that rather than
       // believe a document is being read.
-      advisor_is_advisor: (await heldLicences(c.env.DB, { id: r.advisor_user_id, role: r.advisor_role })).includes('advisor'),
+      advisor_is_advisor: (await licences.get(r.advisor_user_id)!).includes('advisor'),
     }))),
   });
 });

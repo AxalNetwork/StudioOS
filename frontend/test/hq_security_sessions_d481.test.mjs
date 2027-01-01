@@ -154,6 +154,12 @@ test('token anomalies render the figure, the account behind it, the no-baseline 
   assert.match(t, /flagged when its last 24 hours used at least 4×/, 'the threshold is not shown beside the figure');
 });
 
+test('runs the provider gave no token count for are said beside the figure, and only when there are some (D8522)', () => {
+  const t = text(TokenAnomalies, { block: { ...ANOMALIES, count: 0, rows: [], unmeasured_runs: 3, unmeasured_accounts: 1 } });
+  assert.match(t, /3 runs in the last 24 hours, from 1 account, had no token count from the provider, so this check could not measure them\./);
+  assert.doesNotMatch(text(TokenAnomalies, { block: { ...ANOMALIES, unmeasured_runs: 0, unmeasured_accounts: 0 } }), /token count/);
+});
+
 test('an unreadable token read is Unreadable — no figure, no zero, no "Not recorded"', () => {
   const block = { available: false, reason: 'ai_usage_logs could not be read on this database.' };
   const h = html(TokenAnomalies, { block });

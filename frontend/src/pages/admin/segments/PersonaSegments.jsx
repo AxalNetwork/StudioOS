@@ -185,7 +185,7 @@ function Chip({ on, onClick, children, disabled, title, role = 'radio', 'data-te
 }
 
 /** The profile filter, the sub-account chips and, for HQ, the scope (SEG1, SEG7). */
-function Filters({ profile, setProfile, lpOn, setLpOn, seg }) {
+function Filters({ profile, setProfile, lpOn, setLpOn, testersOn, setTestersOn, seg }) {
   const sub = seg.status === 'ready' ? subAccountChips(seg.data) : null;
   return (
     <div className="flex flex-col gap-1.5" data-testid="seg-filters">
@@ -202,13 +202,16 @@ function Filters({ profile, setProfile, lpOn, setLpOn, seg }) {
                 <Chip role="toggle" on={lpOn} onClick={() => setLpOn(!lpOn)} title={sub.lp.definition} data-testid="seg-chip-lp">LPs <span className={MONO}>{sub.lp.total === null ? 'Not recorded' : sub.lp.total.toLocaleString('en-US')}</span></Chip>
                 {sub.productTester.recorded === false
                   ? <Chip role="toggle" on={false} disabled title={sub.productTester.reason} data-testid="seg-chip-testers">Product testers · Not recorded</Chip>
-                  : null}
+                  : sub.productTester.failed
+                    ? <span className="self-center text-[12px] font-semibold text-amber-800 dark:text-amber-300" title={sub.productTester.reason} data-testid="seg-testers-failed">Product testers could not be read.</span>
+                    : <Chip role="toggle" on={testersOn} onClick={() => setTestersOn(!testersOn)} title={sub.productTester.definition} data-testid="seg-chip-testers">Product testers <span className={MONO}>{sub.productTester.total === null ? 'Not recorded' : sub.productTester.total.toLocaleString('en-US')}</span></Chip>}
               </>
             )}
         </div>
       </div>
       {sub && !sub.failed && sub.productTester.recorded === false && <span className={SUB}>Product testers: Not recorded. {sub.productTester.reason}</span>}
       {lpOn && sub && !sub.failed && <span className={SUB} data-testid="seg-lp-line">{sub.lp.definition} {sub.lp.noSegment === null ? 'Not recorded' : sub.lp.noSegment.toLocaleString('en-US')} have no segment.</span>}
+      {testersOn && sub?.productTester?.recorded && <span className={SUB} data-testid="seg-testers-line">{sub.productTester.definition} {sub.productTester.noSegment === null ? 'Not recorded' : sub.productTester.noSegment.toLocaleString('en-US')} have no segment.</span>}
     </div>
   );
 }
@@ -233,7 +236,7 @@ function WeeklyBlock({ seg, onRetry }) {
   );
 }
 
-function SegmentCard({ c, lpOn }) {
+function SegmentCard({ c, lpOn, testersOn }) {
   const n = c.needs;
   return (
     <div className="flex flex-col gap-1.5 rounded-[10px] border border-axal-hairline bg-white px-3.5 py-3 dark:border-gray-700 dark:bg-gray-900" data-testid={`seg-card-${c.key}`}>
@@ -246,6 +249,7 @@ function SegmentCard({ c, lpOn }) {
         {c.new30 ? <span className={`${MONO} text-[12px] font-bold text-emerald-700 dark:text-emerald-400`}>+{c.new30.toLocaleString('en-US')} in 30 days</span> : null}
       </div>
       {lpOn && c.lp !== null && <span className={`${SUB} ${MONO}`} data-testid={`seg-card-lp-${c.key}`}>{c.lp.toLocaleString('en-US')} with an LP sub-account</span>}
+      {testersOn && c.testers !== null && <span className={`${SUB} ${MONO}`} data-testid={`seg-card-testers-${c.key}`}>{c.testers.toLocaleString('en-US')} active as Product testers</span>}
       {n.failed ? <span className="text-[12px] font-semibold text-amber-800 dark:text-amber-300">Needs could not be read.</span> : n.recorded ? (
         <>
           <span className="text-[12.5px] font-medium leading-[1.45] text-axal-ink dark:text-gray-100">Top need: {n.top}</span>
@@ -269,7 +273,7 @@ function SegmentCard({ c, lpOn }) {
   );
 }
 
-function CardsBlock({ seg, profiles, coverage, profile, lpOn, superAdmin, onRetry }) {
+function CardsBlock({ seg, profiles, coverage, profile, lpOn, testersOn, superAdmin, onRetry }) {
   if (profiles.status === 'loading') return <Loading id="cards" />;
   if (profiles.status === 'error') return <BlockFailed id="cards" title="Your segments" onRetry={onRetry} />;
   const read = segmentCardsRead({
@@ -295,7 +299,7 @@ function CardsBlock({ seg, profiles, coverage, profile, lpOn, superAdmin, onRetr
                 <span className={SUB}>{superAdmin ? '' : 'HQ is defining them. '}{advisorsNone === null ? 'How many advisors have none could not be read.' : `${advisorsNone.toLocaleString('en-US')} advisors have none.`}</span>
               </div>
             )}
-            {g.cards.map((c) => <SegmentCard key={c.key} c={c} lpOn={lpOn} />)}
+            {g.cards.map((c) => <SegmentCard key={c.key} c={c} lpOn={lpOn} testersOn={testersOn} />)}
             {g.role !== 'advisor' && g.cards.length === 0 && <span className={SUB}>No segment for {g.label.toLowerCase()}.</span>}
           </div>
         </div>
@@ -374,6 +378,7 @@ function Overview({ superAdmin, tick, scope, scopeApi }) {
   const { seg, profiles, coverage, retry } = superAdmin ? scoped : local;
   const [profile, setProfile] = useState('all');
   const [lpOn, setLpOn] = useState(false);
+  const [testersOn, setTestersOn] = useState(false);
   const [tables, setTables] = useState({});
   const asTable = (id) => Boolean(tables[id]);
   const flip = (id) => () => setTables((t) => ({ ...t, [id]: !t[id] }));
@@ -414,7 +419,7 @@ function Overview({ superAdmin, tick, scope, scopeApi }) {
       </div>
       <span className={SUB}>Counted over every account but admins. Deactivated accounts are counted apart.</span>
 
-      <Filters profile={profile} setProfile={setProfile} lpOn={lpOn} setLpOn={setLpOn} seg={seg} />
+      <Filters profile={profile} setProfile={setProfile} lpOn={lpOn} setLpOn={setLpOn} testersOn={testersOn} setTestersOn={setTestersOn} seg={seg} />
 
 
       {empty && profile === 'all' ? (
@@ -468,7 +473,7 @@ function Overview({ superAdmin, tick, scope, scopeApi }) {
         </div>
       )}
 
-      <CardsBlock seg={seg} profiles={profiles} coverage={coverage} profile={profile} lpOn={lpOn} superAdmin={superAdmin} onRetry={() => retry('profiles')} />
+      <CardsBlock seg={seg} profiles={profiles} coverage={coverage} profile={profile} lpOn={lpOn} testersOn={testersOn} superAdmin={superAdmin} onRetry={() => retry('profiles')} />
       <NeedsBlock coverage={coverage} profile={profile} onRetry={() => retry('coverage')} />
 
       <section className={`${CARD} flex flex-col gap-2 border-dashed p-4`} data-testid="seg-advisor-create"><h2 className={H2}>Advisor segments</h2><p className={SUB}>HQ defines the segments Advisors can join.</p>{superAdmin ? <Link to="/admin/persona-segments/new?profile=advisor" className={`${GHOST} min-h-[44px] self-start`}>New segment</Link> : <p className={SUB}>HQ writes the segment profiles.</p>}</section>

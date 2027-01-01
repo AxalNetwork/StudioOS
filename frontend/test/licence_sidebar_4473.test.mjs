@@ -31,13 +31,13 @@ const list = (...parts) => parts.join(', ').split(', ');
 test('the seven expected sidebars, exactly', () => {
   // Mutation checked: FOOT reordered to Network, Research, Trust → every list fails.
   assert.deepEqual(labels(['founder']), list(S, 'Validate, Build, Raise, Grow', F));
-  assert.deepEqual(labels(['investor']), list(S, 'Deals, Axal VC Fund, Fund', F));
+  assert.deepEqual(labels(['investor']), list(S, 'Deals, Axal VC Fund, My fund', F));
   assert.deepEqual(labels(['advisor']), list(S, 'Practice, Cohorts, Expertise', F));
   assert.deepEqual(labels(['partner']), list(S, 'Pipeline, Delivery, Offers', F));
-  assert.deepEqual(labels(['founder', 'investor']), list(S, 'Validate, Build, Raise, Grow', 'Deals, Axal VC Fund, Fund', F));
-  assert.deepEqual(labels(['investor', 'advisor']), list(S, 'Deals, Axal VC Fund, Fund', 'Practice, Cohorts, Expertise', F));
+  assert.deepEqual(labels(['founder', 'investor']), list(S, 'Validate, Build, Raise, Grow', 'Deals, Axal VC Fund, My fund', F));
+  assert.deepEqual(labels(['investor', 'advisor']), list(S, 'Deals, Axal VC Fund, My fund', 'Practice, Cohorts, Expertise', F));
   assert.deepEqual(labels(['founder', 'investor', 'advisor', 'partner']),
-    list(S, 'Validate, Build, Raise, Grow', 'Deals, Axal VC Fund, Fund', 'Practice, Cohorts, Expertise', 'Pipeline, Delivery, Offers', F));
+    list(S, 'Validate, Build, Raise, Grow', 'Deals, Axal VC Fund, My fund', 'Practice, Cohorts, Expertise', 'Pipeline, Delivery, Offers', F));
 });
 
 test('licence order wins over input order; unknown values drop; empty falls back to the primary role', () => {
@@ -126,7 +126,7 @@ test('Licences page words: absent values are "Not recorded"; refusals are fixed 
   assert.equal(sourceLabel('something_new'), NOT_RECORDED);
   assert.equal(planLabel(null), NOT_RECORDED);
   assert.equal(planLabel({ key: 'founder:free', name: 'Founder Free' }), 'Founder Free');
-  assert.deepEqual(licencesView({ held: 'x' }), { held: [], addable: [] });
+  assert.deepEqual(licencesView({ held: 'x' }), { held: [], withheld: [], addable: [] });
   assert.equal(refusalWords({ code: 'primary_licence', message: 'raw' }), 'The primary licence cannot be revoked here.');
   assert.equal(refusalWords(new Error('boom')), 'That change could not be saved. Nothing was changed.');
   const page = read('pages/account/AccountLicences.jsx');

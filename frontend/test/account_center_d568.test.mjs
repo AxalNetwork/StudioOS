@@ -601,9 +601,11 @@ test('the notification matrix reads its own route, says when it cannot, and puts
   assert.match(notify, /export type NotifyChannel = 'in_app' \| 'email' \| 'slack';/);
 });
 
-test('Account keeps its shared body frame without an AI rail, as requested by the owner', () => {
+test('Account keeps its shared body frame without an AI rail, as requested by the owner; Portfolio › Archived alone has a reduced one', () => {
   const page = read('frontend/src/pages/SettingsPage.jsx');
-  assert.match(page, /<RailFrame>/);
+  // D9829 (#9829): the owner confirmed the reduced rail for that one tab on 4 December. It draws only while the tab says it is open, and never on a phone.
+  assert.equal((page.match(/<RailFrame\b/g) || []).length, 1);
+  assert.match(page, /<RailFrame rail=\{archivedRail && safeActive === 'companies' && !phone \? <ArchivedRail proposal=\{archivedRail\.proposal\} \/> : null\}>/);
   assert.doesNotMatch(page, /<WorkerRail\b/);
   assert.doesNotMatch(page, /grid-cols-\[minmax\(0,1fr\)_var\(--fwr-track/, 'no reserved rail column');
 });
@@ -618,7 +620,7 @@ test('the sign-in pane uses the signed-in enrolment routes, never the login-flow
   assert.match(page, /<TotpEnrollment/);
   assert.match(page, /api\.smsStartEnrollment\(normalizedPhone\.e164, normalizedPhone\.country, token\)/);
   const auth = read('cloudflare-worker/src/routes/auth.ts');
-  assert.match(auth, /if \(user\.verification_token !== tokenHash\) \{ await sql\.end\(\); return c\.json\(\{ error: 'Invalid setup token\.' \}, 403\); \}/);
+  assert.match(auth, /if \(!\(await setupTokenStands\(user\.verification_token, String\(token\), Number\(user\.jwt_min_iat \?\? 0\)\)\)\) \{ await sql\.end\(\); return c\.json\(\{ error: 'Invalid setup token\.' \}, 403\); \}/);
   const sms = read('cloudflare-worker/src/routes/auth_sms.ts');
   assert.match(sms, /\/\/ -------- login challenge \(unauthenticated; mirrors \/login\)/);
   // One sign-out-everywhere control, confirmed in place.

@@ -64,3 +64,11 @@ export function invoiceIsPaid(invoice: unknown): boolean {
   const inv = invoice as { status?: unknown; paid?: unknown };
   return inv.status === 'paid' || inv.paid === true;
 }
+
+/** The metadata of the subscription an invoice bills: pre-Basil `subscription_details`, else Basil's under `parent`. */
+export function invoiceSubscriptionMetadata(invoice: unknown): Record<string, unknown> | null {
+  if (!invoice || typeof invoice !== 'object') return null;
+  type Details = { metadata?: Record<string, unknown> | null } | null;
+  const inv = invoice as { subscription_details?: Details; parent?: { subscription_details?: Details } | null };
+  return inv.subscription_details?.metadata ?? inv.parent?.subscription_details?.metadata ?? null;
+}

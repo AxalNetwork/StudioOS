@@ -9,6 +9,7 @@
  *     stands is 409 `estimate_required` with a fresh estimate, and starts no model call.
  *   PATCH  /drafts/:uid { to?, subject, body, expected_revision }   D4660: the member's edit of one version, no run, no charge
  *   GET    /drafts[?person=]   GET /drafts/:uid   DELETE /drafts/:uid   the member's own drafts only
+ *   GET    /drafts/:uid/family   D9830 part 2: every version of the draft this one belongs to, without their text
  *
  * A draft is one `mail_draft` run (`services/aiRouter.ts`), held and settled in
  * AI tokens by the router like every rail run; `estimate: true` quotes the
@@ -24,7 +25,7 @@ import { AI_SURFACE } from '../services/aiSurfaces';
 import { computeBlock, isBlockKind } from '../services/mail/blocks';
 import { contextPack, MailError, NOT_FOUND, parseRef, personRecord } from '../services/mail/contextPack';
 import {
-  blocksNow, deleteDraft, draftAsk, draftMessages, draftOf, listDrafts, MAX_TOKENS, parentAsk,
+  blocksNow, deleteDraft, draftAsk, draftFamily, draftMessages, draftOf, listDrafts, MAX_TOKENS, parentAsk,
   projectParam, revisionInstruction, runDraft, saveDraftEdit, ticked, type DraftAsk, type Revision,
 } from '../services/mail/drafts';
 import type { Block } from '../services/mail/blocks';
@@ -71,7 +72,7 @@ function runOptions(c: Context<any>, user: User, pack: Pack, ask: DraftAsk, sour
  * without a valid one for the operation as it stands now, nothing is reserved and no model is called, and the
  * answer is a fresh estimate to approve (`estimate_required`).
  */
-async function press(c: Context<any>, user: User, b: Record<string, unknown>, parent: { uid: string; revision: Revision } | null) {
+async function press(c: Context<any>, user: User, b: Record<string, unknown>, parent: { uid: string; family: string | null; revision: Revision } | null) {
   const { ask, pack } = await draftAsk(c.env, user, b);
   const sources = ticked(pack, ask.refs);
   const blocks = await blocksNow(c.env, user, pack, ask);
@@ -150,7 +151,7 @@ mail.post('/drafts/:uid/revise', async (c) => {
       body: base ? snap(base.body, 8000, parent.current.body) : parent.current.body,
       instruction: revisionInstruction(b.instruction),
     };
-    return await press(c, user, { ...parent.body, project: b.project, estimate: b.estimate, quote: b.quote }, { uid: parent.row.uid, revision });
+    return await press(c, user, { ...parent.body, project: b.project, estimate: b.estimate, quote: b.quote }, { uid: parent.row.uid, family: parent.row.family ?? null, revision });
   } catch (e) { return failure(c, e); }
 });
 
@@ -170,7 +171,7 @@ mail.get('/drafts', async (c) => {
   const user = await member(c);
   if (user instanceof Response) return user;
   const person = c.req.query('person');
-  try { return c.json({ drafts: await listDrafts(c.env, user, person && parseRef(person) ? person : null) }); } catch (e) { return failure(c, e); }
+  try { return c.json(await listDrafts(c.env, user, person && parseRef(person) ? person : null)); } catch (e) { return failure(c, e); }
 });
 
 mail.get('/drafts/:uid', async (c) => {
@@ -179,6 +180,16 @@ mail.get('/drafts/:uid', async (c) => {
   try {
     const draft = await draftOf(c.env, user, c.req.param('uid'));
     return draft ? c.json({ draft }) : refuse(c, 404, { code: 'not_found', message: 'Draft not found.' });
+  } catch (e) { return failure(c, e); }
+});
+
+// D9830 part 2: every version of the draft this one belongs to, read again before a delete of the whole draft.
+mail.get('/drafts/:uid/family', async (c) => {
+  const user = await member(c);
+  if (user instanceof Response) return user;
+  try {
+    const family = await draftFamily(c.env, user, c.req.param('uid'));
+    return family ? c.json(family) : refuse(c, 404, { code: 'not_found', message: 'Draft not found.' });
   } catch (e) { return failure(c, e); }
 });
 

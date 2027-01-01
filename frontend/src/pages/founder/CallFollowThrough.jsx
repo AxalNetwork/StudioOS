@@ -8,7 +8,10 @@
 // Remind and Export are the owner's (Q1); a co-founder sees them off with the
 // reason and can record a commitment and start a new call. With calls switched
 // off none of it is drawn (RAC27). Every count is the Worker's; a failed read
-// says Unavailable, never zero. Eadwyn proposes nothing here yet.
+// says Unavailable, never zero.
+//
+// D7512 (#7512, RAC16): the owner may ask Eadwyn who to remind; keeping its
+// proposal ticks boxes here, and Remind stays the owner's own press.
 //
 // D7513 (#7513, RAC22C): a recorded commitment opens Capital relationships ›
 // Commitments on the moved line (`?recorded=<prospect>`), not its Overview.
@@ -22,6 +25,8 @@ import {
   DEFAULT_FILTER, FT_FILTERS, INDICATED_HEADER, NOT_RECORDED, OWNER_ONLY_FT, blockGlyph, blockLine, chipCount, commitmentsHref, exportRow, lastRemindedLabel,
   lineConflict, lineLabel, nothingToRemind, originLabel, recipientLabel, remindResult, selectable, startNewState, toggleFilter, usd, visibleRecipients,
 } from './callFollowThroughModel';
+import CallEadwyn from './CallEadwyn';
+import { CALL_CONTROLS } from './callEadwynModel';
 import { ExportSheet, NewCallSheet, RecordSheet, RemindSheet } from './CallFollowThroughSheets';
 
 const CARD = 'rounded-xl border border-axal-hairline bg-white p-4 dark:border-gray-800 dark:bg-gray-900';
@@ -64,11 +69,14 @@ function Why({ r }) {
 }
 
 /** RAC16, RAC17, RAC25a: the chips, the rows with their checkboxes and Last reminded, and Remind (N). */
-function RemindSection({ d, owner, onOpen, result }) {
+function RemindSection({ d, callId, owner, onOpen, result }) {
   const [active, setActive] = useState([...DEFAULT_FILTER]);
   const [selected, setSelected] = useState([]);
   const rows = useMemo(() => visibleRecipients(d, active).filter((r) => r.group !== 'responded'), [d, active]);
   const remindOn = owner && d.remind.on;
+  const remindable = useMemo(() => new Map((d.recipients || []).filter(selectable).map((r) => [r.recipient_id, recipientLabel(r)])), [d]);
+  // The kept rows become the selection, on filters that show every one of them.
+  const tick = (ids) => { setActive(['all']); setSelected(ids); };
   const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const res = remindResult(result);
   const since = shortDay(d.call.sent_at);
@@ -92,6 +100,7 @@ function RemindSection({ d, owner, onOpen, result }) {
           {!res.rest.length ? <p className="m-0">Nothing else was sent.</p> : null}
         </div>
       ) : null}
+      {remindOn && callId && !nothingToRemind(d) ? <CallEadwyn key={callId} control={CALL_CONTROLS.remind} projectId={d.call.project_id} callId={callId} live={remindable} onKeep={tick} /> : null}
       <div role="group" aria-label="Filter recipients" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" data-testid="ft-chips">
         {FT_FILTERS.map(([key, label]) => {
           const n = chipCount(d, key);
@@ -220,7 +229,7 @@ function ExportLog({ d }) {
   );
 }
 
-export function FollowThroughView({ d, result, on }) {
+export function FollowThroughView({ d, callId = null, result, on }) {
   const owner = d.relation === 'owner';
   const start = startNewState(d);
   const exportOff = !d.can.export;
@@ -237,7 +246,7 @@ export function FollowThroughView({ d, result, on }) {
       </div>
       {!owner && d.call.state !== 'draft' ? <p id="ft-export-off" className={`m-0 ${MUTED}`} data-testid="ft-owner-only"><span aria-hidden="true">⦸ </span>{OWNER_ONLY_FT}</p> : null}
       {start.show && !start.on ? <p id="ft-start-off" className={`m-0 ${MUTED}`} data-testid="ft-start-off">{`Start a new call is off: ${start.reason}`}</p> : null}
-      {d.call.state === 'sent' ? <RemindSection d={d} owner={owner} result={result} onOpen={on.remind} /> : null}
+      {d.call.state === 'sent' ? <RemindSection d={d} callId={callId} owner={owner} result={result} onOpen={on.remind} /> : null}
       <Responses d={d} onRecord={on.record} />
       <ExportLog d={d} />
     </div>
@@ -274,7 +283,7 @@ export default function CallFollowThrough({ uid, call, onOpenDraft }) {
           <Link className="font-semibold underline" to={commitmentsHref(d.call.project_id, saved.prospect_id)} data-testid="ft-recorded-open">Open in Capital relationships →</Link>
         </p>
       ) : null}
-      <FollowThroughView d={d} result={result} on={on} />
+      <FollowThroughView d={d} callId={call?.id ?? null} result={result} on={on} />
       {sheet?.kind === 'remind' ? <RemindSheet d={d} venture={d.venture?.name} selected={sheet.ids} onClose={close}
         onRemind={async (ids) => { const res = await roundCallFollowThroughApi.remind(uid, ids); setResult(res); sheet.clear(); close(); read.retry(); }} /> : null}
       {sheet?.kind === 'export' ? <ExportSheet d={d} onClose={close}

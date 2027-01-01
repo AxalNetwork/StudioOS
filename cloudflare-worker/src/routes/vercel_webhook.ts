@@ -12,7 +12,9 @@
  *      `vercel_installations`, a bound lookup; an unknown one answers 404.
  *   3. THE BODY IS A NUDGE, NEVER A FACT. Nothing in it is stored: the
  *      connection is synced again, which re-reads Vercel. A 60-second KV key per
- *      connection and object drops repeats.
+ *      connection, event type and object drops repeats. The type is in it
+ *      because a deployment's start and finish share one object id, and
+ *      dropping the finish left the project "building" (D11231).
  *   4. `integration-configuration.removed` marks the connection Removed in
  *      Vercel and deletes its Vercel rows.
  *
@@ -52,6 +54,8 @@ export function sameDigest(a: string, b: string): boolean {
 
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v && v.length <= max ? v : null);
 
+const keyPart = (s: string): string => s.replace(/[^A-Za-z0-9_.:-]/g, '_');
+
 /** The configuration id an event names (UNVERIFIED which field Vercel uses). */
 export function configurationOf(event: any): string | null {
   const p = event?.payload;
@@ -62,7 +66,7 @@ export function configurationOf(event: any): string | null {
 export function objectOf(event: any): string {
   const p = event?.payload;
   const id = str(p?.deployment?.id, 128) ?? str(p?.project?.id, 128) ?? str(p?.domain?.name, 128) ?? str(event?.type, 64) ?? 'event';
-  return id.replace(/[^A-Za-z0-9_.:-]/g, '_');
+  return keyPart(id);
 }
 
 vercelWebhook.post('/', async (c) => {
@@ -99,7 +103,7 @@ vercelWebhook.post('/', async (c) => {
   }
   if (row.status !== 'active') return c.json({ ok: true, ignored: 'not_active' });
 
-  const repeat = `vercel-nudge:${row.id}:${objectOf(event)}`;
+  const repeat = `vercel-nudge:${row.id}:${keyPart(type)}:${objectOf(event)}`;
   try {
     if (await c.env.RATE_LIMITS.get(repeat)) return c.json({ ok: true, dropped: 'repeat' });
     await c.env.RATE_LIMITS.put(repeat, '1', { expirationTtl: REPEAT_TTL_S });

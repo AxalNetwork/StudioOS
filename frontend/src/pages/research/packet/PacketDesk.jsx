@@ -14,7 +14,7 @@ import { researchStudyReportsApi } from '../../../lib/api/researchStudyReports.j
 import { DataState, StateChip } from '../../../ui/Honesty';
 import { studyHref } from '../study/studyModel.js';
 import { CARD, FOCUS, H2, INPUT, MUTED, NOTICE, PRIMARY, SECONDARY, TAG, TAGS, TEXT_BTN } from '../study/StudyParts.jsx';
-import { useRead } from './PacketPage.jsx';
+import { useRead } from './useRead.js';
 import { BODY, DecisionLines, EYEBROW, ErrorLine, H1, LABEL, Loading, RecipientSummary, Stages } from './PacketParts.jsx';
 import { PersonSelect } from './StudyPackets.jsx';
 import { KIND_WORDS, bodyOf, byKind, day, decisionLine, formOf, namingWords, newItem, previewOf, stamp, workWords } from './packetRead.js';

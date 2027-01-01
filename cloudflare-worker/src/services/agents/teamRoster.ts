@@ -23,7 +23,7 @@
  * Bound SQL only. No email in any answer.
  */
 import type { Env, User } from '../../types';
-import { canRead, loadScope, onTeam, type Scope } from './teams';
+import { canRead, closedProjects, loadScope, onTeam, type Scope } from './teams';
 import { columnOf, WorkRefusal } from './workBoard';
 
 type Project = Extract<Scope, { kind: 'project' }>;
@@ -118,6 +118,8 @@ export type MyTasksQuery = { state?: string | null; project?: string | null; due
  * `needs_reassignment`, as a project's does. The same `state` and `due`
  * filters apply (done is closed); `project` narrows it to tasks naming that
  * project. HQ's read of every company is not a reason to list its tasks here.
+ * One about a project the caller cannot open is left out, as the company's
+ * Compliance page leaves it out (D9602 parts 10 and 11).
  */
 export async function myTasks(env: Env, user: User, q: MyTasksQuery, now = new Date()) {
   const state = q.state ?? 'open';
@@ -169,6 +171,15 @@ export async function myTasks(env: Env, user: User, q: MyTasksQuery, now = new D
   return { projects: [...groups.values()], compliance: compliance.groups, has_more: has_more || compliance.has_more };
 }
 
+/** #11244: the caller's own open compliance tasks across their companies, soonest due first, under `myTasks`' rules. */
+export async function myOpenComplianceTasks(env: Env, user: User) {
+  const { groups } = await myComplianceTasks(env, user, { state: 'open', due: null, project: null, today: '', week: '' });
+  return groups.flatMap((g) => g.tasks.map((t) => ({ ...t, company: g.company.name })))
+    .sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999'));
+}
+
+type ComplianceTask = { uid: string; title: string; type: string; state: 'open' | 'closed'; due_at: string | null;
+  needs_reassignment: boolean; project_id: number | null; link: string };
 type ComplianceQuery = { state: string; due: string | null; project: string | null; today: string; week: string };
 async function myComplianceTasks(env: Env, user: User, q: ComplianceQuery) {
   const rows = await env.DB.prepare(
@@ -191,8 +202,11 @@ async function myComplianceTasks(env: Env, user: User, q: ComplianceQuery) {
     q.due, q.due, q.due, q.today, q.due, q.today, q.due, q.today, q.week, MY_TASKS_MAX + 1)
     .all<Record<string, any>>();
   const all = rows.results ?? [];
-  const groups = new Map<string, { company: { uid: string; name: string | null }; tasks: unknown[] }>();
-  for (const e of all.slice(0, MY_TASKS_MAX)) {
+  const page = all.slice(0, MY_TASKS_MAX);
+  const closed = await closedProjects(env, user, page.map((e) => e.project_id));
+  const groups = new Map<string, { company: { uid: string; name: string | null }; tasks: ComplianceTask[] }>();
+  for (const e of page) {
+    if (closed.has(e.project_id)) continue;
     const key = String(e.company_uid);
     if (!groups.has(key)) groups.set(key, { company: { uid: key, name: e.company_name ?? null }, tasks: [] });
     groups.get(key)!.tasks.push({
