@@ -995,23 +995,5 @@ needs.get('/providers', async (c) => {
   return c.json({ items: rows.results || [] });
 });
 
-needs.get('/providers/me/stripe', async (c) => {
-  const user = await requireAuth(c);
-  // Stripe Connect onboarding is owned by AO; return a typed empty status so
-  // the SPA's check renders without crashing.
-  return c.json({
-    user_id: user.id,
-    connected: false,
-    account_id: null,
-    onboarding_url: null,
-    detail: 'stripe_connect_not_configured',
-  });
-});
-
-needs.post('/providers/me/stripe/onboard', async (c) => {
-  await requireAuth(c);
-  return c.json({ ok: false, detail: 'stripe_connect_not_configured' }, 503);
-});
-
 export { needs, quotesRouter, engagementsRouter };
 export default needs;

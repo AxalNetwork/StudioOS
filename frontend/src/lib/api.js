@@ -1101,8 +1101,6 @@ export const api = {
   getLegalEntity: () => request('/settings/profile/legal-entity'),
   updateLegalEntity: (patch) => request('/settings/profile/legal-entity', { method: 'PUT', body: JSON.stringify(patch) }),
 
-  stats: () => request('/dashboard/stats'),
-
   listProjects: (status) => request(`/projects${status ? `?status=${status}` : ''}`),
   getProject: (id) => request(`/projects/${id}`),
   createProject: (data) => request('/projects', { method: 'POST', body: JSON.stringify(data) }),
@@ -1338,7 +1336,6 @@ export const api = {
     fd.append('file', file);
     return request(`/legal/83b/trackers/${id}/receipt`, { method: 'POST', body: fd });
   },
-  spinoutProject: (projectId) => request(`/legal/spinout/${projectId}`, { method: 'POST' }),
   listEntities: () => request('/legal/entities'),
 
   // Task #9 (X-2) — Partner deal engine: admin invitations + deals.
@@ -2040,22 +2037,6 @@ export const api = {
   // managing their own set needs. `partner_id` was never the right key — an
   // offering is owned by a user, not by a partner org row.
   engageServiceOffering: (id, data) => request(`/services/offerings/${id}/engage`, { method: 'POST', body: JSON.stringify(data) }),
-
-  // Task #51 — Stripe Connect onboarding (partner-only)
-  // Stripe Connect for service providers. These lived under /marketplace/*,
-  // which the worker has never mounted, so the Stripe tab failed hard for
-  // every partner. needs.ts:575 and :588 serve exactly these two operations —
-  // deliberately as typed stubs ("Stripe Connect onboarding is owned by AO;
-  // return a typed empty status so the SPA's check renders without crashing"),
-  // returning {connected:false, detail:'stripe_connect_not_configured'} and a
-  // 503 respectively. Pointing at them turns a "Request failed" into the
-  // not-configured state the tab was designed to render.
-  //
-  // There is no /refresh anywhere; refreshing a status means re-reading it, and
-  // the caller assigns the response straight to `status` either way.
-  getMyStripeStatus: () => request('/needs/providers/me/stripe'),
-  startStripeOnboarding: () => request('/needs/providers/me/stripe/onboard', { method: 'POST' }),
-  refreshStripeStatus: () => request('/needs/providers/me/stripe'),
 
   // Task #52 — Demand heatmap + insight feed
   insightsHeatmap: (windowDays = 180) => request(`/insights/heatmap?window_days=${windowDays}`),
@@ -3167,7 +3148,6 @@ export const api = {
     request(`/pipeline/votes/${dealId}${includeComments ? '?include_comments=true' : ''}`),
   castVote: (dealId, body) =>
     request(`/pipeline/vote/${dealId}`, { method: 'POST', body: JSON.stringify(body) }),
-  voteLeaderboard: (limit = 10) => request(`/pipeline/votes/leaderboard?limit=${limit}`),
   // D370: no `.catch(() => [])`. That turned a failed read into "no capital
   // calls", which is a claim; a caller that wants a fallback writes its own.
   capitalCalls: () => request('/capital/calls'),
