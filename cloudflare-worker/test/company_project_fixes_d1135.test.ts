@@ -63,6 +63,21 @@ test('Member leaves only their own company; last primary admin stays until anoth
   assert.equal((await call(f, null, 'POST', '/company/co-two/leave')).status, 401);
 });
 
+test('D11278: leaving records one leave event with the role held; a refused leave records none', async () => {
+  const f = fixture();
+  const events = () => (f.db.prepare('SELECT kind, company_id, actor_user_id, target_user_id, before_json, after_json FROM company_membership_events ORDER BY id').all() as any[]).map((e) => ({ ...e }));
+  assert.equal((await call(f, 1, 'POST', '/company/co-one/leave')).status, 409, 'the last primary admin');
+  f.db.exec("UPDATE company_profiles SET archived_at = '2026-01-01 00:00:00' WHERE id = 1");
+  assert.equal((await call(f, 2, 'POST', '/company/co-one/leave')).status, 409, 'archived');
+  f.db.exec('UPDATE company_profiles SET archived_at = NULL WHERE id = 1');
+  assert.deepEqual(events(), []);
+  assert.equal((await call(f, 2, 'POST', '/company/co-one/leave')).status, 200);
+  assert.deepEqual(events(), [{ kind: 'leave', company_id: 1, actor_user_id: 2, target_user_id: 2, before_json: '{"role_in_company":"Member","is_primary_admin":false}', after_json: null }]);
+  f.db.exec("INSERT INTO user_company_links(uid,company_id,user_id,role_in_company,is_primary_admin) VALUES('replacement',1,2,'Admin',1)");
+  assert.equal((await call(f, 1, 'POST', '/company/co-one/leave')).status, 200);
+  assert.deepEqual(JSON.parse(events()[1].before_json), { role_in_company: 'Admin', is_primary_admin: true });
+});
+
 test('create and rename validate trimmed bounded names and caller-local clashes; Explorer cannot create', async () => {
   const f = fixture();
   for (const name of ['', '   ', 'x'.repeat(201)]) {

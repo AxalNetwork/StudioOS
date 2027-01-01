@@ -141,6 +141,23 @@ const seated = (db: DatabaseSync, user: number) => Boolean(db.prepare('SELECT 1 
 const kinds = (db: DatabaseSync) => (db.prepare('SELECT kind FROM company_membership_events ORDER BY id').all() as any[]).map((e) => e.kind);
 const status = (db: DatabaseSync) => (db.prepare('SELECT status FROM company_invitations').get() as any).status;
 
+for (const order of [['archive', 'accept'], ['accept', 'archive']] as [string, string][]) {
+  test(`D11278: accept against archive (${order.join(' then ')}): an archived company takes no new member`, async () => {
+    const { serial, raced } = await serialAndRaced({
+      setup: invited,
+      steps: { accept, archive: (env) => call(env, ADA, 'POST', '/api/company/co-north/archive', {}) },
+    }, order);
+    assert.deepEqual(raced.status, serial.status);
+    assert.deepEqual(raced.state, serial.state);
+    const first = order[0] === 'accept';
+    assert.deepEqual(raced.status, { accept: first ? 200 : 410, archive: 200 });
+    if (!first) assert.equal(raced.res.accept.body.error, 'archived');
+    assert.equal(seated(raced.db, DEE), first);
+    assert.equal(status(raced.db), first ? 'accepted' : 'pending');
+    assert.deepEqual(kinds(raced.db), first ? ['join', 'archive'] : ['archive']);
+  });
+}
+
 for (const order of [['revoke', 'accept'], ['accept', 'revoke']] as [string, string][]) {
   test(`accept against revoke (${order.join(' then ')}): never a seat from a revoked invitation`, async () => {
     const { serial, raced } = await serialAndRaced({

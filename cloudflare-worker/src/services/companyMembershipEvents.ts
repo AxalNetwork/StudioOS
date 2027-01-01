@@ -42,6 +42,8 @@ export type MembershipEvent = {
    * rolls back the entire batch. This predicate is an additional state filter, not ownership proof.
    */
   onlyIfProfile?: { version: number; updatedAt: string };
+  /** #11278: write the event only when the statement just before it in the batch changed a row. */
+  onlyIfChanged?: true;
 };
 
 const json = (o: Record<string, unknown> | null | undefined) => (o && Object.keys(o).length ? JSON.stringify(o) : null);
@@ -65,6 +67,13 @@ export function membershipEvent(env: Pick<Env, 'DB'>, ev: MembershipEvent): D1Pr
        SELECT ?, ?, ?, ?, ?, ?, ?
         WHERE EXISTS (SELECT 1 FROM company_profiles WHERE id = ? AND profile_version = ? AND updated_at = ?)`,
     ).bind(...values, companyId, version, updatedAt);
+  }
+  if (ev.onlyIfChanged) {
+    return env.DB.prepare(
+      `INSERT INTO company_membership_events
+         (company_id, project_id, actor_user_id, target_user_id, kind, before_json, after_json)
+       SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
+    ).bind(...values);
   }
   return env.DB.prepare(
     `INSERT INTO company_membership_events
