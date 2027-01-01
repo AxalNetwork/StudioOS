@@ -18,7 +18,7 @@ export const dlCls = `grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 ${bodyText}`;
 export const figure = (v, reason) => { const c = workerCount(v); return c === null ? <Unrecorded reason={reason} /> : c.toLocaleString('en-US'); };
 
 /**
- * One read. `state`: idle (nothing asked), loading, ok, refused (the gate), answered (the Worker said why not) or
+ * One read. `where` completes the report's scope, `researchSource…`. `state`: idle (nothing asked), loading, ok, refused (the gate), answered (the Worker said why not) or
  * unavailable. `load({ quiet: true })` keeps what is drawn until the new answer; an answer to an older question is dropped.
  */
 export function useSourceRead(ask, sentences, where) {
@@ -33,7 +33,7 @@ export function useSourceRead(ask, sentences, where) {
       next = { state: 'ok', data: await ask() };
     } catch (e) {
       next = { data: null, ...readOutcome(e, sentences) };
-      if (next.state === 'unavailable' && Number(e?.status) >= 500) reportError(where, new Error(SENTENCES.unexpected()));
+      if (next.state === 'unavailable' && Number(e?.status) >= 500) reportError(`researchSource${where}`, new Error(SENTENCES.unexpected()));
     }
     if (turn.current === mine) setRead(next);
   }, [ask, sentences, where]);
@@ -125,7 +125,7 @@ export function HeldColumns({ held }) {
 /** The columns a source holds privately, and its flags by rule. */
 export function SourceHeldAndFlags({ sourceKey }) {
   const ask = useCallback(() => researchSourceRulesApi.source(sourceKey), [sourceKey]);
-  const [read, load] = useSourceRead(ask, RULE_SENTENCES, 'researchSourceRules:report');
+  const [read, load] = useSourceRead(ask, RULE_SENTENCES, 'Rules:report');
   if (read.state === 'loading') return <Skeleton words="Reading held columns and flags…" />;
   if (read.state !== 'ok') return <Unread what="Held columns and flags" claim="This is not a claim that there are none." onRetry={() => load()} testId={`source-import-report-rules-unavailable-${sourceKey}`} />;
   return (
@@ -142,7 +142,7 @@ export function SourceHeldAndFlags({ sourceKey }) {
  */
 export function LeftOutOnDevice({ runUid, sourceKey }) {
   const ask = useCallback(() => researchSourceImportsApi.run(runUid), [runUid]);
-  const [read, load] = useSourceRead(ask, RULE_SENTENCES, 'researchSourceImports:report');
+  const [read, load] = useSourceRead(ask, RULE_SENTENCES, 'Imports:report');
   if (read.state === 'loading') return <p role="status" className={foot}>Reading what the run declared…</p>;
   if (read.state !== 'ok') return <Unread what="Records left out on the device" claim="A difference above is not explained by this." onRetry={() => load()} />;
   const source = (Array.isArray(read.data?.run?.sources) ? read.data.run.sources : []).find((s) => s?.source_key === sourceKey);

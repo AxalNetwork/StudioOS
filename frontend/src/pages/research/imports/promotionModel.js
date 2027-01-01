@@ -241,6 +241,8 @@ export function previewView(answer) {
     refusals: refusals ? Object.keys(refusals).map((code) => ({ code, word: codeWord(PROMOTION_SENTENCES, code), n: workerCount(refusals[code]) })) : null,
     held: refusals ? { n: workerCount(refusals.held_for_review), none: !('held_for_review' in refusals) } : null,
     records: Array.isArray(answer?.records) ? answer.records : [],
+    // Would be written at values their decision was not made on, over the whole source. Null when the Worker sent no list.
+    changed: Array.isArray(answer?.changed_since_review) ? answer.changed_since_review : null,
     moved: [
       ...(Array.isArray(answer?.restated_since_promotion) ? answer.restated_since_promotion : []).map((r) => ({ ...r, why: 'The source stated this record again since' })),
       ...(Array.isArray(answer?.redecided_since_promotion) ? answer.redecided_since_promotion : []).map((r) => ({ ...r, why: 'Its decision changed since' })),
@@ -260,6 +262,7 @@ export function promotionResult(answer) {
   if (written === null || !back || typeof back.complete !== 'boolean' || !Array.isArray(answer.records)) return { state: 'unknown' };
   const figures = { written, counts: countsOf(answer.counts), statements: workerCount(back.statements), expected: workerCount(back.expected) };
   if (answer.replayed === true) {
+    figures.left = Array.isArray(answer.not_in_this_write) ? answer.not_in_this_write : [];
     return back.complete
       ? { state: 'replayed', tone: 'ok', text: 'Already written by the first request', ...figures }
       : { state: 'replayed', tone: 'warn', text: 'Written by the first request; not all of it stands now', ...figures };

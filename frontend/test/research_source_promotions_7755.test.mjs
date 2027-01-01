@@ -258,6 +258,47 @@ test('promote: the preview\'s figures, one batch of the Worker\'s size, and Crea
   });
 });
 
+test('promote: a record the source changed after its decision is named, still offered, and no list is not an empty one', async () => {
+  await withPage('/promote', {}, async (m) => {
+    m.worker.sources.invented_funds.changed = ['fun-0002', 'lnk-0001', 'zzz-held'];
+    await m.press('invented_funds');
+    const said = m.text('source-import-promote-changed');
+    assert.match(said, /fun-0002 Create/);
+    assert.match(said, /lnk-0001 Link/);
+    assert.doesNotMatch(said, /zzz-held|fun-0001/);
+    assert.match(said, /with a new note/);
+    assert.equal(m.text('source-import-promote-records').split('Changed since its decision').length - 1, 4, 'two records, each in the table and on its phone card');
+    await m.press(`Choose the first ${LIMITS.MAX_RECORDS} on this page`);
+    await m.pressId('source-import-promote-open');
+    await m.pressId('source-import-promote-send');
+    assert.ok(m.posts('/promotions')[0].body.provider_record_ids.includes('fun-0002'), 'it stops nothing');
+  });
+  await withPage('/promote', {}, async (m) => {
+    await m.press('invented_funds');
+    assert.equal(m.has('source-import-promote-changed'), false);
+  });
+  assert.deepEqual(previewView({ changed_since_review: [] }).changed, []);
+  assert.equal(previewView({}).changed, null);
+});
+
+test('promote: a replay names what the first request left out, and a withdrawal the other lists it hid', async () => {
+  await withPage('/promote', {}, async (m) => {
+    await pickBatch(m);
+    m.worker.fail = (method, p) => (p === '/promotions' && method === 'POST' ? { status: 200, json: { written: 0, replayed: true, counts: { create: 0, link: 0, refused: 0, already_promoted: 1 },
+      records: [{ provider_record_id: 'fun-0000', action: 'already_promoted', uid: 'invented-funds-fun-0000' }], not_in_this_write: ['fun-0001'], read_back: { statements: 1, expected: 1, complete: true } } } : null);
+    await m.pressId('source-import-promote-send');
+    assert.match(m.text('source-import-promote-left'), /did not write these records.*fun-0001$/);
+    m.worker.fail = null;
+    await m.press('Close');
+    m.worker.sources.invented_funds.other_lists = ['Invented Earlier List'];
+    await m.press('Withdraw this source');
+    await m.change('source-import-withdraw-reason', { value: 'data_quality' });
+    await m.change('source-import-withdraw-typed', { value: 'withdraw source invented_funds' });
+    await m.pressId('source-import-withdraw-send');
+    assert.match(m.text('source-import-withdraw-result'), /may no longer be shown either.*Invented Earlier List/);
+  });
+});
+
 test('promote: an unknown outcome is neither result nor refusal, and the same request goes again with its key', async () => {
   await withPage('/promote', {}, async (m) => {
     await pickBatch(m);

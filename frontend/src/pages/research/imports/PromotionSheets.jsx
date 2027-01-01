@@ -122,6 +122,12 @@ const PromotionResult = React.forwardRef(function PromotionResult({ answer }, re
           uid: <Uid uid={r.uid} />,
         }))}
       />
+      {view.left?.length ? (
+        <div data-testid="source-import-promote-left">
+          <p>The first request did not write these records. The preview says what each would do now, and a new request promotes them.</p>
+          <ul>{view.left.map((id) => <li key={id} className={`${mono} break-all`}>{id}</li>)}</ul>
+        </div>
+      ) : null}
     </>
   );
 });
@@ -199,7 +205,7 @@ export function WithdrawSheet({ sourceKey, listName, reasons, onClose, onChanged
           <>
             <dl className={dlCls}>
               <dt className={foot}>List</dt><dd className="break-words">{listName}</dd>
-              <dt className={foot}>Hidden at once</dt><dd>Every row and statement of this list. <Unrecorded reason="The Worker does not send how many">Count not recorded</Unrecorded></dd>
+              <dt className={foot}>Hidden at once</dt><dd>Every row and statement of this list, and of any other list this source's standing promotions were written under. <Unrecorded reason="The Worker does not send how many">Count not recorded</Unrecorded></dd>
               <dt className={foot}>Deleted</dt><dd>Nothing. Staged records and decisions stay.</dd>
               <dt className={foot}>To reverse it</dt><dd>A new terms review.</dd>
             </dl>
@@ -216,6 +222,10 @@ export function WithdrawSheet({ sourceKey, listName, reasons, onClose, onChanged
         ) : (
           <Note ref={result} tone="ok" role="status" title={state.answer.written ? 'Withdrawn' : 'Already withdrawn. Nothing was written.'} testId="source-import-withdraw-result">
             <p>The list may no longer be shown. Nothing was deleted.</p>
+            {Array.isArray(state.answer.other_lists) && state.answer.other_lists.length ? (
+              <><p>These lists may no longer be shown either, because promotions of this source were written under them:</p>
+                <ul>{state.answer.other_lists.map((name) => <li key={name} className="break-words">{name}</li>)}</ul></>
+            ) : null}
           </Note>
         )}
         {state.failure ? <div ref={result} tabIndex={-1}><WriteFailure failure={state.failure} testId="source-import-withdraw-failure" again="Send it again: a source already withdrawn is not written twice." /></div> : null}

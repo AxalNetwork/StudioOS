@@ -160,7 +160,8 @@ export function createStandIn() {
     'GET /promotions/preview': (q) => {
       const s = guard(q.source); const all = s.records.map((r) => plan(q.source, r)); const offset = Number(q.offset ?? 0);
       return { writes: 'none', source_key: q.source, source_name: s.list, total: all.length, offset, next_offset: offset + 100 < all.length ? offset + 100 : null, ...tally(all),
-        records: all.slice(offset, offset + 100), restated_since_promotion: [], redecided_since_promotion: [] };
+        records: all.slice(offset, offset + 100), changed_since_review: all.filter((p) => (p.action === 'create' || p.action === 'link') && s.changed?.includes(p.provider_record_id)).map(({ provider_record_id, action }) => ({ provider_record_id, action })),
+        restated_since_promotion: [], redecided_since_promotion: [] };
     },
     'GET /promotions/history': (q) => ({ source_key: q.source, events: events.filter((e) => e.source === q.source).map(({ source, ...e }) => e) }),
     'POST /promotions': (_q, b) => {
@@ -169,7 +170,7 @@ export function createStandIn() {
       if (earlier) {
         if (earlier.join() !== [...b.provider_record_ids].join()) throw new Refuse(409, 'idempotency_key_reused');
         return { written: 0, replayed: true, source_key: b.source_key, counts: { create: 0, link: 0, refused: 0, already_promoted: earlier.length }, refusals: {},
-          records: earlier.map((id) => plan(b.source_key, sources[b.source_key].records.find((r) => r.id === id))), read_back: back(earlier.length) };
+          records: earlier.map((id) => plan(b.source_key, sources[b.source_key].records.find((r) => r.id === id))), not_in_this_write: [], read_back: back(earlier.length) };
       }
       const s = guard(b.source_key);
       if (b.provider_record_ids.length > LIMITS.MAX_RECORDS) throw new Refuse(413, 'too_many_records', { records: b.provider_record_ids.length, max: LIMITS.MAX_RECORDS });
@@ -194,7 +195,7 @@ export function createStandIn() {
     'POST /promotions/withdraw': (_q, b) => {
       const s = of(b.source_key); const written = s.verdict !== 'not allowed';
       if (written) { s.verdict = 'not allowed'; log(b.source_key, { event: 'withdrawn', reason_code: b.reason_code }); }
-      return { withdrawn: true, written, source_key: b.source_key, source_name: s.list };
+      return { withdrawn: true, written, source_key: b.source_key, source_name: s.list, ...(s.other_lists ? { other_lists: s.other_lists } : {}) };
     },
   };
   /** Set `fail(method, path, body)` to answer something else: return `{ status, json }`, or `'after'` to do the work and then lose the answer. */

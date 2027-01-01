@@ -48,8 +48,8 @@ export default function SourceColumns() {
 
 function SourceRules({ sourceKey }) {
   const askSource = useCallback(() => researchSourceRulesApi.source(sourceKey), [sourceKey]);
-  const [read, load] = useSourceRead(askSource, RULE_SENTENCES, 'researchSourceRules:source');
-  const [lists, loadLists] = useSourceRead(researchSourceRulesApi.vocabulary, NOTHING, 'researchSourceRules:vocabulary');
+  const [read, load] = useSourceRead(askSource, RULE_SENTENCES, 'Rules:source');
+  const [lists, loadLists] = useSourceRead(researchSourceRulesApi.vocabulary, NOTHING, 'Rules:vocabulary');
   const [editing, setEditing] = useState(null);
   const [said, setSaid] = useState(null);
   const heading = useRef(null);
@@ -117,7 +117,7 @@ function Terms({ sourceKey, read, kinds, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const listId = useId();
-  const [names, loadNames] = useSourceRead(readListNames, NOTHING, 'researchSourceRules:listNames');
+  const [names, loadNames] = useSourceRead(readListNames, NOTHING, 'Rules:listNames');
 
   const send = async (change, text) => {
     if (busy) return;

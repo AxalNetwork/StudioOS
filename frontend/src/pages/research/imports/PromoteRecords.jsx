@@ -54,10 +54,10 @@ function SourcePromotion({ sourceKey, reloadReport }) {
   const askTerms = useCallback(() => researchSourceRulesApi.source(sourceKey), [sourceKey]);
   const askPreview = useCallback(() => researchSourcePromotionsApi.preview(sourceKey, offset), [sourceKey, offset]);
   const askTrail = useCallback(() => researchSourcePromotionsApi.history(sourceKey), [sourceKey]);
-  const [terms, loadTerms] = useSourceRead(askTerms, RULE_SENTENCES, 'researchSourceRules:source');
-  const [preview, loadPreview] = useSourceRead(askPreview, PROMOTION_SENTENCES, 'researchSourcePromotions:preview');
-  const [trail, loadTrail] = useSourceRead(askTrail, PROMOTION_SENTENCES, 'researchSourcePromotions:history');
-  const [lists, loadLists] = useSourceRead(researchSourcePromotionsApi.vocabulary, NOTHING, 'researchSourcePromotions:vocabulary');
+  const [terms, loadTerms] = useSourceRead(askTerms, RULE_SENTENCES, 'Rules:source');
+  const [preview, loadPreview] = useSourceRead(askPreview, PROMOTION_SENTENCES, 'Promotions:preview');
+  const [trail, loadTrail] = useSourceRead(askTrail, PROMOTION_SENTENCES, 'Promotions:history');
+  const [lists, loadLists] = useSourceRead(researchSourcePromotionsApi.vocabulary, NOTHING, 'Promotions:vocabulary');
   const [picked, setPicked] = useState([]);
   const [sheet, setSheet] = useState(null);
   const heading = useRef(null);
@@ -157,6 +157,7 @@ const leftOut = (r) => Object.entries(r.skipped && typeof r.skipped === 'object'
 function Preview({ view, picked, setPicked, max, canOffer, onPromote, setOffset, onUndo }) {
   const offers = view.records.filter(offered).map((r) => r.provider_record_id);
   const toggle = (id, on) => setPicked((v) => (on ? (v.length < max && !v.includes(id) ? [...v, id] : v) : v.filter((x) => x !== id)));
+  const changed = new Set((view.changed ?? []).map((r) => r.provider_record_id));
   const line = pageLine({ offset: view.offset, count: view.records.length, total: view.total });
   const cell = (r) => {
     const id = r.provider_record_id;
@@ -193,6 +194,15 @@ function Preview({ view, picked, setPicked, max, canOffer, onPromote, setOffset,
           <Table caption="Refused records by reason" testId="source-import-promote-refusals" columns={[{ key: 'word', label: 'Reason' }, { key: 'n', label: '# Records', num: true }]} rows={view.refusals.map((r) => ({ key: r.code, word: r.word, n: figure(r.n) }))} />
         </section>
       ) : null}
+      {view.changed === null ? <Unrecorded reason="The Worker did not say which records changed since they were decided" reasonVisible /> : view.changed.length ? (
+        <Note tone="warn" role="status" title="Changed since a person decided them" testId="source-import-promote-changed">
+          <p>The source stated these records again after their decision. They can still be promoted, with the newer values. To clear one, decide it again with a new note: the same decision with the same note counts as no change.</p>
+          <ul tabIndex={0} aria-label="Records changed since their decision" className="grid max-h-64 gap-1 overflow-y-auto">
+            {view.changed.map((r) => <li key={r.provider_record_id}>{idText(r.provider_record_id)} {codeWord(ACTION_LABEL, r.action)}</li>)}
+          </ul>
+          <p><Link className={linkCls} to="/research/source-imports/records">Open the staged records to decide again</Link></p>
+        </Note>
+      ) : null}
       {view.moved.length ? (
         <section data-testid="source-import-promote-moved">
           <h3 className={`mb-1 ${bodyText} font-extrabold`}>Promoted, then changed</h3>
@@ -223,7 +233,7 @@ function Preview({ view, picked, setPicked, max, canOffer, onPromote, setOffset,
             columns={[{ key: 'id', label: 'Record id' }, { key: 'kind', label: 'Kind' }, { key: 'action', label: 'Would' }, { key: 'writes', label: 'Fields it writes' }, { key: 'left', label: 'Left out' }, { key: 'uid', label: 'Profile' }]}
             rows={view.records.map((r) => ({
               key: r.provider_record_id, id: cell(r), kind: r.kind ? words(KIND_LABEL, r.kind) : <Unrecorded reason="No decision has said what this record is">Kind not decided</Unrecorded>,
-              action: <span>{codeWord(ACTION_LABEL, r.action)}{r.action === 'refused' ? <small className={`block ${foot}`}>{codeWord(PROMOTION_SENTENCES, r.refusal)}</small> : null}</span>,
+              action: <span>{codeWord(ACTION_LABEL, r.action)}{r.action === 'refused' ? <small className={`block ${foot}`}>{codeWord(PROMOTION_SENTENCES, r.refusal)}</small> : null}{changed.has(r.provider_record_id) ? <small className={`block ${foot}`}>Changed since its decision</small> : null}</span>,
               writes: wouldWrite(r) || 'None',
               left: leftOut(r).length ? <ul>{leftOut(r).map((t) => <li key={t} className="break-words">{t}</li>)}</ul> : 'None',
               uid: r.action === 'already_promoted' || r.action === 'link' ? <Uid uid={r.uid} /> : r.uid ? <span className={`${mono} break-all`}>{r.uid}</span> : 'None',
