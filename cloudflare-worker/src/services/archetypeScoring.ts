@@ -21,6 +21,7 @@
  * dependency on the seeded assessment_archetypes rows (which may be un-applied
  * on a cold D1).
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { fitMeasuresIndex, type FitPersona } from './advisor/questionBank.ts';
 import { bindingKey } from '../util/schemaBootstrap';
@@ -325,12 +326,11 @@ async function loadAnsweredScores(
   const out = new Map<string, number>();
   if (questionIds.length === 0) return out;
   try {
-    const placeholders = questionIds.map(() => '?').join(',');
     const rows = await env.DB.prepare(
       `SELECT question_id, evidence_text FROM field_sources
-        WHERE user_id = ? AND question_id IN (${placeholders})`,
+        WHERE user_id = ? AND question_id IN (SELECT value FROM json_each(?))`,
     )
-      .bind(userId, ...questionIds)
+      .bind(userId, jsonList(questionIds))
       .all<{ question_id: string; evidence_text: string | null }>();
     for (const r of rows.results || []) {
       const n = Number(String(r.evidence_text ?? '').trim());

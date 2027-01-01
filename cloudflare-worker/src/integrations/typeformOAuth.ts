@@ -13,6 +13,11 @@
  * refresh token background sync needs. Typeform rotates the refresh token on
  * every refresh (UNVERIFIED until the owner's pilot app is registered; a
  * refresh that returns none keeps the old one).
+ *
+ * D11300: requests ask with `redirect: 'manual'`, never `error`, which the
+ * Workers runtime refuses at this Worker's compatibility date before it sends
+ * anything. A redirect answer is not `ok`, so it is refused here and never
+ * followed: no token or client secret reaches its target.
  */
 export const TYPEFORM_READ_SCOPES = ['forms:read', 'responses:read', 'offline'] as const;
 
@@ -64,7 +69,7 @@ async function tokenPost(region: TypeformRegion, app: TypeformApp, fields: Recor
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams({ ...fields, client_id: app.id, client_secret: app.secret }),
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new TypeformError(response.status === 400 || response.status === 401 ? refused : 'typeform_token_failed', response.status);
@@ -94,7 +99,7 @@ export function refreshTypeformToken(region: TypeformRegion, app: TypeformApp, r
 async function apiGet(region: TypeformRegion, accessToken: string, path: string): Promise<unknown> {
   const response = await fetch(`${REGION_ORIGIN[region]}${path}`, {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   if (response.status === 401) throw new TypeformError('typeform_grant_revoked', 401);

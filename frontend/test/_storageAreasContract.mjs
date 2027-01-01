@@ -34,6 +34,7 @@ export const STORAGE_AREA_CONTRACT = Object.freeze([
   ['build_proofs', 'documents', '/build'],
   ['grow_minutes', 'documents', '/grow'],
   ['agent_compute', 'documents', null],
+  ['advisor_deliverables', 'documents', '/practice/delivery'],
   ['interview_recordings', 'recordings', '/validate/customer-research'],
   ['session_audio', 'recordings', '/validate/customer-research'],
   ['grow_voice_notes', 'recordings', '/grow/distribution/prospects'],

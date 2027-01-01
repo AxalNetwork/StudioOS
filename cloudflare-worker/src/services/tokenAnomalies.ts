@@ -22,6 +22,10 @@
  * CACHE HITS ARE LEFT OUT. A cached answer spends no tokens; counting its
  * recorded figures would make a page of cache hits look like consumption.
  *
+ * A RUN WITH NO TOKEN COUNT IS NOT A RUN THAT USED NONE (D8522 part 2). Its columns read 0 because the provider
+ * reported nothing (`tokens_reported` = 0), so it can neither trip the rule nor clear an account. It is counted
+ * apart as `unmeasured_runs`. A row from before the contract (NULL) does not say which it is and is not counted.
+ *
  * READ DIRECTLY, NOT THROUGH `services/aiSpend.ts` — that module is another
  * slot's (S12), and the spend caps it enforces are a different fact: a cap
  * reached is a limit, recorded as a refusal, not an anomaly detected.
@@ -56,6 +60,9 @@ export type TokenAnomalies =
     accounts_checked: number;
     count: number;
     no_baseline: number;
+    /** Runs in the last 24 hours whose provider reported no token count, and the accounts they belong to. */
+    unmeasured_runs: number;
+    unmeasured_accounts: number;
     rows: TokenAnomalyRow[];
     how: string;
   }
@@ -68,7 +75,7 @@ export const TOKEN_ANOMALY_HOW =
   + 'nothing pages anyone when it trips.';
 
 export async function loadTokenAnomalies(env: Env): Promise<TokenAnomalies> {
-  let rows: Array<{ user_id: number; email: string | null; name: string | null; last_day: number; baseline: number }>;
+  let rows: Array<{ user_id: number; email: string | null; name: string | null; last_day: number; baseline: number; unmeasured: number }>;
   try {
     const res = await env.DB.prepare(
       `SELECT l.user_id,
@@ -76,7 +83,8 @@ export async function loadTokenAnomalies(env: Env): Promise<TokenAnomalies> {
               SUM(CASE WHEN l.created_at >= datetime('now', '-1 day')
                        THEN l.prompt_tokens + l.completion_tokens ELSE 0 END) AS last_day,
               SUM(CASE WHEN l.created_at < datetime('now', '-1 day')
-                       THEN l.prompt_tokens + l.completion_tokens ELSE 0 END) AS baseline
+                       THEN l.prompt_tokens + l.completion_tokens ELSE 0 END) AS baseline,
+              SUM(CASE WHEN l.tokens_reported = 0 AND l.created_at >= datetime('now', '-1 day') THEN 1 ELSE 0 END) AS unmeasured
          FROM ai_usage_logs l
          LEFT JOIN users u ON u.id = l.user_id
         WHERE l.user_id IS NOT NULL
@@ -84,7 +92,7 @@ export async function loadTokenAnomalies(env: Env): Promise<TokenAnomalies> {
           AND l.created_at >= datetime('now', ?)
         GROUP BY l.user_id`,
     ).bind(`-${TOKEN_ANOMALY_BASELINE_DAYS + 1} days`).all<{
-      user_id: number; email: string | null; name: string | null; last_day: number; baseline: number;
+      user_id: number; email: string | null; name: string | null; last_day: number; baseline: number; unmeasured: number;
     }>();
     rows = res.results || [];
   } catch {
@@ -97,9 +105,14 @@ export async function loadTokenAnomalies(env: Env): Promise<TokenAnomalies> {
 
   const flagged: TokenAnomalyRow[] = [];
   let noBaseline = 0;
+  let unmeasuredRuns = 0;
+  let unmeasuredAccounts = 0;
   for (const r of rows) {
     const lastDay = Number(r.last_day) || 0;
     const baseline = Number(r.baseline) || 0;
+    const unmeasured = Number(r.unmeasured) || 0;
+    unmeasuredRuns += unmeasured;
+    if (unmeasured) unmeasuredAccounts += 1;
     if (lastDay < TOKEN_ANOMALY_FLOOR) continue;
     if (baseline <= 0) { noBaseline += 1; continue; }
     const avg = baseline / TOKEN_ANOMALY_BASELINE_DAYS;
@@ -125,6 +138,8 @@ export async function loadTokenAnomalies(env: Env): Promise<TokenAnomalies> {
     accounts_checked: rows.length,
     count: flagged.length,
     no_baseline: noBaseline,
+    unmeasured_runs: unmeasuredRuns,
+    unmeasured_accounts: unmeasuredAccounts,
     rows: flagged.slice(0, TOKEN_ANOMALY_LIST),
     how: TOKEN_ANOMALY_HOW,
   };

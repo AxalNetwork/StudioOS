@@ -144,11 +144,53 @@ support session. Nothing here writes the catalogue or decides a record.
    prefix: such a record is refused at the chunk with `reserved_flag_code`. Supplied and computed flags are counted
    apart.
 
+## Promotion: putting reviewed records in the shared catalogue (D7751)
+
+Under `/api/research-source-imports/promotions`, same gate as the import. This is the only part that writes the shared
+Funds catalogue. **#7740's source decision still stands:** the current private package is not promoted. A production
+promotion needs its own written go (#7760).
+
+1. **Preview** (`GET /promotions/preview?source=<key>&offset=`). It plans every staged record and writes nothing. Per
+   record: `create`, `link`, `refused` with a code, or `already_promoted`; the row fields and statements it would write
+   (column names, never values); and the columns it would leave out and why. The whole source is refused when it has no
+   list name (`no_list_name`), its list has no review (`no_review`) or a forbidding one (`verdict_not_allowed`), the
+   review has no published address (`no_published_address`), or a current version has not been read by the current flag
+   rules (`flags_stale`: recompute first).
+   `changed_since_review` names each record the source changed after it was decided. Read those again before promoting:
+   nothing stops them, and they are written at their new values. To clear one, decide it again with a new note; the same
+   decision with the same note counts as no change.
+2. **Promote** (`POST /promotions` with `source_key`, `provider_record_ids`, 1 to 20 of them, and an
+   `idempotency_key`). All in one step or not at all. A refused record writes nothing and does not stop the others.
+   `state_changed` means something moved since the plan and nothing was written: preview again. `outcome_unknown` means
+   the store did not answer: **send the same request with the same key**, which either writes it or answers with what
+   was written. Records it lists in `not_in_this_write` were not written then: preview them, and promote them with a new key. A 413 on 20 or fewer records means they carry too many statements for one step: send fewer. Check
+   `read_back.complete`.
+   - `held_for_review`: a catalogue entry already has this name or website. Decide the record again as a link, or
+     reject it. It is never merged by itself.
+   - A link adds statements beside the entry and never changes the entry.
+   - A size reaches the entry only for a vehicle, when it is one exact amount in a currency code the source states.
+     Every size is kept as a statement in the source's words.
+3. **Undo one record** (`POST /promotions/undo`). It removes that record's statements, and the entry if this promotion
+   created it. `still_referenced` counts what else names the entry (a saved fund, a raise prospect, a project, another
+   source); clear those first, or withdraw the list instead.
+4. **Withdraw a list** (`POST /promotions/withdraw` with a `reason_code` from `GET /promotions/vocabulary`). It sets the
+   list's review to `not allowed`. Its entries and statements stop showing everywhere at once, a saved link to one
+   answers 410 `source_withdrawn`, and nothing is deleted. Undoing a withdrawal is a new terms review, not a route here.
+   `rows_outside_promotion` means the list also holds rows that did not come through here; it is then withdrawn by
+   migration, as before.
+   If the source's list name changed after a promotion, the earlier lists are withdrawn with it, all or none, and the
+   answer names them in `other_lists`.
+5. **History** (`GET /promotions/history?source=<key>&record=<id>`): who promoted, undid or withdrew, and when.
+
+The preview also lists records the source has restated since they were promoted (`restated_since_promotion`) and links
+decided differently since (`redecided_since_promotion`). Neither is updated by itself: undo the record and promote it
+again, or leave it.
+
 ## What may appear in a log or an audit row
 
 Codes, source keys, column names, record ids, counts, digests and an error's name. Never a field value. The audit log
 holds one row per run opened, sealed and reconciled, per removal, per column rule or publication change, and per
-flag recompute that wrote a flag. A chunk's own record is the run's receipt.
+flag recompute that wrote a flag, and per promotion, undo or withdrawal that wrote anything. A chunk's own record is the run's receipt.
 
 ## Which digest proves what
 

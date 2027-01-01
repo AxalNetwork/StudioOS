@@ -26,6 +26,9 @@
 // (where the manager is based, never where funds invest) and
 // coverage.reported_years; a reported sort over statements that cannot be read
 // is a 503.
+// D10427: `list` also answers `snapshot: true`: `total`, `reported_undated` and
+// `items` were read from one state of the directory. The facets and coverage
+// are separate reads.
 // Read by pages/research/FundDirectory.jsx and FundCatalogProfile.jsx.
 import { request } from '../api.js';
 

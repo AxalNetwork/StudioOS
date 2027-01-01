@@ -14,6 +14,8 @@
  *   · the Google return (`/pricing?…&google=ok`) opens the same sheet once the session is read, never "no longer offered";
  *   · a failed catalogue read on registration says so, and Try again reads it.
  *
+ * #11311: at 390px the audience tabs, the billing buttons and the token-pack buttons are at least 44px tall.
+ *
  * From frontend/tests/visual/README.md (moved by #6472): #4651/D4655: pricing-to-signup return
  * flows plus comparison semantics, tab keyboard/focus behavior, billing/FAQ state, shared signup
  * labels, 320px reflow and axe; desktop/phone evidence screenshots, no pixel baselines.
@@ -49,6 +51,12 @@ function priced(body) {
   return body;
 }
 
+/** The local Worker sells no tokens: one pack and the any-amount card, both synthetic. */
+const TOKEN_PACKS = {
+  packs: [{ uid: 'pack_syn_25', price_id: 'price_syn_pack', unit_amount: 2500, currency: 'usd', credit_microusd: 25_000_000, bonus_microusd: 0 }],
+  custom: { price_id: 'price_synCustom', unit_amount: 100, currency: 'usd', min_cents: 500, max_cents: 50_000 },
+};
+
 /**
  * The page's network: off-host requests aborted, the catalogue priced, and the session the test's to give.
  * `state.signedIn` flips when the email link is confirmed or Google returns.
@@ -58,7 +66,7 @@ async function wire(page, request, manifest, state) {
   // has already left must not leave a Worker fetch waiting during teardown.
   const response = await request.get('/api/public/plans-and-packs');
   expect(response.ok(), 'the visual Worker serves the public catalogue').toBeTruthy();
-  const catalogue = priced(await response.json());
+  const catalogue = { ...priced(await response.json()), ...state.catalogue };
   await page.addInitScript((consentVersion) => {
     try {
       localStorage.setItem('axal_cookie_consent_v1', JSON.stringify({ version: consentVersion, decided: true, updatedAt: '2026-10-20T00:00:00Z', categories: { essential: true } }));
@@ -147,6 +155,39 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       await page.keyboard.press('ArrowRight');
       await expect(page.getByRole('tab', { name: 'Founder', exact: true })).toBeFocused();
       await expect(page.getByRole('tab', { name: 'Founder', exact: true })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    if (width === 390) test('#11311: the tabs, the billing buttons and the token-pack buttons are at least 44px tall', async ({ page, request }) => {
+      const state = { signedIn: false, catalogueDown: 0, catalogue: TOKEN_PACKS };
+      await wire(page, request, await manifestOf(request), state);
+      const tall = async (locator, count) => {
+        await expect(locator.first()).toBeVisible();
+        if (count) await expect(locator).toHaveCount(count);
+        for (const el of await locator.all()) {
+          const { height: h } = await el.boundingBox();
+          expect(h, `${await el.innerText()} is ${h}px tall`).toBeGreaterThanOrEqual(44);
+        }
+      };
+      const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      await page.goto('/pricing?for=founder');
+      const tabs = page.getByRole('tablist', { name: 'Pricing for' }).getByRole('tab');
+      await tall(tabs, 5);
+      const tops = new Set(await tabs.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top))));
+      expect(tops.size, 'the strip wraps onto more than one line').toBeGreaterThan(1);
+      await tall(page.getByRole('group', { name: 'Billing', exact: true }).getByRole('button'), 2);
+      await noSideScroll();
+
+      await page.goto('/pricing?for=models');
+      const packs = page.getByTestId('pricing-token-packs');
+      await tall(packs.getByRole('link', { name: 'Sign in to buy' }), 2);
+      await noSideScroll();
+
+      // A Google return is what makes the page read the session; without one it stays signed out.
+      state.signedIn = true;
+      await page.goto('/pricing?for=models&google=ok');
+      await tall(packs.getByRole('button', { name: 'Choose an amount' }), 1);
+      await tall(packs.getByRole('button', { name: 'Buy', exact: true }), 1);
     });
 
     test('pricing control states, phone comparison and shared signup labels survive keyboard navigation', async ({ page, request }, testInfo) => {

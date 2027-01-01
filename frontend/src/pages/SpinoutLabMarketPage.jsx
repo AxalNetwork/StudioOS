@@ -27,6 +27,7 @@ import { markMilestone } from '../lib/spinoutLabHooks';
 import { useAuth } from '../hooks/useAuthSync';
 import { reportError } from '../lib/log';
 import { pickLabProject } from './SpinoutLabStartupPage';
+import { WhyAccess } from './account/AccessReasons.jsx';
 import useAssistMode from '../hooks/useAssistMode';
 import FillProposals from '../workspaces/FillProposals';
 import { FillMark, marketFillMark } from '../ui/FillMark.jsx';
@@ -1080,7 +1081,7 @@ export default function SpinoutLabMarketPage({ from = 'lab' } = {}) {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start mb-5">
             {/* Segment picks */}
             <div className={CARD} data-testid="market-segments">
-              <div className={`${LBL} mb-1`}>Segment signal · founder lens</div>
+              <div className="flex flex-wrap items-center justify-between gap-x-3"><div className={`${LBL} mb-1`}>Segment signal · founder lens</div><WhyAccess /></div>
               <p className="text-[11.5px] text-gray-400 dark:text-gray-500 mb-3.5">The aggregator&rsquo;s strongest founder-opportunity segments this period.</p>
               {picks.length === 0 ? (
                 <p className="text-sm text-gray-400 dark:text-gray-500 py-3 text-center" data-testid="market-segments-not-recorded">Not recorded · {(lens?.picks || []).find((p) => p.reason)?.reason || 'No live source yet for this sector'}</p>

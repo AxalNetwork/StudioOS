@@ -259,6 +259,9 @@ export function managerNameCondition(needle: string) {
   return { sql: `uid IN (SELECT fund_uid FROM ${FACT_STMT.manager_name} WHERE wording LIKE ? ESCAPE '\\')`, binds: [needle] };
 }
 
+/** D10428: the served manager names themselves, `(uid, v)`, for the whole-term and accent-blind comparison. */
+export const managerNameValues = () => `SELECT fund_uid AS uid, wording AS v FROM ${FACT_STMT.manager_name}`;
+
 // ---------------------------------------------------------------------------
 // Coverage, facets and the row summary.
 // ---------------------------------------------------------------------------

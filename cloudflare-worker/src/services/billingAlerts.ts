@@ -24,6 +24,7 @@
 import type { Env } from '../types';
 import { formatMoney } from './fundNotices';
 import { subscriptionOwner } from './planSubscription';
+import { chargeInvoiceId } from './stripeChargeInvoice';
 import { invoiceNamesSubscriptionField, invoicePaymentIntentId, invoiceSubscriptionId } from './stripeInvoiceShape';
 
 export const ALERT_KINDS = ['payment_failed', 'needs_confirmation', 'refund', 'dispute'] as const;
@@ -210,7 +211,7 @@ export async function recordPlanRefund(env: Env, charge: Record<string, unknown>
   const refunded = cents(charge.amount_refunded);
   const currency = currencyOf(charge.currency);
   if (!chargeId || !refunded || !currency) return false;
-  const plan = await planOfInvoice(env, charge.invoice);
+  const plan = await planOfInvoice(env, await chargeInvoiceId(env, charge));
   if (!plan) return false;
   const n = await changed(env.DB.prepare(
     `INSERT INTO billing_alerts (user_id, kind, state, object_id, subscription_id, invoice_id, plan_family, amount_cents, currency, closed_reason, closed_at)
@@ -234,12 +235,11 @@ export async function recordPlanDispute(env: Env, dispute: Record<string, unknow
   const amount = cents(dispute.amount);
   const currency = currencyOf(dispute.currency);
   if (!disputeId || !chargeId || amount === null || !currency) return false;
-  let invoiceRef = dispute.charge && typeof dispute.charge === 'object' ? (dispute.charge as { invoice?: unknown }).invoice : undefined;
-  if (invoiceRef === undefined) {
-    if (!env.STRIPE_SECRET_KEY) return false;
-    invoiceRef = (await stripeGet<{ invoice?: unknown }>(env, `/charges/${chargeId}`)).invoice;
-  }
-  const plan = await planOfInvoice(env, invoiceRef);
+  type ChargeRef = { invoice?: unknown; payment_intent?: unknown };
+  if (!env.STRIPE_SECRET_KEY) return false;
+  const charge = dispute.charge && typeof dispute.charge === 'object'
+    ? (dispute.charge as ChargeRef) : await stripeGet<ChargeRef>(env, `/charges/${chargeId}`);
+  const plan = await planOfInvoice(env, await chargeInvoiceId(env, charge));
   if (!plan) return false;
   const n = await changed(env.DB.prepare(
     `INSERT INTO billing_alerts (user_id, kind, object_id, subscription_id, invoice_id, plan_family, amount_cents, currency)

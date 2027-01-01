@@ -126,7 +126,10 @@ test('a whole job: the real host starts one container and gets a signed manifest
 test('tickets are one-use, bound to their audience and run, expire, and are not issued for other audiences', () => each(async x => {
   await x.register(); const boot = () => x.control.ticket('executor.bootstrap', x.spec);
   const one = value(await boot()); value(await x.host.admit(one, 'executor.bootstrap', x.spec)); refused(await x.host.admit(one, 'executor.bootstrap', x.spec), 'grant_replay');
-  for (const bad of ['', 'x.y', null, one.slice(0, -2) + 'AA']) refused(await x.host.admit(bad as any, 'executor.bootstrap', x.spec), 'grant_invalid');
+  // Forge the signature's first character: it always carries six signature bits, while the last characters carry
+  // padding bits, so changing those can spell the same signature again (#11384).
+  const forged = one.replace(/\.(.)/, (_, c) => '.' + (c === 'A' ? 'B' : 'A'));
+  for (const bad of ['', 'x.y', null, forged]) refused(await x.host.admit(bad as any, 'executor.bootstrap', x.spec), 'grant_invalid');
   const ref = value(await x.control.register(x.spec, x.sponsor)).ref;
   refused(await x.host.admit(value(await x.control.ticket('executor.status', ref)), 'executor.cancel', ref), 'grant_target_denied'); assert.equal(await x.state(), 'admitted');
   const late = value(await boot()); x.f.now += 30_000; refused(await x.host.admit(late, 'executor.bootstrap', x.spec), 'grant_expired');
