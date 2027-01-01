@@ -212,6 +212,48 @@ test('sheet: readiness that cannot be read is Unreadable and Submit stays off', 
   } finally { await m.unmount(); }
 });
 
+const sheetFor = (route) => mount(h(IntroRequestSheet), '/network/introductions/requests/new?person=p-synthetic', '/network/introductions/requests/new', route);
+/** Every write but the shared error reporter's own. */
+const sent = (m) => m.calls.filter((c) => c.method !== 'GET' && c.path !== '/client-error');
+const PERSON = { entry: { uid: 'p-synthetic', kind: 'person', name: 'Person Example', geography: 'Example City', source: { name: 'Synthetic list', observed_at: null } }, affiliations: [] };
+
+test('#11295: the Person Sheet’s link opens step 1 with that person chosen, and opening it creates nothing', async () => {
+  const m = await sheetFor((method, p) => (p === '/network/directory/entries/p-synthetic' ? PERSON : refusal(404, 'not_found', 'x')));
+  try {
+    assert.ok(m.calls.some((c) => c.path === '/network/directory/entries/p-synthetic'));
+    assert.deepEqual(sent(m), [], 'nothing is sent by opening it');
+    const go = m.buttons('Continue')[0];
+    assert.ok(go && !m.props(go).disabled, 'the person is chosen, so Continue can be used');
+    assert.match(m.text(), /Person Example Example City · Source: Synthetic list ✓ ?Chosen/, 'the page names who is chosen');
+    assert.doesNotMatch(m.text(), /could not be read/);
+  } finally { await m.unmount(); }
+});
+
+test('#11295: when the person cannot be read, step 1 opens with nobody chosen', async () => {
+  const m = await sheetFor(() => refusal(500, 'server_error', 'raw'));
+  try {
+    assert.match(m.text(), /Only published directory records are listed/, 'the empty chooser is drawn');
+    assert.match(m.text(), /The record you came from could not be read\. Nobody is chosen/);
+    assert.doesNotMatch(m.text(), /✓ ?Chosen/);
+    assert.equal(m.props(m.buttons('Continue')[0]).disabled, true);
+    assert.deepEqual(sent(m), []);
+  } finally { await m.unmount(); }
+});
+
+test('#11295: a support session that continues gets the server’s refusal and no draft', async () => {
+  const said = 'A support session can read requests but not change them.';
+  const m = await sheetFor((method, p) => (method === 'POST' ? refusal(403, 'support_session_read_only', said)
+    : p === '/network/directory/entries/p-synthetic' ? PERSON : refusal(404, 'not_found', 'x')));
+  try {
+    await m.click(m.buttons('Continue')[0], 'Continue');
+    const posts = sent(m);
+    assert.deepEqual(posts.map((c) => c.path), ['/intro-requests']);
+    assert.equal(posts[0].body.target_entry_uid, 'p-synthetic');
+    assert.match(m.text(), /No draft yet\./);
+    assert.ok(m.text().includes('A support session can read requests'), m.text().slice(-400));
+  } finally { await m.unmount(); }
+});
+
 test('readiness page: a failed read is never shown as ready; a good one groups the rows', async () => {
   let fail = true;
   const m = await mount(h(RequesterReadinessPage), '/network/introductions/readiness', '/network/introductions/readiness', (method, p) => {
