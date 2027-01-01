@@ -113,8 +113,23 @@ const OVERRIDES: Record<string, (which: 'A' | 'B') => Record<string, unknown>> =
   advisor_conversations: () => ({ company_id: null, scope_kind: 'project' }),
   // D9281: a project room names its project and no company (its CHECK).
   team_rooms: () => ({ scope_kind: 'project', company_id: null }),
+  // D10647-p5: a verdict is its own request's reviewer's, and an issued revision is one with an accepted verdict (their triggers).
+  raise_round_verdicts: (w) => ({ review_id: w === 'A' ? 910001 : 910002 }),
+  raise_round_issued: (w) => { const id = w === 'A' ? 920001 : 920002; return { review_id: id, revision_id: id, round_id: id }; },
+};
+/** The requests a verdict or an issued revision stands on. */
+const reviews = (db: DatabaseSync, at: number, accepted: boolean) => {
+  for (const [n, project, user] of [[1, VENTURE, OWNER], [2, CONTROL, CONTROL_OWNER]] as const) {
+    const id = at + n;
+    if (db.prepare('SELECT 1 FROM raise_round_reviews WHERE id = ?').get(id)) continue;
+    seedRow(db, 'raise_round_revisions', { id, project_id: project, round_id: id, made_by_user_id: user });
+    seedRow(db, 'raise_round_reviews', { id, project_id: project, revision_id: id, reviewer_user_id: user, asked_by_user_id: user, packet_json: '{}' });
+    if (accepted) seedRow(db, 'raise_round_verdicts', { project_id: project, review_id: id, verdict: 'accepted', reviewer_user_id: user });
+  }
 };
 const BEFORE: Record<string, (db: DatabaseSync) => void> = {
+  raise_round_verdicts: (db) => reviews(db, 910000, false),
+  raise_round_issued: (db) => reviews(db, 920000, true),
   work_graph_release_line_names: (db) => {
     for (const [w, company, project] of [['A', HOME, VENTURE], ['B', CONTROL_COMPANY, CONTROL]] as const) {
       if (db.prepare('SELECT 1 FROM work_graph_release_lines WHERE line_asset_uid = ?').get(`s26-line-${w}`)) continue;

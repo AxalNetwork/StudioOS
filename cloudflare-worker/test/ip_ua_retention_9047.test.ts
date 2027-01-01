@@ -8,6 +8,7 @@
  *     recently ended one keep theirs;
  *   · an activity row keeps its action, and its `ip_address` and `user_agent`
  *     are cleared 90 days after it was written;
+ *   · a passkey challenge is deleted one day after it expired (D11192, #11192);
  *   · ISO-written stamps are compared by instant (datetime()), not as text;
  *   · batches are bounded, and a backlog past the cap reports `capped`;
  *   · the scheduled handler runs it daily at 04:05, not gated on hqCadences.
@@ -24,7 +25,7 @@ import { readFileSync } from 'node:fs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { freshSchema } from './_schema_once.mjs';
 import {
-  sweepIpUaRetention, sweepMagicLinkTokens, sweepEndedSessionIpUa, sweepActivityLogIpUa, ipUaRetentionLine,
+  sweepIpUaRetention, sweepMagicLinkTokens, sweepEndedSessionIpUa, sweepActivityLogIpUa, sweepPasskeyChallenges, ipUaRetentionLine,
   MAGIC_LINK_RETENTION_DAYS, SESSION_IP_UA_RETENTION_DAYS, ACTIVITY_IP_UA_RETENTION_DAYS,
 } from '../src/services/ipUaRetention.ts';
 
@@ -119,6 +120,38 @@ test('activity_logs: ip_address/user_agent cleared after 90 days, the action and
     'iso-old': ['kept', null, null],
     recent: ['kept', '192.0.2.9', 'TestAgent/1.0'],
   });
+});
+
+test('#11192: a passkey challenge is deleted one day after it expired, used or not, and a live one stays', async () => {
+  const { d, env } = db();
+  const ins = d.prepare(`INSERT INTO webauthn_challenges (challenge, user_id, kind, created_at, expires_at, used_at) VALUES (?, ?, 'authentication', ?, ?, ?)`);
+  const add = (name: string, expired: number, used: number | null = null, fmt = iso) =>
+    ins.run(name, null, sql(ago(expired + 5 * MIN)), fmt(ago(expired)), used === null ? null : sql(ago(used)));
+  add('old', DAY + MIN);                       // expired 1d+1m ago, never used
+  add('edge', DAY - MIN);                      // expired 1d-1m ago
+  add('live', -4 * MIN);                       // four minutes left
+  add('live-used', -4 * MIN, 0);
+  add('old-sql', DAY + MIN, null, sql);        // written in SQL format
+  add('old-used', DAY + MIN, DAY + 2 * MIN);   // last, so no other row's batch range covers it
+  d.prepare(`INSERT INTO user_sessions (user_id, jti, created_at, revoked_at) VALUES (1, 'j-old', ?, ?)`).run(sql(ago(900 * DAY)), sql(ago(900 * DAY)));
+
+  const r = await sweepIpUaRetention(env, NOW);
+  assert.deepEqual(r.passkey_challenges_deleted, { readable: true, changed: 3, batches: 1, capped: false });
+  const left = (d.prepare('SELECT challenge FROM webauthn_challenges ORDER BY id').all() as any[]).map((x) => x.challenge);
+  assert.deepEqual(left, ['edge', 'live', 'live-used']);
+  assert.equal((d.prepare('SELECT COUNT(*) n FROM user_sessions').get() as any).n, 1, 'an ended session keeps its row (the owner\'s answer 2A)');
+  const line = ipUaRetentionLine(r);
+  assert.equal(line.level, 'info');
+  assert.match(line.line, /passkey_challenges_deleted=3$/);
+
+  // The table's only bound is this sweep, so a backlog past the cap says so and carries on.
+  for (let i = 0; i < 5; i++) add(`more-${i}`, 2 * DAY);
+  assert.deepEqual(await sweepPasskeyChallenges(env, NOW, { batchRows: 2, maxBatches: 2 }), { readable: true, changed: 4, batches: 2, capped: true });
+  assert.deepEqual(await sweepPasskeyChallenges(env, NOW, { batchRows: 2, maxBatches: 2 }), { readable: true, changed: 1, batches: 1, capped: false });
+
+  d.exec('DROP TABLE webauthn_challenges');
+  const failed = ipUaRetentionLine(await sweepIpUaRetention(env, NOW));
+  assert.deepEqual([failed.level, /passkey_challenges_deleted=unreadable/.test(failed.line)], ['warn', true]);
 });
 
 test('batches are bounded; a backlog past the cap is capped and finishes on the next run', async () => {

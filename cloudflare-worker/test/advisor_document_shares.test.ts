@@ -52,8 +52,13 @@ const NOT_ADVISOR = 4;  // an investor, so every read would re-check and refuse
 const OTHER_FOUNDER = 5;
 const COFOUNDER = 6;   // a second account on founder record 100
 
+// D1 refuses an undefined bind rather than reading it as NULL. This stub used to
+// coerce it, which hid #11245: the documents list bound an id it never selected.
 function coerce(a: any[]): any[] {
-  return a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));
+  return a.map((v) => {
+    if (v === undefined) throw new Error("D1_TYPE_ERROR: Type 'undefined' not supported for value 'undefined'");
+    return v === true ? 1 : v === false ? 0 : v;
+  });
 }
 function makeD1(db: InstanceType<typeof DatabaseSync>) {
   return {
@@ -330,6 +335,55 @@ test('the list shows only this founder\'s live shares, and flags a demoted advis
   db.prepare("UPDATE users SET role = 'founder' WHERE id = ?").run(ADVISOR);
   r = (await call(e, 'GET', '/p-live/documents', founder)).body;
   assert.equal(r.items[0].advisor_is_advisor, false);
+});
+
+test('#11245: an additional advisor licence counts, and a withdrawn one does not', async () => {
+  const db = freshDb();
+  db.exec('CREATE TABLE account_licences (user_id INTEGER NOT NULL, licence TEXT NOT NULL, revoked_at TEXT)');
+  // A founder by primary role who also holds the advisor licence.
+  db.prepare("UPDATE users SET role = 'founder' WHERE id = ?").run(ADVISOR);
+  db.prepare("INSERT INTO account_licences (user_id, licence) VALUES (?, 'advisor')").run(ADVISOR);
+  const e = env(db);
+  const shared = await call(e, 'POST', '/p-live/documents', founder, { email: 'avery@example.com', document_uid: 'doc-mine' });
+  assert.equal(shared.status, 201);
+
+  const listed = await call(e, 'GET', '/p-live/documents', founder);
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body.items[0].uid, rows(db)[0].uid, 'the uid Withdraw needs');
+  assert.equal(listed.body.items[0].advisor_is_advisor, true);
+  assert.equal('advisor_user_id' in listed.body.items[0], false, 'the account id stays inside the Worker');
+
+  db.prepare("UPDATE account_licences SET revoked_at = '2026-12-01'").run();
+  assert.equal((await call(e, 'GET', '/p-live/documents', founder)).body.items[0].advisor_is_advisor, false);
+});
+
+test('#11245: licences are read once per advisor, and each row carries its own advisor\'s answer', async () => {
+  const db = freshDb();
+  db.exec('CREATE TABLE account_licences (user_id INTEGER NOT NULL, licence TEXT NOT NULL, revoked_at TEXT)');
+  db.exec("CREATE TABLE licences (licence_family TEXT, holder_type TEXT, holder_id TEXT, licence_type TEXT, status TEXT)");
+  const d = db.prepare("INSERT INTO research_documents (id, uid, title, kind, owner_user_id) VALUES (?,?,?,'note',?)");
+  const s = db.prepare("INSERT INTO advisor_client_document_shares (uid, document_id, advisor_user_id, shared_by_user_id) VALUES (?,?,?,?)");
+  for (const id of [21, 22, 23]) {
+    d.run(id, `doc-${id}`, `Document ${id}`, FOUNDER);
+    s.run(`a-${id}`, id, ADVISOR, FOUNDER);
+    s.run(`i-${id}`, id, NOT_ADVISOR, FOUNDER);
+  }
+  const e = env(db);
+  const prepare = e.DB.prepare;
+  const licenceReads: string[] = [];
+  e.DB.prepare = (sql: string) => {
+    if (/FROM account_licences WHERE user_id/.test(sql)) licenceReads.push(sql);
+    return prepare(sql);
+  };
+  await call(e, 'GET', '/p-other/documents', { user: OTHER_FOUNDER, role: 'founder' });
+  const signInReads = licenceReads.length; // the same request with nothing shared
+  licenceReads.length = 0;
+
+  const r = await call(e, 'GET', '/p-live/documents', founder);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.items.length, 6);
+  for (const item of r.body.items) assert.equal(item.advisor_is_advisor, item.uid.startsWith('a-'), item.uid);
+  assert.equal(licenceReads.length - signInReads, 2, 'two advisors, two reads');
 });
 
 test('the access log finally has a reader', async () => {

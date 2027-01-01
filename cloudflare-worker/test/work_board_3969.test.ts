@@ -222,6 +222,38 @@ test('an assigned agent moves within its work, cannot close, cannot take a block
   }finally{w.db.close();}
 });
 
+test('#11208: a task in Ready or In progress with an open blocker can still be edited; only starting work is refused',async()=>{
+  const w=world();try{
+    // Two roles that both work in company-creation, so the task can pass from one to the other.
+    const hire=async(role_key:string,first_name:string)=>{
+      const r=await call(w,OWNER,'POST','/project/7/agents',{role_key,first_name,last_name:'Cash',model_id:'@cf/meta/llama-3.3-70b-instruct-fp8-fast',monthly_cap_microusd:5000000});
+      assert.equal(r.status,201,JSON.stringify(r.body));return r.body.agent.uid as string;
+    };
+    const one=await hire('cfo','Carla'),two=await hire('coo','Casey');
+    const blocker=await create(w,{title:'Blocker'});
+    for(const column of ['ready','in_progress']) {
+      const t=await create(w,{module:'company-creation',board_column:column,assignee:{kind:'agent',uid:one}});
+      assert.equal((await call(w,OWNER,'PUT',`/tasks/${t.uid}/deps`,{depends_on:[blocker.uid]})).status,200);
+      const edit=(b:any)=>call(w,OWNER,'PATCH',`/tasks/${t.uid}`,b);
+      for(const b of [{title:'New title'},{due_at:'2027-02-01'},{priority:2},{labels:['urgent']},{column,position:5},{title:'Whole form',assignee:{kind:'agent',uid:one}}]) {
+        const r=await edit(b);assert.equal(r.status,200,`${column} ${JSON.stringify(b)}: ${JSON.stringify(r.body)}`);
+      }
+      const after=await raw(w,t.uid);
+      assert.deepEqual([after.title,after.board_column,after.position,after.priority],['Whole form',column,5,2]);
+      // Handing it to another agent, or moving it to the other start column, starts work.
+      for(const b of [{assignee:{kind:'agent',uid:two}},{column:column==='ready'?'in_progress':'ready'}]) {
+        const r=await edit(b);assert.deepEqual([r.status,r.body.error],[409,'task_blocked'],JSON.stringify(b));
+      }
+      assert.equal((await raw(w,t.uid)).work_version,after.work_version,'a refused edit writes nothing');
+      // Handing it to a person starts no agent, and it can go back to Backlog but not out again.
+      assert.equal((await edit({assignee:{kind:'person',uid:`u-${MEMBER}`}})).status,200);
+      assert.equal((await edit({assignee:{kind:'agent',uid:one}})).body.error,'task_blocked');
+      assert.equal((await edit({column:'backlog'})).status,200);
+      assert.equal((await edit({column})).body.error,'task_blocked');
+    }
+  }finally{w.db.close();}
+});
+
 test('two simultaneous final blockers produce one unblock; stale dependency edits and concurrent cycles write no partial graph',async()=>{
   const w=world();try{
     const a=await create(w),b=await create(w),waiting=await create(w);
