@@ -222,8 +222,12 @@ test('A · draft, resume, changes requested, resubmit, approve, preview, publish
     for (const secret of [STORY, '1234567']) assert.ok(!ian.text.includes(secret), `the teaser carries ${secret}`);
     for (const who of [UNA, PARTNER, FAY]) assert.equal((await retrieve(db, who, dealId)).status, 404, `${ROLE[who]} ${who} is not in the audience`);
     await assertNowhere(db, [dealId], [NOTE, uid], 'after release');
-    // The founder keeps their own room's file names in their own deal's activity; nobody else reads one.
-    await assertNowhere(db, [dealId], SOURCE_NAMES, 'after release', READERS.filter(([, who]) => who !== FAY));
+    // The founder, and the invited investor holding the NDA and a room grant, read the room's file names in the deal's
+    // activity (D6430), now that publishing invites the investors it names (#5458). Nobody else reads one.
+    await assertNowhere(db, [dealId], SOURCE_NAMES, 'after release', READERS.filter(([, who]) => who !== FAY && who !== IVY));
+    db.exec("UPDATE data_room_grants SET status = 'revoked' WHERE investor_user_id = 20");
+    const closed = ok(await call(db, IVY, `/api/deals/${dealId}/activity`));
+    for (const name of SOURCE_NAMES) assert.ok(!closed.text.includes(name), `without the grant the activity names ${name}`);
   } finally { db.close(); }
 });
 
@@ -336,7 +340,7 @@ test('E · withdrawal and archive end distribution; a commitment, signed paper a
       db.exec(`INSERT INTO commitments (id, deal_id, investor_user_id, amount, status, created_at) VALUES (901, ${dealId}, ${IVY}, 50000, 'confirmed', '2026-12-01 09:00:00');
         INSERT INTO legal_documents (id, deal_id, type, status) VALUES (31, ${dealId}, 'subscription', 'signed')`);
       const listed = async (who: number) => ok(await call(db, who, '/api/deals')).body.map((d: any) => Number(d.id));
-      assert.deepEqual([await listed(IVY), await listed(UNA)], [[dealId], [dealId]], 'a listed release is in the marketplace list');
+      assert.deepEqual([await listed(IVY), await listed(IAN), await listed(UNA)], [[dealId], [dealId], []], 'an invited release is listed only to the people on it (#5458)');
       const history = ['deals', 'commitments', 'legal_documents', 'deal_preparation_reviews', 'deal_preparation_revisions'];
       const was = image(db, history);
       ok(await call(db, SUPER, `${ADMIN}/${uid}/end`, { body: { action, release_uid, reason: 'The round is paused.', operation_key: key('en') } }));
@@ -344,7 +348,10 @@ test('E · withdrawal and archive end distribution; a commitment, signed paper a
       assert.equal(row(db, 'SELECT publication_state AS s FROM deal_preparations WHERE uid = ?', uid).s, state);
       assert.deepEqual(image(db, history), was, `${action} rewrites no deal, commitment, document, review or revision`);
       for (const who of [IVY, IAN, UNA]) assert.equal((await retrieve(db, who, dealId)).status, 404, `${action}: the package is no longer served to ${who}`);
-      assert.deepEqual([await listed(IVY), await listed(IAN), await listed(UNA)], [[dealId], [], []], 'only the investor who committed still lists it');
+      assert.deepEqual([await listed(IVY), await listed(IAN), await listed(UNA)], [[dealId], [dealId], []], 'it stays with its people: ending a release keeps its invitations (D5458-p9)');
+      const ian = ok(await call(db, IAN, '/api/deals'));
+      assert.equal(ian.body[0].nda_required, true);
+      for (const term of [STORY, '1234567', '50000']) assert.ok(!ian.text.includes(term), `${action}: the list shows ${term} to an investor without the NDA`);
       const held = ok(await call(db, IVY, `/api/deals/${dealId}`)).body;
       assert.equal(Number(held.id), dealId);
       assert.equal((await call(db, UNA, `/api/deals/${dealId}`)).status, 403);

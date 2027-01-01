@@ -33,7 +33,7 @@ Stop before the next step, and publish nothing, when any of these holds:
 
 ## Take a release down
 
-A Super Admin withdraws it with a reason. It leaves the marketplace list and the package stops being served on the next request. Commitments, signed documents and the round stage are kept and are not changed: withdrawing refunds nothing and reprices nothing. A withdrawn revision cannot be published again; a correction is a new revision with its own review.
+A Super Admin withdraws it with a reason. It leaves every list but that of its invited and committed investors, whose invitations stay (D5458-p9), and the package stops being served on the next request. Commitments, signed documents and the round stage are kept and are not changed: withdrawing refunds nothing and reprices nothing. A withdrawn revision cannot be published again; a correction is a new revision with its own review.
 
 If only one person or one document is the problem, revoke the data-room grant, move the file to Trash or revoke the NDA instead. Each takes effect on the reader's next request, without a new release.
 
