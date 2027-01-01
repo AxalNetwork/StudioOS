@@ -14,7 +14,7 @@
  *    PDF. Dedupe (below) guarantees one email regardless of which event fires.
  *  - `charge.succeeded` (non-invoice ONLY) — one-time PaymentIntents that don't
  *    generate a Stripe invoice. No invoice PDF exists, so we link the Stripe
- *    receipt instead. Invoice-backed charges (`charge.invoice` set) are skipped
+ *    receipt instead. Invoice-backed charges (`chargeInvoiceId`, D11193) are skipped
  *    here because the invoice path already covers them.
  *
  * Idempotency + delivery: `invoice_email_log` records a row ONLY after a
@@ -38,6 +38,7 @@
 import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { sendBrandedInvoiceEmailBound } from './email';
+import { chargeInvoiceId } from './stripeChargeInvoice';
 import { bindingKey } from '../util/schemaBootstrap';
 
 const SCHEMA_READY = new WeakMap<object, boolean>();
@@ -193,6 +194,9 @@ export async function handleChargeSucceeded(env: Env, charge: Record<string, unk
 
   await ensureInvoiceEmailSchema(env);
   if (await alreadySent(env, chargeId)) return;
+  // D11193: a post-Basil charge does not name its invoice, so Stripe is asked. A failed read throws: a retry is
+  // better than a second receipt for a plan payment.
+  if (await chargeInvoiceId(env, charge)) return;
 
   const name = str(bd.name).trim() || null;
   const amountCents = Number(charge.amount_captured ?? charge.amount ?? 0);

@@ -12,6 +12,11 @@
  * old one stops working once the new one is used. A refresh that answers none
  * keeps the old one. The client id and secret go in an HTTP Basic header,
  * never in a URL.
+ *
+ * D11299: requests ask with `redirect: 'manual'`, never `error`, which the
+ * Workers runtime refuses at this Worker's compatibility date before it sends
+ * anything. A redirect answer is refused as a failure, never followed and never
+ * counted as a revoke, so no token or client secret reaches its target.
  */
 export const QUICKBOOKS_SCOPES = ['com.intuit.quickbooks.accounting'] as const;
 
@@ -53,7 +58,7 @@ async function tokenPost(f: typeof fetch, app: QuickBooksApp, fields: Record<str
     method: 'POST',
     headers: { Authorization: basic(app), 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams(fields),
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new QuickBooksAuthError(response.status === 400 || response.status === 401 ? refused : 'quickbooks_token_failed', response.status);
@@ -89,7 +94,7 @@ export async function revokeQuickBooksToken(f: typeof fetch, app: QuickBooksApp,
     method: 'POST',
     headers: { Authorization: basic(app), 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ token }),
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(15_000),
   });
   if (response.ok || response.status === 400) return;

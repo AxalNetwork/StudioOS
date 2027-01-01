@@ -112,6 +112,28 @@ export async function lpTotal(env: Env, f: AccountFilter): Promise<number> {
   return (await lpByProfile(env, f)).reduce((t, r) => t + r.count, 0);
 }
 
+/** What a page says about the Product testers it counts. */
+export const PRODUCT_TESTERS_DEFINITION =
+  'Accounts that are not deactivated and are active in the tester pool. A paused tester is not counted.';
+
+/**
+ * D11269: live accounts in the tester pool (`product_testers`, migration 576), active and applied, by the account's
+ * own profile. An account has one row there. Throws when the table cannot be read.
+ */
+export async function testersByProfile(env: Env, f: AccountFilter): Promise<Array<{ profile: string; active: number; applied: number }>> {
+  const q = await env.DB.prepare(
+    `SELECT COALESCE(NULLIF(u.role, ''), 'no role') AS profile,
+            SUM(CASE WHEN t.status = 'active' THEN 1 ELSE 0 END) AS active,
+            SUM(CASE WHEN t.status = 'applied' THEN 1 ELSE 0 END) AS applied
+       FROM product_testers t JOIN users u ON u.id = t.user_id
+      WHERE u.is_active = 1 AND t.status IN ('active', 'applied')
+        AND (? IS NULL OR u.role = ?) AND (? IS NULL OR u.country = ?)
+      GROUP BY 1`,
+  ).bind(...fb(f)).all<{ profile: string; active: number; applied: number }>();
+  return (q.results || []).map((r) => ({ profile: String(r.profile), active: n(r.active), applied: n(r.applied) }))
+    .sort((a, b) => b.active - a.active || a.profile.localeCompare(b.profile));
+}
+
 export async function deactivatedCount(env: Env, f: AccountFilter): Promise<number> {
   const r = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM users u

@@ -15,6 +15,11 @@
  *                      after `created_at`. The action and every other column
  *                      stay.
  *
+ *   webauthn_challenges  (D11192, #11192) A passkey challenge is DELETED one
+ *                      day after it expired, used or not. It lives five
+ *                      minutes, and asking for one needs no sign-in, so
+ *                      nothing else bounds the table. It holds no IP address.
+ *
  * Out of scope by the owner's answer: `legal_acceptances` and
  * `esign_audit_events`, whose IP and browser string are evidence for a
  * signature.
@@ -33,7 +38,7 @@
  * next day and the result says `capped`.
  *
  * It never throws. A store that cannot be read reports `readable: false` and
- * the other two still run.
+ * the others still run.
  *
  * Every statement below is a complete literal (scripts/check-sql-prepare.mjs).
  */
@@ -47,6 +52,8 @@ export const MAGIC_LINK_RETENTION_DAYS = 30;
 export const SESSION_IP_UA_RETENTION_DAYS = 90;
 /** Owner's answer 3A: an activity row's IP and browser string are cleared this many days after it was written. */
 export const ACTIVITY_IP_UA_RETENTION_DAYS = 90;
+/** D11192: a passkey challenge is deleted this many days after it expired. */
+export const PASSKEY_CHALLENGE_RETENTION_DAYS = 1;
 
 export const IP_UA_BATCH_ROWS = 500;
 export const IP_UA_MAX_BATCHES = 40;
@@ -61,10 +68,11 @@ export interface IpUaRetentionResult {
   magic_links_deleted: StoreSweep;
   sessions_cleared: StoreSweep;
   activity_cleared: StoreSweep;
+  passkey_challenges_deleted: StoreSweep;
 }
 
 /** The cutoffs one sweep uses, all from the caller's clock. */
-export function ipUaCutoffs(now: Date): { magicLink: string; sessionEnded: string; sessionMinted: string; activity: string } {
+export function ipUaCutoffs(now: Date): { magicLink: string; sessionEnded: string; sessionMinted: string; activity: string; challenge: string } {
   const t = now.getTime();
   return {
     magicLink: sqlStamp(t - MAGIC_LINK_RETENTION_DAYS * DAY_MS),
@@ -73,6 +81,7 @@ export function ipUaCutoffs(now: Date): { magicLink: string; sessionEnded: strin
     // JWT_EXPIRY_HOURS after it was minted; the 90 days run from there.
     sessionMinted: sqlStamp(t - SESSION_IP_UA_RETENTION_DAYS * DAY_MS - JWT_EXPIRY_HOURS * 3_600_000),
     activity: sqlStamp(t - ACTIVITY_IP_UA_RETENTION_DAYS * DAY_MS),
+    challenge: sqlStamp(t - PASSKEY_CHALLENGE_RETENTION_DAYS * DAY_MS),
   };
 }
 
@@ -186,7 +195,29 @@ export async function sweepActivityLogIpUa(
   );
 }
 
-/** The daily sweep: all three stores, each independent of the others. */
+/** D11192 (#11192). A used challenge goes by its expiry too: it can never be claimed again either way. */
+export async function sweepPasskeyChallenges(
+  env: Env,
+  now: Date,
+  opts?: { batchRows?: number; maxBatches?: number },
+): Promise<StoreSweep> {
+  const { challenge } = ipUaCutoffs(now);
+  return sweepStore(
+    async (afterId, limit) => idsOf(await env.DB.prepare(
+      `SELECT id FROM webauthn_challenges
+        WHERE id > ? AND datetime(expires_at) < datetime(?)
+        ORDER BY id LIMIT ?`,
+    ).bind(afterId, challenge, limit).all<{ id: number }>()),
+    async (firstId, lastId) => changesOf(await env.DB.prepare(
+      `DELETE FROM webauthn_challenges
+        WHERE id >= ? AND id <= ? AND datetime(expires_at) < datetime(?)`,
+    ).bind(firstId, lastId, challenge).run()),
+    opts?.batchRows ?? IP_UA_BATCH_ROWS,
+    opts?.maxBatches ?? IP_UA_MAX_BATCHES,
+  );
+}
+
+/** The daily sweep: all four stores, each independent of the others. */
 export async function sweepIpUaRetention(
   env: Env,
   now: Date,
@@ -196,6 +227,7 @@ export async function sweepIpUaRetention(
     magic_links_deleted: await sweepMagicLinkTokens(env, now, opts),
     sessions_cleared: await sweepEndedSessionIpUa(env, now, opts),
     activity_cleared: await sweepActivityLogIpUa(env, now, opts),
+    passkey_challenges_deleted: await sweepPasskeyChallenges(env, now, opts),
   };
 }
 
@@ -203,9 +235,10 @@ export async function sweepIpUaRetention(
 export function ipUaRetentionLine(r: IpUaRetentionResult): { level: 'info' | 'warn' | 'none'; line: string } {
   const part = (name: string, s: StoreSweep) =>
     s.readable ? `${name}=${s.changed}${s.capped ? ' (capped)' : ''}` : `${name}=unreadable`;
-  const all = [r.magic_links_deleted, r.sessions_cleared, r.activity_cleared];
+  const all = [r.magic_links_deleted, r.sessions_cleared, r.activity_cleared, r.passkey_challenges_deleted];
   const line = `[cron] ip/ua retention ${part('magic_links_deleted', r.magic_links_deleted)} `
-    + `${part('sessions_cleared', r.sessions_cleared)} ${part('activity_cleared', r.activity_cleared)}`;
+    + `${part('sessions_cleared', r.sessions_cleared)} ${part('activity_cleared', r.activity_cleared)} `
+    + part('passkey_challenges_deleted', r.passkey_challenges_deleted);
   if (all.some((s) => !s.readable)) return { level: 'warn', line };
   if (all.some((s) => s.changed > 0 || (s.readable && s.capped))) return { level: 'info', line };
   return { level: 'none', line };

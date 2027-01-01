@@ -101,8 +101,9 @@ export function kpiTiles(ov) {
       sub: [
         `${nf(b.explorers_ready)} ${b.explorers_ready === 1 ? 'explorer' : 'explorers'} ready for a profile`,
         `${nf(b.lp_applications)} LP ${b.lp_applications === 1 ? 'application' : 'applications'}`,
-      ].join(' · '),
-      note: stateOf(b.tester_applications).kind === 'not_recorded' ? 'Product tester applications are not counted here yet.' : null,
+        whole(b.tester_applications) === null ? null : `${nf(b.tester_applications)} Product tester ${b.tester_applications === 1 ? 'application' : 'applications'}`,
+      ].filter(Boolean).join(' · '),
+      note: whole(b.tester_applications) === null ? 'Product tester applications are not counted in this figure.' : null,
       link: { to: '/admin/approvals', label: 'Open Approvals' },
     })),
   ];
@@ -206,7 +207,16 @@ export function profileWidgets(ov) {
       weeksReason: 'LPs are counted by approved application, so there are no sign-up weeks to draw.',
     }
     : { key: 'lp', label: 'LPs', badge: 'LP', tone: 'ink', sub: true, state: lpState });
-  out.push({ key: 'tester', label: 'Product testers', badge: 'Tester', tone: 'ink', sub: true, state: stateOf(ov?.product_testers) });
+  const testers = { key: 'tester', label: 'Product testers', badge: 'Tester', tone: 'ink', sub: true, state: stateOf(ov?.product_testers) };
+  const t = ov?.product_testers;
+  out.push(testers.state.kind !== 'ok' ? testers : {
+    ...testers,
+    count: t.count, value: nf(t.count), none: t.count === 0 ? 'No active testers yet' : null,
+    facts: [
+      { key: 'open', label: 'Applications waiting', value: nf(t.applications), link: { to: '/admin/approvals/product-testers', label: 'Open' } },
+    ],
+    weeksReason: 'Testers are counted by their place in the pool, so there are no sign-up weeks to draw.',
+  });
   return out;
 }
 
@@ -219,10 +229,20 @@ export function lpProfilesWord(byProfile) {
   return [inv ? `${nf(inv)} ${inv === 1 ? 'investor' : 'investors'}` : null, rest ? `${nf(rest)} other ${rest === 1 ? 'profile' : 'profiles'}` : null].filter(Boolean).join(' · ');
 }
 
+/** `Investors 38 · Founders 2`, largest first; null when there is none. */
+const profileCounts = (byProfile) => {
+  const rows = (byProfile || []).filter((r) => r.count > 0).sort((a, b) => b.count - a.count);
+  return rows.length ? rows.map((r) => `${LABEL[r.profile]?.label || profileWord(r.profile)} ${nf(r.count)}`).join(' · ') : null;
+};
 /** `LPs by profile: Investors 38 · Founders 2`. */
 export const lpByProfileLine = (byProfile) => {
-  const rows = (byProfile || []).filter((r) => r.count > 0).sort((a, b) => b.count - a.count);
-  return rows.length ? `LPs by profile: ${rows.map((r) => `${LABEL[r.profile]?.label || profileWord(r.profile)} ${nf(r.count)}`).join(' · ')}.` : 'No LP yet.';
+  const words = profileCounts(byProfile);
+  return words ? `LPs by profile: ${words}.` : 'No LP yet.';
+};
+/** `Active testers: Founders 2 · Investors 1`. */
+export const testersByProfileLine = (byProfile) => {
+  const words = profileCounts(byProfile);
+  return words ? `Active testers: ${words}.` : 'No active testers yet.';
 };
 
 const STEPS = Object.freeze([
@@ -292,16 +312,17 @@ export function attentionWord(row, now = Date.now()) {
     case 'identity_waiting': return day ? `Identity check waiting since ${day}` : 'Identity check waiting, since a date not recorded';
     case 'explorer_signed': return d === null ? 'Explorer, agreement signed on a date not recorded' : `Explorer, agreement signed ${d === 0 ? 'today' : `${days(d)} ago`}`;
     case 'lp_application': return d === null ? 'LP application waiting, since a date not recorded' : `LP application waiting ${days(d)}`;
+    case 'tester_application': return d === null ? 'Product tester application waiting, since a date not recorded' : `Product tester application waiting ${days(d)}`;
     default: return 'Waiting on an administrator';
   }
 }
 
-const KIND_WORD = { email_unverified: 'email verification', identity_waiting: 'identity checks', explorer_signed: 'Explorer agreements', lp_application: 'LP applications' };
+const KIND_WORD = { email_unverified: 'email verification', identity_waiting: 'identity checks', explorer_signed: 'Explorer agreements', lp_application: 'LP applications', tester_application: 'Product tester applications' };
 
 /**
  * Needs attention: up to five rows, oldest wait first, each opening its record.
- * `partial` names the kinds that could not be read; `notCounted` the two kinds
- * the canvas draws that nothing records yet.
+ * `partial` names the kinds that could not be read; `notCounted` a kind the
+ * canvas draws that nothing records yet.
  */
 export function attentionRows(ov, now = Date.now()) {
   if (stateOf(ov?.attention).kind !== 'ok') return null;
