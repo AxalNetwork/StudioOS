@@ -238,6 +238,31 @@ test('Notifications: a deferred read draws no switch; a save in flight holds eve
   } finally { await m.unmount(); }
 });
 
+test('Notifications: settings that could not be read draw no switch and no preset, write nothing, and load on Retry (#11276)', async () => {
+  let fail = true;
+  const m = await mountPage('/account/notifications', (method, path) => {
+    if (path === '/notifications/prefs' && method === 'GET') {
+      return fail
+        ? json({ error: 'notification_prefs_unreadable', message: 'Your notification settings could not be loaded right now.', detail: 'Your notification settings could not be loaded right now.' }, 503)
+        : { prefs: { [OPEN[0]]: { email: false } } };
+    }
+    if (path === '/integrations') return { items: [] };
+    return {};
+  });
+  const button = (name) => m.nodes().find((n) => n.tagName === 'BUTTON' && squash(textOf(n)).startsWith(name));
+  try {
+    await m.settle(6);
+    assert.match(m.text(), /could not be loaded right now/);
+    assert.equal(m.byTestId(`switch-${OPEN[0]}-email`).length, 0, 'no switch to save from');
+    assert.equal(button('Everything'), undefined, 'no preset to save from');
+    fail = false;
+    await m.click(button('Retry'), 'Retry');
+    await m.settle(6);
+    assert.equal(on(m, sw(m, OPEN[0], 'email')), false, 'the stored opt-out is still there');
+    assert.equal(sent(m, 'PUT', '/notifications/prefs').length, 0, 'nothing was written');
+  } finally { await m.unmount(); }
+});
+
 test('Notifications: a failed Slack read hides only the Slack column; the matrix still draws (partial success)', async () => {
   const m = await mountPage('/account/notifications', (method, path) => {
     if (path === '/notifications/prefs' && method === 'GET') return { prefs: {} };

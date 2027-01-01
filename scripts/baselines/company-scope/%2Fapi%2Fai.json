@@ -1,0 +1,8 @@
+{
+  "GET /api/ai/rail/proposals": {
+    "kind": "filter"
+  },
+  "POST /api/ai/rail/proposals/:uid/decide": {
+    "kind": "target"
+  }
+}

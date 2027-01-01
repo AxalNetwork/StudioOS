@@ -24,10 +24,12 @@ files say how to act on it.
 | `DECK_GRID.md` | Run deck builder v2, the Grid (D1547, #3792): switch off a model, refund a batch, unstick a batch, purge an image including a DMCA takedown. Says which steps have a route, which are SQL, and that none is tested on staging yet; `deck_grid_runbook_3792` keeps the names true to the code and `deck_grid_runbook_d1547` runs the SQL. |
 | `COLUMN_KEY_ROTATION.md` | Replace the column cipher's master key (`KEK_PII`) without losing data: name the current key, add the new one, deploy, re-wrap through the Super-Admin route, verify counts, recompute the lookup index and retire the old key, with who runs each step (D10506). |
 | `D1_RECOVERY.md` | Recover D1 when the data is wrong and a Worker rollback will not help. |
+| `FILE_RECOVERY.md` | Get lost files back from the primary or the outside copy without bringing back an erased one, and see what is still to be proven (D6428, D6653, D6654). |
 | `COUNTRY_CATALOGUE_RECONCILE.md` | Check every country figure in the licence-pricing catalogue against its history, repair the one value with no history row, build and send the import through the supported route, and read again (D7714). |
 | `SCHEMA_DRIFT.md` | What schema checks run before a deploy, what the post-deploy `schema-drift` job finds after it, and how a red result is escalated and corrected without silencing the check (#4591). |
 | `EDGE_INCIDENT_READINESS_10620.md` | See what protects the pilot's eight surfaces, which Cloudflare features each plan has, who decides in four rehearsed incidents, and what is still held or unverified (D10620). Its data is `EDGE_INCIDENT_READINESS_10620.json`. |
 | `INCIDENT_RESPONSE.md` | Respond to an incident: severities, response times and who is paged. |
+| `JOURNEY_EVIDENCE.md`, `JOURNEY_EVIDENCE.json` | Record what ten venture journeys and thirty isolation cases show on one build, and read the continue, hold or revert advice: the index, the command and what counts (D10667). |
 | `CLAUDE_REVIEW.md` | Run, tune and cost the advisory pull-request review on the Anthropic API. |
 | `FREE_SECURITY_7899.md` | Maintain free deterministic GitHub security controls, handle scanner findings through S21, and roll out Dependency Review safely through the merge queue. |
 | `GITHUB_CONNECTOR_APP.md` | Register the StudioOS GitHub App for the GitHub connector (D655), put its Client ID and secret in production, check, rotate and remove them, and troubleshoot a failed connect. |
@@ -74,6 +76,7 @@ files say how to act on it.
 | `runner-image-8008/` | Review the Linux candidate runtime contract, offline image inputs and qualification evidence gates (D8008). |
 | `RESEARCH_SOURCE_IMPORT.md` | D7745: preview, apply in bounded chunks, seal, reconcile and remove a private Research package; pacing, 429s and which digest proves what. |
 | `LANDING_BOT.md` | D6480: turn the landing bot off and on, change its caps, read its sticky comment and rotate its App key; only the owner changes the switch and the caps. |
+| `CLAIM_SUPPORT_EVAL_REVIEW.md` | Run the claim-support evaluation, read its counts, review what a person must, and settle a disputed gold label with a new case-set version (D10396). |
 
 ## Adding one
 

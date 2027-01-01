@@ -10,7 +10,7 @@
  *   2. the skills' published versions
  *   3. their suspension rows (`action = 'suspend'`)
  *   4. the capability policy, 5. the company of each project-scoped agent, and
- *   6. once HQ enforces capabilities, the agents' live capability grants
+ *   6. once HQ enforces capabilities, or when an agent was deployed from the registry (D8913), the live capability grants
  *
  * and `eligibilityOf` (the one rule) runs on every pair against those rows (`GateReads`), so a card can never say
  * something the skill page or a picker would not. A row these reads do not hold is judged by the rule as missing
@@ -23,7 +23,7 @@ import { countEligibility, eligibilityOf, isUnpublished, type EligibilityCounts,
 import { suspendedAt, type SuspendRow } from './skillModeration';
 import { readCapabilityPolicy, requireCapability } from '../agentCapabilities';
 
-type BatchAgent = Pick<AgentRow, 'id' | 'scope_kind' | 'company_id' | 'project_id' | 'role_key' | 'tool_grants_json'> & { persona_key?: string | null };
+type BatchAgent = Pick<AgentRow, 'id' | 'scope_kind' | 'company_id' | 'project_id' | 'role_key' | 'tool_grants_json'> & { persona_key?: string | null; registry_name?: string | null };
 type BatchSkill = SkillRow;
 
 const all = async <T>(env: Env, sql: string, ...binds: unknown[]) => ((await env.DB.prepare(sql).bind(...binds).all<T>()).results ?? []) as T[];
@@ -47,8 +47,9 @@ export async function batchedGateReads(env: Env, agents: readonly BatchAgent[], 
     readCapabilityPolicy(env),
     all<{ id: number; company_id: number | null }>(env, `SELECT id, company_id FROM projects WHERE id IN (SELECT value FROM json_each(?))`, projectIds),
   ]);
-  // The grants matter only once HQ enforces capabilities, as in `requireCapability`, which reads them only then.
-  const grants = policy?.enforced ? await all<{ agent_id: number; capability: string }>(env,
+  // The grants matter only once HQ enforces capabilities, or for a copy deployed from the registry, as in `requireCapability`.
+  const deployed = new Set(agents.filter((a) => a.registry_name != null).map((a) => a.id));
+  const grants = policy?.enforced || deployed.size ? await all<{ agent_id: number; capability: string }>(env,
     `SELECT agent_id, capability FROM agent_capabilities WHERE revoked_at IS NULL AND agent_id IN (SELECT value FROM json_each(?))`, agentIds) : [];
 
   const pinned = new Map<number, Map<number, number>>();
@@ -60,7 +61,7 @@ export async function batchedGateReads(env: Env, agents: readonly BatchAgent[], 
   const version = new Map(versions.map((v) => [`${v.skill_id}:${v.version}`, v]));
   const projectCompany = new Map(projects.map((p) => [p.id, p.company_id ?? null]));
   const held = new Set(grants.map((g) => `${g.agent_id}|${g.capability}`));
-  const pre = { policy, held: (agentId: number, capability: string) => held.has(`${agentId}|${capability}`) };
+  const pre = { policy, held: (agentId: number, capability: string) => held.has(`${agentId}|${capability}`), deployed: (agentId: number) => deployed.has(agentId) };
 
   const reads: GateReads = {
     // Only the current versions are read; the gate never asks for another one here (a pin is judged `attached` first).

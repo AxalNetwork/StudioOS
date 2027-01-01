@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { deckRehearsalsApi } from '../../../lib/api/deckRehearsals.js';
 import { reportError } from '../../../lib/log';
+import { GROUP, HEAD, PHONE_TABLE, ROW, cell } from './phoneTable.js';
 import { BUDGET_TICK, NO_REHEARSALS, PER_CARD_LINE, REHEARSALS_UNREAD, REHEARSAL_COLUMNS, cardBars, rehearsalRow } from './scriptTileModel';
 
 /**
@@ -63,23 +64,23 @@ export default function RehearsalsTab({ deckId, deckTitle }) {
         </div>
         {rows.length === 0 ? <p className={`m-0 ${MUTED}`} data-testid="pitch-rehearsals-empty">{NO_REHEARSALS}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse">
-              <thead>
-                <tr className="border-b border-axal-hairline dark:border-gray-700">
-                  {REHEARSAL_COLUMNS.map((h) => <th key={h} scope="col" className={`${CELL} text-[11px] font-bold uppercase tracking-[.04em] text-axal-muted dark:text-gray-400`}>{h}</th>)}
-                  <th scope="col" className={CELL}><span className="sr-only">Open</span></th>
+            <table {...PHONE_TABLE} className="w-full min-w-[640px] border-collapse">
+              <thead {...GROUP}>
+                <tr {...ROW} className="border-b border-axal-hairline dark:border-gray-700">
+                  {REHEARSAL_COLUMNS.map((h) => <th {...HEAD} key={h} scope="col" className={`${CELL} text-[11px] font-bold uppercase tracking-[.04em] text-axal-muted dark:text-gray-400`}>{h}</th>)}
+                  <th {...HEAD} scope="col" className={CELL}><span className="sr-only">Open</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody {...GROUP}>
                 {rows.map((r) => (
-                  <tr key={r.uid} className="border-b border-axal-hairline last:border-0 dark:border-gray-700" data-testid={`pitch-rehearsal-${r.uid}`}>
-                    <td className={`${CELL} ${INK}`}>{r.date}</td>
-                    <td className={`${CELL} ${r.over ? OVER : INK}`} data-testid={`pitch-rehearsal-duration-${r.uid}`}>{r.duration}</td>
-                    <td className={`${CELL} ${INK}`}>{r.wpm}</td>
-                    <td className={`${CELL} ${INK}`}>{r.fillers}</td>
-                    <td className={`${CELL} ${INK}`}>{r.cards_over}</td>
-                    <td className={`${CELL} ${INK}`}>{r.notes}</td>
-                    <td className={CELL}>
+                  <tr {...ROW} key={r.uid} className="border-b border-axal-hairline last:border-0 dark:border-gray-700" data-testid={`pitch-rehearsal-${r.uid}`}>
+                    <td {...cell()} className={`${CELL} ${INK}`}>{r.date}</td>
+                    <td {...cell(REHEARSAL_COLUMNS[1])} className={`${CELL} ${r.over ? OVER : INK}`} data-testid={`pitch-rehearsal-duration-${r.uid}`}>{r.duration}</td>
+                    <td {...cell(REHEARSAL_COLUMNS[2])} className={`${CELL} ${INK}`}>{r.wpm}</td>
+                    <td {...cell(REHEARSAL_COLUMNS[3])} className={`${CELL} ${INK}`}>{r.fillers}</td>
+                    <td {...cell(REHEARSAL_COLUMNS[4])} className={`${CELL} ${INK}`}>{r.cards_over}</td>
+                    <td {...cell(REHEARSAL_COLUMNS[5])} className={`${CELL} ${INK}`}>{r.notes}</td>
+                    <td {...cell()} className={CELL}>
                       {r.failed ? <span className={MUTED}>Failed</span> : (
                         <button type="button" className={GHOST} onClick={() => openRun(r.uid, r.date)} aria-expanded={open?.uid === r.uid} data-testid={`pitch-rehearsal-open-${r.uid}`}>Open</button>
                       )}

@@ -37,7 +37,7 @@ const PROFILE = {
 };
 const SEG = {
   segments: { available: true, rows: [{ id: 'founder_new', members: 12, new_30d: 3, still_explorers: 2, profile: 'founder' }, { id: 'angel_scout', members: 4, new_30d: 0, still_explorers: 0, profile: 'investor' }] },
-  sub_accounts: { available: true, lp: { total: 6, by_segment: { founder_new: 4 } }, product_tester: { recorded: false, reason: 'Nothing marks a product tester yet.' } },
+  sub_accounts: { available: true, lp: { total: 6, by_segment: { founder_new: 4 } }, product_tester: { available: true, total: 3, by_segment: { founder_new: 2 }, no_segment: 1 } },
 };
 // 12 members: 7 answered every question, 5 did not.
 const COMPLETION = { recorded: true, answered: { count: 7, suppressed: false }, incomplete: { count: 5, suppressed: false }, members: { count: 12, suppressed: false } };
@@ -88,7 +88,11 @@ test('counts: "<5" for a suppressed cell, "Not recorded" for none, never 0; the 
   const tiles = profileTiles({ seg: { status: 'ready', data: SEG }, completion: { status: 'ready', data: COMPLETION } }, 'founder_new');
   assert.deepEqual(tiles.map((t) => [t.key, t.value]), [['members', '12'], ['sub', 'LP 4'], ['explorers', '2'], ['answered', '7 of 12']]);
   assert.equal(tiles[0].sub, '+3 in 30 days');
-  assert.match(tiles[1].sub, /Product testers: not recorded/);
+  assert.match(tiles[1].sub, /Product testers: 2\.$/);
+  const sub = (key, product_tester) => profileTiles({ seg: { status: 'ready', data: { ...SEG, sub_accounts: { ...SEG.sub_accounts, product_tester } } } }, key)[1].sub;
+  assert.match(sub('angel_scout', SEG.sub_accounts.product_tester), /Product testers: 0\.$/);
+  assert.match(sub('founder_new', { available: false, unreadable: true, reason: 'x' }), /Product testers: could not be read\.$/);
+  assert.match(sub('founder_new', { recorded: false, reason: 'an older read' }), /Product testers: not recorded\.$/);
   const broken = profileTiles({ seg: { status: 'error' }, completion: { status: 'error' } }, 'founder_new');
   assert.deepEqual(broken.map((t) => Boolean(t.failed)), [true, true, true, true], 'a failed read is never a 0');
   assert.equal(profileTiles({ seg: { status: 'ready', data: SEG }, completion: { status: 'ready', data: { recorded: false, reason: 'No questions.' } } }, 'founder_new')[3].value, 'Not recorded');
@@ -216,7 +220,7 @@ test('mounted Profile: the header, its tab doors, the four tiles, who they are, 
     assert.deepEqual(['profile', 'members', 'activity'].map((t) => v.props(`seg-page-tab-${t}`).href),
       ['/admin/persona-segments/founder_new', '/admin/persona-segments/founder_new/members', '/admin/persona-segments/founder_new/activity']);
     assert.match(v.of('seg-page-tile-members'), /Members.*12.*\+3 in 30 days/s);
-    assert.match(v.of('seg-page-tile-sub'), /LP 4.*Product testers: not recorded/s);
+    assert.match(v.of('seg-page-tile-sub'), /LP 4.*Product testers: 2\./s);
     assert.match(v.of('seg-page-tile-explorers'), /Still Explorers.*2/s);
     assert.match(v.of('seg-page-tile-answered'), /7 of 12/);
     assert.match(v.of('seg-page-who'), /Founders turning an idea into a company\..*First-time founder, pre-revenue/s);

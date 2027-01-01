@@ -44,14 +44,21 @@ test('document generation is gone: the worker never wrote a document from it (D7
   assert.doesNotMatch(code('frontend/src/pages/LegalPage.jsx'), /genForm/);
 });
 
-test('Stripe Connect targets needs.ts, where those handlers live', () => {
-  const api = read('frontend/src/lib/api.js');
+test('#11286: no screen or route is left for a marketplace Stripe status that was a constant', () => {
+  const api = code('frontend/src/lib/api.js');
   for (const m of ['getMyStripeStatus', 'startStripeOnboarding', 'refreshStripeStatus']) {
-    assert.match(api, new RegExp(`${m}: \\(\\) => request\\('/needs/providers/me/stripe`),
-      `${m} must point at needs.ts, not the unmounted /marketplace prefix`);
+    assert.doesNotMatch(api, new RegExp(`\\b${m}\\b`), `${m} is back`);
   }
-  // Guard the caller too: the repair is pointless if the Stripe tab is dropped.
-  assert.match(read('frontend/src/pages/ServiceCatalogPage.jsx'), /api\.getMyStripeStatus/);
+  assert.doesNotMatch(code('cloudflare-worker/src/routes/needs.ts'), /providers\/me\/stripe|stripe_connect_not_configured/);
+  assert.doesNotMatch(code('frontend/src/pages/ServiceCatalogPage.jsx'), /Stripe/);
+});
+
+test('#11286: every /api call the app makes has a Worker route, and the three that had none are gone', () => {
+  assert.deepEqual(JSON.parse(read('scripts/api-drift-baseline.json')).missing_route, []);
+  assert.doesNotMatch(code('frontend/src/lib/api.js'), /\/legal\/spinout|\/dashboard\/stats|\/votes\/leaderboard/);
+  const page = code('frontend/src/pages/ProjectDetail.jsx');
+  assert.doesNotMatch(page, /spinout\b.*onClick|onClick=\{spinout\}|Spin Out/);
+  assert.match(page, /onClick=\{incorporate\}/, 'Incorporate beside it stays');
 });
 
 test('the drift ledger shrank again', () => {

@@ -54,6 +54,7 @@ const SCHEMA = [
   ...TABLES.map((t) => stripForeignKeys(tableFromBaseline(BASELINE, t))),
   'CREATE TABLE user_recovery_state (user_id INTEGER PRIMARY KEY, cooling_off_until TEXT, step_up_due_at TEXT);',
   read('../sql/migrations/202612041901_9757_fund_distribution_executions.sql'),
+  read('../sql/migrations/202612232310_10900_fund_carry_records.sql'),
 ].join('\n');
 
 const SEED = `
@@ -81,8 +82,13 @@ INSERT INTO vc_funds (id, name, gp_user_id, carried_interest, management_fee) VA
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, invested_amount, status) VALUES
   (100, 1, ${LP}, 'LP Alder', 'lp@example.test', 600, 100, 'active'),
   (101, 1, NULL, 'LP Birch', 'b@lp.example', 400, 100, 'committed');
-INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, status)
-  VALUES (700, 1, 100, 5000, 'exit_proceeds', 'pending');
+INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status)
+  VALUES (700, 1, 100, 5000, 'exit_proceeds', 70, 'pending');
+-- D10900: line 700's event, recorded as the job records it. Without it the fund's history is unknown and refused.
+INSERT INTO fund_carry_events (fund_id, sequence, liquidity_event_id, source, proceeds_cents, rounding_cents, carry_rate, contributed_cents, carry_withheld_cents, carry_clawed_back_cents, hurdle_status)
+  VALUES (1, 1, 70, 'executed', 5000, 0, 0.2, 20000, 0, 0, 'not_confirmed');
+INSERT INTO fund_carry_entries (fund_id, sequence, lp_id, contributed_cents, line_cents, capital_returned_cents, profit_cents, carry_cents, clawback_cents)
+  VALUES (1, 1, 100, 10000, 5000, 5000, 0, 0, 0), (1, 1, 101, 10000, 0, 0, 0, 0, 0);
 `;
 
 function makeEnv(extra: Record<string, unknown> = {}): any {
@@ -289,7 +295,16 @@ test('concurrent retries of one confirmed distribution record one execution and 
   let arrived = 0;
   let release!: () => void;
   const allThere = new Promise<void>((resolve) => { release = resolve; });
-  env.DB = { ...env.DB, prepare: env.DB.prepare.bind(env.DB), batch: async (stmts: any[]) => {
+  // D10900: the carry records are read in a batch too, which is not held. The
+  // write batch is prepared and sent without a pause, so its INSERT marks it.
+  const realPrepare = env.DB.prepare.bind(env.DB);
+  let writing = false;
+  env.DB = { ...env.DB, prepare: (sql: string) => {
+    if (sql.includes('INSERT INTO fund_distribution_executions')) writing = true;
+    return realPrepare(sql);
+  }, batch: async (stmts: any[]) => {
+    if (!writing) return realBatch(stmts);
+    writing = false;
     if (++arrived === N) release();
     await allThere;
     return realBatch(stmts);
@@ -332,6 +347,22 @@ test('two different keys are two distributions', async () => {
   assert.equal((await execute(env, GP, { ...REQ, idempotency_key: `${KEY}-second` })).status, 200);
   assert.equal(count(env, 'fund_distribution_executions'), 2);
   assert.equal(count(env, 'queue_jobs'), 2);
+});
+
+test('D10900: Execute refuses a fund whose carry records cannot answer and records nothing; a retry still gets its receipt', async () => {
+  const env = makeEnv();
+  const first = await execute(env, GP, REQ);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  await drainJobs(env);
+  env.__db.exec('UPDATE vc_funds SET carried_interest = 0.25 WHERE id = 1');
+  const before = snapshot(env);
+  const refused = await execute(env, GP, { ...REQ, idempotency_key: `${KEY}-after-change` });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.error, 'carry_rate_changed');
+  const retry = await execute(env, GP, REQ);
+  assert.equal(retry.status, 200, JSON.stringify(retry.body));
+  assert.deepEqual(retry.body.receipt, first.body.receipt);
+  assert.equal(snapshot(env), before);
 });
 
 // ── Admin permissions and the preview and mark-paid contracts stay ──────

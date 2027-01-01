@@ -29,6 +29,7 @@
 import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { stripTrailingSlashes } from '../util/url';
+import { escapeHtml } from './email';
 import { getUserSettings, isInQuietHours } from './userSettings';
 import { effectiveChannels } from './notificationPolicy';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
@@ -167,6 +168,28 @@ async function loadPrefs(env: Env, userId: number): Promise<Record<string, any>>
 // D4615: per-event and per-category opt-outs and the locked email types are one rule now, in
 // `services/notificationPolicy.ts` (`effectiveChannels`), which Settings reports as well.
 
+/** #11274: a row's link as a URL that works outside the app: an in-app path is put on `root`, which has no trailing slash. */
+function absoluteLink(link: string, root: string): string {
+  if (/^https?:\/\//i.test(link)) return link;
+  return `${root}${link.startsWith('/') ? '' : '/'}${link}`;
+}
+
+/** The site's root for a link in an email. */
+const emailRoot = (env: Env): string => stripTrailingSlashes((env as { APP_URL?: string }).APP_URL || 'https://axal.vc');
+
+/**
+ * #11274: the HTML part of a plain-text notification that carries links. It
+ * looks as `sendNotificationEmail`'s own wrapper does, keeps the line breaks,
+ * and makes a line that is only a URL a link to itself.
+ */
+function plainHtml(text: string): string {
+  const lines = text.split('\n').map((line) => {
+    const url = line.trim();
+    return /^https?:\/\/\S+$/i.test(url) ? `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>` : escapeHtml(line);
+  });
+  return `<p style="font-family:'Space Grotesk',sans-serif;font-size:14px;color:#111;">${lines.join('<br>')}</p>`;
+}
+
 /**
  * Task #1 (Slack, 2026-05-10) — Block Kit renderer for the 5 spec'd
  * trigger events (contract_signed, deal_stage_change, advisor_session_booked,
@@ -176,9 +199,7 @@ async function loadPrefs(env: Env, userId: number): Promise<Record<string, any>>
  */
 function buildSlackBlocks(args: NotifyArgs, appUrl: string): Record<string, unknown> {
   const root = stripTrailingSlashes(appUrl);
-  const link = args.link
-    ? (args.link.startsWith('http') ? args.link : `${root}${args.link}`)
-    : null;
+  const link = args.link ? absoluteLink(args.link, root) : null;
   const HEADERS: Record<string, string> = {
     contract_signed: ':inbox_tray: Contract signed',
     deal_stage_change: ':twisted_rightwards_arrows: Deal stage updated',
@@ -273,6 +294,80 @@ async function enqueueOutbox(env: Env, args: NotifyArgs, reason: 'digest' | 'qui
 }
 
 /**
+ * Tells a member's open pages and devices about an inbox row that already exists. Every failure is swallowed: the row
+ * is what was delivered. The caller decides about quiet hours. Exported for #10633, whose row is written in a batch
+ * with its delivery record.
+ *
+ * Realtime goes through the existing PipelineRoom DO 'overview' channel, which the bell already subscribes to. The
+ * DO's broadcast() filters `type:"notification"` frames to the recipient socket only — server-side authorization, NOT
+ * client-side filtering.
+ */
+export async function pushInboxRow(env: Env, row: { id: number | null; userId: number; type: string; title: string; body?: string | null; link?: string | null }): Promise<void> {
+  try {
+    const { notifyPipelineRoom } = await import('./realtime');
+    await notifyPipelineRoom(env, 'overview', {
+      type: 'notification',
+      user_id: row.userId,
+      notification: {
+        id: row.id,
+        type: row.type,
+        title: row.title,
+        body: row.body ?? null,
+        link: row.link ?? null,
+        read_at: null,
+        created_at: new Date().toISOString(),
+      },
+    });
+  } catch (e) { console.warn('[notify] realtime push failed', e); }
+
+  // D334/D335 built the /push/* routes and the RFC 8291 sender but
+  // never called either from here — a Codex review on that PR caught
+  // that "enabling push produces the setup test" (/push/test) "while
+  // every subsequent real notification is lost as soon as the
+  // browser has no active WebSocket." Fanned out alongside the
+  // realtime broadcast above (same quiet-hours skip, same
+  // best-effort swallow) rather than as its own channel in
+  // `notification_prefs` — a device either has push subscriptions or
+  // it doesn't, and the in-app row this block already gates on is
+  // the signal a push notification mirrors.
+  try {
+    const subs: any = await env.DB.prepare(
+      `SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?`,
+    ).bind(row.userId).all();
+    const rows = (subs?.results || []) as Array<{ id: number; endpoint: string; p256dh: string; auth: string }>;
+    if (rows.length) {
+      // Codex review: this looped sequentially with no timeout —
+      // notify() is itself awaited by the business request handler
+      // that triggered it, so one slow push service multiplied by
+      // up to 20 subscriptions (the /push/subscribe cap) made that
+      // handler's latency cumulative, with no bound at all if a
+      // provider simply never responds. Threading a Worker
+      // ExecutionContext through notify() to truly background this
+      // past the response would touch every one of its call sites —
+      // out of scope for this fix — so instead each send races a
+      // fixed timeout (`sendWebPushBounded`, shared with /push/test's
+      // own fan-out) and all rows run concurrently rather than
+      // one-at-a-time: the wait is bounded by the timeout, not by
+      // (timeout × subscription count).
+      const { sendWebPushBounded } = await import('./webpush');
+      await Promise.all(rows.map(async (sub) => {
+        try {
+          const result = await sendWebPushBounded(env, sub, {
+            title: row.title,
+            body: row.body ?? '',
+            link: row.link ?? '/inbox',
+            type: row.type,
+          });
+          if (!result.ok && result.gone) {
+            await env.DB.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).bind(sub.id).run();
+          }
+        } catch (e) { console.warn('[notify] web push send failed', e); }
+      }));
+    }
+  } catch (e) { console.warn('[notify] web push fan-out failed', e); }
+}
+
+/**
  * Best-effort fan-out. Returns the inbox row id on success, null otherwise.
  * Caller MUST not await this in a way that affects user-facing latency on
  * failure — wrap with try/catch at the call site as a defense-in-depth.
@@ -335,76 +430,11 @@ export async function notify(env: Env, args: NotifyArgs): Promise<number | null>
       ).run();
       rowId = Number(insert?.meta?.last_row_id || 0) || null;
 
-      // Real-time push: route through the existing PipelineRoom DO 'overview'
-      // channel, which the bell already subscribes to. The DO's broadcast()
-      // filters `type:"notification"` frames to the recipient socket only —
-      // server-side authorization, NOT client-side filtering.
-      // Skipped during quiet hours for non-critical messages — the row is
-      // already in the inbox so the bell will surface it on next focus.
-      const skipPush = quiet && !isCritical;
-      if (!skipPush) {
-        try {
-          const { notifyPipelineRoom } = await import('./realtime');
-          await notifyPipelineRoom(env, 'overview', {
-            type: 'notification',
-            user_id: args.userId,
-            notification: {
-              id: rowId,
-              type: args.type,
-              title: args.title,
-              body: args.body ?? null,
-              link: args.link ?? null,
-              read_at: null,
-              created_at: new Date().toISOString(),
-            },
-          });
-        } catch (e) { console.warn('[notify] realtime push failed', e); }
-
-        // D334/D335 built the /push/* routes and the RFC 8291 sender but
-        // never called either from here — a Codex review on that PR caught
-        // that "enabling push produces the setup test" (/push/test) "while
-        // every subsequent real notification is lost as soon as the
-        // browser has no active WebSocket." Fanned out alongside the
-        // realtime broadcast above (same quiet-hours skip, same
-        // best-effort swallow) rather than as its own channel in
-        // `notification_prefs` — a device either has push subscriptions or
-        // it doesn't, and the in-app row this block already gates on is
-        // the signal a push notification mirrors.
-        try {
-          const subs: any = await env.DB.prepare(
-            `SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?`,
-          ).bind(args.userId).all();
-          const rows = (subs?.results || []) as Array<{ id: number; endpoint: string; p256dh: string; auth: string }>;
-          if (rows.length) {
-            // Codex review: this looped sequentially with no timeout —
-            // notify() is itself awaited by the business request handler
-            // that triggered it, so one slow push service multiplied by
-            // up to 20 subscriptions (the /push/subscribe cap) made that
-            // handler's latency cumulative, with no bound at all if a
-            // provider simply never responds. Threading a Worker
-            // ExecutionContext through notify() to truly background this
-            // past the response would touch every one of its call sites —
-            // out of scope for this fix — so instead each send races a
-            // fixed timeout (`sendWebPushBounded`, shared with /push/test's
-            // own fan-out) and all rows run concurrently rather than
-            // one-at-a-time: the wait is bounded by the timeout, not by
-            // (timeout × subscription count).
-            const { sendWebPushBounded } = await import('./webpush');
-            await Promise.all(rows.map(async (row) => {
-              try {
-                const result = await sendWebPushBounded(env, row, {
-                  title: args.title,
-                  body: args.body ?? '',
-                  link: args.link ?? '/inbox',
-                  type: args.type,
-                });
-                if (!result.ok && result.gone) {
-                  await env.DB.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).bind(row.id).run();
-                }
-              } catch (e) { console.warn('[notify] web push send failed', e); }
-            }));
-          }
-        } catch (e) { console.warn('[notify] web push fan-out failed', e); }
+      // Realtime and web push (`pushInboxRow`). Skipped during quiet hours for
+      // non-critical messages — the row is already in the inbox, so the bell
+      // will surface it on next focus.
+      if (!(quiet && !isCritical)) {
+        await pushInboxRow(env, { id: rowId, userId: args.userId, type: args.type, title: args.title, body: args.body, link: args.link });
       }
     }
 
@@ -472,7 +502,12 @@ export async function notify(env: Env, args: NotifyArgs): Promise<number | null>
 async function dispatchEmail(env: Env, args: NotifyArgs): Promise<void> {
   try {
     const u: any = await env.DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(args.userId).first();
-    if (u?.email) await sendEmail(env, u.email, `[Axal] ${args.title}`, args.body || args.title);
+    if (!u?.email) return;
+    const said = args.body || args.title;
+    const url = args.link ? absoluteLink(args.link, emailRoot(env)) : null;
+    // A body that already holds the URL is not given it twice.
+    const text = url && !said.includes(url) ? `${said}\n\n${url}` : said;
+    await sendEmail(env, u.email, `[Axal] ${args.title}`, text, url ? plainHtml(text) : undefined);
   } catch (e) { console.warn('[notify] email lookup failed', e); }
 }
 
@@ -512,7 +547,7 @@ function isDigestSendTime(tz: string, cadence: 'daily' | 'weekly', now: Date): b
   return true;
 }
 
-function renderDigestEmail(rows: OutboxRow[], cadence: 'daily' | 'weekly'): { subject: string; body: string } {
+function renderDigestEmail(rows: OutboxRow[], cadence: 'daily' | 'weekly', root: string): { subject: string; body: string } {
   const subject = `[Axal] Your ${cadence} digest — ${rows.length} update${rows.length === 1 ? '' : 's'}`;
   const lines: string[] = [];
   lines.push(`You have ${rows.length} update${rows.length === 1 ? '' : 's'} from the last ${cadence === 'daily' ? '24 hours' : 'week'}.`);
@@ -520,7 +555,7 @@ function renderDigestEmail(rows: OutboxRow[], cadence: 'daily' | 'weekly'): { su
   for (const r of rows) {
     lines.push(`• ${r.title}`);
     if (r.body) lines.push(`  ${r.body.replace(/\s+/g, ' ').slice(0, 240)}`);
-    if (r.link) lines.push(`  ${r.link}`);
+    if (r.link) lines.push(`  ${absoluteLink(r.link, root)}`);
     lines.push('');
   }
   lines.push('— Axal StudioOS');
@@ -551,9 +586,7 @@ function renderDigestSlackBlocks(
   const inboxUrl = `${root}/inbox`;
   const escape = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const resolveLink = (raw: string | null): string => {
-    if (!raw) return inboxUrl;
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-    return `${root}${raw.startsWith('/') ? '' : '/'}${raw}`;
+    return raw ? absoluteLink(raw, root) : inboxUrl;
   };
 
   const MAX_ITEMS = 20;
@@ -602,6 +635,12 @@ function renderDigestSlackBlocks(
     blocks,
   };
 }
+
+/**
+ * #11274: how many rows the weekly HTML draws as cards. Any more are counted
+ * under them with the inbox's link; the plain-text part lists every row.
+ */
+const WEEKLY_CARDS = 20;
 
 /** Walk every user with at least one pending outbox row, and — when
  *  their local time is the digest send slot — assemble + send a single
@@ -702,14 +741,13 @@ export async function flushPendingDigests(env: Env, now: Date = new Date()): Pro
     // body describing a week while the subject and plain-text alternative
     // correctly said "daily". `canvasTransactional.ts` has no daily
     // variant (the design canvas only specifies a weekly one), so a daily
-    // digest keeps its plain-text-only rendering (`sendEmail`'s default
-    // inline wrapper) rather than this guessing at daily-specific canvas
+    // digest keeps its plain rendering (`plainHtml`, #11274: the same lines,
+    // with their links) rather than this guessing at daily-specific canvas
     // copy nobody designed. `renderDigestEmail` still backs the plain-text
     // part for both cadences + the Slack digest below, neither of which
     // the canvas covers.
-    const { subject, body } = renderDigestEmail(rows, cadence);
-    const appUrl = (env as { APP_URL?: string }).APP_URL || 'https://axal.vc';
-    const root = stripTrailingSlashes(appUrl);
+    const root = emailRoot(env);
+    const { subject, body } = renderDigestEmail(rows, cadence, root);
     const html = cadence === 'weekly' ? renderWeeklyDigest({
       to: userEmail,
       // P2 (Codex, D333): must format in the recipient's own tz, or a user
@@ -717,15 +755,16 @@ export async function flushPendingDigests(env: Env, now: Date = new Date()): Pro
       // yesterday's date in the "WEEK OF" label — the cadence check above
       // already uses u.tz; this formatter has to match it.
       weekLabel: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: u.tz }).format(now),
-      cards: rows.slice(0, 3).map((r) => ({
+      cards: rows.slice(0, WEEKLY_CARDS).map((r) => ({
         kicker: (r.category || r.type || 'update').toUpperCase(),
         title: r.title,
         body: r.body ? r.body.replace(/\s+/g, ' ').slice(0, 180) : '',
-        link: r.link ? (r.link.startsWith('http') ? r.link : `${root}${r.link.startsWith('/') ? '' : '/'}${r.link}`) : undefined,
+        link: r.link ? absoluteLink(r.link, root) : undefined,
       })),
+      total: rows.length,
       dashboardUrl: `${root}/inbox`,
       unsubscribeUrl: `${root}/account/notifications`,
-    }).html : undefined;
+    }).html : plainHtml(body);
     const ok = await sendEmail(env, userEmail, subject, body, html);
     if (!ok) {
       console.warn('[notify] digest email failed; leaving outbox rows pending for retry', { user_id: u.user_id });

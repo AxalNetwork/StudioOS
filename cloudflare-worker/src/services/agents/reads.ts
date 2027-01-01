@@ -45,6 +45,7 @@ import { fundGpScope, projectOwnerScope } from '../tenancyScope';
 import { userMeetsInvestorTier } from '../../middleware/requireInvestorTier';
 import { readFundPerformance } from '../fundPerformance';
 import { positionMarkIdSql } from '../portfolioValuation';
+import { complianceCalendar } from './readerComplianceCalendar';
 import { networkRelationships } from './readerNetworkRelationships';
 
 export const READ_MAX = 8 * 1024;
@@ -143,11 +144,13 @@ export type Withheld = { withheld: true; reason: string };
 export const withheld = (reason: string): Withheld => ({ withheld: true, reason });
 export const isWithheld = (v: unknown): v is Withheld => !!v && typeof v === 'object' && (v as Withheld).withheld === true;
 
-async function sponsorOf(env: Env, c: ReadContext) {
+/** The agent's sponsor as auth would hydrate them, or null when they are gone or inactive. */
+export async function sponsorOf(env: Env, c: ReadContext) {
   return userAsCaller(env, Number((c.agent as AgentRow | undefined)?.sponsor_user_id));
 }
 
-async function userAsCaller(env: Env, id: number) {
+/** A person as auth would hydrate them, or null when inactive. #9283 asks a room's people through it too. */
+export async function userAsCaller(env: Env, id: number) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   // As auth hydrates a caller: the row and the licences it holds, so a source's own rule sees the same person.
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(id).first<any>();
@@ -323,13 +326,17 @@ const TYPED_MORE: Partial<Record<string, Reader>> = {
     if (!v) return null;
     if (!v.who || !canWrite(v.project, v.who)) return withheld('Only the venture\'s own team reads its raise pipeline.');
     const rows = (await env.DB.prepare(
-      `SELECT uid, firm, stage, amount, amount_cents, currency, commit_status, instrument, next_step_due, updated_at FROM raise_prospects
+      `SELECT uid, firm, stage, amount, amount_cents, currency, commit_status, instrument, next_step_due, updated_at,
+              commitment_minor, commitment_currency, commitment_revision FROM raise_prospects
         WHERE project_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?`,
     ).bind(v.project.id, PIPELINE_LIMIT).all<any>()).results ?? [];
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM raise_prospects WHERE project_id = ?').bind(v.project.id).first<{ n: number }>().catch(() => null);
     const records = rows.map((r) => ({
       ref: `raise_prospect:${r.uid}`, firm: cut(r.firm, 120), stage: r.stage, commit_status: r.commit_status ?? null, instrument: r.instrument ?? null,
       amount: centsOf(r.amount_cents, r.amount), unit: 'cents', currency: r.currency ? String(r.currency).toUpperCase() : null,
+      // D6076: `amount` is the indicative check. The commitment is its own figure, and null until one is saved.
+      commitment_amount: r.stage === 'committed' && r.commitment_minor != null ? Number(r.commitment_minor) : null,
+      commitment_currency: r.stage === 'committed' && r.commitment_minor != null ? r.commitment_currency : null,
       next_step_due: r.next_step_due ?? null, at: r.updated_at, stage_changed_at: null,
     }));
     return {
@@ -710,6 +717,7 @@ export const READERS: Partial<Record<string, Reader>> = {
   'raise.records': (env, c) => cycleRecords(env, c, 'raise'),
   'grow.records': (env, c) => cycleRecords(env, c, 'grow'),
   'network.relationships': networkRelationships,
+  'compliance.calendar': complianceCalendar,
 };
 
 export const readAvailable = (key: string) => typeof READERS[key] === 'function';
@@ -722,7 +730,7 @@ export const READER_PROVIDES: Readonly<Record<string, 'project_profile' | 'compa
   'project.summary': 'project_profile', 'company.profile': 'company_profile', 'team.roster': 'roster',
   'mercury.balances': 'typed_record', 'stripe.revenue': 'typed_record', 'cap_table.read': 'typed_record',
   'grow.burn': 'typed_record', 'raise.pipeline': 'typed_record', 'validate.transcripts': 'typed_record', 'raise.diligence': 'typed_record',
-  'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record', 'network.relationships': 'typed_record',
+  'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record', 'network.relationships': 'typed_record', 'compliance.calendar': 'typed_record',
   'validate.records': 'activity_summaries', 'build.records': 'activity_summaries', 'raise.records': 'activity_summaries', 'grow.records': 'activity_summaries',
 });
 

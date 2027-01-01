@@ -18,15 +18,15 @@
  *                      the confirm, Edit lists the sent drafts to untick, Discard
  *                      hides it. It deletes nothing.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Lightbox from '../../ui/Lightbox';
-import { confirmOf, deleteOutcome, removeVersions, tallyOf } from './draftDelete.js';
+import { confirmOf, deleteOutcome, removeVersions, tallyOf, wholeDraft } from './draftDelete.js';
 import { BODY, BTN, DANGER, EYEBROW, MUTED, PRIMARY } from './emailParts.jsx';
 
 const ITEM = 'flex min-h-[36px] w-full items-center gap-2 rounded-axal-sm px-3 text-left text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-axal-violet max-sm:min-h-[48px]';
 const TRASH = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>;
 
-/** ⋯ and its menu. `items`: `[{ key, label, onSelect, danger?, testId }]`; a danger item sits after a divider. */
+/** ⋯ and its menu. `items`: `[{ key, label, onSelect, danger?, disabled?, testId }]`; a danger item sits after a divider. */
 export function DraftMenu({ label, items, testId, buttonRef }) {
   const [open, setOpen] = useState(false);
   const own = useRef(null);
@@ -55,9 +55,9 @@ export function DraftMenu({ label, items, testId, buttonRef }) {
         <span className={`px-3 pb-1 pt-1 sm:hidden ${EYEBROW}`}>{label}</span>
         {items.map((it, i) => <span key={it.key} className="contents">
           {it.danger && i > 0 && <span role="separator" className="my-0.5 h-px bg-axal-hairline dark:bg-gray-700" />}
-          <button type="button" role="menuitem" tabIndex={-1} data-testid={it.testId}
-            className={`${ITEM} ${it.danger ? 'text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30' : 'text-axal-ink hover:bg-axal-ground dark:text-gray-100 dark:hover:bg-gray-800'}`}
-            onClick={() => { close(false); it.onSelect?.(); }}>{it.danger && TRASH}{it.label}</button>
+          <button type="button" role="menuitem" tabIndex={-1} data-testid={it.testId} aria-disabled={it.disabled || undefined}
+            className={`${ITEM} ${it.disabled ? 'cursor-not-allowed text-axal-muted dark:text-gray-400' : it.danger ? 'text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30' : 'text-axal-ink hover:bg-axal-ground dark:text-gray-100 dark:hover:bg-gray-800'}`}
+            onClick={() => { if (it.disabled) return; close(false); it.onSelect?.(); }}>{it.danger && TRASH}{it.label}</button>
         </span>)}
       </div>
     </>}
@@ -67,38 +67,69 @@ export function DraftMenu({ label, items, testId, buttonRef }) {
 const BANNER = {
   partial: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200',
   failed: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300',
+  unread: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300',
   already: 'border-axal-lavender-edge bg-axal-lavender text-axal-violet-deep dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300',
 };
-const GLYPH = { partial: '◐', failed: '!', already: 'i' };
+const GLYPH = { partial: '◐', failed: '!', unread: '!', already: 'i' };
 
 /**
- * The confirm. `group` is the whole draft (`draftGroups`), `sent` its
- * `sentOf`. `unsaved` is true when the composer holds an edit not saved yet.
+ * The confirm. `group` is the draft as the row shows it (`draftGroups`).
+ * Part 2: its versions are read again from the Worker before Delete can be
+ * pressed, and once more at the press; when they changed in between, it says so
+ * and asks again. A read that fails deletes nothing. A version whose draft is
+ * not recorded (`known: false`) is deleted alone, with no such read.
+ * `sentFor(group)` is its `sentOf`, `loose` the count `confirmOf` takes. `unsaved` is true when the composer holds an edit not saved yet.
+ * `siblings` is every version uid the composer holds; the ones of another draft are named as staying.
  * `onDeleted()` runs once every version is gone; `onClosed(outcome|null)`
  * when it closes otherwise (Cancel, Close after a part or an already-gone
  * answer), so the page can read the drafts again.
  */
-export function DeleteConfirm({ group, sent, api, unsaved = false, returnFocusTo, onDeleted, onClosed }) {
+export function DeleteConfirm({ group: row, sentFor, loose = 0, siblings = null, api, unsaved = false, returnFocusTo, onDeleted, onClosed }) {
   const [busy, setBusy] = useState(false);
   const [tally, setTally] = useState(null);
+  // `reading`, `ready` (with the group to delete), `changed` (ready, but not what was shown), `gone` or `refused`.
+  const [read, setRead] = useState(row.known ? { state: 'reading' } : { state: 'ready', group: row });
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const load = useCallback(() => {
+    setRead({ state: 'reading' });
+    wholeDraft(api, row).then((r) => { if (alive.current) setRead(r); });
+  }, [api, row]);
+  useEffect(() => { if (row.known) load(); }, [load, row.known]);
+  const group = read.group ?? row;
   const cancel = useRef(null);
   const retry = useRef(null);
-  const words = confirmOf(group, sent);
-  const outcome = tally ? deleteOutcome(tally) : null;
-  const shown = outcome && outcome.kind !== 'deleted' ? outcome : null;
+  const words = confirmOf(group, sentFor(group), { loose, apart: (siblings ?? []).filter((uid) => !group.uids.includes(uid)).length });
+  const outcome = tally ? deleteOutcome({ ...tally, alone: !row.known }) : null;
+  const ready = read.state === 'ready' || read.state === 'changed';
+  const shown = outcome && outcome.kind !== 'deleted' ? outcome
+    : read.state === 'gone' ? deleteOutcome({ total: row.count, deleted: new Set(), gone: new Set(row.uids), failed: [] })
+      : read.state === 'refused' ? { kind: 'unread', line: read.line } : null;
 
-  useEffect(() => { if (shown?.kind === 'partial' || shown?.kind === 'failed') retry.current?.focus?.(); else if (shown) cancel.current?.focus?.(); }, [shown?.kind, shown?.line]);
+  useEffect(() => { if (['partial', 'failed', 'unread'].includes(shown?.kind)) retry.current?.focus?.(); else if (shown) cancel.current?.focus?.(); }, [shown?.kind, shown?.line]);
+  // The press that found a change disabled its own button, so focus goes to Cancel, the choice that deletes nothing.
+  useEffect(() => { if (read.state === 'changed') cancel.current?.focus?.(); }, [read]);
 
   const run = async () => {
     if (busy) return;
+    if (shown?.kind === 'unread') { load(); return; }
+    if (!ready) return;
     setBusy(true);
+    if (row.known && !tally) {
+      const now = await wholeDraft(api, row);
+      const same = now.state === 'ready' && now.group.seen === group.seen;
+      if (!same) {
+        if (alive.current) { setRead(now.state === 'ready' ? { ...now, state: 'changed' } : now); setBusy(false); }
+        return;
+      }
+    }
     const outstanding = tally ? tally.failed : group.uids;
     const attempt = await removeVersions(api, outstanding);
     const next = tallyOf(tally, group.count, attempt);
     setTally(next); setBusy(false);
-    if (deleteOutcome(next).kind === 'deleted') onDeleted?.(next);
+    if (deleteOutcome(next).kind === 'deleted') onDeleted?.(deleteOutcome({ ...next, alone: !row.known }).line);
   };
-  const close = () => { if (!busy) onClosed?.(shown); };
+  const close = () => { if (!busy) onClosed?.(shown?.kind === 'unread' ? null : shown); };
 
   const title = shown?.kind === 'already' ? shown.title : unsaved && !tally ? 'Your latest edit is not saved. Delete anyway?' : words.title;
   const footer = <div className="flex flex-wrap justify-end gap-2">
@@ -109,7 +140,7 @@ export function DeleteConfirm({ group, sent, api, unsaved = false, returnFocusTo
           {shown?.kind === 'partial' ? 'Close' : unsaved && !tally ? 'Keep editing' : 'Cancel'}</button>
         {shown
           ? <button ref={retry} type="button" className={DANGER} disabled={busy} onClick={run} data-testid="draft-delete-retry">{busy ? 'Deleting…' : 'Try again'}</button>
-          : <button type="button" className={DANGER} disabled={busy} onClick={run} data-testid="draft-delete-submit">{busy ? 'Deleting…' : unsaved ? 'Delete anyway' : 'Delete draft'}</button>}
+          : <button type="button" className={DANGER} disabled={busy || !ready} onClick={run} data-testid="draft-delete-submit">{busy ? 'Deleting…' : unsaved ? 'Delete anyway' : row.known ? 'Delete draft' : 'Delete this version'}</button>}
       </>}
   </div>;
 
@@ -118,8 +149,10 @@ export function DeleteConfirm({ group, sent, api, unsaved = false, returnFocusTo
     <div className="flex flex-col gap-3 px-5 py-4" data-phase={busy ? 'deleting' : shown?.kind ?? (unsaved ? 'guard' : 'ask')}>
       {shown && <p role="alert" data-testid="draft-delete-result" data-kind={shown.kind}
         className={`m-0 flex gap-2 rounded-axal-md border px-3 py-2 text-[12.5px] ${BANNER[shown.kind]}`}><span aria-hidden="true">{GLYPH[shown.kind]}</span>{shown.line}</p>}
-      {!shown && <>
-        {unsaved && !tally && <p className={`m-0 ${BODY}`} data-testid="draft-delete-unsaved">The save line reads “Saving…” or “Not saved”. Deleting removes every version, with the edit.</p>}
+      {!shown && read.state === 'reading' && <p className={`m-0 ${BODY}`} role="status" data-testid="draft-delete-reading">Reading every version of this draft…</p>}
+      {!shown && read.state === 'changed' && <p role="alert" data-testid="draft-delete-changed" className={`m-0 rounded-axal-md border px-3 py-2 text-[12.5px] ${BANNER.partial}`}>This draft changed since you opened this. Nothing was deleted. Check what goes, then delete again.</p>}
+      {!shown && ready && <>
+        {unsaved && !tally && <p className={`m-0 ${BODY}`} data-testid="draft-delete-unsaved">The save line reads “Saving…” or “Not saved”. Deleting removes {row.known ? 'every version' : 'this version'}, with the edit.</p>}
         <section className="flex flex-col gap-1"><span className={EYEBROW}>What goes</span>
           <p className={`m-0 ${BODY}`} data-testid="draft-delete-goes">{words.goes}</p></section>
         {words.stays.length > 0 && <section className="flex flex-col gap-1"><span className={EYEBROW}>What stays</span>
@@ -165,7 +198,7 @@ export function SentProposal({ proposal, onReview, onDiscard }) {
         <label className="flex min-h-[32px] items-center gap-2 text-[12.5px] text-axal-ink dark:text-gray-200 max-sm:min-h-[44px]">
           <input type="checkbox" className="h-4 w-4 accent-axal-violet" checked={!off.has(group.key)}
             onChange={() => setOff((s) => { const n = new Set(s); if (n.has(group.key)) n.delete(group.key); else n.add(group.key); return n; })} />
-          <span><b>{group.subject || 'No subject'}</b> <span className={MUTED}>· version {sent.version} sent {sent.at ?? 'on a date not recorded'} · {group.count} {group.count === 1 ? 'version' : 'versions'}</span></span>
+          <span><b>{group.subject || 'No subject'}</b> <span className={MUTED}>· {sent.version ? `version ${sent.version}` : 'a version'} sent {sent.at ?? 'on a date not recorded'} · {group.count} {group.count === 1 ? 'version' : 'versions'}</span></span>
         </label></li>)}</ul>
       <p className={`m-0 mt-1 text-[12px] ${MUTED}`}>Untick a draft to keep it. Each ticked draft is confirmed in turn. A draft never sent is not listed.</p>
       <div className="mt-2 flex flex-wrap gap-2">
