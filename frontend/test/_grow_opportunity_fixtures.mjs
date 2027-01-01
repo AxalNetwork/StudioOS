@@ -24,7 +24,7 @@ export const PLANNED = { recovery_recorded: true, due_on: '2026-12-22', history:
 export const detail = (over = {}, more = {}) => ({ opportunity: item('Halden', over), proposals: [], deliverables: [], invoices: [], cash_events: [], renewals: [], reviews: [], history: [], grants: [], members: [{ user_id: 1, name: 'Ada Founder', founder: true }, { user_id: 4, name: 'Sam Ortega' }], can_write: true, ...more });
 
 /** Mounts `Component` with props a test can change (`show`), and answers each request with `respond(call, n)`: `[body, status]`. */
-export async function mounted(Component, props, respond) {
+export async function mounted(Component, props, respond, { path = '/grow/customers?project_id=7', user = { id: 1, role: 'founder' } } = {}) {
   const before = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, init = {}) => {
     const call = { url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null }; calls.push(call);
@@ -32,7 +32,7 @@ export async function mounted(Component, props, respond) {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   };
   let show; const Page = () => { const [p, setP] = React.useState(props); show = setP; return React.createElement(Component, p); };
-  const m = await mountContracts(React.createElement(Page), '/grow/customers?project_id=7', { id: 1, role: 'founder' });
+  const m = await mountContracts(React.createElement(Page), path, user);
   const settle = async () => { for (let i = 0; i < 4; i += 1) await m.flush(); };
   await settle();
   const press = async (label) => { await m.click(label); await settle(); };

@@ -29,6 +29,7 @@ import {
   upsertAccountPlanFromStripe,
   markAccountPlanDeleted,
   devUpgradeAccountPlan,
+  subscriptionPeriodEnd,
 } from '../services/accountPlans';
 import { automaticTaxParams, stripeTaxEnabled } from '../util/stripeTax';
 import { devPaymentFallbackAllowed } from '../util/paymentMode';
@@ -954,17 +955,12 @@ interface StripeCharge {
   created?: number;
 }
 
-function subPeriodEnd(sub: StripeSubscription): string | null {
-  const unix = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end ?? null;
-  return unix ? new Date(unix * 1000).toISOString() : null;
-}
-
 function normSub(sub: StripeSubscription) {
   return {
     id: sub.id,
     status: sub.status,
     cancel_at_period_end: !!sub.cancel_at_period_end,
-    current_period_end: subPeriodEnd(sub),
+    current_period_end: subscriptionPeriodEnd(sub),
     cancel_at: sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : null,
     // D1054 (PAYX11): "Cancelled on [date]" on Billing's cancelled card.
     canceled_at: sub.canceled_at ? new Date(sub.canceled_at * 1000).toISOString() : null,
@@ -1794,9 +1790,7 @@ async function handleStripeEvent(
       catch (e) { console.warn('[billing] subscription amount not recorded:', (e as Error).message); }
       const customer = obj.customer as string | null;
       const status = (obj.status as string) ?? 'active';
-      const periodEnd = obj.current_period_end
-        ? new Date(Number(obj.current_period_end) * 1000).toISOString()
-        : null;
+      const periodEnd = subscriptionPeriodEnd(obj);
       // Persona account-plan subscription — self-contained: upsert the side
       // table by user_id and return before any founder/investor/MI logic (those
       // are gated on isTier/isInvestor and would no-op anyway, but returning

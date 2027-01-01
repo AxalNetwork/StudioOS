@@ -22,6 +22,8 @@
  *       `funding_total` is USD (16 rows), so this changes nothing today and
  *       keeps a second currency from being ranked against the first.
  * PAGE  `limit` 25 by default, 100 at most; `offset`; `total` counts every match.
+ *       `snapshot` (D10427) says whether `total` and the page were read from one
+ *       state: true with a filter, false without one (the stored summary's total).
  *
  * THE COMPANY KEY. `company_financials`, `company_employment_history`,
  * `company_sources` and `company_funding_rounds` (migration 370) carry an
@@ -176,16 +178,25 @@ export async function listCompanies(env: Env, q: CompanyQuery) {
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   // `clause` and the ORDER BY are built from literals of this file; every value is in `binds`.
   // D7829: with no filter the total is the summary's; a filtered total is one bound count over the served rows.
-  const [count, page] = await Promise.all([
-    clause
-      ? env.DB.prepare(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c ${clause}`).bind(...binds).first<{ n: number }>()
-      : Promise.resolve({ n: loaded.summary.counted }),
-    env.DB.prepare(`SELECT ${LIST_COLUMNS} FROM ${COUNTED_COMPANIES} c ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
-      .bind(...binds, q.limit, q.offset).all(),
-  ]);
+  const pageRead = env.DB.prepare(`SELECT ${LIST_COLUMNS} FROM ${COUNTED_COMPANIES} c ${clause} ORDER BY ${SORTS[q.sort]} LIMIT ? OFFSET ?`)
+    .bind(...binds, q.limit, q.offset);
+  // D10427: a filtered count and its page go in one batch, so both read one committed state (`snapshot: true`).
+  // The unfiltered total is the stored summary's, computed earlier, so it cannot share the page's state.
+  let total = loaded.summary.counted;
+  let items: Record<string, unknown>[];
+  if (clause) {
+    const countRead = env.DB.prepare(`SELECT COUNT(*) AS n FROM ${COUNTED_COMPANIES} c ${clause}`).bind(...binds);
+    const [count, page] = await env.DB.batch<Record<string, unknown>>([countRead, pageRead]);
+    total = Number(count.results?.[0]?.n ?? 0);
+    items = page.results || [];
+  } else {
+    items = (await pageRead.all<Record<string, unknown>>()).results || [];
+  }
   return {
-    items: page.results || [],
-    total: Number(count?.n ?? 0),
+    items,
+    total: Number(total ?? 0),
+    // D10427: whether `total` and `items` were read from one state. The facets and coverage are separate reads.
+    snapshot: !!clause,
     ...listShape(loaded.summary, ov),
     // D7829 (additive): when the counts were computed, the latest data date, and what a count is.
     summary: {

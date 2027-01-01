@@ -67,8 +67,7 @@ export const statusWord = (s) => STATUS_WORD[s] || s || NOT_RECORDED;
 
 /**
  * SEG2's four tiles: Members and the 30-day change (D999), Sub-accounts (D999's
- * LP count for this segment, not added to the total; product testers are not
- * recorded yet), Still Explorers (members here whose profile is still
+ * LP and Product tester counts for this segment, not added to the total), Still Explorers (members here whose profile is still
  * Explorer) and Answered every question (D1128).
  */
 export function profileTiles({ seg, completion }, key) {
@@ -78,12 +77,14 @@ export function profileTiles({ seg, completion }, key) {
     ? { key: 'members', label: 'Members', failed: true }
     : { key: 'members', label: 'Members', value: nf(row ? row.members : 0), sub: row && row.new_30d ? `+${nf(row.new_30d)} in 30 days` : '' };
   const subs = segFailed ? null : seg.data.sub_accounts;
+  const t = subs?.product_tester;
+  const testers = t?.available === true ? nf(Number(t.by_segment?.[key]) || 0) : t?.recorded === false ? NOT_RECORDED.toLowerCase() : 'could not be read';
   const sub = segFailed || failed(subs)
     ? { key: 'sub', label: 'Sub-accounts', failed: true }
     : {
       key: 'sub', label: 'Sub-accounts',
       value: `LP ${nf(Number(subs.lp?.by_segment?.[key]) || 0)}`,
-      sub: subs.product_tester?.recorded === false ? `not added to the total. Product testers: ${NOT_RECORDED.toLowerCase()}.` : 'not added to the total',
+      sub: `not added to the total. Product testers: ${testers}.`,
     };
   const explorers = segFailed
     ? { key: 'explorers', label: 'Still Explorers', failed: true }

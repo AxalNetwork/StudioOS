@@ -62,6 +62,8 @@ const start = (f: F, email = ADDRESS, ip = '192.0.2.1') => app.request('/api/aut
   method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ email }),
 }, f.env);
 const turns = async () => { for (let i = 0; i < 25; i += 1) await new Promise((r) => setImmediate(r)); };
+/** Turns until `seen()` holds. The wait ends on what the start did, not on how fast the machine is; 500,000 turns is a failure. */
+const until = async (seen: () => boolean) => { for (let i = 0; i < 500_000 && !seen(); i += 1) await new Promise((r) => setImmediate(r)); };
 
 test('the probe asks for exactly the objects the bootstrap creates', () => {
   const src = readFileSync(new URL('../src/services/authBlockersSchema.ts', import.meta.url), 'utf8');
@@ -124,8 +126,9 @@ test('the name is read beside the token insert, and used; a failed name read sti
   f.db.exec(`INSERT INTO users (uid,email,name,role) VALUES ('u-1','${ADDRESS}','Rhea Falk','advisor')`);
   const release = f.hold(/INSERT INTO magic_link_tokens/);
   const pending = start(f);
-  await turns();
-  assert.ok(f.ran.some((q) => /SELECT name FROM users/.test(q)), 'the name read did not wait for the insert');
+  const nameRead = () => f.ran.some((q) => /SELECT name FROM users/.test(q));
+  await until(nameRead);
+  assert.ok(nameRead(), 'the name read did not wait for the insert');
   assert.equal(f.queued.length, 0, 'nothing is sent before the token exists');
   release();
   assert.equal((await pending).status, 202);

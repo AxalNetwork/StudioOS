@@ -17,7 +17,7 @@ import { Chart, ChartTable } from '../../../ui';
 import { accountRecordHref } from '../accountsAddress';
 import {
   READINESS_SEGMENTS, attentionRows, isEmptyStudio, kpiTiles, lpByProfileLine, mixParts, newestRows, profileWidgets,
-  readinessRows, stateOf,
+  readinessRows, stateOf, testersByProfileLine,
 } from './overviewModel';
 
 const CARD = 'rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900';
@@ -179,7 +179,7 @@ function Testers({ ov, onRetry }) {
   return (
     <section className={`${CARD} flex min-w-0 flex-col gap-3 px-[18px] py-4`} aria-label="Product testers by profile" data-testid="accounts-testers">
       <h3 className={H3}>Product testers by profile</h3>
-      {st.kind === 'ok' ? <p className={`m-0 text-[12.5px] ${MUTED}`}>Counted by D1302.</p> : <Absent state={st} onRetry={onRetry} testId="accounts-testers-absent" />}
+      {st.kind === 'ok' ? <p className="m-0 text-[12.5px] text-axal-ink dark:text-gray-100" data-testid="accounts-testers-by-profile">{testersByProfileLine(ov.product_testers.by_profile)}</p> : <Absent state={st} onRetry={onRetry} testId="accounts-testers-absent" />}
       <p className={`m-0 text-[12px] ${MUTED}`}>Any profile can apply to test products.</p>
       {lps.kind === 'ok'
         ? <p className="m-0 text-[12.5px] text-axal-ink dark:text-gray-100" data-testid="accounts-lps-by-profile">{lpByProfileLine(ov.lps.by_profile)}</p>
