@@ -10,7 +10,7 @@
  */
 import type { Env, User } from '../types';
 import { hashEmail } from '../util/hashEmail';
-import { getCohortSizeSettings, notifyOnce, monthLabel, claimDecisionEmail } from './cohortApplications';
+import { getCohortSizeSettings, notifyOnce, monthLabel, claimDecisionEmail, decisionTurn, decisionTurnType } from './cohortApplications';
 import { cohortEventAfterUpdate } from './applicationDecisionEvents';
 
 export type DecisionStatus = 'approved' | 'rejected' | 'waitlisted';
@@ -59,6 +59,8 @@ export async function tellDecision(env: Env, args: {
 }): Promise<boolean> {
   const { userId, cycleId, status } = args;
   const label = monthLabel(args.year, args.month);
+  // D11282: a decision reversed and made again is a new turn, told again.
+  const turn = await decisionTurn(env, userId, cycleId, status);
   // The in-app notification below stays, but with email: false for
   // approved/rejected so candidates don't get two emails for one decision.
   let emailed = false;
@@ -69,8 +71,8 @@ export async function tellDecision(env: Env, args: {
   let emailHandled = false;
   if (status === 'approved' || status === 'rejected') {
     try {
-      // Idempotency: at most ONE decision email per (user, cycle, decision).
-      const alreadyClaimed = !(await claimDecisionEmail(env, userId, cycleId, status));
+      // Idempotency: at most ONE decision email per (user, cycle, decision, turn).
+      const alreadyClaimed = !(await claimDecisionEmail(env, userId, cycleId, status, turn));
       if (alreadyClaimed) emailHandled = true;
       const target = alreadyClaimed
         ? null
@@ -109,14 +111,14 @@ export async function tellDecision(env: Env, args: {
   }
   if (status === 'approved') {
     await notifyOnce(env, {
-      userId, cycleId, notifType: 'decision_approved',
+      userId, cycleId, notifType: decisionTurnType('decision_approved', turn),
       title: `You're in — ${label} Spin-Out Lab cohort`,
       body: `Your application was approved for the ${label} cohort. Your workspace unlocks automatically when the cohort starts on the 1st.`,
       email: !emailHandled,
     });
   } else if (status === 'rejected') {
     await notifyOnce(env, {
-      userId, cycleId, notifType: 'decision_rejected',
+      userId, cycleId, notifType: decisionTurnType('decision_rejected', turn),
       title: `Spin-Out Lab ${label} cohort decision`,
       body: `Your application wasn't selected for the ${label} cohort this time. You're welcome to apply again for a future cohort.`,
       link: '/spinout-lab/apply',
@@ -124,7 +126,7 @@ export async function tellDecision(env: Env, args: {
     });
   } else {
     await notifyOnce(env, {
-      userId, cycleId, notifType: 'decision_waitlisted',
+      userId, cycleId, notifType: decisionTurnType('decision_waitlisted', turn),
       title: `You're waitlisted for the ${label} cohort`,
       body: `Your application is on the waitlist for the ${label} cohort. If a spot opens — or the cohort rolls forward — you'll be moved automatically.`,
     });
