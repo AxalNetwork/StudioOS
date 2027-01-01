@@ -19,7 +19,9 @@ import { summarizeUnresolved } from '../src/services/unresolvedOperations.ts';
 
 const NOW = Date.UTC(2030, 0, 15, 12);
 mock.timers.enable({ apis: ['Date'], now: NOW });
-globalThis.fetch = (async () => new Response('{}', { status: 500 })) as any;
+// D11193: Stripe is asked which invoice a refunded charge paid. None here paid one; every other call fails.
+globalThis.fetch = (async (url: any) => (String(url?.url ?? url).includes('/v1/invoice_payments?')
+  ? new Response('{"object":"list","data":[]}') : new Response('{}', { status: 500 }))) as any;
 
 const LINES = ['price_course', 'price_licence'].map((id) => ({ price_id: id, product_id: `prod_${id}`, name: id, kind: 'alacarte', quantity: 1, unit_amount: 2500, line_total: 2500 }));
 const PI = 'pi_fixture1';

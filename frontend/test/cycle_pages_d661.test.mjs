@@ -121,6 +121,7 @@ test('figures: units, the pair, null as Not recorded, the 30-day change, and a s
   assert.equal(figureValue(figure('k', 'MRR', 38400, 'usd')), '$38.4k');
   assert.equal(figureValue(figure('k', 'Raised', 1_500_000, 'usd')), '$1.5M');
   assert.equal(figureValue(figure('k', 'Burn', 9500, 'usd')), '$9,500');
+  assert.equal(figureValue(figure('k', 'Raised', 350_000, 'EUR')), 'EUR 350k', '#11264: another currency by its code, never a dollar sign');
   assert.equal(figureValue(figure('k', 'NRR', 104, 'pct')), '104%');
   assert.equal(figureValue(figure('k', 'Score', 62, 'score')), '62 / 100');
   assert.equal(figureValue(figure('k', 'Done', [11, 18], 'of')), '11 of 18');

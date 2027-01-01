@@ -39,7 +39,7 @@ function pageLabels() {
 
 test('the Worker’s claim refusals are parsed, so this test is live', () => {
   const r = workerReasons();
-  for (const expected of ['founders_only', 'perk_ended', 'cap_reached', 'tier_required', 'insufficient_credits']) {
+  for (const expected of ['founders_only', 'perk_ended', 'terms_expired', 'cap_reached', 'tier_required', 'insufficient_credits']) {
     assert.ok(r.has(expected), `could not find reason ${expected} — the parse went stale`);
   }
 });

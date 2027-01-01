@@ -37,7 +37,7 @@ export interface AccessSource {
 type PlanRow = MIUser & { stripe_subscription_id?: string | null; investor_stripe_subscription_id?: string | null };
 
 /** A stored timestamp (ISO, or SQLite's UTC `YYYY-MM-DD HH:MM:SS`) as ISO, or null when it is not a date. */
-function iso(value: unknown): string | null {
+export function iso(value: unknown): string | null {
   if (value == null || value === '') return null;
   const text = String(value);
   const at = Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(text) ? `${text.replace(' ', 'T')}Z` : text);

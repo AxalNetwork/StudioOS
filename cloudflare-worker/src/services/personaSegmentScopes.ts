@@ -3,8 +3,7 @@ import type { Env } from '../types';
 import { requireBranchTier } from '../util/branch';
 import { branchBindings, branchRead, fanOut } from './branches';
 import { insightsScopes } from './insightsScope';
-import { CONFIDENCE_BANDS, SEGMENT_PROFILES, SEGMENT_SOURCES, readPersonaSegments } from './personaSegments';
-import { PRODUCT_TESTERS_REASON } from './adminInsights';
+import { CONFIDENCE_BANDS, SEGMENT_PROFILES, SEGMENT_SOURCES, TESTERS_IN_SEGMENTS, readPersonaSegments } from './personaSegments';
 import { listProfiles, segmentCoverage } from './segmentProfiles';
 
 export const SCOPE_FAILURE = 'Could not be read. This is not a claim that there are none.';
@@ -38,8 +37,16 @@ export function combineSegmentSummaries(reads: any[], now = Date.now()) {
       }) };
     }),
     sub_accounts: block('sub_accounts', (v) => {
-      const ids = keysOf(v.map((r) => Object.keys(r.lp?.by_segment || {}).map((id) => ({ id }))), 'id');
-      return { lp: { ...fields(v.map((r) => r.lp), ['total', 'no_segment']), by_segment: Object.fromEntries(ids.map((id) => [id, sum(v.map((r) => Object.prototype.hasOwnProperty.call(r.lp?.by_segment || {}, id) ? r.lp.by_segment[id] : 0))])), definition: 'Accounts with an approved LP application. Not added to the segment’s total.' }, product_tester: { recorded: false, reason: PRODUCT_TESTERS_REASON } };
+      const subs = (rows: any[]) => {
+        const ids = keysOf(rows.map((r) => Object.keys(r?.by_segment || {}).map((id) => ({ id }))), 'id');
+        return { ...fields(rows, ['total', 'no_segment']), by_segment: Object.fromEntries(ids.map((id) => [id, sum(rows.map((r) => Object.prototype.hasOwnProperty.call(r?.by_segment || {}, id) ? r.by_segment[id] : 0))])) };
+      };
+      const testers = v.map((r) => r.product_tester);
+      return {
+        lp: { ...subs(v.map((r) => r.lp)), definition: 'Accounts with an approved LP application. Not added to the segment’s total.' },
+        // D11269: one studio whose tester pool was not read leaves the sum unreadable, never short.
+        product_tester: testers.every((t) => t?.available === true) ? { available: true, ...subs(testers), definition: TESTERS_IN_SEGMENTS } : scopeOff(),
+      };
     }),
     by_profile: block('by_profile', (v) => ({ profiles: SEGMENT_PROFILES.map((profile) => ({ profile, ...group(v.map((r) => r.profiles?.find((g: any) => g.profile === profile))) })), other: group(v.map((r) => r.other)) })),
     how_set: block('how_set', (v) => ({ counts: fields(v.map((r) => r.counts), [...SEGMENT_SOURCES, 'not_recorded']) })),

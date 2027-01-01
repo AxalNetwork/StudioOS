@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { EmptyState, Pill, Unrecorded, Unreadable } from '../../ui';
 import { BTN, Chips, INPUT, LoadingRows, Outcome, PanelCard, useAccountRead } from './AccountCenter';
 import { billingSourceFor, dayLabel, filterOrders, orderRow, planSummary, refusalText, ORDER_STATUS } from './accountCenterModel';
+import ChargeSheet from './ChargeSheet';
 import { changePlanKey, heldOfStatus, openCheckout } from '../../components/checkout/checkoutEntry';
 
 /**
@@ -139,12 +140,13 @@ function downloadBlob({ url, filename }) {
  * one-time purchase; its status is the store's own (paid, pending or failed),
  * and a paid one has a PDF invoice.
  */
-export function OrdersCard({ orders, fetchInvoice = (ref) => api.orderInvoiceBlob(ref), save = downloadBlob }) {
+export function OrdersCard({ orders, chargeClient, fetchInvoice = (ref) => api.orderInvoiceBlob(ref), save = downloadBlob }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [year, setYear] = useState('all');
   const [sort, setSort] = useState('newest');
   const [invoice, setInvoice] = useState({ ref: null, error: null });
+  const [charge, setCharge] = useState(null);
 
   const rows = useMemo(
     () => (orders.status === 'ready' && Array.isArray(orders.data?.orders) ? orders.data.orders.map(orderRow) : []),
@@ -209,12 +211,14 @@ export function OrdersCard({ orders, fetchInvoice = (ref) => api.orderInvoiceBlo
                       </button>
                     )}
                   </span>
+                  {r.ref && <span role="cell" className="col-span-full @xl:col-start-2 @xl:-mt-2"><button type="button" className={`${BTN.link} max-sm:min-h-[44px]`} aria-haspopup="dialog" aria-label={`Where this charge came from: ${r.item || `order ${r.ref}`}`} onClick={() => setCharge(r)} data-testid={`button-charge-${r.ref}`}>Where this charge came from</button></span>}
                   {invoice.error?.ref === r.ref && <span role="alert" className="col-span-full text-[12px] text-red-700 dark:text-red-300">{invoice.error.text}</span>}
                 </div>
               ))}
             </div>
           </>
         )}
+      {charge && <ChargeSheet orderRef={charge.ref} item={charge.item} client={chargeClient} onClose={() => setCharge(null)} />}
     </PanelCard>
   );
 }

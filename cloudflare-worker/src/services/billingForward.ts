@@ -29,6 +29,7 @@ import { constantTimeEqual } from '../rpc/secret';
 import { BRANCH_DEADLINE_MS, branchByCode } from './branches';
 import { ownerAt, utcSecond } from './billingBranches';
 import { LEDGER_STRIPE_EVENTS, recordStripeFinancialEvent, type StripeEventLike } from './financialEvents';
+import { invoiceSubscriptionMetadata } from './stripeInvoiceShape';
 
 type Obj = Record<string, unknown>;
 export type SignedEvent = { branch: string; sent_at: number; body: string; signature: string };
@@ -59,7 +60,7 @@ export function forwardBody(event: StripeEventLike, licenceUid: string, customer
   const o = event.data.object;
   const charge = o.charge && typeof o.charge === 'object' ? (o.charge as Obj) : null;
   const metadata: Record<string, string> = {};
-  for (const from of [o.metadata, (o.subscription_details as Obj | undefined)?.metadata, charge?.metadata]) {
+  for (const from of [o.metadata, invoiceSubscriptionMetadata(o), charge?.metadata]) {
     for (const k of META) {
       const v = (from as Obj | null | undefined)?.[k];
       if (typeof v === 'string' && !(k in metadata)) metadata[k] = v;
