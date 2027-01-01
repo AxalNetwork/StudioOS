@@ -315,7 +315,12 @@ export async function decideHandoff(env: Env, proposalUid: string, status: strin
     ]);
     return env.DB.prepare('SELECT * FROM agent_handoffs WHERE id = ?').bind(h.id).first<HandoffRow>();
   }
-  if (h.from_task_id) await taskEvent(env, h.from_task_id, deciderId, 'handoff', { to_role: h.to_role_key, task: task.uid });
+  // #11206: the handoff is applied by now, so an event that cannot be written is said as that and stops nothing after it.
+  // It is an 'updated' event that names the handoff: the table's closed kind list has no 'handoff'.
+  if (h.from_task_id) {
+    try { await taskEvent(env, h.from_task_id, deciderId, 'updated', { handoff: { to_role: h.to_role_key, task: task.uid } }); }
+    catch { console.warn('[agents] handoff_event_not_recorded'); }
+  }
   if (deps.admit) {
     try { await deps.admit(env, target, task); } catch { console.warn('[agents] handoff_admit_failed'); }
   }
