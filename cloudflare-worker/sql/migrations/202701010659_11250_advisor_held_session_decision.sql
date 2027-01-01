@@ -4,5 +4,7 @@
 -- sessions dropped out of the advisor's acceptance rate. The Worker now records the answer with the transition. This
 -- repeats the backfill of 202611071558 for the rows written since, by the same rule.
 --
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202701010659_11250_advisor_held_session_decision.fix.sql
+--
 -- `advisor_decided_at` stays NULL on these rows: when the advisor answered was not recorded, and is not guessed.
 UPDATE advisor_bookings SET advisor_decision = 'accepted' WHERE status IN ('confirmed', 'completed', 'no_show') AND advisor_decision IS NULL;
