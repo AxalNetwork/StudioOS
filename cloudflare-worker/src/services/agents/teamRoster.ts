@@ -171,6 +171,15 @@ export async function myTasks(env: Env, user: User, q: MyTasksQuery, now = new D
   return { projects: [...groups.values()], compliance: compliance.groups, has_more: has_more || compliance.has_more };
 }
 
+/** #11244: the caller's own open compliance tasks across their companies, soonest due first, under `myTasks`' rules. */
+export async function myOpenComplianceTasks(env: Env, user: User) {
+  const { groups } = await myComplianceTasks(env, user, { state: 'open', due: null, project: null, today: '', week: '' });
+  return groups.flatMap((g) => g.tasks.map((t) => ({ ...t, company: g.company.name })))
+    .sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999'));
+}
+
+type ComplianceTask = { uid: string; title: string; type: string; state: 'open' | 'closed'; due_at: string | null;
+  needs_reassignment: boolean; project_id: number | null; link: string };
 type ComplianceQuery = { state: string; due: string | null; project: string | null; today: string; week: string };
 async function myComplianceTasks(env: Env, user: User, q: ComplianceQuery) {
   const rows = await env.DB.prepare(
@@ -195,7 +204,7 @@ async function myComplianceTasks(env: Env, user: User, q: ComplianceQuery) {
   const all = rows.results ?? [];
   const page = all.slice(0, MY_TASKS_MAX);
   const closed = await closedProjects(env, user, page.map((e) => e.project_id));
-  const groups = new Map<string, { company: { uid: string; name: string | null }; tasks: unknown[] }>();
+  const groups = new Map<string, { company: { uid: string; name: string | null }; tasks: ComplianceTask[] }>();
   for (const e of page) {
     if (closed.has(e.project_id)) continue;
     const key = String(e.company_uid);

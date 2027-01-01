@@ -120,7 +120,8 @@ test('error and rate_limited each write one row', async () => {
   assert.equal(metaId(failed), r.execution_id);
 
   const minute = Math.floor(Date.now() / 60_000);
-  await env.RATE_LIMITS.put(`mcp_rl:${GRANT}:${minute}`, String(GRANT_CALLS_PER_MINUTE), { expirationTtl: 120 });
+  // The call reads the clock again, so the next minute is full too: the minute can change in between.
+  for (const m of [minute, minute + 1]) await env.RATE_LIMITS.put(`mcp_rl:${GRANT}:${m}`, String(GRANT_CALLS_PER_MINUTE), { expirationTtl: 120 });
   const { value: limited } = await quiet(() => callTool(env, props(), GRANT, tool(), { company: P }, SCOPE));
   r = rows(db).at(-1);
   assert.deepEqual([r.outcome, r.error_category], ['rate_limited', 'rate_limited']);

@@ -172,6 +172,41 @@ for (const width of [390, 1440]) {
   }
 }
 
+for (const width of [390, 1440]) {
+  test(`#11368: a step-up asked for before its prompt has loaded still opens it, focused, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    // Hold the lazy prompt's file until the app has asked for the prompt once and nothing answered.
+    let release;
+    const missed = new Promise((resolve) => { release = resolve; });
+    let held = 0;
+    const answered = [];
+    await page.exposeFunction('stepUpAsked', (ack) => { answered.push(ack); release(); });
+    await page.addInitScript(() => window.addEventListener('studioos:step_up_required', (event) => {
+      queueMicrotask(() => window.stepUpAsked(event.detail.ack));
+    }));
+    await page.route(/\/assets\/StepUpModal-[^/]+\.js$/, async (forward) => { held += 1; await missed; await forward.continue(); });
+    let verified = false;
+    const calls = await visit(page, {
+      serveStepUp: () => { verified = true; return { ok: true }; },
+      serveGrants: ({ method, respond }) => {
+        if (method === 'GET') return respond({ grants: [] });
+        return verified ? respond({ grant: row, already: false }) : respond({ code: 'step_up_required', error: 'Step-up required' }, 403);
+      },
+    });
+    const review = await reviewGrant(page);
+    await review.getByRole('button', { name: 'Grant access' }).click();
+    const verify = page.getByRole('dialog', { name: "Confirm it's you" });
+    const code = verify.getByLabel('Authenticator code');
+    await expect(code).toBeFocused();
+    expect(held).toBe(1);
+    expect(answered[0]).toBe(false);
+    await code.fill('123456');
+    await verify.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(page.getByRole('strong').filter({ hasText: 'Synthetic Holder is now an operator.' })).toBeVisible();
+    expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(2);
+  });
+}
+
 test('an uncertain save rereads before any retry and reconciles without writing again', async ({ page }) => {
   let attempted = false;
   let recovered = false;

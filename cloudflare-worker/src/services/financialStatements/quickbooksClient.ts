@@ -16,6 +16,10 @@
  * Pure apart from the injected `fetch`. A failure carries a code and, for
  * 429, the wait in seconds. It never carries the response body, because a
  * statement or an identifier must not reach an operator log.
+ *
+ * D11299: requests ask with `redirect: 'manual'`, never `error`, which the
+ * Workers runtime refuses at this Worker's compatibility date before it sends
+ * anything. A redirect is not a 200, so it is refused and never followed.
  */
 import type { Basis, Period, Report } from './contract';
 import { PRODUCTION_API, SANDBOX_API } from '../../integrations/quickbooksOAuth';
@@ -90,7 +94,7 @@ export async function fetchReport(deps: ClientDeps, realmId: string, report: Rep
   if (typeof deps.accessToken !== 'string' || !deps.accessToken) throw new QuickBooksFailure('quickbooks_unauthorized');
   let res: Response;
   try {
-    res = await deps.fetch(url, { method: 'GET', redirect: 'error', headers: { Accept: 'application/json', Authorization: `Bearer ${deps.accessToken}` } });
+    res = await deps.fetch(url, { method: 'GET', redirect: 'manual', headers: { Accept: 'application/json', Authorization: `Bearer ${deps.accessToken}` } });
   } catch {
     throw new QuickBooksFailure('quickbooks_unreachable');
   }

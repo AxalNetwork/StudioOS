@@ -47,6 +47,12 @@ export const columnOf = (t: Pick<WorkTask, 'board_column' | 'status'>): Column =
 const closed = (t: Pick<WorkTask, 'status'>) => t.status === 'done' || t.status === 'cancelled';
 const reasonOf = (t: WorkTask) => t.close_reason ?? (t.status === 'done' ? 'completed' : null);
 
+/** #11208: whether an edit starts work, which an open blocker refuses: a move into Ready or In progress,
+ * or a hand-over to another agent. Editing a task already there, or sending the same holder back, starts nothing. */
+const startsWork = (t: WorkTask, n: Pick<BoardWrite, 'board_column' | 'assignee_kind' | 'assignee_agent_id'>) =>
+  (columnOf(t) !== n.board_column && (n.board_column === 'ready' || n.board_column === 'in_progress'))
+  || (n.assignee_kind === 'agent' && n.assignee_agent_id !== t.assignee_agent_id);
+
 export async function blockersOf(env: Env, taskId: number): Promise<Blocker[]> {
   const r = await env.DB.prepare(
     `SELECT b.uid, b.task_number, b.title FROM scope_task_deps d JOIN scope_tasks b ON b.id = d.depends_on_task_id
@@ -187,8 +193,10 @@ export async function boardWrite(env: Env, scope: Project, b: Record<string, any
     w.duplicate_of = 'duplicate_of' in b ? await linked(env, ownRef, b.duplicate_of, 'duplicate_of') : current?.duplicate_of ?? null;
     if (!w.duplicate_of) bad('A duplicate names the original task.');
   } else w.duplicate_of = null;
-  const blockers = current ? await blockersOf(env, current.id) : [];
-  if (blockers.length && (col === 'ready' || col === 'in_progress' || ('assignee' in b && w.assignee_kind === 'agent'))) blocked(blockers);
+  if (current && startsWork(current, w)) {
+    const blockers = await blockersOf(env, current.id);
+    if (blockers.length) blocked(blockers);
+  }
   return w;
 }
 
@@ -210,7 +218,7 @@ export async function updateWorkTask(env: Env, t: WorkTask, b: Record<string, an
   }
   const n = { ...t, ...w }, change = newUid();
   const reassigned = 'assignee' in b;
-  const starting = n.board_column === 'ready' || n.board_column === 'in_progress' || ('assignee' in b && n.assignee_kind === 'agent');
+  const starting = startsWork(t, n);
   const moved = columnOf(t) !== n.board_column;
   // D10630 part 3: work whose holder left the team waits for a new one. An editor can still close it or send it back.
   const resuming = moved && !reassigned && ['ready', 'in_progress', 'in_review'].includes(n.board_column!);

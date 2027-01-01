@@ -243,3 +243,71 @@ for (const [path,body] of writes) test(`D943: ${path}${'decision' in body ? ' ·
     assert.ok(active.status>=200 && active.status<300,JSON.stringify(active));
   } finally { w.db.close(); }
 });
+
+/** What the founder was told, oldest first: the decision emails the mail log holds, bell rows of the decision notice, and the ledger's keys. */
+async function told(w: any) {
+  return {
+    emails: w.db.prepare("SELECT template_key FROM email_send_log WHERE template_key LIKE 'spinout%' ORDER BY id").all().map((r: any) => r.template_key),
+    notices: w.db.prepare("SELECT type FROM notifications_inbox WHERE user_id=2 AND type LIKE 'cohort\\_app\\_decision\\_%' ESCAPE '\\' ORDER BY id").all().map((r: any) => r.type.replace('cohort_app_decision_', '')),
+    ledger: w.db.prepare("SELECT notif_type FROM cohort_app_notification_ledger WHERE user_id=2 AND notif_type NOT LIKE '%email%' ORDER BY id").all().map((r: any) => r.notif_type.replace('decision_', '')),
+  };
+}
+
+test('D11282: approved, rejected and approved again tells the applicant three times, the approval last; a repeat tells nobody', async () => {
+  for (const legacy of [false, true]) {
+    const w = world();
+    try {
+      const decide = async (status: string) => {
+        const r = legacy
+          ? await post(w, legacyPath(), { decision: status === 'approved' ? 'accepted' : 'refused', reason: 'Synthetic review' })
+          : await post(w, cyclePath(), { status, reason: 'Synthetic review' });
+        assert.equal(r.status, 200, JSON.stringify(r));
+      };
+      await decide('approved');
+      await decide('approved');
+      assert.equal((await told(w)).notices.length, 1, 'the same decision saved twice');
+      await decide('rejected');
+      await decide('approved');
+      await decide('approved');
+      const t = await told(w);
+      assert.deepEqual(t.notices, ['approved', 'rejected', 'approved'], 'one notice per change, and its type carries no turn');
+      assert.deepEqual(t.ledger, ['approved', 'rejected', 'approved:2']);
+      assert.deepEqual(t.emails, ['spinout_admitted', 'spinout_refused', 'spinout_admitted']);
+      await decide('rejected');
+      const last = await told(w);
+      assert.deepEqual([last.ledger.at(-1), last.notices.at(-1), last.emails.at(-1)], ['rejected:2', 'rejected', 'spinout_refused']);
+    } finally { w.db.close(); }
+  }
+});
+
+test('D11282: a decision told before turns existed is not told again; one reversed before the events began is; waitlisting counts too', async () => {
+  const w = world();
+  try {
+    // Approved and told by the old code, with no recorded event.
+    w.db.exec(`UPDATE cohort_applicants SET status='approved' WHERE id=1;
+      INSERT INTO cohort_app_notification_ledger(user_id,cohort_cycle_id,notif_type) VALUES (2,1,'decision_approved'),(2,1,'decision_email_approved')`);
+    const decide = async (status: string) => assert.equal((await post(w, cyclePath(), { status, reason: 'Synthetic review' })).status, 200);
+    await decide('approved');
+    assert.deepEqual([(await told(w)).notices, (await told(w)).emails], [[], []], 'already told');
+    for (const s of ['waitlisted', 'approved', 'waitlisted']) await decide(s);
+    assert.deepEqual((await told(w)).ledger, ['approved', 'waitlisted', 'approved:2', 'waitlisted:2']);
+    assert.deepEqual((await told(w)).notices, ['waitlisted', 'approved', 'waitlisted']);
+  } finally { w.db.close(); }
+});
+
+test('D11282: turns count one founder in one cohort, and unreadable moves never repeat a notice', async () => {
+  const w = world();
+  try {
+    const { decisionTurn } = await import('../src/services/cohortApplications.ts');
+    w.db.exec("UPDATE cohort_applicants SET status='approved'");
+    const move = w.db.prepare("INSERT INTO application_decision_events(lane,item_id,row_id,from_status,to_status,decided_by) VALUES(?,?,?,?,?,'admin:1')");
+    move.run('cohort_applications', 2, 2, 'approved', 'rejected');
+    move.run('cohort_applications', 2, 2, 'approved', 'waitlisted');
+    move.run('lp_applications', 1, 1, 'approved', 'declined');
+    assert.equal(await decisionTurn(w.env, 2, 1, 'approved'), 1, 'another founder, and another lane');
+    assert.equal(await decisionTurn(w.env, 3, 1, 'approved'), 3);
+    assert.equal(await decisionTurn(w.env, 3, 9, 'approved'), 1, 'another cohort');
+    w.db.exec('DROP TABLE application_decision_events');
+    assert.equal(await decisionTurn(w.env, 3, 1, 'approved'), 1);
+  } finally { w.db.close(); }
+});
