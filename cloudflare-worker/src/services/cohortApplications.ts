@@ -259,7 +259,8 @@ async function deliverLedgerRow(env: Env, r: LedgerRow): Promise<boolean> {
   try {
     const { notify } = await import('./notify');
     await notify(env, {
-      userId: r.user_id, type: `cohort_app_${r.notif_type}`,
+      // D11282: a decision's later turns are claimed as `<type>:<turn>`; the notice's own type never carries the turn.
+      userId: r.user_id, type: `cohort_app_${r.notif_type.replace(/:\d+$/, '')}`,
       title: String(r.title ?? ''), body: String(r.body ?? ''), link: r.link ?? '/spinout-lab',
       channels: Number(r.email ?? 1) === 0 ? ['in_app'] : ['in_app', 'email'],
       category: 'deals',
@@ -318,19 +319,49 @@ export async function retryCohortNotifications(env: Env, nowMs: number, limit = 
 }
 
 /**
+ * D11282: the ledger type of one TURN of a decision. The first keeps the plain
+ * type, as every row written before turns existed; the second is `<type>:2`.
+ */
+export const decisionTurnType = (type: string, turn: number): string => (turn > 1 ? `${type}:${turn}` : type);
+
+/**
+ * D11282: which turn of `status` this founder is on in this cohort: the rows
+ * that hold it now, plus the recorded moves that left it (D10429). Approved,
+ * rejected, approved again is turn 2; the same decision saved twice stays on
+ * its turn. When the moves cannot be read it is turn 1: a notice already sent
+ * is then not repeated.
+ */
+export async function decisionTurn(
+  env: Env, userId: number, cycleId: number, status: 'approved' | 'rejected' | 'waitlisted',
+): Promise<number> {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM cohort_applicants WHERE user_id = ?1 AND cohort_cycle_id = ?2 AND status = ?3)
+            + (SELECT COUNT(*) FROM cohort_applicants ca JOIN application_decision_events e
+                 ON e.lane = 'cohort_applications' AND e.item_id = ca.application_id AND e.row_id = ca.id
+                WHERE ca.user_id = ?1 AND ca.cohort_cycle_id = ?2 AND e.from_status = ?3 AND e.to_status <> ?3) AS turn`,
+    ).bind(userId, cycleId, status).first<{ turn: number }>();
+    return Math.max(1, Number(row?.turn ?? 1) || 1);
+  } catch (e) {
+    console.warn('[cohort-apps] decision turn unreadable', (e as Error)?.message);
+    return 1;
+  }
+}
+
+/**
  * Claim the right to send THE one admission-decision email for
- * (user, cycle, decision). Both admin decide surfaces (the cohort route and
+ * (user, cycle, decision, turn). Both admin decide surfaces (the cohort route and
  * the legacy spinout-applications route) must call this before sending
  * spinout_admitted / spinout_refused, so a candidate never receives the same
  * decision email twice regardless of which surface — or how many times — the
- * decision is made. Returns true iff this caller won the claim and should send.
+ * same decision is saved. Returns true iff this caller won the claim and should send.
  */
 export async function claimDecisionEmail(
-  env: Env, userId: number, cycleId: number, decision: 'approved' | 'rejected',
+  env: Env, userId: number, cycleId: number, decision: 'approved' | 'rejected', turn = 1,
 ): Promise<boolean> {
   const claim = await env.DB.prepare(
     `INSERT OR IGNORE INTO cohort_app_notification_ledger (user_id, cohort_cycle_id, notif_type) VALUES (?, ?, ?)`,
-  ).bind(userId, cycleId, `decision_email_${decision}`).run();
+  ).bind(userId, cycleId, decisionTurnType(`decision_email_${decision}`, turn)).run();
   return (claim.meta?.changes ?? 0) > 0;
 }
 

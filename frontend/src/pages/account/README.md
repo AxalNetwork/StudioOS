@@ -25,6 +25,10 @@ live here, one file each:
 | `AccountDevices.jsx` | The devices registered for push, under Notifications |
 | `AccountNewsletters.jsx` | D813 (#2259): Notifications' Newsletters card (board D1): the member's topics from `GET /api/me/newsletters`, the website's six then the ones a role adds, each switch saved by `PUT /api/me/newsletters` and redrawn from the answer; loading, empty and Unreadable. Its words are `../site/newsletterModel.js`'s. It replaces the Insights page's weekly-digest toggle |
 | `AccountBilling.jsx` | Billing and orders: the plan line and the orders list |
+| `AccessReasons.jsx` | D10656 part 4 (#10656): Billing's "Why I have access" and "AI tokens held" cards, and `WhyAccess`, the same explanation in a sheet beside Market intelligence's founder lens, read when it is opened |
+| `ChargeSheet.jsx` | D10656 part 4: "Where this charge came from", one order's amounts, invoice check and dated timeline, opened from its row in the orders list |
+| `SupportRequest.jsx` | D10656 part 5: "Ask support" and "Request sent" (EAX-04, EAX-05), drawn in the sheet the question came from: a Help ticket with a safe reference and no records |
+| `accessModel.js` | D10656 parts 4 and 5: the words of those four, pure |
 | `BillingCards.jsx` | D792 (#2217): Billing's own cards from the canvas's B3 — Token balance, Included with your plan, Buy tokens (the packs, D790's offer pills, Buy to checkout) and Payment details (Manage in Stripe), and `useBillingReads`. D792 part 2 (#2270): `overviewScopeFor(role)` reads the overview on the customer the role's portal opens (`?scope=investor` for an investor) `BillingSection.jsx`'s `BillingConsole` lays them out |
 | `billingModel.js` | D792: those cards' rules and sentences, pure — `balanceText`, `allowanceView`, `packCards`, `paymentCard`, `nextReset`, `shortDay` |
 | `AutoReloadCard.jsx` | D794 (#2219): Billing's Auto-reload card beside the plan and Payment details — the switch, the pack, the threshold and the saved card (`AutoReloadForm`). Stripe's form loads only when a card is added |

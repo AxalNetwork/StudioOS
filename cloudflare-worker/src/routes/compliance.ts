@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { holdsLicence } from '../services/accountLicences';
 import { formationPack } from '../services/formationPacks';
 /**
@@ -312,8 +313,8 @@ compliance.get('/events', async (c) => {
       .filter((p) => projectInActiveCompany(companyId, p))
       .map((p) => p.id);
     if (!ids.length) return c.json({ events: [], summary: { total: 0, overdue: 0, due_30d: 0, due_7d: 0, completed: 0 } });
-    where += ` AND project_id IN (${ids.map(() => '?').join(',')})`;
-    params.push(...ids);
+    where += ' AND project_id IN (SELECT value FROM json_each(?))';
+    params.push(jsonList(ids));
   } else {
     return c.json({ detail: 'project_id is required for this role' }, 400);
   }

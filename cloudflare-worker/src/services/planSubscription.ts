@@ -25,6 +25,7 @@ import { paidInvestorTier } from './investorTiers';
 import { classifyStripeError } from '../util/stripeError';
 import { findCatalogProductByPriceId } from './catalog';
 import { invoiceSubscriptionId } from './stripeInvoiceShape';
+import { subscriptionPeriodEnd } from './accountPlans';
 
 export type PlanMeta =
   | { kind: 'tier'; tier: 'growth' | 'studio' }
@@ -396,8 +397,7 @@ export async function settleIncompleteRow(
   if (held(status)) {
     outcome = 'granted';
     tier = await tierOfSubscription(env, sub, row.family);
-    const end = Number(sub.current_period_end);
-    const renews = Number.isFinite(end) && end > 0 ? new Date(end * 1000).toISOString() : null;
+    const renews = subscriptionPeriodEnd(sub);
     const dealroom = inv && tier ? INVESTOR_QUOTAS[tier as InvestorTier].dealroom_max : null;
     follow = { tier, status: status as string, renews };
     write = () => (inv

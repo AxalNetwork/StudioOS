@@ -4,7 +4,7 @@
  * Usage: node scripts/ci/run-counted-tests.mjs <test file>...
  * Fails (exit 1) when a named file is missing, when node --test fails, when a file ran no test
  * (Node 22 reports an empty file as "# tests 1" and exits 0 for a missing file under some
- * reporters, so neither the summary nor the exit code is enough), or when any test was skipped
+ * reporters, so neither the summary nor the exit code is enough), or when any test or suite was skipped
  * or marked todo. Prints the discovered files and the executed tests as two separate lines.
  * `.ts` files run with the Worker's type-stripping loader, as the Worker suite does.
  */
@@ -27,6 +27,8 @@ export function verdict(files, counts, exitCode) {
       if (row.skipped) problems.push(`${file} skipped ${row.skipped} test(s)`);
       if (row.todo) problems.push(`${file} left ${row.todo} test(s) as todo`);
     }
+    if (row?.skippedSuites) problems.push(`${file} skipped ${row.skippedSuites} suite(s)`);
+    if (row?.todoSuites) problems.push(`${file} left ${row.todoSuites} suite(s) as todo`);
   }
   if (exitCode !== 0) problems.push(`node --test exited ${exitCode}`);
   return problems;

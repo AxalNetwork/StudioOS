@@ -285,8 +285,8 @@ export default function DeckReviewerPage({ embedded = false }) {
 
       {projects.length > 0 && !review && (
         <div className="mb-4">
-          <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Ground the review in a startup (optional)</label>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} max-w-sm`}>
+          <label htmlFor="deck-reviewer-startup" className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Ground the review in a startup (optional)</label>
+          <select id="deck-reviewer-startup" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} max-w-sm`}>
             <option value="">No startup</option>
             {projects.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
           </select>

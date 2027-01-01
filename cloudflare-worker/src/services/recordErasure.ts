@@ -73,6 +73,7 @@ export const RECORD_FILE_CLASSES: ReadonlyArray<readonly [prefix: string, id: st
   ['dd-ndas/', 'files-dd-ndas'],
   ['deck-reviews/', 'files-deck-reviews'],
   ['esign/signed/', 'files-esign-signed'],
+  ['formation-evidence/', 'files-formation-evidence'],
   ['fund-notices/', 'files-fund-notices'],
   ['governance/', 'files-governance'],
   ['grow-minutes/', 'files-grow-minutes'],
