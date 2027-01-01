@@ -110,6 +110,10 @@
    "status": "reviewed",
    "handles": "nothing"
   },
+  "connectorRules.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
   "customMcp.ts": {
    "status": "unreviewed"
   },
