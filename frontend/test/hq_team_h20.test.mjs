@@ -387,7 +387,7 @@ test('D247: deactivating an administrator takes demote\'s bar, and the card says
   assert.ok(refusal < factor && factor < stepUp && stepUp < short && short < write,
     'the authenticator, the step-up and the reason are not all checked between the D132 refusal and the write');
   assert.ok(write < audit, 'the audit row is written before the act it records');
-  assert.match(handler, /if \(adminTarget\) \{\s*try \{\s*await requireFactor\(c, 'totp'\);/,
+  assert.match(handler, /if \(adminTarget\) \{\s*await requireFactor\(c, 'totp'\);/,
     'the bar is no longer scoped to an administrator target');
 
   // The page asks for the reason on an administrator's row, and forwards what
@@ -396,10 +396,10 @@ test('D247: deactivating an administrator takes demote\'s bar, and the card says
   assert.equal(admin.reason?.required, true, 'the directory no longer asks for a reason before deactivating an administrator');
   assert.equal(admin.reason?.min, 10, 'the reason floor is not the route\'s ten characters');
   assert.equal(accountDialog('deactivate', { role: 'founder' }).reason?.required, false, 'a member\'s deactivation now demands a reason');
-  assert.match(ADMIN, /deactivate: \(c, reason\) => api\.adminToggleActive\(c\.user\.id, reason \|\| undefined\)/, 'the typed reason is not sent');
+  assert.match(ADMIN, /deactivate: \(c, reason\) => api\.adminToggleActive\(c\.user\.id, false, reason \|\| undefined\)/, 'the typed reason is not sent');
   const method = API.slice(API.indexOf('adminToggleActive:'), API.indexOf('adminSetAccessLevel:'));
-  assert.match(method, /adminToggleActive: \(userId, reason\) =>/, 'adminToggleActive takes no reason');
-  assert.match(method, /\.\.\.\(reason \? \{ body: JSON\.stringify\(\{ reason \}\) \} : \{\}\)/,
+  assert.match(method, /adminToggleActive: \(userId, isActive, reason\) =>/, 'adminToggleActive takes no reason');
+  assert.match(method, /is_active: isActive, \.\.\.\(reason \? \{ reason \} : \{\}\)/,
     'the api method does not forward the reason as typed');
 });
 

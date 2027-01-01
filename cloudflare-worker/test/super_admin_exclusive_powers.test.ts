@@ -157,21 +157,23 @@ async function token(userId: number, jti?: string): Promise<string> {
 }
 
 /**
- * PATCH toggle-active. With no options it sends what the SPA sent before D247:
- * a bare JWT and no body. `session` names the user_sessions row the JWT is
- * bound to; `reason` sends `{ reason }`.
+ * PATCH toggle-active. With no options it asks to deactivate with a bare JWT
+ * and no reason. `session` names the user_sessions row the JWT is bound to;
+ * `reason` adds one; `active` is the state wanted (D11270), and null sends the
+ * bodyless request from before it.
  */
 async function toggleActive(
   e: any, actor: number, targetId: number,
-  opts: { session?: string; reason?: string } = {},
+  opts: { session?: string; reason?: string; active?: unknown } = {},
 ): Promise<{ status: number; body: any }> {
   const headers: Record<string, string> = { Authorization: `Bearer ${await token(actor, opts.session)}` };
-  if (opts.reason !== undefined) headers['Content-Type'] = 'application/json';
+  const active = opts.active === undefined ? false : opts.active;
+  if (active !== null) headers['Content-Type'] = 'application/json';
   const res = await app.request(
     `/users/${targetId}/toggle-active`,
     {
       method: 'PATCH', headers,
-      body: opts.reason !== undefined ? JSON.stringify({ reason: opts.reason }) : undefined,
+      body: active === null ? undefined : JSON.stringify({ is_active: active, reason: opts.reason }),
     },
     e,
   );
@@ -270,8 +272,8 @@ test('D247: a reason shorter than 10 characters → 400, and nothing is written'
   const db = freshDb();
   // Checked after EVERY attempt, not once at the end. The first draft checked
   // once, and a mutation that moved the reason check below the write escaped
-  // it: four refused toggles flip the account four times and land it back
-  // where it started. Each 400 must leave the account exactly as it was.
+  // it: four refused requests used to flip the account four times and land it
+  // back where it started. Each 400 must leave the account exactly as it was.
   for (const reason of [undefined, '', '         ', '123456789']) {
     const r = await toggleActive(env(db), SUPER, OTHER_ADMIN, { session: FRESH(SUPER), reason });
     assert.equal(r.status, 400, `${JSON.stringify(reason)} was accepted as a reason`);
@@ -290,11 +292,11 @@ test('D247: a non-admin target still toggles with no authenticator, step-up or r
   // stays one click away for every admin — HQ included — and leaves no audit
   // row, because nothing about it is admin-over-admin.
   const db = freshDb();
-  for (const actor of [SUPER, PLAIN]) {
-    const r = await toggleActive(env(db), actor, MEMBER);
+  for (const [actor, active] of [[SUPER, false], [PLAIN, true]] as const) {
+    const r = await toggleActive(env(db), actor, MEMBER, { active });
     assert.equal(r.status, 200, `actor ${actor} was asked for something to toggle a founder: ${JSON.stringify(r.body)}`);
   }
-  assert.equal(activeOf(db, MEMBER), 1, 'two toggles should leave the founder where they started');
+  assert.equal(activeOf(db, MEMBER), 1, 'closing and re-opening should leave the founder where they started');
   assert.equal(auditRows(db).length, 0);
   assert.ok(activity(db).every((x) => !String(x.details).includes('Reason:')),
     'a founder toggle was given a reason nobody typed');
@@ -334,24 +336,69 @@ test('a super admin deactivating themselves is still refused', async () => {
 });
 
 test('reactivating an admin is the same power as deactivating one', async () => {
-  // The route toggles, so the guard has to cover both directions or a peer
+  // The route goes both ways, so the guard has to cover both directions or a peer
   // could quietly restore an account HQ closed.
   const db = freshDb();
   db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(OTHER_ADMIN);
-  const refused = await toggleActive(env(db), PLAIN, OTHER_ADMIN);
+  const refused = await toggleActive(env(db), PLAIN, OTHER_ADMIN, { active: true });
   assert.equal(refused.status, 403, 'a peer must not reactivate an admin HQ closed');
   assert.equal(activeOf(db, OTHER_ADMIN), 0);
 
   // D247 — re-opening is on the same bar as closing, so HQ brings the session
   // and the reason here too, and the audit row says which way it went.
-  const bare = await toggleActive(env(db), SUPER, OTHER_ADMIN);
+  const bare = await toggleActive(env(db), SUPER, OTHER_ADMIN, { active: true });
   assert.equal(bare.status, 403, 'HQ re-opened an administrator account with no authenticator');
   assert.equal(activeOf(db, OTHER_ADMIN), 0);
 
-  const allowed = await toggleActive(env(db), SUPER, OTHER_ADMIN, { session: FRESH(SUPER), reason: REASON });
+  const allowed = await toggleActive(env(db), SUPER, OTHER_ADMIN, { session: FRESH(SUPER), reason: REASON, active: true });
   assert.equal(allowed.status, 200);
   assert.equal(activeOf(db, OTHER_ADMIN), 1);
   assert.deepEqual(auditRows(db).map((a) => a.action), ['admin_account_reactivated']);
+});
+
+/* ------------------------------------------------------------------ *
+ * D11270 — the request names the state it wants                       *
+ * ------------------------------------------------------------------ */
+
+test('D11270: two identical deactivations close the account once and write one pair of rows', async () => {
+  const db = freshDb();
+  const first = await toggleActive(env(db), PLAIN, MEMBER);
+  assert.deepEqual([first.status, first.body.is_active, first.body.already], [200, false, undefined]);
+  const again = await toggleActive(env(db), PLAIN, MEMBER);
+  assert.deepEqual([again.status, again.body.is_active, again.body.already], [200, false, true]);
+  assert.equal(activeOf(db, MEMBER), 0, 'the repeat re-opened the account');
+  assert.deepEqual(activity(db).map((r) => r.action), ['user_toggled', 'account_status_changed']);
+});
+
+test('D11270: two deactivations in flight together also leave it closed, with one pair of rows', async () => {
+  const db = freshDb();
+  const both = await Promise.all([toggleActive(env(db), PLAIN, MEMBER), toggleActive(env(db), SUPER, MEMBER)]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  assert.equal(both.filter((r) => r.body.already).length, 1, 'both said they made the change');
+  assert.equal(activeOf(db, MEMBER), 0);
+  assert.equal(activity(db).length, 2);
+});
+
+test('D11270: asking for the state the account has writes nothing, an administrator target’s audit row included', async () => {
+  const db = freshDb();
+  const member = await toggleActive(env(db), PLAIN, MEMBER, { active: true });
+  assert.deepEqual([member.status, member.body.already], [200, true]);
+  const admin = await toggleActive(env(db), SUPER, OTHER_ADMIN, { session: FRESH(SUPER), reason: REASON, active: true });
+  assert.deepEqual([admin.status, admin.body.already], [200, true]);
+  assert.equal(activity(db).length, 0);
+  assert.equal(auditRows(db).length, 0, 'the audit says an account was re-opened that was never closed');
+});
+
+test('D11270: a request that names no state is refused, and its direction is never guessed', async () => {
+  const db = freshDb();
+  for (const active of [null, 'false', 0]) {
+    const r = await toggleActive(env(db), PLAIN, MEMBER, { active });
+    assert.equal(r.status, 400, `${JSON.stringify(active)} was taken as a state`);
+    assert.equal(r.body.error, 'is_active_required');
+    assert.match(r.body.message, /Reload/);
+    assert.equal(activeOf(db, MEMBER), 1);
+  }
+  assert.equal(activity(db).length, 0);
 });
 
 /* ------------------------------------------------------------------ *
