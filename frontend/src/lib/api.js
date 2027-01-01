@@ -2556,11 +2556,12 @@ export const api = {
   // D247 — an ADMIN target needs a reason of at least 10 characters (and the
   // route asks for an authenticator-minted, freshly stepped-up session, which
   // request() already handles by prompting for a step-up and retrying). A
-  // non-admin target needs none, so no reason means NO BODY, the shape
-  // adminUpdateRole above uses for the same reason.
-  adminToggleActive: (userId, reason) => request(`/admin/users/${userId}/toggle-active`, {
+  // non-admin target needs none, so an empty one is not sent.
+  // D11270 — `isActive` is the state wanted, so sending it twice changes the
+  // account once.
+  adminToggleActive: (userId, isActive, reason) => request(`/admin/users/${userId}/toggle-active`, {
     method: 'PATCH',
-    ...(reason ? { body: JSON.stringify({ reason }) } : {}),
+    body: JSON.stringify({ is_active: isActive, ...(reason ? { reason } : {}) }),
   }),
   // Set per-user access level. `level` is 'limited' (browse-only, no signing
   // until KYC) or null (revoke). Full access is granted via kycAdminApprove.
@@ -2742,7 +2743,8 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
-  adminUpdateNotes: (userId, admin_notes) => request(`/admin/users/${userId}/notes`, { method: 'POST', body: JSON.stringify({ admin_notes }) }),
+  // D11270 — `base_notes` is the text the page loaded; 409 `notes_changed` when it is no longer what is stored.
+  adminUpdateNotes: (userId, admin_notes, base_notes) => request(`/admin/users/${userId}/notes`, { method: 'POST', body: JSON.stringify({ admin_notes, base_notes }) }),
   adminResendVerification: (userId) => request(`/admin/users/${userId}/resend-verification`, { method: 'POST' }),
   // D945 — Users' door to admit without an application: { cycle_id, reason,
   // company_name?, confirm_over_places? }, into an open cohort. A free-text
