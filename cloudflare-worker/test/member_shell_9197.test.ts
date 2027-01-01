@@ -10,8 +10,8 @@ test('bundled shell data uses the caller, with independent failures and admin ch
   const { db, DB } = makeD1(`
     CREATE TABLE users (id INTEGER PRIMARY KEY);
     INSERT INTO users VALUES (1), (2);
-    CREATE TABLE onboarding_progress (user_id INTEGER PRIMARY KEY, flow TEXT, completed_at TEXT);
-    INSERT INTO onboarding_progress VALUES (1, 'founder', '2026-10-05'), (2, 'chat', NULL);
+    CREATE TABLE onboarding_progress (user_id INTEGER PRIMARY KEY, flow TEXT, completed_at TEXT, step INTEGER, data TEXT);
+    INSERT INTO onboarding_progress VALUES (1, 'founder', '2026-10-05', 2, '{"stage":"SECRET"}'), (2, 'chat', NULL, 1, '{}');
     CREATE TABLE user_personas (user_id INTEGER, persona_id TEXT, is_primary INTEGER, updated_at TEXT);
     INSERT INTO user_personas VALUES (1, 'sample-old', 0, '2026-10-06'),
       (1, 'sample-founder', 1, '2026-10-05'), (2, 'sample-admin', 1, '2026-10-07');
@@ -24,7 +24,7 @@ test('bundled shell data uses the caller, with independent failures and admin ch
 
   assert.deepEqual(await memberShell(env, 1, 'founder'), {
     settings: { theme: 'light', dismissed: ['studio'] },
-    progress: { flow: 'founder', completed_at: '2026-10-05' },
+    progress: { flow: 'founder', completed_at: '2026-10-05', started: true },
     persona: { primary: 'sample-founder' },
   });
   assert.deepEqual(await memberShell(env, 2, 'admin'), {
@@ -35,7 +35,16 @@ test('bundled shell data uses the caller, with independent failures and admin ch
   db.exec('DROP TABLE user_personas');
   assert.deepEqual(await memberShell(env, 1, 'founder'), {
     settings: { theme: 'light', dismissed: ['studio'] },
-    progress: { flow: 'founder', completed_at: '2026-10-05' },
+    progress: { flow: 'founder', completed_at: '2026-10-05', started: true },
     persona: null,
   });
+});
+
+test('started says whether answers are saved, never what they are (#10629)', async (t) => {
+  const { db, DB } = makeD1(`CREATE TABLE onboarding_progress (user_id INTEGER PRIMARY KEY, flow TEXT, completed_at TEXT, step INTEGER, data TEXT);
+    INSERT INTO onboarding_progress VALUES (1, 'founder', NULL, 0, '{}'), (2, 'founder', NULL, 0, NULL), (3, 'founder', NULL, 1, '{}'), (4, 'founder', NULL, 0, '{"stage":"SECRET"}');`);
+  t.after(() => db.close());
+  const read = async (id: number) => (await memberShell({ DB } as Env, id, 'founder')).progress;
+  assert.deepEqual((await Promise.all([1, 2, 3, 4, 5].map(read))).map((p: any) => p.started), [false, false, true, true, undefined]);
+  assert.doesNotMatch(JSON.stringify(await read(4)), /SECRET/);
 });

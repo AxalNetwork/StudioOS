@@ -5,6 +5,7 @@ import StudioModules from '../studio/StudioModules';
 import { CustomiseButton, StudioFixedLock } from '../studio/StudioParts';
 import { PURPOSE, TILE } from '../studio/studioLayoutModel';
 import { useStudioLayout } from '../studio/useStudioLayout';
+import { StudioSetup } from '../studio/SetupResume';
 import StudioInterview from '../../components/advisor/StudioInterview';
 import ProfileFitSection from '../../components/profile/ProfileFitSection';
 import RolePreviewStudio from '../../components/RolePreviewSample';
@@ -221,6 +222,8 @@ export default function AdvisorStudioHome({
           <CustomiseButton studio={studio} primary />
         </div>
       </header>
+
+      <StudioSetup context="advisor" />
 
       <section className={`advisor-assistant-shell ${dim}`} data-testid="module-eadwyn">
         {advisorAssistantAvailable ? <StudioInterview persona="advisor" disablePersistedFullscreen onAvailabilityChange={setAdvisorAssistantAvailable} /> : <StateNote text="Eadwyn is unavailable in this environment. Your practice data remains available below." />}
