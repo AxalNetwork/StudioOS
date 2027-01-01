@@ -17,6 +17,7 @@ import { requireAuth } from '../auth';
 import { getSQL } from '../db';
 import { hashEmail } from '../util/hashEmail';
 import { bindingKey } from '../util/schemaBootstrap';
+import { INVESTOR_PROFILE_TYPES } from '../services/lpApplications';
 
 export const investorProfile = new Hono<{ Bindings: Env }>();
 
@@ -376,7 +377,7 @@ export async function saveInvestorProfile(env: Env, user: User, body: ProfileUps
   const target = parseInt(String(body.lp_target_usd), 10);
   const lp_target_usd = Number.isFinite(target) && target >= 0 ? target : null;
   const notes = clampStr(body.notes, 2000);
-  if (completion && (!['angel', 'family_office', 'institutional', 'fund_gp'].includes(investor_type ?? '') ||
+  if (completion && (!(INVESTOR_PROFILE_TYPES as readonly string[]).includes(investor_type ?? '') ||
     !accreditation_status || !country || !ticket_band || !sectors.length || !stages.length || !geos.length)) {
     return null;
   }

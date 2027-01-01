@@ -87,8 +87,11 @@ function DirectorySearch({ kind, chosen, onPick }) {
       .catch((e) => { setRead({ status: 'error' }); reportError('intro-requests:directory-search', e); });
   }, [kind]);
   const noun = kind === 'organization' ? 'organisations' : 'people';
+  // A record chosen before any search (a Person Sheet's link, #11295), or one the newest search does not list, is still named.
+  const listed = read.status === 'ok' && read.entries.some((e) => e.uid === chosen?.uid);
   return (
     <div className="flex flex-col gap-2">
+      {chosen && !listed ? <ul aria-label="Chosen" className="flex flex-col gap-2"><EntryPick e={chosen} chosen onPick={onPick} /></ul> : null}
       <form role="search" onSubmit={(e) => { e.preventDefault(); run(q.trim()); }} className="flex gap-2">
         <label htmlFor={`ir-q-${kind}`} className="sr-only">{kind === 'organization' ? 'Organisation name' : 'Name'}</label>
         <input id={`ir-q-${kind}`} className={INPUT} value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === 'organization' ? 'Organisation name' : 'Name'} />
@@ -132,6 +135,7 @@ function StepWho({ preset, busy, failed, onCreate }) {
           <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k)} className={`min-h-[44px] rounded-lg border px-3 text-[13px] font-semibold sm:min-h-[36px] ${mode === k ? 'border-violet-500 bg-violet-50 text-violet-800 dark:border-violet-400 dark:bg-violet-500/10 dark:text-violet-200' : 'border-gray-300 bg-white text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200'}`}>{label}</button>
         ))}
       </div>
+      {preset?.status === 'failed' ? <Note tone="warn" glyph="!" role="alert"><b>The record you came from could not be read.</b> Nobody is chosen. Search for them by name.</Note> : null}
       {mode === 'person' ? <DirectorySearch kind="person" chosen={person} onPick={setPerson} /> : null}
       {mode === 'org' ? (
         <>
@@ -214,7 +218,7 @@ export default function IntroRequestSheet() {
     if (!ref || uid) return;
     introRequestsApi.targetEntry(ref)
       .then((d) => setPreset({ status: 'ok', [d.entry?.kind === 'organization' ? 'org' : 'person']: d.entry }))
-      .catch((e) => { setPreset({ status: 'none' }); reportError('intro-requests:preset', e); });
+      .catch((e) => { setPreset({ status: 'failed' }); reportError('intro-requests:preset', e); });
   }, [params, uid]);
 
   // The server's text replaces the local copy only when a new revision arrives; a conflict sets the local copy itself.

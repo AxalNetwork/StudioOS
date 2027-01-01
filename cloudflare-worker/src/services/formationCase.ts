@@ -132,6 +132,9 @@ const SET_STATUS: Readonly<Record<OrderStatus, string>> = Object.freeze({
 // above; nothing a caller passes reaches the SQL text (check-sql-prepare).
 const CASE_BY_ID = 'SELECT ' + CASE_COLS + ' FROM formation_cases c WHERE c.id = ?';
 const CASE_BY_ORDER = 'SELECT ' + CASE_COLS + ' FROM formation_case_orders o JOIN formation_cases c ON c.id = o.case_id WHERE o.incorporation_id = ?';
+const CASE_SUBJECT_COMPANY =
+  'UPDATE formation_cases SET company_id = (SELECT subject_company_id FROM incorporations WHERE id = ?) '
+  + "WHERE id = ? AND track = 'legacy_v1' AND project_id IS NULL AND company_id IS NULL";
 const CASE_AS_READ = 'EXISTS (SELECT 1 FROM formation_cases WHERE id = ? AND stage = ? AND revision = ? AND closed_at IS NULL)';
 const ORDER_AS_READ = 'EXISTS (SELECT 1 FROM incorporations WHERE id = ? AND status = ?)';
 const EVENT_INSERT_HEAD =
@@ -191,16 +194,22 @@ export async function readCase(env: Env, caseId: number): Promise<CaseRow | null
  * between the backfill and this deploy, and on every case read. Returns null
  * for an order with no case to have (not found, pending_payment, or a status
  * the backfill does not know). Idempotent: the uid and the order link are
- * unique, and the opening event is written once.
+ * unique, and the opening event is written once. #11257: a company order's case
+ * carries the company the order is for (D6687), and a case opened without it
+ * gets it here.
  */
 export async function ensureCaseForOrder(env: Env, incorporationId: number): Promise<CaseRow | null> {
   await ensureIncorporationsSchema(env);
   const linked = await env.DB.prepare(
     CASE_BY_ORDER,
   ).bind(incorporationId).first<CaseRow>();
-  if (linked) return linked;
+  if (linked) {
+    if (linked.track !== 'legacy_v1' || linked.project_id != null || linked.company_id != null) return linked;
+    const r = await env.DB.prepare(CASE_SUBJECT_COMPANY).bind(incorporationId, linked.id).run();
+    return r.meta?.changes ? ((await readCase(env, linked.id)) ?? linked) : linked;
+  }
   const order = await env.DB.prepare(
-    'SELECT id, user_id, project_id, company_id, status, paid_at FROM incorporations WHERE id = ?',
+    'SELECT id, user_id, project_id, COALESCE(company_id, subject_company_id) AS company_id, status, paid_at FROM incorporations WHERE id = ?',
   ).bind(incorporationId).first<{ id: number; user_id: number; project_id: number | null; company_id: number | null; status: string; paid_at: string | null }>();
   if (!order) return null;
   const stage = LEGACY_STAGE[order.status];

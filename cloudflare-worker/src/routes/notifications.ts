@@ -16,6 +16,7 @@
  *   PUT  /api/notifications/prefs        {prefs}
  *   DELETE /api/notifications/:id        remove one (D9831)
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -240,12 +241,11 @@ notifications.post('/mark-read', async (c) => {
   }
   const ids: number[] = Array.isArray(body?.ids) ? body.ids.filter((x: any) => Number.isInteger(x)) : [];
   if (!ids.length) return c.json({ error: 'Provide ids[] or all=true' }, 422);
-  // Bind a parameter per id; cap to avoid pathological binds.
+  // The ids go as one JSON parameter: D1 binds at most 100 per statement (D10431).
   const capped = ids.slice(0, 200);
-  const placeholders = capped.map(() => '?').join(',');
   const r: any = await c.env.DB.prepare(
-    `UPDATE notifications_inbox SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (${placeholders})`,
-  ).bind(now, user.id, ...capped).run();
+    `UPDATE notifications_inbox SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
+  ).bind(now, user.id, jsonList(capped)).run();
   return c.json({ updated: Number(r?.meta?.changes || 0) });
 });
 
@@ -261,8 +261,14 @@ notifications.get('/prefs', async (c) => {
       try { prefs = JSON.parse(r.notification_prefs); } catch { prefs = {}; }
     }
     return c.json({ prefs });
-  } catch {
-    return c.json({ prefs: {} });
+  } catch (e) {
+    // #11276: never answered as `{}`. The page saves the whole map, so a failed
+    // read shown as empty would erase every opt-out on the next save.
+    return refuse(c, 503, {
+      code: 'notification_prefs_unreadable',
+      message: 'Your notification settings could not be loaded right now. Nothing changed; try again in a moment.',
+      raw: e,
+    });
   }
 });
 

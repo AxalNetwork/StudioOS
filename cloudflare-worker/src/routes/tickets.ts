@@ -76,7 +76,7 @@ function labelSnapshot(ghIssue: any): { labels: string; assignees: string } {
  * Fresh submissions take the same lease while their create runs. `claimed`
  * means someone else holds it, and nothing was sent.
  */
-async function mirrorSavedTicket(
+export async function mirrorSavedTicket(
   env: Env, sql: ReturnType<typeof getSQL>, ticket: any, eventKey: string,
 ): Promise<{ status: 'synced'; number: number; url: string } | { status: 'claimed' } | { status: 'failed'; error: string }> {
   const claimed = await sql`UPDATE tickets

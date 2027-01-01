@@ -6,7 +6,8 @@
  * #5827's lease when near expiry) and is handed only to the request; the
  * region is the one stored with the grant (`recordedRegion`), never the
  * sign-in default. Requests refuse redirects, so the bearer token never
- * follows one off Typeform's origin.
+ * follows one off Typeform's origin: `manual` hands the 3xx back and
+ * `typeformRead` calls it unreadable (D11300; the runtime does not send `error`).
  *
  * How a grant failure reads to the importer:
  *   a refresh another caller holds       -> busy (nothing stored)
@@ -22,7 +23,7 @@ import { TypeformError } from '../../integrations/typeformOAuth';
 import { TypeformReadError, type FetchLike } from './api';
 import { TypeformSessionBusy, type ImportDeps } from './importer';
 
-const noRedirect: FetchLike = (url, init) => fetchWithTimeout(url, { ...init, redirect: 'error' });
+const noRedirect: FetchLike = (url, init) => fetchWithTimeout(url, { ...init, redirect: 'manual' });
 
 /** The grant failure as the importer stores it. Exported for the test. */
 export function sessionFailure(e: unknown): Error {

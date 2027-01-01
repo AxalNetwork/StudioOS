@@ -16,12 +16,14 @@ async function preferences(env: Env, userId: number) {
 }
 
 async function onboarding(env: Env, userId: number, role: string) {
-  const row = await env.DB.prepare('SELECT flow, completed_at FROM onboarding_progress WHERE user_id = ?')
-    .bind(userId).first<{ flow: string; completed_at: string | null }>();
+  const row = await env.DB.prepare(
+    `SELECT flow, completed_at, (COALESCE(step, 0) > 0 OR COALESCE(data, '{}') NOT IN ('', '{}')) AS started FROM onboarding_progress WHERE user_id = ?`)
+    .bind(userId).first<{ flow: string; completed_at: string | null; started: number }>();
   if (!row || (role === 'admin' && row.flow === 'chat' && !row.completed_at)) {
     return { flow: null, completed_at: null };
   }
-  return { flow: row.flow, completed_at: row.completed_at };
+  // `started` (D10629 part 3) says answers are saved, never what they are.
+  return { flow: row.flow, completed_at: row.completed_at, started: !!row.started };
 }
 
 async function persona(env: Env, userId: number) {

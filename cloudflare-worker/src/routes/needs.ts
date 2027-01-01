@@ -6,13 +6,14 @@
  * Engagement transitions: accepted → in_progress → delivered → reviewed → invoiced
  * (cancelled is terminal from any non-terminal state).
  */
+import { jsonList } from '../util/boundParams';
 import { matchFor } from '../services/mercuryPersonal';
 import { Hono } from 'hono';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import type { Context } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
-import { isAdmin, isPartner, isFounder, mapError, nowIso, newUid } from './_t13t14t15_helpers';
+import { isAdmin, isPartner, isFounder, isInvestor, mapError, nowIso, newUid } from './_t13t14t15_helpers';
 import { issueInvoice, invoiceDto } from '../services/engagementInvoices';
 import { logActorAct } from '../services/actorLog';
 import { companyBinds } from '../services/partnerPipelineRules';
@@ -113,6 +114,15 @@ function isNeedOwner(n: Need, u: User): boolean {
   return isFounder(u) && !!u.founder_id && u.founder_id === n.founder_id;
 }
 
+// May this member read this need? One clause per licence they hold: a founder their own, a partner or an investor one
+// that is offered (open or in review), a partner one their firm has quoted on. HQ reads all of them; anyone else none.
+async function mayReadNeed(env: Env, user: User, n: Need): Promise<boolean> {
+  if (isAdmin(user) || isNeedOwner(n, user)) return true;
+  if ((isPartner(user) || isInvestor(user)) && (n.status === 'open' || n.status === 'in_review')) return true;
+  if (!isPartner(user) || !user.partner_id) return false;
+  return !!(await env.DB.prepare('SELECT 1 FROM quotes WHERE need_id = ? AND partner_id = ? LIMIT 1').bind(n.id, user.partner_id).first());
+}
+
 needs.get('/', async (c) => {
   try {
     const user = await requireAuth(c);
@@ -124,12 +134,13 @@ needs.get('/', async (c) => {
     if (status) { where += ' AND status = ?'; params.push(status); }
     if (category) { where += ' AND category = ?'; params.push(category); }
     if (projectId) { where += ' AND project_id = ?'; params.push(Number(projectId)); }
-    // Founders see only their own needs by default; partners/admin/investor see all open ones.
+    // A founder lists their own needs; a partner or an investor the offered ones (browsing demand); HQ all of them.
     if (isFounder(user)) {
       where += ' AND founder_id = ?'; params.push(user.founder_id ?? -1);
-    } else if (isPartner(user)) {
-      // Partners only see open/in_review needs (browsing demand).
+    } else if (isPartner(user) || isInvestor(user)) {
       where += " AND status IN ('open','in_review')";
+    } else if (!isAdmin(user)) {
+      return c.json({ items: [] });
     }
     const rows = await c.env.DB.prepare(
       `SELECT * FROM founder_needs WHERE ${where} ORDER BY created_at DESC LIMIT 200`
@@ -173,10 +184,10 @@ needs.post('/', async (c) => {
 
 needs.get('/:id', async (c) => {
   try {
-    await requireAuth(c);
+    const user = await requireAuth(c);
     const id = Number(c.req.param('id'));
     const n = await c.env.DB.prepare('SELECT * FROM founder_needs WHERE id = ?').bind(id).first<Need>();
-    if (!n) return c.json({ detail: 'Need not found' }, 404);
+    if (!n || !(await mayReadNeed(c.env, user, n))) return c.json({ detail: 'Need not found' }, 404);
     return c.json(await needDto(c.env, n));
   } catch (e) { return mapError(c, e); }
 });
@@ -335,10 +346,9 @@ quotesRouter.get('/me', async (c) => {
     // (placeholders only — no values are interpolated into the SQL text).
     const needIds = [...new Set(items.map((i) => i.need_id).filter((n) => Number.isFinite(n)))];
     if (needIds.length) {
-      const ph = needIds.map(() => '?').join(',');
       const needRows = await c.env.DB.prepare(
-        `SELECT id, title, status, category FROM founder_needs WHERE id IN (${ph})`,
-      ).bind(...needIds).all<any>();
+        `SELECT id, title, status, category FROM founder_needs WHERE id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(needIds)).all<any>();
       const byId = new Map((needRows.results || []).map((n: any) => [n.id, n]));
       for (const it of items) {
         const n = byId.get(it.need_id);
@@ -983,24 +993,6 @@ needs.get('/providers', async (c) => {
     `SELECT uid, name, company, specialization FROM partners WHERE status = 'active' ORDER BY name LIMIT 200`,
   ).all();
   return c.json({ items: rows.results || [] });
-});
-
-needs.get('/providers/me/stripe', async (c) => {
-  const user = await requireAuth(c);
-  // Stripe Connect onboarding is owned by AO; return a typed empty status so
-  // the SPA's check renders without crashing.
-  return c.json({
-    user_id: user.id,
-    connected: false,
-    account_id: null,
-    onboarding_url: null,
-    detail: 'stripe_connect_not_configured',
-  });
-});
-
-needs.post('/providers/me/stripe/onboard', async (c) => {
-  await requireAuth(c);
-  return c.json({ ok: false, detail: 'stripe_connect_not_configured' }, 503);
 });
 
 export { needs, quotesRouter, engagementsRouter };

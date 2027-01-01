@@ -25,6 +25,26 @@
 export const ONBOARDING_COMPLETE_EVENT = 'axal:onboarding-complete';
 
 /**
+ * D10629 part 3 (#10629): fired on `window` when a founder saves an unfinished brief and leaves for Studio, so the app
+ * shell, which read progress once, does not send them straight back into the wizard. `detail` is `{ flow }`.
+ */
+export const ONBOARDING_SAVED_EVENT = 'axal:onboarding-saved';
+
+/**
+ * Whether this member has a started, unfinished founder brief. Studio then offers to resume it, so the wizard is no
+ * longer the only page they may open. Nobody else: an exploring account's Studio opens after its review.
+ */
+export const briefStarted = (progress) => progress?.flow === 'founder' && !progress.completed_at
+  && (progress.started === true || Number(progress.step) > 0 || Object.keys(progress.data || {}).length > 0);
+
+/** A stored UTC stamp as the member's own date and time, or "an earlier visit" when it cannot be read. */
+export function savedAtWords(stamp) {
+  const text = String(stamp ?? '').trim().replace(' ', 'T');
+  const d = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(text) ? text : `${text}Z`);
+  return Number.isNaN(d.getTime()) ? 'an earlier visit' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
  * Fired on `window` the moment POST /onboarding/licence succeeds, so the
  * app shell can retire its cached "still on the licence step" belief.
  *
@@ -79,8 +99,9 @@ export function investorLanding(role) {
 
 
 /** D6135 (#6135): only the fund route's admitted roles get an LP-intent door. */
-export function investorFundHref(role, intent) {
-  return ['admin', 'investor'].includes(role) && ['yes_now', 'maybe'].includes(intent)
+// D10629 part 5: someone here as an LP relationship said so in step 1, so the skippable LP intent does not hide the fund.
+export function investorFundHref(role, intent, type = null) {
+  return ['admin', 'investor'].includes(role) && (['yes_now', 'maybe'].includes(intent) || type === 'axal_lp')
     ? '/spinout-lab/investor-workspace' : null;
 }
 

@@ -49,7 +49,9 @@ import { seedFundAdmin } from './_fund_admin_seed.ts';
 import { installOutbox } from './_outbox.ts';
 import { seedAccountJourney } from './_account_journey_seed.ts';
 import { seedVentureSpace } from './_venturespace_seed.ts';
+import { seedServiceComparisons } from './_service_comparisons_seed.ts';
 import { seedResearchIndex } from './_research_index_seed.ts';
+import { seedPartnerOpportunities } from './_partner_opportunities_seed.ts';
 import { reportPrivateError } from '../../../cloudflare-worker/src/util/errorPrivacy.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -105,13 +107,19 @@ for (const name of ['datetime', 'date', 'time', 'julianday', 'strftime', 'unixep
 const venture = seedOneClickVenture(db);
 // The founder finished onboarding, so the app's wizard gate lets them into the editor.
 db.prepare("INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at) VALUES (?, 'founder', 3, 3, '2026-09-01 09:00:00')").run(venture.founderUserId);
+const packetFiles = new Map<string, string>();
 const env: any = {
   JWT_SECRET, ENVIRONMENT: 'development', DB: d1Over(db), AI: fakeAI(),
   RATE_LIMITS: noLimits(), TOKENS: memKV(), OAUTH_KV: memKV(), AI_SPEND: memKV(),
   // D4803 (#4803): the backup and drill markers the Security pass reads.
   BACKUPS: securityBackups(NOW),
   // D8527 (#8527): the data room's download mints a link and reads nothing from storage.
-  FILES: { async put() {}, async delete() {}, async get() { return null; } },
+  // D10613 (#10613): a packet's frozen summary is kept, so its recipient can read it back.
+  FILES: {
+    async put(k: string, v: unknown) { if (k.includes('/packets/')) packetFiles.set(k, String(v)); return { key: k }; },
+    async delete(k: string) { packetFiles.delete(k); },
+    async get(k: string) { return packetFiles.has(k) ? { text: async () => packetFiles.get(k) } : null; },
+  },
 };
 const ctx: any = { waitUntil() {}, passThroughOnException() {} };
 // D8529 (#8529): the mailer runs, and its messages land in this outbox (`_outbox.ts`), never in a real inbox.
@@ -199,8 +207,14 @@ const venturespace = await seedVentureSpace(db, env);
 // D6000 (#6000): a founder's Customer research index, one venture with every review state and one with none (`_research_index_seed.ts`).
 const researchIndex = await seedResearchIndex(db, env);
 
+// D10654 (#10654): a partner firm of two with one accepted engagement, per width and theme (`_service_comparisons_seed.ts`).
+const serviceComparisons = await seedServiceComparisons(db, env);
+
+// D10640 (#10640): one operating partner firm per width and theme, with a scope to hand off (`_partner_opportunities_seed.ts`).
+const partnerOpportunities = await seedPartnerOpportunities(db, env);
+
 const me = await api('GET', '/api/auth/me').then(withoutShell).catch(() => null);
-const manifest = { token, user: me ?? { id: venture.founderUserId, role: 'founder', founder_id: venture.founderId }, themes: THEMES, aspects: ASPECTS, structures: STRUCTURES.map((s) => s.id), matrix, oneClick, draftRecovery, security, fundAdmin, journey, venturespace, researchIndex };
+const manifest = { token, user: me ?? { id: venture.founderUserId, role: 'founder', founder_id: venture.founderId }, themes: THEMES, aspects: ASPECTS, structures: STRUCTURES.map((s) => s.id), matrix, oneClick, draftRecovery, security, fundAdmin, journey, venturespace, researchIndex, serviceComparisons, partnerOpportunities };
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { readAllLeadPages } from '../../../lib/pagedRead';
 import PartialRead, { PipelineReadStatus } from './PartialRead';
@@ -22,6 +22,7 @@ import ZoneDraft from '../../../workspaces/ZoneDraft';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
 import OpportunitySheet from './OpportunitySheet';
 import LeadProposalDraft from './LeadProposalDraft';
+import PartnerOpportunities from './PartnerOpportunities.jsx';
 import PipelineSetupStatus from './PipelineSetupStatus';
 
 /**
@@ -154,7 +155,7 @@ export function PassDialog({ row, busy, note, onPass, onClose }) {
  * an excluded lead is not tinted red either. It is not a bad lead; it is not a
  * lead, and the row says which rule said so in the firm's own words.
  */
-function LeadCard({ row, onPass, onDraft }) {
+function LeadCard({ row, onPass, onDraft, onWork }) {
   const [why, setWhy] = useState(false);
   const fit = fitLine(row);
   const reasons = leadReasons(row);
@@ -264,6 +265,9 @@ function LeadCard({ row, onPass, onDraft }) {
           <button type="button" className={`${ghostButtonClass} ${CARD_ACTION}`} onClick={() => onPass(row)}>
             Pass
           </button>
+          <button type="button" className={`${ghostButtonClass} ${CARD_ACTION}`} onClick={() => onWork(row.need_id)} data-testid="lead-next-action" aria-label={`Next action: ${row.who || row.title}`}>
+            Next action
+          </button>
         </div>
       </div>
     </article>
@@ -277,6 +281,14 @@ export default function PartnerLeadsZone() {
   const [view, setView] = useState('all');
   const [passing, setPassing] = useState(null);
   const [drafting, setDrafting] = useState(null);
+  // #10640: `?opportunity=<need id>` opens that opportunity's sheet, so Delivery can link to it.
+  const [params, setParams] = useSearchParams();
+  const opened = /^[1-9]\d{0,14}$/.test(params.get('opportunity') || '') ? Number(params.get('opportunity')) : null;
+  const openWork = (needId) => setParams((p) => { const n = new URLSearchParams(p); if (needId) n.set('opportunity', String(needId)); else n.delete('opportunity'); return n; }, { replace: true });
+  // A pass, an un-pass or a save in the sheet changes the opportunities, so they are read again.
+  const [turn, setTurn] = useState(0);
+  const changed = () => setTurn((n) => n + 1);
+  const runThen = async (...a) => { const ok = await run(...a); if (ok) changed(); return ok; };
   // #3938 (IN10): Rank by fit orders the open leads against the firm's own audience fit, as a view.
   const [rank, setRank] = useState(null);
 
@@ -313,6 +325,8 @@ export default function PartnerLeadsZone() {
 
   return (
     <>
+      {/* Above the toolbar: its chips filter the leads below, not these. */}
+      {!unlinked && <PartnerOpportunities turn={turn} onOpen={openWork} />}
       {/* ACTIONS YES, FILTERS NO, when the account cannot read the store.
           An action states what the zone DOES and an export over nothing
           loaded renders disabled and says so; a filter chip is a claim about
@@ -326,6 +340,9 @@ export default function PartnerLeadsZone() {
         filters={unlinked ? [] : partnerZoneFilters('pipeline/leads', { value: view, onChange: setView })}
         actions={rowActions}
       />
+      {opened != null && !unlinked && (
+        <OpportunitySheet opportunity={{ needId: opened }} onClose={() => openWork(null)} onChanged={changed} />
+      )}
       <ZoneBody
         what="Leads"
         loading={state.loading}
@@ -374,7 +391,7 @@ export default function PartnerLeadsZone() {
 
           <div className="space-y-3">
             {visible.map((row) => (
-              <LeadCard key={row.need_id} row={row} onPass={setPassing} onDraft={setDrafting} />
+              <LeadCard key={row.need_id} row={row} onPass={setPassing} onDraft={setDrafting} onWork={openWork} />
             ))}
             {items.length > 0 && visible.length === 0 && (
               <p className="text-[12px] text-axal-muted" data-testid="lead-view-empty">
@@ -386,7 +403,7 @@ export default function PartnerLeadsZone() {
             <PassDialog
               row={passing} busy={busy} note={note}
               onClose={() => setPassing(null)}
-              onPass={(r, draftValue) => run(
+              onPass={(r, draftValue) => runThen(
                 () => api.passPartnerLead(r.need_id, {
                   reason: draftValue.reason, note: draftValue.note,
                 }),
@@ -398,7 +415,7 @@ export default function PartnerLeadsZone() {
           {drafting && (
             <OpportunitySheet
               opportunity={{ needId: drafting?.need_id }} title={drafting?.who || drafting?.title}
-              onClose={() => setDrafting(null)}
+              onClose={() => setDrafting(null)} onChanged={changed}
               editors={{ Overview: <LeadProposalDraft needId={drafting?.need_id} leadName={drafting?.who || drafting?.title} needTitle={drafting?.title} onClose={() => setDrafting(null)} /> }}
             />
           )}
@@ -437,7 +454,7 @@ export default function PartnerLeadsZone() {
                       <button
                         type="button" className={ghostButtonClass} disabled={busy}
                         title="Puts the lead back on the open list. The pass is removed rather than kept as a reversal — the lead is either passed or it is open."
-                        onClick={() => run(() => api.unpassPartnerLead(p.need_id), 'Back on the list.', `unpass:${p.need_id}`)}
+                        onClick={() => runThen(() => api.unpassPartnerLead(p.need_id), 'Back on the list.', `unpass:${p.need_id}`)}
                       >
                         Un-pass
                       </button>
@@ -448,7 +465,7 @@ export default function PartnerLeadsZone() {
                     node: (
                       <button
                         type="button" className={ghostButtonClass} disabled={busy}
-                        onClick={() => run(() => api.unpassPartnerLead(p.need_id), 'Back on the list.', `unpass:${p.need_id}`)}
+                        onClick={() => runThen(() => api.unpassPartnerLead(p.need_id), 'Back on the list.', `unpass:${p.need_id}`)}
                       >
                         Un-pass
                       </button>

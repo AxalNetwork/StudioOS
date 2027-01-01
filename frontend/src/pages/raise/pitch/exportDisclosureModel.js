@@ -194,13 +194,14 @@ function isDiagram(d) {
   if (d.type === 'matrix') return items.length >= 4 && Boolean(str(d.axes?.x)) && Boolean(str(d.axes?.y));
   return items.length >= 2;
 }
+/** The Worker's `cellText` and `tableLines` rule: a bound value, a tick or cross, or words; dots and spaces alone write nothing. */
+const cellWrites = (c) => Boolean(c?.binding?.source_key) || typeof c?.check === 'boolean' || (typeof c?.text === 'string' && c.text.replace(/[\s·]/g, '') !== '');
 /** Whether `blockParagraphs` writes anything for a block (an empty text block draws nothing). */
 function writesText(b) {
   switch (b?.kind) {
     case 'text': return Boolean(str(b.text));
     case 'metric': case 'video': case 'audio': case 'link': case 'graphic': return true;
-    // `tableLines`: a table with no non-empty cell writes nothing.
-    case 'table': return (Array.isArray(b.rows) ? b.rows : []).some((row) => (Array.isArray(row) ? row : []).some((c) => str(typeof c === 'object' && c ? String(c.text ?? c.value ?? '') : String(c ?? ''))));
+    case 'table': return (Array.isArray(b.rows) ? b.rows : []).some((row) => (Array.isArray(row) ? row : []).some(cellWrites));
     default: return false;
   }
 }

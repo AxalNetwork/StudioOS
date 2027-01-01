@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { readJsonObject } from '../util/jsonBody';
 import { invalidField, optionalId, optionalInteger, optionalNumber, optionalText, requiredId, validateCreateFields } from '../util/createFields';
 import { Hono } from 'hono';
@@ -293,12 +294,11 @@ advisory.get('/advisors', async (c) => {
     const byProfile = new Map<number, AdvisorAssignment[]>();
     if (profiles.length) {
       const ids = profiles.map((p) => p.id);
-      const ph = ids.map(() => '?').join(',');
       const ars = await c.env.DB.prepare(
         `SELECT a.advisor_profile_id AS pid, a.project_id, p.name
            FROM advisor_startups a LEFT JOIN projects p ON p.id = a.project_id
-          WHERE a.advisor_profile_id IN (${ph})`,
-      ).bind(...ids).all<{ pid: number; project_id: number; name: string | null }>();
+          WHERE a.advisor_profile_id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(ids)).all<{ pid: number; project_id: number; name: string | null }>();
       for (const a of (ars.results || [])) {
         const list = byProfile.get(Number(a.pid)) || [];
         list.push({ project_id: Number(a.project_id), name: a.name });
@@ -402,9 +402,8 @@ advisory.put('/advisors/:id/assignments', async (c) => {
         .bind(id, pid, nowIso()).run();
     }
     if (toRemove.length) {
-      const ph = toRemove.map(() => '?').join(',');
-      await c.env.DB.prepare(`DELETE FROM advisor_startups WHERE advisor_profile_id = ? AND project_id IN (${ph})`)
-        .bind(id, ...toRemove).run();
+      await c.env.DB.prepare(`DELETE FROM advisor_startups WHERE advisor_profile_id = ? AND project_id IN (SELECT value FROM json_each(?))`)
+        .bind(id, jsonList(toRemove)).run();
     }
     await c.env.DB.prepare('UPDATE advisor_profiles SET updated_at=? WHERE id=?').bind(nowIso(), id).run();
     const fresh = await c.env.DB.prepare('SELECT * FROM advisor_profiles WHERE id = ?').bind(id).first<AdvisorProfileRow>();

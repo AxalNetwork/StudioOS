@@ -482,8 +482,8 @@ export default function UsersConsole({ onImpersonate, openId = null, onOpenChang
     full_access: (c, reason) => api.kycAdminApprove(c.user.id, { reason, note: reason }),
     limited_grant: (c) => api.adminSetAccessLevel(c.user.id, 'limited'),
     limited_revoke: (c) => api.adminSetAccessLevel(c.user.id, null),
-    deactivate: (c, reason) => api.adminToggleActive(c.user.id, reason || undefined),
-    reactivate: (c, reason) => api.adminToggleActive(c.user.id, reason || undefined),
+    deactivate: (c, reason) => api.adminToggleActive(c.user.id, false, reason || undefined),
+    reactivate: (c, reason) => api.adminToggleActive(c.user.id, true, reason || undefined),
   };
   // Task #7 — admit a founder to the next Spin-Out Lab cohort. Sends the
   // "You're in" email (production Worker; dev backend sets flags only).
@@ -621,6 +621,10 @@ export function UserDetailModal({ userRow, onClose, onImpersonate, onToggleActiv
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('profile');
   const [notes, setNotes] = useState('');
+  // D11270: the stored notes this edit started from, and the ones another
+  // administrator saved meanwhile (null while there are none).
+  const [baseNotes, setBaseNotes] = useState('');
+  const [otherNotes, setOtherNotes] = useState(null);
   const [saving, setSaving] = useState(false);
   // D1306: resending the verification email opens its dialog, never a confirm().
   const [resendAsk, setResendAsk] = useState(false);
@@ -640,6 +644,8 @@ export function UserDetailModal({ userRow, onClose, onImpersonate, onToggleActiv
         if (!alive) return;
         setData(res);
         setNotes(res.user.admin_notes || '');
+        setBaseNotes(res.user.admin_notes || '');
+        setOtherNotes(null);
       } catch (e) {
         if (alive) { setErr(e.message || 'Failed to load profile'); setRefusal(drawerRefusal(e)); }
       }
@@ -652,12 +658,21 @@ export function UserDetailModal({ userRow, onClose, onImpersonate, onToggleActiv
   const saveNotes = async () => {
     setSaving(true);
     try {
-      const r = await api.adminUpdateNotes(userRow.id, notes);
+      const r = await api.adminUpdateNotes(userRow.id, notes, baseNotes);
+      setBaseNotes(r?.admin_notes ?? notes);
+      setOtherNotes(null);
       // D1303 answers who saved them and when; the line below the notes takes it.
       if (r && r.notes_saved !== undefined) setData((d) => (d ? { ...d, notes_saved: r.notes_saved } : d));
       flash('ok', 'Notes saved');
-    } catch (e) { flash('err', e.message || 'Failed to save'); }
-    finally { setSaving(false); }
+    } catch (e) {
+      // D11270: the typed text stays in the box; the stored notes are shown
+      // under it, and the next save is made knowing them.
+      if (e.code === 'notes_changed' && typeof e.data?.admin_notes === 'string') {
+        setOtherNotes(e.data.admin_notes);
+        setBaseNotes(e.data.admin_notes);
+        setData((d) => (d ? { ...d, notes_saved: e.data.notes_saved } : d));
+      } else flash('err', e.message || 'Failed to save');
+    } finally { setSaving(false); }
   };
 
   const resend = async () => {
@@ -1217,12 +1232,26 @@ export function UserDetailModal({ userRow, onClose, onImpersonate, onToggleActiv
           {data && tab === 'notes' && (
             <div className="space-y-3">
               <label htmlFor="drawer-notes" className="text-xs font-semibold text-gray-700 dark:text-gray-300">Notes only admins see</label>
-              <textarea id="drawer-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={8}
+              <textarea id="drawer-notes" data-testid="drawer-notes-text" value={notes} onChange={(e) => setNotes(e.target.value)} rows={8}
                 className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-violet-500 dark:border-gray-700"
                 placeholder="Internal notes about this user…" />
+              {otherNotes !== null && (
+                <div role="alert" data-testid="drawer-notes-changed"
+                  className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  <p className="font-semibold">Your text was not saved: these notes changed after you opened them.</p>
+                  <p className="mt-2">The saved notes now read:</p>
+                  <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words" data-testid="drawer-notes-current">{otherNotes || 'Nothing. The notes were cleared.'}</p>
+                  <p className="mt-2">Add what you need from them to your text. Saving again replaces them.</p>
+                  <button type="button" data-testid="drawer-notes-use-saved"
+                    onClick={() => { setNotes(otherNotes); setOtherNotes(null); }}
+                    className="mt-2 inline-flex min-h-[40px] items-center rounded-lg border border-amber-300 px-3 text-xs font-semibold dark:border-amber-800">
+                    Discard mine and keep the saved notes
+                  </button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[12px] text-gray-500 dark:text-gray-400" data-testid="drawer-notes-saved">{notesSavedLine(data.notes_saved)}</span>
-                <button onClick={saveNotes} disabled={saving}
+                <button data-testid="drawer-notes-save" onClick={saveNotes} disabled={saving}
                   className="px-3 py-2 text-xs bg-violet-600 text-white rounded-lg font-medium hover:bg-violet-700 disabled:bg-gray-300">
                   {saving ? 'Saving…' : 'Save notes'}
                 </button>

@@ -18,6 +18,7 @@ import { run as aiRun } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
 import { dealHiddenFrom } from './dealPreparation';
 import { contentDigest, documentVersionStatement } from './researchDocumentVersions';
+import { owesMore, removeFromIndex } from './libraryRemovals';
 
 // D761 PR 2: the one model whose vectors `axal-search` holds. A rail's
 // embedding (bge-m3, EmbeddingGemma, …) is never written here: the index
@@ -492,8 +493,10 @@ export async function embedAndUpsertById(env: Env, type: EntityType, id: number)
     try { sectors = JSON.parse(row.sectors_json || '[]'); } catch { /* noop */ }
     try { stages = JSON.parse(row.stages_json || '[]'); } catch { /* noop */ }
     try { geos = JSON.parse(row.geos_json || '[]'); } catch { /* noop */ }
+    // D10629 part 5: a relationship with Axal's own fund is the member's business, so it is never searchable or shown.
+    const investorType = row.investor_type === 'axal_lp' ? null : row.investor_type;
     const text = [
-      row.name, row.investor_type, row.thesis_text,
+      row.name, investorType, row.thesis_text,
       sectors.join(' '), stages.join(' '), geos.join(' '),
     ].filter(Boolean).join('\n');
     if (!env.VECTORIZE) return false;
@@ -507,7 +510,7 @@ export async function embedAndUpsertById(env: Env, type: EntityType, id: number)
           type, entity_id: id,
           title: String(row.name || `Investor #${id}`).slice(0, 200),
           url: `/network?investor=${id}`,
-          snippet: `${row.investor_type || 'Investor'} • ${sectors.slice(0, 2).join(', ') || 'multi-sector'} • ${stages.slice(0, 2).join('/') || 'any stage'}`,
+          snippet: `${investorType || 'Investor'} • ${sectors.slice(0, 2).join(', ') || 'multi-sector'} • ${stages.slice(0, 2).join('/') || 'any stage'}`,
           sector: sectors[0] || '',
           stage: stages[0] || '',
           geo: geos[0] || '',
@@ -671,7 +674,8 @@ async function indexResearchDocument(env: Env, id: number): Promise<boolean> {
   }
   // D6869: a room reference that lapsed while this run read its file is not left answerable.
   if (await roomRefLost(env, id)) {
-    await deleteChunkedEntity(env, 'research_doc', id, span);
+    await owesMore(env, id, span);
+    await removeFromIndex(env, id);
     await env.DB.prepare(`UPDATE research_documents SET chunk_count = NULL, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
     return false;
   }

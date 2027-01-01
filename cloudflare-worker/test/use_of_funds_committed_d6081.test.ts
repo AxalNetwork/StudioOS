@@ -11,6 +11,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/use_of_funds_committed_d6081.test.ts
  */
 import test from 'node:test';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -40,6 +41,7 @@ function fixture({ round = true }: { round?: boolean } = {}) {
   db.exec(personal.slice(start, personal.indexOf('\n', personal.indexOf('CREATE UNIQUE INDEX IF NOT EXISTS uq_mercury_personal_match_target'))));
   db.exec(mig('490_mercury_raise_receipts.sql'));
   db.exec(mig('607_raise_money_cents.sql'));
+  addCommitmentColumns(db); // D6076
   db.exec("INSERT INTO founders(id,name,email) VALUES(11,'Synthetic owner','owner@example.test'),(22,'Other owner','other@example.test'); INSERT INTO projects(id,name,founder_id,company_id) VALUES(1,'Synthetic venture',11,10),(2,'Other venture',22,20);");
   roles.forEach((role, i) => db.prepare('INSERT INTO users(id,role,name,email,founder_id,is_active) VALUES(?,?,?,?,?,1)').run(i + 1, role, `Synthetic ${i + 1}`, `member-${i + 1}@example.test`, i === 1 ? 22 : i === 0 ? 11 : null));
   db.exec("INSERT INTO user_company_links(uid,user_id,company_id) VALUES('link-one',1,10),('link-two',2,20)");

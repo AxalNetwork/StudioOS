@@ -6,6 +6,10 @@ import FundLocked from './FundLocked';
 import { zoneForPath } from './fundLockedModel';
 import { useLocation } from 'react-router-dom';
 import StudioBackLink from './StudioBackLink';
+import { fundSectionLabel } from './fund/FundWorkspaceNavigation';
+import { AXAL_FUND_PATH, FundCrossLine, FundCrumb, useFundArrival } from '../../workspaces/FundOwnership';
+import { refreshFundStanding, useFundStanding } from '../../hooks/useFundStanding';
+import { axalOwnershipLine } from '../../lib/fundStandingModel';
 import './investorWorkspace.css';
 
 const COPY = {
@@ -21,7 +25,7 @@ const COPY = {
   },
   'axal-vc-fund': {
     title: 'Axal VC Fund',
-    description: 'Your LP relationship, reporting access, and participation standing with Axal VC.',
+    // D8683: its line follows the reader's standing (`axalOwnershipLine`).
     seam: 'LP records are scoped to you',
   },
   network: {
@@ -45,6 +49,29 @@ function WorkspaceBody({ page, children }) {
   if (children) return children;
   if (page === 'axal-vc-fund') return <SpinoutLabLpWorkspacePage embedded />;
   return null;
+}
+
+/**
+ * D8683 (#8683, LPV-3 A): the Axal VC Fund heading. The crumb names the open
+ * section, and the line says that Axal VC runs the fund and where the reader
+ * stands in it, from the standing the sidebar row shows.
+ */
+function AxalFundHeading({ title }) {
+  const { hash } = useLocation();
+  const standing = useFundStanding();
+  return (
+    <>
+      <FundCrumb label={title} to={AXAL_FUND_PATH} current={fundSectionLabel(hash)} />
+      <h1 className="investor-title" data-testid="heading-investor-axal-vc-fund">{title}</h1>
+      <p className="investor-subtitle" data-testid="fund-ownership">{axalOwnershipLine(standing)}</p>
+      <FundCrossLine from="axal" />
+    </>
+  );
+}
+
+/** The page's root for Axal VC Fund: its heading takes focus on arrival. */
+function AxalFundMain({ children, ...props }) {
+  return <main ref={useFundArrival()} {...props}>{children}</main>;
 }
 
 // D9114: App.jsx reaches the standalone page through this module (D5615 freezes its import specifiers).
@@ -78,15 +105,21 @@ export default function InvestorWorkspacePage({ page = 'deals', children, fundUn
       <InvestorDealsWorkspace />
     </main>
   );
+  const axalFund = key === 'axal-vc-fund';
+  const Main = axalFund ? AxalFundMain : 'main';
   const chrome = (
-    <main className="investor-workspace" data-testid={`investor-workspace-${key}`}>
+    <Main className="investor-workspace" data-testid={`investor-workspace-${key}`}>
       <div className="investor-frame">
         {/* D8731 (#8731): ‹ Studio on a phone when a Studio card opened this page. */}
         <StudioBackLink />
         <header className="investor-head">
           <div>
-            <h1 className="investor-title" data-testid={`heading-investor-${key}`}>{meta.title}</h1>
-            <p className="investor-subtitle">{meta.description}</p>
+            {axalFund ? <AxalFundHeading title={meta.title} /> : (
+              <>
+                <h1 className="investor-title" data-testid={`heading-investor-${key}`}>{meta.title}</h1>
+                <p className="investor-subtitle">{meta.description}</p>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <span className="investor-seam" data-testid={`badge-seam-${key}`}>{meta.seam}</span>
@@ -96,7 +129,7 @@ export default function InvestorWorkspacePage({ page = 'deals', children, fundUn
               title="Refresh workspace"
               aria-label="Refresh workspace"
               data-testid={`button-refresh-investor-${key}`}
-              onClick={() => setRefreshKey((value) => value + 1)}
+              onClick={() => { setRefreshKey((value) => value + 1); if (axalFund) refreshFundStanding(); }}
               className="rounded-md border border-[#e7e7ed] bg-white p-1.5 text-[#615c6e] hover:text-[#4f46e5] dark:border-[#2c2b3c] dark:bg-[#171622] dark:text-[#a6a2b8]"
             ><RefreshCw size={14} /></button>
           </div>
@@ -108,7 +141,7 @@ export default function InvestorWorkspacePage({ page = 'deals', children, fundUn
           <Landmark size={12} /> Investor workspace. Data shown is governed by your existing access and permissions.
         </footer>
       </div>
-    </main>
+    </Main>
   );
   // Owner request: the LP workspace keeps its content without an AI side rail.
   return chrome;

@@ -23,7 +23,9 @@ import projects from '../src/routes/research_projects.ts';
 import competitorPrices from '../src/routes/competitor_prices.ts';
 import attachments from '../src/routes/research_project_attachments.ts';
 import cycleValidate from '../src/routes/cycle_validate.ts';
+import partnershipProspects from '../src/routes/research_partnership_prospects.ts';
 import companySummary from '../src/routes/research_company_summary.ts';
+import companyExport from '../src/routes/research_company_export.ts';
 import { specFor } from '../src/services/records/index.ts';
 import { readAnalysisVersion } from '../src/services/researchProjectAttachments.ts';
 import {
@@ -78,6 +80,7 @@ function fixture() {
 }
 
 const app = new Hono<any>()
+  .route('/api/research/partnership-prospects', partnershipProspects)
   .route('/api/research', research).route('/api/research', researchSectors)
   .route('/api/research/projects', comparisons).route('/api/research/projects', attachments).route('/api/research/projects', projects)
   .route('/api/competitors', competitors).route('/api/competitor-prices', competitorPrices)
@@ -433,4 +436,66 @@ test('D7829 directory summary: the breakdown answers as the directory list does;
     const recompute = await hit('POST', '/api/research/company-summary/recompute', who);
     assert.equal(recompute.status, who === 'admin' ? 200 : 403, `${who}: recompute`);
   }
+});
+
+test('partnership prospects (D7846): the Companies rule on every route; a refusal never says whether the record exists', async () => {
+  const { env } = fixture();
+  for (const who of WHO) {
+    const made = await call(env, 'POST', '/api/research/partnership-prospects', who, { company_uid: 'co-served', objective: 'referral' });
+    const missing = await call(env, 'POST', '/api/research/partnership-prospects', who, { company_uid: 'co-gone', objective: 'referral' });
+    const list = await call(env, 'GET', '/api/research/partnership-prospects', who);
+    const exported = await call(env, 'GET', '/api/research/partnership-prospects/export', who);
+    const vocabulary = await call(env, 'GET', '/api/research/partnership-prospects/vocabulary', who);
+    if (COMPANIES.has(who)) {
+      assert.equal(made.status, 201, who);
+      assert.equal(made.body.prospect.company.saved_name, 'Served Robotics', who);
+      assert.equal(missing.status, 404, `${who}: a missing record reads not found`);
+      assert.equal(list.status, 200, who);
+      assert.deepEqual(list.body.items.map((i: any) => i.uid), [made.body.prospect.uid], `${who}: only their own`);
+      assert.equal(exported.status, 200, who);
+      assert.equal(vocabulary.status, 200, who);
+      const one = await call(env, 'GET', `/api/research/partnership-prospects/${made.body.prospect.uid}`, who);
+      assert.equal(one.status, 200, who);
+    } else {
+      for (const [label, r] of [['create', made], ['missing', missing], ['list', list], ['export', exported], ['vocabulary', vocabulary]] as const)
+        refusedBody(r, `${who}: ${label}`);
+      assert.deepEqual(made.body, missing.body, `${who}: the same answer whether or not the company exists`);
+    }
+  }
+});
+
+test('D7831 selection export: a file for each account the directory list admits; the list’s own refusal and no file for the rest', async () => {
+  const { env } = fixture();
+  const exportApp = new Hono<any>().route('/api/research/company-export', companyExport);
+  exportApp.onError((error, c) => c.json({ detail: error.message }, error.message === 'Unauthorized' ? 401 : 500));
+  const hit = async (who: string, uids: string[]) => {
+    const a = ACCOUNTS[who];
+    const token = await new SignJWT({ user_id: a.id, role: a.role }).setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
+    const res = await exportApp.fetch(new Request('http://t/api/research/company-export', { method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ scope: 'selection', uids }) }), env, { waitUntil() {}, passThroughOnException() {} } as any);
+    return { status: res.status, file: res.headers.get('Content-Disposition'), text: await res.text() };
+  };
+  const pinned: Record<string, string> = {};
+  for (const who of WHO) {
+    const one = await hit(who, ['co-served']);
+    const gone = await hit(who, ['co-gone']);
+    if (COMPANIES.has(who)) {
+      assert.equal(one.status, 200, `${who}: ${one.text}`);
+      assert.match(one.file ?? '', /^attachment; filename="companies-selection-1-companies-/, who);
+      assert.match(one.text, /\r\nco-served,Served Robotics,/, who);
+      assert.equal(gone.status, 409, `${who}: a missing record still reads as not there`);
+    } else {
+      const list = await call(env, 'GET', '/api/research/company-directory', who);
+      refusedBody({ status: one.status, body: JSON.parse(one.text) }, `${who}: export`);
+      assert.deepEqual(JSON.parse(one.text), list.body, `${who}: the list’s own refusal`);
+      assert.deepEqual(gone, one, `${who}: the same answer whether or not the record exists`);
+      assert.equal(one.file, null, `${who}: no file`);
+    }
+    pinned[who] = one.status === 200 ? 'file' : 'refused';
+  }
+  assert.deepEqual(pinned, {
+    Founder: 'file', Advisor: 'file', Investor: 'refused', 'Operating Partner': 'refused', 'no licence': 'refused',
+    'two licences': 'file', 'revoked grant': 'refused', 'active Lab': 'file', admin: 'file',
+  });
 });
