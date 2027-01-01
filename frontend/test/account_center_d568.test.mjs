@@ -620,7 +620,7 @@ test('the sign-in pane uses the signed-in enrolment routes, never the login-flow
   assert.match(page, /<TotpEnrollment/);
   assert.match(page, /api\.smsStartEnrollment\(normalizedPhone\.e164, normalizedPhone\.country, token\)/);
   const auth = read('cloudflare-worker/src/routes/auth.ts');
-  assert.match(auth, /if \(user\.verification_token !== tokenHash\) \{ await sql\.end\(\); return c\.json\(\{ error: 'Invalid setup token\.' \}, 403\); \}/);
+  assert.match(auth, /if \(!\(await setupTokenStands\(user\.verification_token, String\(token\), Number\(user\.jwt_min_iat \?\? 0\)\)\)\) \{ await sql\.end\(\); return c\.json\(\{ error: 'Invalid setup token\.' \}, 403\); \}/);
   const sms = read('cloudflare-worker/src/routes/auth_sms.ts');
   assert.match(sms, /\/\/ -------- login challenge \(unauthenticated; mirrors \/login\)/);
   // One sign-out-everywhere control, confirmed in place.

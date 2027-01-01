@@ -18,12 +18,13 @@
  */
 import type { Env } from '../types';
 import { PERSONAS, PERSONA_BY_ID } from '../personas';
-import { PRODUCT_TESTERS_REASON } from './adminInsights';
+import { PRODUCT_TESTERS_DEFINITION } from './accountCounts';
 
 type Unreadable = { available: false; unreadable: true; reason: string };
-type NotRecorded = { recorded: false; reason: string };
 
 const DAY_MS = 86_400_000;
+/** What the Product tester figures here count. */
+export const TESTERS_IN_SEGMENTS = `${PRODUCT_TESTERS_DEFINITION} Not added to the segment’s total.`;
 /** Weeks drawn in "New segment tags per week" (SEG1: eight, the current one to date). */
 export const SEGMENT_WEEKS = 8;
 /** The account profiles a segment can belong to (D998), in the canvas's order. */
@@ -104,6 +105,27 @@ async function lpRows(env: Env): Promise<Array<{ persona_id: string | null; n: n
   return (q.results || []).map((r) => ({ persona_id: r.persona_id, n: n(r.n) }));
 }
 
+/** Members active in the tester pool (`product_testers`), by their segment: Insights' definition of a Product tester (D11269). */
+async function testerRows(env: Env): Promise<Array<{ persona_id: string | null; n: number }>> {
+  const q = await env.DB.prepare(
+    `SELECT up.persona_id AS persona_id, COUNT(*) AS n
+       FROM product_testers t
+       JOIN users u ON u.id = t.user_id
+       LEFT JOIN user_personas up
+         ON up.id = (SELECT MAX(p.id) FROM user_personas p WHERE p.user_id = u.id AND p.is_primary = 1)
+      WHERE t.status = 'active' AND u.is_active = 1 AND COALESCE(u.role, '') <> 'admin'
+      GROUP BY 1`,
+  ).all<{ persona_id: string | null; n: number }>();
+  return (q.results || []).map((r) => ({ persona_id: r.persona_id, n: n(r.n) }));
+}
+
+/** A sub-account's counts: its total, by segment, and those with no segment. */
+const bySegment = (rows: Array<{ persona_id: string | null; n: number }>) => ({
+  total: rows.reduce((t, r) => t + r.n, 0),
+  by_segment: Object.fromEntries(rows.filter((r) => r.persona_id).map((r) => [r.persona_id as string, r.n])),
+  no_segment: rows.filter((r) => !r.persona_id).reduce((t, r) => t + r.n, 0),
+});
+
 /** The day each member's current segment was first given, for the weekly chart. */
 async function tagDays(env: Env): Promise<Array<{ day: string | null; n: number }>> {
   const q = await env.DB.prepare(
@@ -141,9 +163,10 @@ async function settle<T>(what: string, read: () => Promise<T>): Promise<{ ok: tr
 const profileOf = (id: string | null) => (id && id in PERSONA_BY_ID ? PERSONA_BY_ID[id as keyof typeof PERSONA_BY_ID].profile : null);
 
 export async function readPersonaSegments(env: Env, nowMs: number = Date.now()) {
-  const [members, lps, days, moves] = await Promise.all([
+  const [members, lps, testers, days, moves] = await Promise.all([
     settle('The accounts and their segments', () => memberRows(env, nowMs)),
     settle('The LP applications', () => lpRows(env)),
+    settle('The tester pool', () => testerRows(env)),
     settle('The dates segments were given', () => tagDays(env)),
     settle('The admin moves', () => movesCount(env, nowMs)),
   ]);
@@ -220,12 +243,13 @@ export async function readPersonaSegments(env: Env, nowMs: number = Date.now()) 
       ? {
         available: true as const,
         lp: {
-          total: lps.value.reduce((t, r) => t + r.n, 0),
-          by_segment: Object.fromEntries(lps.value.filter((r) => r.persona_id).map((r) => [r.persona_id as string, r.n])),
-          no_segment: lps.value.filter((r) => !r.persona_id).reduce((t, r) => t + r.n, 0),
+          ...bySegment(lps.value),
           definition: 'Accounts with an approved LP application. Not added to the segment’s total.',
         },
-        product_tester: { recorded: false, reason: PRODUCT_TESTERS_REASON } as NotRecorded,
+        // The tester pool failing says so alone; the LPs still answer.
+        product_tester: testers.ok
+          ? { available: true as const, ...bySegment(testers.value), definition: TESTERS_IN_SEGMENTS }
+          : testers.block,
       }
       : (!members.ok ? members.block : (lps as { ok: false; block: Unreadable }).block),
     by_profile: memberBlock(() => {

@@ -25,7 +25,7 @@ const SHOTS = process.env.D9830_SHOTS || '';
 const PERSON = 'interviewee:11';
 const PACK = { person: { ref: PERSON, kind: 'interviewee', name: '[Sia Andersen]', relationship: 'customer' }, items: [{ ref: 'interview:11', label: '[Interview 12 Oct]', as_of: '2026-10-12', selected: true }] };
 
-const v = (uid, over = {}) => ({ uid, parent_uid: null, person: PERSON, intent: 'thank_follow_up', tone: 'warm', length: 'short', subject: '[Intro: what Atlas Orchard built since Demo Day]',
+const v = (uid, over = {}) => ({ uid, parent_uid: null, family_uid: `${uid[0]}1`, person: PERSON, intent: 'thank_follow_up', tone: 'warm', length: 'short', subject: '[Intro: what Atlas Orchard built since Demo Day]',
   body: '[Hi, we met at Demo Day. A short note on what Atlas Orchard has built since.]', instruction: null,
   sources: [{ ref: PERSON, label: 'Customer research · [Sia Andersen]' }, { ref: 'interview:11', label: '[Interview 12 Oct]' }],
   blocks: [], model: 'm', cost: { charged_microusd: 140_000 }, created_at: '2026-10-10 09:00:00', edit: null, ...over });
@@ -65,7 +65,15 @@ async function install(page, { store, del = () => 200, sent = 'ok', log = [], th
     if (path === '/api/mail/drafts' && req.method() === 'POST') return json({ estimate: { hold_microusd: 20_000, model: 'm', kind: 'draft', quote: 'q', expires_at: '2099-01-01T00:00:00Z' }, sources: [], blocks: [] });
     if (path === '/api/mail/drafts') {
       const person = x.searchParams.get('person');
-      return json({ drafts: store.filter((d) => !person || d.person === person) });
+      return json({ drafts: store.filter((d) => !person || d.person === person).sort((p, q) => q.created_at.localeCompare(p.created_at)), more: false });
+    }
+    const whole = /^\/api\/mail\/drafts\/([^/]+)\/family$/.exec(path);
+    if (whole) {
+      const at = store.find((d) => d.uid === decodeURIComponent(whole[1]));
+      if (!at) return json({ code: 'not_found', message: 'Draft not found.' }, 404);
+      const all = at.family_uid ? store.filter((d) => d.family_uid === at.family_uid) : [at];
+      return json({ family_uid: at.family_uid, complete: true, versions: [...all].sort((p, q) => p.created_at.localeCompare(q.created_at))
+        .map((d) => ({ uid: d.uid, created_at: d.created_at, edited: Boolean(d.edit), cost: d.cost, has_sources: d.sources.length > 0 })) });
     }
     const one = /^\/api\/mail\/drafts\/([^/]+)$/.exec(path);
     if (one && req.method() === 'DELETE') {

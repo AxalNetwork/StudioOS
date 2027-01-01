@@ -4,6 +4,7 @@ import { Card, Pill, Sheet } from '../../ui';
 import { researchFundsApi } from '../../lib/api/researchFunds.js';
 import { researchMyFundsApi } from '../../lib/api/researchMyFunds.js';
 import { identityChip } from './myFundsRead';
+import SavedFundBasis from './SavedFundBasis.jsx';
 
 /**
  * D7168 (#7168) — the fund dossier's identity block, its read-only public
@@ -77,7 +78,7 @@ const FIELDS = [
 ];
 
 /** The catalogue's facts for a linked entry, or why there are none. Never editable here. */
-export function PublicRecordCard({ record }) {
+export function PublicRecordCard({ record, basis }) {
   const state = record?.state || 'not_linked';
   const r = record?.record || null;
   return (
@@ -119,6 +120,7 @@ export function PublicRecordCard({ record }) {
           {state === 'unavailable' ? ' Your note, thesis and reads load separately and stay editable.' : ''}
         </p>
       )}
+      <SavedFundBasis basis={basis} />
     </Card>
   );
 }
