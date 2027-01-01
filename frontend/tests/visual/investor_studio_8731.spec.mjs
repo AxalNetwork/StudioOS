@@ -69,6 +69,12 @@ const GP = { user: investor(72, '[Omar Reyes]', 'institutional'), portal: portal
 const DUAL = { user: investor(73, '[Ana Prado]', 'institutional'), portal: portal([HOLDING]), quota: quota('institutional', 100, 40) };
 const NONE = { user: investor(74, '[Kai Lund]', 'free'), portal: portal([]), quota: quota('free', 10, 3) };
 
+/** The page's record reads come in one request, one line per source (#11055); Try again asks the source's own route. */
+const SOURCES = {
+  portfolio: '/api/positions/analytics', events: '/api/calendar/events', fund: '/api/funds/lp-portal', notices: '/api/fund-notices/mine',
+  trust: '/api/trust/me', booklet: '/api/fund-booklets/mine', inbox: '/api/notifications/unread-count', updates: '/api/portfolio-updates/latest', deals: '/api/deals/flow',
+};
+
 /**
  * Signs in as `account`, answers every read, and opens Studio. `down` holds
  * the paths that answer 503; a case empties it to bring the source back.
@@ -93,8 +99,13 @@ async function openStudio(page, request, viewport, account, down = new Set()) {
   await page.route((u) => u.hostname === '127.0.0.1' && u.pathname.startsWith('/api/'), async (route) => {
     const p = new URL(route.request().url()).pathname;
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (down.has(p)) return json({ detail: 'down' }, 503);
-    return json(answers[p] ?? {});
+    const answer = (path) => (down.has(path) ? { status: 503, body: { detail: 'down' } } : { status: 200, body: answers[path] ?? {} });
+    if (p === '/api/investor-studio/sources') {
+      const lines = Object.entries(SOURCES).map(([source, path]) => `${JSON.stringify({ source, ...answer(path) })}\n`);
+      return route.fulfill({ contentType: 'application/x-ndjson', body: lines.join('') });
+    }
+    const { status, body } = answer(p);
+    return json(body, status);
   });
   await page.goto('/studio');
   await expect(page.getByTestId('investor-studio-home')).toBeVisible();
