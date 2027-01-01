@@ -45,12 +45,14 @@ test('D6039: the two windows select open filings and obligations for active vent
     assert.equal((await filingReminderCandidates(env, '2026-11-20', 7)).length, 2);
     db.exec(readFileSync(new URL('../sql/migrations/202611150130_6039_filing_reminder_deliveries.sql', import.meta.url), 'utf8'));
     db.exec(readFileSync(new URL('../sql/migrations/202611260037_6039_filing_reminder_company_claims.sql', import.meta.url), 'utf8'));
+    db.exec(readFileSync(new URL('../sql/migrations/202612310858_11263_filing_reminder_attempts.sql', import.meta.url), 'utf8'));
     const deliver: Parameters<typeof sendFilingReminders>[3] = async (_env, args) => args.userId === 2 ? null : 100;
     const concurrent = await Promise.all([sendFilingReminders(env, '2026-11-20', 14, deliver), sendFilingReminders(env, '2026-11-20', 14, deliver)]);
     assert.equal(concurrent[0] + concurrent[1], 4);
     assert.equal(await sendFilingReminders(env, '2026-11-20', 14, deliver), 0);
     assert.deepEqual({ ...db.prepare('SELECT COUNT(*) AS attempts, COUNT(sent_at) AS sent FROM filing_reminder_deliveries').get() },
       { attempts: 5, sent: 4 });
-    assert.equal(await sendFilingReminders(env, '2026-12-04', 14, deliver), 2);
+    // The obligation's due day (2), and the step due 2026-12-05, whose lead day was missed (2, D11263).
+    assert.equal(await sendFilingReminders(env, '2026-12-04', 14, deliver), 4);
   } finally { db.close(); }
 });
