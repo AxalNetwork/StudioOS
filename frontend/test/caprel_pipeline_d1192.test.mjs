@@ -20,6 +20,7 @@ import {
   IMPORT_CHUNK, MOVED, NO_STATUS, asksStatus, boardColumns, chunks, importRows, mergeImport, moveBody, moveSentence, moveTargets,
   needsYou, overviewFigures, statusCounts, statusLabel,
 } from '../src/pages/raise/caprel/capRelModel.js';
+import { commitmentBody, commitmentForm, commitmentOf, commitmentText } from '../src/pages/raise/caprel/capRelModel.js';
 import { parseCsv } from '../src/pages/raise/caprel/capRelModel.js';
 
 const h = React.createElement;
@@ -28,9 +29,9 @@ const TODAY = '2026-10-26';
 
 const P = (id, name, stage, o = {}) => ({ id, name, stage, updated_at: `2026-10-${String(10 + id % 10).padStart(2, '0')}`, ...o });
 const PROSPECTS = [
-  P(41, 'Bluefern Capital', 'meeting', { next_step: 'Send the deck', next_step_due: '2026-10-20' }),
+  P(41, 'Bluefern Capital', 'meeting', { commitment_token: '0:meeting::', next_step: 'Send the deck', next_step_due: '2026-10-20' }),
   P(42, 'Northwind Ventures', 'to_contact'),
-  P(43, 'Kite Angels', 'committed', { commit_status: 'wired', amount: 50000 }),
+  P(43, 'Kite Angels', 'committed', { commit_status: 'wired', amount: 50000, commitment_revision: 0, commitment_token: '0:committed:wired:5000000' }),
   P(44, 'Harbour Fund', 'committed', { amount: null }),
   P(45, 'Osprey Partners', 'passed'),
   P(46, 'Juno Capital', 'diligence', { next_step: 'Data room', next_step_due: TODAY }),
@@ -53,6 +54,10 @@ function handlerOf(o = {}) {
   return (url, opts = {}) => {
     const method = opts.method || 'GET';
     if (/\/api\/projects(\?|$)/.test(url)) return response(PROJECTS);
+    if (/\/api\/projects\/3(\?|$)/.test(url)) return response(PROJECTS[0]);
+    if (/\/api\/data-room\/p3uid/.test(url)) return o.room === null ? response({ detail: 'down' }, 503) : o.room === 403 ? response({ detail: 'no' }, 403) : response({ files: o.room ?? [{ id: 71, name: 'signed.pdf' }] });
+    if (/\/contacts\/raise-round/.test(url)) return response({ round: { name: 'Seed', currency: o.roundCurrency ?? 'USD' } });
+    if (o.patch && /\/cycles\/raise\/prospects\/\d+/.test(url) && method === 'PATCH') return o.patch(url, opts);
     if (/\/contacts\/raise-prospects\?/.test(url)) return o.prospects === null ? response({ detail: 'down' }, 503) : response({ items: o.prospects ?? PROSPECTS });
     if (/capital-relationships\/commitments/.test(url)) return o.commitments === null ? response({ detail: 'down' }, 503) : response(o.commitments ?? COMMITMENTS);
     if (/\/records\/\d+\?/.test(url) && method === 'GET') return response(RECORD);
@@ -114,15 +119,13 @@ test('the board: five stages in order with Passed apart, the newest change first
   assert.deepEqual(boardColumns([{ id: 1, stage: 'hot' }]).unknown.map((p) => p.id), [1], 'an unknown stage is never dropped');
 });
 
-test('moving to Committed asks for the status, and the body carries it; no status is stored as not recorded and never counts', () => {
-  // Mutation checked: asksStatus true for every move → the dialog asks on Diligence; moveBody dropping commit_status → Signed lost.
+test('moving to Committed asks for the commitment; no status is stored as not recorded and never counts', () => {
+  // Mutation checked: asksStatus true for every move → the dialog asks on Diligence; moveBody dropping commit_status → an old status kept.
   assert.equal(asksStatus('meeting', 'committed'), true);
   assert.equal(asksStatus('committed', 'committed'), false);
   assert.equal(asksStatus('meeting', 'diligence'), false);
-  assert.deepEqual(moveBody('committed', 'signed'), { stage: 'committed', commit_status: 'signed' });
-  assert.deepEqual(moveBody('committed', ''), { stage: 'committed', commit_status: null });
-  assert.deepEqual(moveBody('committed', 'promised'), { stage: 'committed', commit_status: null }, 'an unknown status is never sent');
-  assert.deepEqual(moveBody('diligence', 'signed'), { stage: 'diligence' }, 'no status off Committed');
+  assert.deepEqual(moveBody('committed'), { stage: 'committed', commit_status: null });
+  assert.deepEqual(moveBody('diligence'), { stage: 'diligence' }, 'no status off Committed');
   assert.equal(statusLabel(null), NO_STATUS);
   assert.deepEqual(['soft', 'signed', 'wired', null].map(statusCounts), [false, true, true, false]);
   assert.equal(moveSentence(['Kite Angels'], 'meeting', 'committed'), 'Kite Angels will move from Meeting to Committed.');
@@ -201,16 +204,21 @@ test('the board: five columns and Passed collapsed; moving a card to Committed a
     await v.click('caprel-passed-toggle');
     assert.ok(v.text('caprel-col-passed').includes('Osprey Partners'));
     assert.ok(v.text('caprel-card-44').includes(NO_STATUS) && v.text('caprel-card-44').includes('Amount not recorded'), 'never $0');
-    assert.ok(v.text('caprel-card-43').includes('Wired') && v.text('caprel-card-43').includes('$50,000'));
+    assert.ok(v.text('caprel-card-43').includes('Wired') && v.text('caprel-card-43').includes('$50,000 check · commitment not recorded'), 'D6076: the check is never shown as a commitment');
     await v.change('caprel-card-move-41', 'committed');
     assert.ok(v.has('caprel-move-dialog') && v.has('caprel-status-field'));
     assert.match(v.text('caprel-move-dialog'), /Bluefern Capital will move from Meeting to Committed\./);
     await v.change('caprel-status-signed', 'signed');
     await v.click('caprel-move-go');
+    assert.equal(v.writes().length, 0, 'Signed is not saved without its document');
+    assert.match(v.text('caprel-move-error'), /Attach the signed document/);
+    await v.change('caprel-commitment-file', '71');
+    await v.change('caprel-commitment-amount', '250,000');
+    await v.click('caprel-move-go');
     const w = v.writes();
     assert.equal(w.length, 1);
     assert.match(w[0].url, /\/cycles\/raise\/prospects\/41\?project=3$/);
-    assert.deepEqual([w[0].method, w[0].body], ['PATCH', { stage: 'committed', commit_status: 'signed' }]);
+    assert.deepEqual([w[0].method, w[0].body], ['PATCH', { stage: 'committed', commit_status: 'signed', commitment_minor: 25000000, commitment_currency: 'USD', signed_file_id: 71, received_on: null, expected_commitment: '0:meeting::' }]);
     assert.ok(!v.has('caprel-move-dialog'), 'closed after the write');
     assert.ok(!v.calls.some((c) => /\/contacts\/raise-prospects\/\d+/.test(c.url) && c.method !== 'GET'), 'never the old PUT');
   } finally { await v.close(); }
@@ -224,7 +232,7 @@ test('a move elsewhere asks no status; no status chosen on Committed is sent as 
     await v.click('caprel-move-go');
     assert.deepEqual(v.writes().at(-1).body, { stage: 'diligence' });
     await v.change('caprel-card-move-47', 'committed');
-    await v.click('caprel-move-go');
+    await v.click('caprel-move-leave');
     assert.deepEqual(v.writes().at(-1).body, { stage: 'committed', commit_status: null });
   } finally { await v.close(); }
 });
@@ -383,4 +391,104 @@ test('the source: the Pipeline writes only through cyclesWrite and the record\'s
       assert.ok(s.includes(`dark:bg-`), `${file}: ${cls} needs a dark pair`);
     }
   }
+});
+
+/* ------------------------------------------------------------------ *
+ * D6076 (#6076, CRL6): the commitment
+ * ------------------------------------------------------------------ */
+
+test('D6076: a card shows the saved commitment, the check named as the check, or Amount not recorded', () => {
+  assert.equal(commitmentText({ amount: 50000 }), '$50,000 check · commitment not recorded');
+  assert.equal(commitmentText({ amount: 50000, commitment_revision: 1, commitment_minor: 4000000, commitment_currency: 'EUR' }), commitmentOf({ commitment_revision: 1, commitment_minor: 4000000, commitment_currency: 'EUR' }).text);
+  assert.ok(!commitmentText({ amount: 50000, commitment_revision: 1, commitment_minor: 4000000, commitment_currency: 'EUR' }).includes('check'));
+  assert.equal(commitmentText({ amount: 50000, commitment_revision: 1, commitment_minor: null }), 'Amount not recorded', 'saved blank: never the check, never $0');
+  assert.equal(commitmentText({ amount: null }), 'Amount not recorded');
+});
+
+test('D6076: the form starts empty over a check, from the saved figure otherwise, and its body is whole minor units or null', () => {
+  assert.deepEqual(commitmentForm({ amount: 50000, currency: 'USD', commit_status: 'signed' }), { amount: '', currency: '', status: 'signed', file: '', received_on: '' }, 'the check is never prefilled as the commitment');
+  const saved = { commitment_revision: 2, commitment_minor: 12345, commitment_currency: 'KWD', commit_status: 'wired', commitment_file_id: 71, commitment_received_on: '2026-11-03' };
+  assert.deepEqual(commitmentForm(saved), { amount: '12.345', currency: 'KWD', status: 'wired', file: '71', received_on: '2026-11-03' });
+  assert.deepEqual(commitmentBody(commitmentForm(saved), 't').body, { commit_status: 'wired', commitment_minor: 12345, commitment_currency: 'KWD', signed_file_id: 71, received_on: '2026-11-03', expected_commitment: 't' });
+  const f = (o) => commitmentBody({ amount: '', currency: 'USD', status: 'soft', file: '', received_on: '', ...o }, 't');
+  assert.deepEqual([f({}).body.commitment_minor, f({}).body.commitment_currency], [null, null]);
+  assert.match(f({ amount: '0' }).error, /above zero/);
+  assert.match(f({ amount: 'lots' }).error, /as a number/);
+  assert.match(f({ amount: '1.5', currency: 'JPY' }).error, /decimals/);
+  assert.match(f({ status: 'signed' }).error, /signed document/);
+  assert.match(f({ status: 'wired' }).error, /date the money arrived/);
+  assert.deepEqual([f({ file: '71', received_on: '2026-11-03' }).body.signed_file_id, f({ file: '71', received_on: '2026-11-03' }).body.received_on], [null, null], 'Soft sends neither, whatever was picked before');
+});
+
+const OPEN43 = `${PIPE}&investor=43`;
+
+test('D6076: Status says what the round counts today, a blank save is null, and Received needs its date', async () => {
+  const v = await mounted(OPEN43);
+  try {
+    await v.click('caprel-investor-status');
+    assert.match(v.text('caprel-commitment-from-check'), /counts \$50,000 from this investor today\. That is their indicative check/);
+    assert.match(v.text('caprel-commitment-blank'), /Amount not recorded/);
+    await v.click('caprel-status-go');
+    assert.equal(v.writes().length, 0);
+    assert.match(v.text('caprel-status-error'), /date the money arrived/);
+    await v.change('caprel-commitment-received', '2026-10-20');
+    await v.click('caprel-status-go');
+    assert.deepEqual(v.writes()[0].body, { commit_status: 'wired', commitment_minor: null, commitment_currency: null, signed_file_id: null, received_on: '2026-10-20', expected_commitment: '0:committed:wired:5000000' });
+    assert.ok(!v.has('caprel-status-dialog'), 'closed after the save');
+  } finally { await v.close(); }
+});
+
+test('D6076: a save over someone else’s change says so, keeps what was typed, and offers the latest instead of a second try', async () => {
+  const v = await mounted(OPEN43, { patch: () => response({ error: 'changed_since_open', message: 'This was changed somewhere else after you opened it. Nothing of yours was saved.', current_revision: '1:committed:wired:5000000' }, 409) });
+  try {
+    await v.click('caprel-investor-status');
+    await v.change('caprel-commitment-received', '2026-10-20');
+    await v.change('caprel-commitment-amount', '1000');
+    await v.click('caprel-status-go');
+    assert.match(v.text('caprel-status-error'), /changed/i);
+    assert.ok(!/Already in the pipeline/.test(v.text('caprel-status-error')));
+    assert.ok(v.has('caprel-status-dialog') && v.has('caprel-status-latest') && !v.has('caprel-status-go'));
+    const reads = v.calls.filter((c) => /raise-prospects\?/.test(c.url)).length;
+    await v.click('caprel-status-latest');
+    assert.equal(v.calls.filter((c) => /raise-prospects\?/.test(c.url)).length, reads + 1, 'the investors are read again');
+  } finally { await v.close(); }
+});
+
+test('D6076: a data room that cannot be read, or is not theirs, is never shown as an empty one', async () => {
+  for (const [room, id] of [[null, 'unreadable'], [403, 'refused'], [[], 'none']]) {
+    const v = await mounted(OPEN43, { room });
+    try {
+      await v.click('caprel-investor-status');
+      await v.change('caprel-status-signed', 'signed');
+      for (const x of ['unreadable', 'refused', 'none']) assert.equal(v.has(`caprel-commitment-file-${x}`), x === id, `${id}: ${x}`);
+    } finally { await v.close(); }
+  }
+});
+
+test('D6076: a new amount starts in the round’s currency, and another currency says it is not added to the round', async () => {
+  const v = await mounted(PIPE, { roundCurrency: 'EUR' });
+  try {
+    await v.change('caprel-card-move-41', 'committed');
+    await v.change('caprel-status-soft', 'soft');
+    await v.change('caprel-commitment-amount', '10');
+    assert.ok(!v.has('caprel-commitment-other-currency'));
+    await v.change('caprel-commitment-currency', 'GBP');
+    assert.match(v.text('caprel-commitment-other-currency'), /round is in EUR ?\. An amount in GBP is listed and never added/);
+    await v.change('caprel-commitment-currency', 'EUR');
+    await v.click('caprel-move-go');
+    assert.deepEqual([v.writes()[0].body.commitment_minor, v.writes()[0].body.commitment_currency], [1000, 'EUR']);
+  } finally { await v.close(); }
+});
+
+test('D6076: several cards moved to Committed carry no status, so no check starts to count', async () => {
+  const v = await mounted(PIPE);
+  try {
+    await v.click('caprel-view-list');
+    for (const id of [41, 43, 47]) await v.change(`caprel-pick-${id}`, true);
+    await v.click('caprel-bulk-move');
+    await v.change('caprel-move-to', 'committed');
+    assert.ok(v.has('caprel-move-several') && !v.has('caprel-commitment-fields'));
+    await v.click('caprel-move-go');
+    assert.deepEqual(v.writes().map((c) => [c.url.match(/prospects\/(\d+)/)[1], c.body]).sort(), [['41', { stage: 'committed', commit_status: null }], ['47', { stage: 'committed', commit_status: null }]], 'one already at Committed keeps its status');
+  } finally { await v.close(); }
 });

@@ -747,7 +747,7 @@ export default function FundDossier({ role = 'founder' }) {
             )}
 
             <div className="grid gap-3 lg:grid-cols-2">
-              <PublicRecordCard record={fund.public_record} />
+              <PublicRecordCard record={fund.public_record} basis={fund.saved_basis} />
               <Card>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="text-[10px] font-extrabold uppercase tracking-[.09em] text-axal-faint"><span aria-hidden="true">🔒 </span>Your private dossier</span>

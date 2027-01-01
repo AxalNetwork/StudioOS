@@ -20,6 +20,10 @@
  *     (`rate-counter:rl:<scope>:<bucket>`), holding the current window and its
  *     count. A request in a newer window starts it at 1. An alarm clears the
  *     counter after its window ends, so idle callers leave nothing behind.
+ *   - D10556 (#10556): a named lease is the same lease in an object of its own
+ *     (`named-lease:<key>`), with the caller's lifetime. The OAuth refresh
+ *     leases and the Calendly and DocuSign setup locks use it
+ *     (`integrations/refreshLease.ts`).
  *
  * The pure functions below are applied by `durable-objects/ai-governor.ts`.
  * The clients throw on any answer the object cannot give. The callers keep
@@ -38,6 +42,7 @@ export const CRON_LEASE_TTL_MS = 90_000;
 /** The one lease every trigger shares (D201): one queue drain at a time. */
 export const CRON_LEASE_NAME = 'cron:queue:lease';
 export const cronLeaseObjectName = (lease: string) => `cron-lease:${lease}`;
+export const namedLeaseObjectName = (lease: string) => `named-lease:${lease}`;
 export const counterObjectName = (counter: string) => `rate-counter:${counter}`;
 
 /** The storage keys inside the object. */
@@ -99,19 +104,33 @@ async function call(env: Env, name: string, path: string, body: unknown): Promis
   return r.json();
 }
 
-/** Take the cron lease. Returns the holder that has it when this tick did not get it. */
-export async function takeCronLease(env: Env, holder: string): Promise<{ taken: true } | { taken: false; heldBy: string }> {
-  const r = await call(env, cronLeaseObjectName(CRON_LEASE_NAME), '/cron-lease/take', { holder, ttlMs: CRON_LEASE_TTL_MS });
+type Take = { taken: true } | { taken: false; heldBy: string };
+
+async function takeIn(env: Env, object: string, holder: string, ttlMs: number): Promise<Take> {
+  const r = await call(env, object, '/cron-lease/take', { holder, ttlMs });
   if (r?.taken === true) return { taken: true };
   if (r?.taken === false && typeof r.heldBy === 'string') return { taken: false, heldBy: r.heldBy };
   throw new Error('ai_governor_bad_reply');
 }
 
-/** Release the cron lease if this holder still has it. */
-export async function releaseCronLease(env: Env, holder: string): Promise<boolean> {
-  const r = await call(env, cronLeaseObjectName(CRON_LEASE_NAME), '/cron-lease/release', { holder });
+async function releaseIn(env: Env, object: string, holder: string): Promise<boolean> {
+  const r = await call(env, object, '/cron-lease/release', { holder });
   return r?.released === true;
 }
+
+/** Take the cron lease. Returns the holder that has it when this tick did not get it. */
+export const takeCronLease = (env: Env, holder: string): Promise<Take> =>
+  takeIn(env, cronLeaseObjectName(CRON_LEASE_NAME), holder, CRON_LEASE_TTL_MS);
+/** Release the cron lease if this holder still has it. */
+export const releaseCronLease = (env: Env, holder: string): Promise<boolean> =>
+  releaseIn(env, cronLeaseObjectName(CRON_LEASE_NAME), holder);
+
+/** D10556: take the lease named `lease` for `ttlMs` (at most 15 minutes, the object's limit). */
+export const takeNamedLease = (env: Env, lease: string, holder: string, ttlMs: number): Promise<Take> =>
+  takeIn(env, namedLeaseObjectName(lease), holder, ttlMs);
+/** D10556: release that lease if this holder still has it. */
+export const releaseNamedLease = (env: Env, lease: string, holder: string): Promise<boolean> =>
+  releaseIn(env, namedLeaseObjectName(lease), holder);
 
 /** Count one request on a fail-closed bucket's counter and return the count in this window. */
 export async function bumpAtomicCounter(env: Env, counter: string, window: number, windowSec: number): Promise<number> {

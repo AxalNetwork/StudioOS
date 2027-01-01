@@ -241,7 +241,7 @@ export default function BranchAccounts({ user }) {
     setTogglingId(member.id);
     setToggleError('');
     try {
-      await api.adminToggleActive(member.id);
+      await api.adminToggleActive(member.id, !member.is_active);
       loadDirectory(searched);
     } catch (err) {
       reportError('BranchAccounts:toggle', err);

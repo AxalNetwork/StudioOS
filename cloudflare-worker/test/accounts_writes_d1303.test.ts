@@ -274,7 +274,7 @@ test('notes: each save records who and when; the profile reads it; another admin
     assert.deepEqual(before.body.notes_saved, { recorded: false, reason: 'Not recorded: these notes were saved before who saved them was kept.' });
     const empty = await call(env, 'GET', `/api/admin/users/${UNVERIFIED_A}/profile`, ADMIN);
     assert.deepEqual(empty.body.notes_saved, { recorded: false, reason: 'No notes saved yet.' });
-    const saved = await call(env, 'POST', `/api/admin/users/${VERIFIED}/notes`, ADMIN, { admin_notes: 'Met at the Lisbon demo day' });
+    const saved = await call(env, 'POST', `/api/admin/users/${VERIFIED}/notes`, ADMIN, { admin_notes: 'Met at the Lisbon demo day', base_notes: 'Old note' });
     assert.equal(saved.status, 200, saved.text);
     assert.equal(saved.body.notes_saved.recorded, true);
     assert.deepEqual([saved.body.notes_saved.by, saved.body.notes_saved.chars], [{ id: ADMIN, name: 'Ada Admin' }, 26]);
@@ -285,8 +285,50 @@ test('notes: each save records who and when; the profile reads it; another admin
     const refused = await call(env, 'POST', `/api/admin/users/${OTHER_ADMIN}/notes`, ADMIN, { admin_notes: 'x' });
     assert.equal(refused.status, 403); assert.equal(refused.body.code, 'super_admin_required');
     assert.equal(one(db, `SELECT admin_notes FROM users WHERE id = ${OTHER_ADMIN}`).admin_notes, null);
-    assert.equal((await call(env, 'POST', `/api/admin/users/${OTHER_ADMIN}/notes`, SUPER, { admin_notes: 'HQ note' })).status, 200);
+    assert.equal((await call(env, 'POST', `/api/admin/users/${OTHER_ADMIN}/notes`, SUPER, { admin_notes: 'HQ note', base_notes: '' })).status, 200);
     assert.equal((await call(env, 'POST', `/api/admin/users/9999/notes`, ADMIN, { admin_notes: 'x' })).status, 404);
+  } finally { db.close(); }
+});
+
+test('D11270: a save made from notes that changed since is refused with the notes as they are now', async () => {
+  const db = freshDb(); const env = makeEnv(db);
+  const save = (who: number, body: Record<string, unknown>) => call(env, 'POST', `/api/admin/users/${VERIFIED}/notes`, who, body);
+  const stored = () => one(db, `SELECT admin_notes FROM users WHERE id = ${VERIFIED}`).admin_notes;
+  const logged = () => all(db, "SELECT id FROM activity_logs WHERE action = 'admin_notes_updated'").length;
+  try {
+    // Both open the same empty record; the first save lands, the second does not.
+    const first = await save(ADMIN, { admin_notes: 'Called on Monday', base_notes: '' });
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.body.admin_notes, 'Called on Monday');
+    const stale = await save(SUPER, { admin_notes: 'Needs a second review', base_notes: '' });
+    assert.equal(stale.status, 409, stale.text);
+    assert.equal(stale.body.error, 'notes_changed');
+    assert.equal(stale.body.admin_notes, 'Called on Monday');
+    assert.deepEqual(stale.body.notes_saved.by, { id: ADMIN, name: 'Ada Admin' });
+    assert.equal(stored(), 'Called on Monday');
+    const meta = one(db, `SELECT saved_by, chars FROM account_note_saves WHERE user_id = ${VERIFIED}`);
+    assert.deepEqual([meta.saved_by, meta.chars], [ADMIN, 16], 'the refused save was recorded as the last one');
+    assert.equal(logged(), 1);
+    // From the current text it lands, and that moves the text the next save must name.
+    const merged = await save(SUPER, { admin_notes: 'Called on Monday. Needs a second review', base_notes: 'Called on Monday' });
+    assert.equal(merged.status, 200, merged.text);
+    assert.equal((await save(ADMIN, { admin_notes: 'x', base_notes: 'Called on Monday' })).status, 409);
+    assert.equal(stored(), 'Called on Monday. Needs a second review');
+    assert.equal(one(db, `SELECT saved_by FROM account_note_saves WHERE user_id = ${VERIFIED}`).saved_by, SUPER);
+    // A page from before this names no text, and writes nothing.
+    const old = await save(ADMIN, { admin_notes: 'x' });
+    assert.equal(old.status, 400); assert.equal(old.body.error, 'base_notes_required');
+    assert.equal(stored(), 'Called on Monday. Needs a second review');
+  } finally { db.close(); }
+});
+
+test('D11270: the answer carries the text as stored, cut at 8,000 characters, and the next save works from it', async () => {
+  const db = freshDb(); const env = makeEnv(db);
+  try {
+    const r = await call(env, 'POST', `/api/admin/users/${VERIFIED}/notes`, ADMIN, { admin_notes: 'a'.repeat(8001), base_notes: '' });
+    assert.equal(r.body.admin_notes.length, 8000);
+    const next = await call(env, 'POST', `/api/admin/users/${VERIFIED}/notes`, ADMIN, { admin_notes: 'short', base_notes: r.body.admin_notes });
+    assert.equal(next.status, 200, next.text);
   } finally { db.close(); }
 });
 

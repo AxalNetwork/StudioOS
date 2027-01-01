@@ -16,6 +16,7 @@
  * boolean. The route enforces the gate (block send unless `ok === true`
  * OR an `override_reason` is supplied + logged to admin_audit_log).
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 
 export type FindingSeverity = 'high' | 'medium' | 'low';
@@ -134,16 +135,15 @@ async function scanUserMentions(
   const emails = new Set<string>();
   for (const m of body.matchAll(EMAIL_RE)) emails.add(m[0].toLowerCase());
   if (emails.size > 0) {
-    const placeholders = Array.from(emails).map(() => '?').join(',');
     try {
       const rows = await env.DB.prepare(
         `SELECT u.id, u.email,
                 COALESCE(c.consented, 0) AS consented
            FROM users u
            LEFT JOIN user_promotion_consent c ON c.user_id = u.id
-          WHERE LOWER(u.email) IN (${placeholders})`,
+          WHERE LOWER(u.email) IN (SELECT value FROM json_each(?))`,
       )
-        .bind(...Array.from(emails))
+        .bind(jsonList([...emails]))
         .all<{ id: number; email: string; consented: number }>();
       for (const r of rows.results || []) {
         out.push({ user_id: r.id, matched: r.email, via: 'email', consented: !!r.consented });

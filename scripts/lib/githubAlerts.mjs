@@ -221,6 +221,8 @@ export const QUEUE_DEFAULTS = Object.freeze({ queued: 40, oldestMinutes: 45 });
  * a queue hovering at the line does not open and close the alert (and post to the channel) every hour.
  */
 export const QUEUE_CLEAR_RATIO = 0.5;
+/** How many runs the readers ask the Actions API for at a time: a page under this is the last one. */
+export const QUEUE_PAGE = 100;
 
 /**
  * What to do given whether the condition holds now and whether its issue is
@@ -271,6 +273,9 @@ export function parseQueueCutoff(raw) {
  * run created at or after the cutoff, a run with an unreadable date, and a run the reader never reached all count.
  * Unread runs are older than every run read (the API lists newest first), so while any remain unread the oldest
  * age is the oldest run read, whatever its date: never younger than the truth.
+ * A short last page means every run was read. A higher `total` beside it is the API disagreeing with itself for a
+ * moment, not an unread run: the list decides both the count and the age. Otherwise an ignored run's age opens the
+ * alert over an empty queue (#11487, #11497).
  */
 export function queueAfterCutoff({ total, runs = [], cutoff = null }) {
   const count = Math.max(0, Number(total) || 0);
@@ -281,8 +286,8 @@ export function queueAfterCutoff({ total, runs = [], cutoff = null }) {
   const ignoredRuns = seen.filter(r => Number.isFinite(at(r)) && at(r) < cutoff.ms);
   const fresh = seen.filter(r => !ignoredRuns.includes(r));
   const ignored = Math.min(ignoredRuns.length, count);
-  const unread = count > seen.length;
-  return { queued: count - ignored, oldestCreatedAt: unread ? oldestOf(seen) : oldestOf(fresh), ignored, cutoff: cutoff.iso };
+  const unread = count > seen.length && seen.length % QUEUE_PAGE === 0;
+  return { queued: unread || count <= seen.length ? count - ignored : fresh.length, oldestCreatedAt: unread ? oldestOf(seen) : oldestOf(fresh), ignored, cutoff: cutoff.iso };
 }
 
 /** #6463: the one line an alert issue carries while the cutoff is set, so the exclusion is visible on GitHub. */

@@ -20,12 +20,12 @@ import { installDocument, mountContracts } from './_contracts_dom.mjs';
 import { adminHqSkillsApi } from '../src/lib/api/adminHqSkills.js';
 import { PublishedVersions, RestoreDialog, LifecycleHistory, Restored } from '../src/pages/hq/aiAgents/SkillRestore.jsx';
 import {
-  reasonState, restoreRefusal, restoredFrom, timelineNotes, unpublishedEdits, versionRows,
+  editedAt, lastEdit, reasonState, restoreRefusal, restoredFrom, timelineNotes, unpublishedEdits, versionRows,
 } from '../src/pages/hq/aiAgents/restoreModel.js';
 
 const h = React.createElement;
 const H = (c) => c.repeat(64);
-const SKILL = { uid: 'sk-1', name: 'Example skill', status: 'published', version: 3, draft_hash: H('d'), updated_by: { uid: 'u2', name: 'Editor A' } };
+const SKILL = { uid: 'sk-1', name: 'Example skill', status: 'published', version: 3, draft_hash: H('d'), updated_by: { uid: 'u2', name: 'Editor A' }, updated_at: '2026-11-29 08:15:42' };
 const VERSIONS = [
   { version: 1, published_at: '2026-10-12', by: { name: 'Admin A' }, evidence: null, publish_audited: false, release_note: null },
   { version: 2, published_at: '2026-10-28', by: { name: 'Admin B' }, evidence: { definition_hash: H('b'), bar: { pass: 10, total: 10 }, review: { reviewer: { name: 'Admin A' } } }, publish_audited: true, release_note: '' },
@@ -74,6 +74,16 @@ test('the unpublished-edits line needs the current version’s recorded hash', (
   assert.equal(unpublishedEdits({ ...SKILL, version: 1 }, VERSIONS), null, 'v1 has no recorded definition: only the server can tell');
 });
 
+test('the last edit names who and when, and says which half is missing', () => {
+  assert.equal(editedAt(SKILL), '2026-11-29 08:15 UTC');
+  assert.equal(editedAt({ updated_at: '2026-11-29T08:15:42Z' }), '2026-11-29 08:15 UTC');
+  for (const bad of [undefined, null, '', 'yesterday', '2026-11-29']) assert.equal(editedAt({ updated_at: bad }), null, String(bad));
+  assert.equal(lastEdit(SKILL), 'Editor A last edited it on 2026-11-29 08:15 UTC.');
+  assert.equal(lastEdit({ updated_by: SKILL.updated_by }), 'Editor A last edited it. When is not recorded.');
+  assert.equal(lastEdit({ updated_at: SKILL.updated_at }), 'It was last edited on 2026-11-29 08:15 UTC. Who edited it is not recorded.');
+  assert.equal(lastEdit({}), 'Who last edited it, and when, is not recorded.');
+});
+
 test('the reason counts as the Worker does, 10 to 500 characters', () => {
   assert.deepEqual(reasonState(''), { length: 0, fits: false, hint: 'At least 10 characters' });
   assert.equal(reasonState('Go back').hint, '3 more to go');
@@ -98,7 +108,7 @@ test('the table draws every version, the edits line and Restore; a retired skill
   const ui = await mountContracts(h(PublishedVersions, { skill: SKILL, versions: VERSIONS, pins: PINS, onRestore: (v) => opened.push(v) }));
   try {
     assert.deepEqual(find(ui, 'restore-row').map((n) => ui.props(n)['data-version']), [3, 2, 1]);
-    assert.match(ui.text(), /The draft has edits that were never published\. Editor A last edited it\./);
+    assert.match(ui.text(), /The draft has edits that were never published\. Editor A last edited it on 2026-11-29 08:15 UTC\./);
     assert.match(ui.text(), /It publishes nothing and moves no agent\./);
     assert.doesNotMatch(ui.text(), /rollback|revert/i);
     const buttons = find(ui, 'restore-open');
@@ -148,7 +158,7 @@ test('draft_has_changes opens the confirmation; Keep my draft sends nothing; Dis
     await d.ui.fill('Reason', 'Back to v1’s due-date checks.');
     await d.ui.click('Restore v1 as draft');
     assert.match(d.ui.text(), /Restoring v1 replaces them\. They are kept in the audit log, not in the draft\./);
-    assert.match(d.ui.text(), /Last edited by.*Editor A/s);
+    assert.match(d.ui.text(), /Last edited by.*Editor A.*Last edited at\s*2026-11-29 08:15 UTC/s);
     await d.ui.click('Keep my draft');
     assert.equal(d.calls.length, 1, 'Keep my draft sends nothing');
     await d.ui.click('Restore v1 as draft');

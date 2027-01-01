@@ -1,6 +1,6 @@
 // D601 (#998; the owner's answer 1A) — the Spin-Out Lab's "Formation orders"
 // tab in HQ. An Axal admin moves a paid formation order on by hand:
-//   "Packet ready"         attach one of the order's project documents as the packet;
+//   "Packet ready"         attach a document of the order's project, or of its company, as the packet;
 //   "Filed with the state" the date the filing was submitted.
 // Each step is recorded with the acting admin (routes/admin_incorporations.ts,
 // logAdminAction). Nothing here builds a packet or files with a state.
@@ -19,6 +19,7 @@ export const STEP_ERRORS = {
   order_not_awaiting_packet: 'This order is not waiting for its packet any more.',
   document_id_required: 'Choose the document that is the packet.',
   document_not_on_project: 'That document belongs to another project.',
+  document_not_on_company: 'That document is not one of this company’s own documents.',
   packet_not_ready: 'Mark the packet ready before recording the filing.',
   filed_on_invalid: 'The filing date is not a calendar date.',
   filed_on_future: 'The filing date is in the future.',
@@ -55,11 +56,13 @@ export function OrderRow({ order, onSaved }) {
     try { await fn(); onSaved(); } catch (e) { reportError('AdminFormationOrders:step', e); setErr(stepError(e)); } finally { setBusy(false); }
   };
   const docs = order.documents || [];
+  // D6687: an order may be for a company, with no project.
+  const forCompany = order.project_id == null;
   return (
     <tr className="border-t border-gray-100 dark:border-gray-800 align-top" data-testid={`row-formation-${order.id}`}>
       <td className="py-2 pr-3">
         <div className="font-semibold">{order.company_name}</div>
-        <div className="text-xs text-gray-500">{order.project_name || `Project ${order.project_id}`} · {order.jurisdiction_id}</div>
+        <div className="text-xs text-gray-500">{forCompany ? 'For the company, no project' : order.project_name || `Project ${order.project_id}`} · {order.jurisdiction_id}</div>
       </td>
       <td className="py-2 pr-3 text-xs">{STATUS_LABEL[order.status] || order.status}</td>
       <td className="py-2 pr-3 text-xs">
@@ -79,7 +82,7 @@ export function OrderRow({ order, onSaved }) {
               <button type="button" disabled={busy || !docId} onClick={() => run(() => adminIncorporationsApi.packetReady(order.id, Number(docId)))}
                 className="px-2 py-1 rounded bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 disabled:opacity-40">Packet ready</button>
             </div>
-          ) : <Unrecorded reason="The project has no documents to attach. Generate the formation documents first.">No documents</Unrecorded>
+          ) : <Unrecorded reason={forCompany ? 'The company has no documents of its own to attach. Add the packet to its documents first.' : 'The project has no documents to attach. Generate the formation documents first.'}>No documents</Unrecorded>
         )}
         {step === 'filed' && (
           <div className="flex flex-wrap gap-2 items-center">

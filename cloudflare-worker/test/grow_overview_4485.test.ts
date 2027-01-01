@@ -144,8 +144,8 @@ test('D4485: mounted overview uses the Grow project gate and rejects invalid wee
   const f = fixture();
   const app = new Hono<any>().route('/api/cycles/grow', cycleGrow);
   app.onError((e, c) => c.json({ detail: 'Request refused' }, (AUTH_ERROR_STATUSES[e.message] || 500) as any));
-  const call = async (user: number | null, project: number, week = '2026-W46') => {
-    const token = user === null ? null : await new SignJWT({ user_id: user }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(f.env.JWT_SECRET));
+  const call = async (user: number | null, project: number, week = '2026-W46', claims = {}) => {
+    const token = user === null ? null : await new SignJWT({ user_id: user, ...claims }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(f.env.JWT_SECRET));
     const res = await app.request(`/api/cycles/grow/distribution/overview?project=${project}&week=${encodeURIComponent(week)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }, f.env);
     return { status: res.status, body: await res.json() as any };
   };
@@ -155,9 +155,12 @@ test('D4485: mounted overview uses the Grow project gate and rejects invalid wee
     assert.equal(own.status, 200, JSON.stringify(own.body));
     assert.deepEqual(own.body.update_asks.items, []);
     assert.equal(own.body.update_asks.can_add, true);
-    assert.equal(own.body.channels.items.at(-1).status, 'Connected');
+    assert.equal(own.body.channels.items.find((c: any) => c.name === 'WhatsApp').status, 'Connected');
     assert.deepEqual(own.body.campaigns.items.map((c: any) => c.uid), ['ours']);
     assert.deepEqual(own.body.week.items.map((i: any) => i.uid), ['mon', 'sun']);
+    const support = await call(1, 1, '2026-W46', { impersonated_by: 2 });
+    assert.equal(support.status, 200, JSON.stringify(support.body));
+    assert.equal(support.body.channels.items.find((c: any) => c.name === 'WhatsApp').status, 'Unavailable');
     assert.equal((await call(2, 1)).status, 403);
     assert.equal((await call(1, 2)).status, 403);
     assert.equal((await call(null, 1)).status, 401);
@@ -232,23 +235,27 @@ test('D4485: connection status belongs only to the signed-in user, never a chann
   const f = fixture();
   try {
     f.db.exec(`INSERT INTO integrations(uid,user_id,provider_key,status,auth_type) VALUES ('their-link',2,'whatsapp_link','active','api_key'),('profile',1,'linkedin','active','oauth2');`);
-    const options = { now, readCampaigns: readEmpty, userId: 1 };
+    const options = { now, readCampaigns: readEmpty, user: { id: 1, role: 'founder', founder_id: 10 } as any };
+    const whatsapp = async () => (await distributionOverview(f.env, 1, options)).channels.items?.find((c) => c.name === 'WhatsApp')?.status;
     let data = await distributionOverview(f.env, 1, options);
-    assert.deepEqual(data.channels.items?.map((c) => c.status), ['Not offered yet','Not offered yet','Not offered yet','Not offered yet','Not offered yet','Not connected']);
+    assert.deepEqual(Object.fromEntries(data.channels.items!.map((c) => [c.name, c.status])), { Email: 'Not connected', WhatsApp: 'Not connected', Telegram: 'Not connected', Mercury: 'Not connected', // This environment holds no Meta, X or TikTok sign-in.
+      Meta: 'Not offered yet', X: 'Not offered yet', TikTok: 'Not offered yet', 'Lovable sign-ups': 'Not connected', Publish: 'Not connected', LinkedIn: 'Needs approval', 'Google Ads · YouTube': 'Not offered yet' });
+    data = await distributionOverview(f.env, 1, { ...options, support: true });
+    assert.equal(data.channels.items!.filter((c) => c.status === 'Unavailable').length, 9);
     f.db.exec(`INSERT INTO integrations(uid,user_id,provider_key,status,auth_type) VALUES ('my-link',1,'whatsapp_link','active','api_key');`);
-    assert.equal((await distributionOverview(f.env, 1, options)).channels.items?.at(-1)?.status, 'Connected');
+    assert.equal(await whatsapp(), 'Connected');
     for (const [status, expected] of [['error','Reconnect'],['paused','Paused'],['disconnected','Not connected']]) {
       f.db.prepare('UPDATE integrations SET status = ? WHERE user_id = 1').run(status);
-      assert.equal((await distributionOverview(f.env, 1, options)).channels.items?.at(-1)?.status, expected);
+      assert.equal(await whatsapp(), expected);
     }
     f.db.exec("UPDATE integrations SET status = 'active', last_error = 'synthetic private error' WHERE user_id = 1");
     data = await distributionOverview(f.env, 1, options);
-    assert.equal(data.channels.items?.at(-1)?.status, 'Reconnect');
+    assert.equal(await whatsapp(), 'Reconnect');
     assert.doesNotMatch(JSON.stringify(data), /synthetic private error/);
     f.db.exec('DROP TABLE integrations');
     data = await distributionOverview(f.env, 1, options);
-    assert.equal(data.channels.items, null);
-    assert.match(data.channels.reason!, /^Unreadable:/);
+    assert.equal(await whatsapp(), 'Unreadable');
+    assert.equal(data.channels.items!.find((c) => c.name === 'Email')!.status, 'Not connected');
     assert.equal(data.kpis.leads.value, 2);
   } finally { f.db.close(); }
 });

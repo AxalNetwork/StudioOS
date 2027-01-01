@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Env } from '../types';
@@ -594,14 +595,12 @@ async function loadDocumentsContracts(sql: ReturnType<typeof getSQL>): Promise<U
   const projectIds = Array.from(new Set(docs.map(d => d.project_id).filter(Boolean))) as number[];
   const projectMap = new Map<number, { name: string; founder_email: string | null }>();
   if (projectIds.length > 0) {
-    // D1 doesn't support array binding; build an IN (?,?,?) clause manually.
-    const placeholders = projectIds.map(() => '?').join(',');
     const projRows: any[] = await sql.unsafe(
       `SELECT p.id, p.name, f.email AS founder_email
          FROM projects p
          LEFT JOIN founders f ON f.id = p.founder_id
-        WHERE p.id IN (${placeholders})`,
-      projectIds,
+        WHERE p.id IN (SELECT value FROM json_each(?))`,
+      [jsonList(projectIds)],
     );
     for (const r of projRows) {
       projectMap.set(r.id, { name: r.name, founder_email: r.founder_email });
@@ -872,14 +871,13 @@ async function loadVoidReasonsBatch(
   const out = new Map<string, { reason: string; voided_at: string | null }>();
   if (uids.length === 0) return out;
   try {
-    const placeholders = uids.map(() => '?').join(',');
     const rows: any[] = await sql.unsafe(
       `SELECT details, created_at FROM activity_logs
         WHERE action = 'contract_voided'
           AND json_valid(details) = 1
-          AND COALESCE(json_extract(details, '$.uid'), json_extract(details, '$.envelope_uuid')) IN (${placeholders})
+          AND COALESCE(json_extract(details, '$.uid'), json_extract(details, '$.envelope_uuid')) IN (SELECT value FROM json_each(?))
         ORDER BY id DESC`,
-      uids,
+      [jsonList(uids)],
     );
     for (const r of rows) {
       try {

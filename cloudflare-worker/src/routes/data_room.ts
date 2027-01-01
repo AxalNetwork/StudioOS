@@ -123,11 +123,12 @@ import { WriterError } from '../services/validateWriters';
 import { DECLINE_REASON_MAX, readRequests } from '../services/dataRoomRequests';
 import { deckSourceReady, sourceFile, sourceState, sourceQuote, typedFile, fileKind, enableSource, resetSourceStatements } from '../services/decks/dataroomExtract';
 import { investorEvidence, RaiseEvidenceError } from '../services/raiseEvidence';
+import { mayServe, erasedKeys, usableFiles } from '../services/dataRoomProcessing';
 import { defaultDeps as searchDeps, filesToIndex, indexFile, searchRoom } from '../services/dataRoomSearch';
 import { SupportHistoryError, supportPage, supportReadHistory } from '../services/supportReads';
 import { hasActiveVentureNda } from '../services/dealAccess';
 import { roomCan, roomCapabilities } from '../services/dataRoomCapabilities';
-import { liveFiles, purgeFile, readTrash, restoreFile, trashCount, trashFile, PurgeIncomplete, TrashUnavailable } from '../services/dataRoomTrash';
+import { liveFiles, purgeFile, readTrash, restoreFile, trashCount, trashFile, PurgeIncomplete, RestoreBlocked, TrashUnavailable } from '../services/dataRoomTrash';
 import { putRecord } from '../services/recordStore';
 import { normalizeEmail } from '../util/accountEmail';
 
@@ -239,7 +240,8 @@ export async function dataRoomLinkOpen(env: Env, projectUid: string, userId: num
   ).bind(project.id, key).first<any>();
   if (!file || !tierAdmits(file, await investorCommitted(env, Number(project.id), userId), Date.now(), await grantFolderScope(env, grant.id))) return false;
   if (file.visibility === 'nda' && !(await projectNdaActive(env, Number(project.id), userId))) return false;
-  return true;
+  // D10619: nor a file on hold, or one the erasure ledger names.
+  return mayServe(env, Number(project.id), Number(file.id), key);
 }
 
 /**
@@ -387,13 +389,18 @@ r.post('/shared/:projectUid/search', async (c) => {
     const grant = project ? await activeGrant(c.env, project.id, user.id) : null;
     if (!project || !grant) return c.json({ detail: 'Data room not found' }, 404);
     const body = await c.req.json().catch(() => ({} as any));
-    const view = await investorView(c.env, project, grant, user.id);
-    const uids = (view.files || []).map((f: any) => String(f.uid));
-    const ids = uids.length
-      ? await c.env.DB.prepare(`SELECT id FROM data_room_files WHERE project_id = ? AND uid IN (SELECT value FROM json_each(?))${await liveFiles(c.env.DB)}`)
-        .bind(project.id, JSON.stringify(uids)).all<{ id: number }>()
-      : { results: [] as Array<{ id: number }> };
-    const allowed = new Set((ids.results || []).map((x) => Number(x.id)));
+    // D10619: asked again by the search itself, after the index answers and before the answer leaves.
+    const allowed = async () => {
+      const now = await activeGrant(c.env, project.id, user.id);
+      if (!now) return new Set<number>();
+      const view = await investorView(c.env, project, now, user.id);
+      const uids = (view.files || []).map((f: any) => String(f.uid));
+      const ids = uids.length
+        ? await c.env.DB.prepare(`SELECT id FROM data_room_files WHERE project_id = ? AND uid IN (SELECT value FROM json_each(?))${await liveFiles(c.env.DB)}`)
+          .bind(project.id, JSON.stringify(uids)).all<{ id: number }>()
+        : { results: [] as Array<{ id: number }> };
+      return new Set((ids.results || []).map((x) => Number(x.id)));
+    };
     const out = await searchRoom(c.env, searchDeps(c.env, Number(user.id), project.id), project.id, String(body?.q ?? ''), allowed);
     if (out.available) await logAccess(c.env, project.id, user.id, 'search', null);
     return c.json(out);
@@ -406,7 +413,9 @@ r.post('/:projectUid/search', async (c) => {
     const room = await roomProject(c, user, c.req.param('projectUid'));
     if (!room) return c.json({ detail: 'Project not found' }, 404);
     const body = await c.req.json().catch(() => ({} as any));
-    const out = await searchRoom(c.env, searchDeps(c.env, Number(user.id), room.project.id), room.project.id, String(body?.q ?? ''), null);
+    const out = await searchRoom(c.env, searchDeps(c.env, Number(user.id), room.project.id), room.project.id, String(body?.q ?? ''),
+      // D10619: a co-founder removed while the search runs reads nothing.
+      async () => ((await roomProject(c, user, room.project.uid)) ? null : new Set<number>()));
     return c.json(out);
   } catch (e) { return mapError(c, e); }
 });
@@ -469,7 +478,7 @@ async function investorView(env: Env, project: ProjectRow, grant: GrantRow, inve
   ).bind(project.id).all<any>();
   // D6073 — a file in Trash is not in the room: never listed, counted or hidden-counted.
   const files = await env.DB.prepare(
-    `SELECT uid, name, folder_id, content_type, size_bytes, visibility, created_at, access_tier, access_expires_at
+    `SELECT id, uid, name, folder_id, content_type, size_bytes, visibility, created_at, access_tier, access_expires_at
        FROM data_room_files WHERE project_id = ?${await liveFiles(env.DB)} ORDER BY name`,
   ).bind(project.id).all<any>();
 
@@ -479,9 +488,11 @@ async function investorView(env: Env, project: ProjectRow, grant: GrantRow, inve
   const committed = await investorCommitted(env, project.id, investorUserId);
   const scope: FolderScope = await grantFolderScope(env, grant.id);
   const now = Date.now();
-  const all = files.results || [];
+  // D10619 — a file on hold, or erased and brought back by a restore, reads as one that is not there: no name, no count.
+  const usable = await usableFiles(env, project.id, (files.results || []).map((f) => Number(f.id)));
+  const all = (files.results || []).filter((f) => usable.has(Number(f.id)));
   const admitted = all.filter((f) => tierAdmits(f, committed, now, scope))
-    .map(({ access_tier, access_expires_at, ...rest }) => rest);
+    .map(({ id, access_tier, access_expires_at, ...rest }) => rest);
   const visible = (v: string) => v === 'open' || nda;
   // Filenames are withheld, not greyed out — see the header note.
   const openFiles = admitted.filter((f) => visible(f.visibility));
@@ -522,7 +533,8 @@ r.post('/shared/:projectUid/files/:uid/download', async (c) => {
     // D691 decision 6 — a file the tier or its expiry hides answers as one that
     // is not there: its existence is not confirmed. D1103 — so does a file
     // outside the grant's folders.
-    if (!file || !tierAdmits(file, await investorCommitted(c.env, project.id, user.id), Date.now(), await grantFolderScope(c.env, grant.id))) {
+    if (!file || !tierAdmits(file, await investorCommitted(c.env, project.id, user.id), Date.now(), await grantFolderScope(c.env, grant.id))
+      || !(await mayServe(c.env, project.id, Number(file.id), String(file.r2_key)))) {
       return c.json({ detail: 'File not found' }, 404);
     }
 
@@ -1245,7 +1257,10 @@ r.post('/:projectUid/trash/:uid/restore', async (c) => {
     const out = await restoreFile(c.env, { project: room.project, userId: Number(user.id), uid: c.req.param('uid') });
     if (!out) return c.json({ code: 'not_in_trash', detail: 'That file is not in Trash.' }, 404);
     return c.json({ ok: true, uid: out.uid, folder_uid: out.folder_uid, returned_to_top_level: out.returned_to_top_level });
-  } catch (e) { return mapError(c, e); }
+  } catch (e) {
+    if (e instanceof RestoreBlocked) return c.json({ code: 'deletion_started', detail: 'This file’s permanent deletion has started, so it can’t be restored.' }, 409);
+    return mapError(c, e);
+  }
 });
 
 /** Delete now: the owner only. The objects go first; a failed delete keeps the file in Trash (503). */
@@ -1290,6 +1305,8 @@ const versionOf = (raw: string): number | null => (/^[1-9]\d{0,8}$/.test(raw) ? 
 async function founderLink(env: Env, project: ProjectRow, userId: number, file: FileRow, key: string, version: number | null) {
   // Null for an object outside this venture's prefix: the route answers 404.
   if (!key.startsWith(`data-room/${project.uid}/`)) return null;
+  // D10619: an erased object is gone for the venture too, even if a restore brought its row back.
+  if ((await erasedKeys(env, [key])).size) return null;
   const { token, expires_at } = await mintDownloadToken(env, {
     key, audience: `data_room_founder:${project.uid}`, userId, ttlSec: FOUNDER_LINK_TTL_SEC,
   });

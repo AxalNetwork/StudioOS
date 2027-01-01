@@ -15,6 +15,7 @@
  * underlying booking. Callers wrap with `c.executionCtx.waitUntil(...)`
  * so the booking response returns immediately and sync happens after.
  */
+import { jsonList } from '../../util/boundParams';
 import type { Env } from '../../types';
 import { getSQL } from '../../db';
 import type { CalendarEvent } from '../calendar';
@@ -64,11 +65,10 @@ async function attendeeUserIds(env: Env, ev: CalendarEvent): Promise<number[]> {
   if (ev.organizer_email) emails.add(normalizeEmail(ev.organizer_email));
   for (const a of ev.attendees) if (a.email) emails.add(normalizeEmail(a.email));
   if (emails.size === 0) return [];
-  const placeholders = Array.from(emails).map(() => '?').join(',');
   try {
     const rows = await env.DB.prepare(
-      `SELECT id FROM users WHERE LOWER(email) IN (${placeholders})`,
-    ).bind(...Array.from(emails)).all<{ id: number }>();
+      `SELECT id FROM users WHERE LOWER(email) IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList([...emails])).all<{ id: number }>();
     return (rows.results || []).map(r => r.id);
   } catch (e) {
     console.warn('[calendar/sync] copy_attendees_unreadable');

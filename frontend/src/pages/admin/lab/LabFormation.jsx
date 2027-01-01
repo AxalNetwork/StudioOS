@@ -181,9 +181,9 @@ function PacketDialog({ row, onClose, onChanged }) {
         <>
           <Radios name={`packet-${row.id}`} value={doc} onChange={setDoc} disabled={Boolean(w.reply)} testId="lab-order-packet-doc"
             options={row.documents.map((d) => ({ value: String(d.id), label: d.title }))} />
-          {row.docsCapped ? <p className={`m-0 ${SUB}`}>{`The newest ${DOCS_CAP} of the project’s documents.`}</p> : null}
+          {row.docsCapped ? <p className={`m-0 ${SUB}`}>{`The newest ${DOCS_CAP} of the ${row.forCompany ? 'company’s own' : 'project’s'} documents.`}</p> : null}
         </>
-      ) : <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100" data-testid="lab-order-packet-none">The project has no documents to choose from. Generate the formation documents first.</p>}
+      ) : <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100" data-testid="lab-order-packet-none">{row.forCompany ? 'The company has no documents of its own to choose from. Add the packet to its documents first.' : 'The project has no documents to choose from. Generate the formation documents first.'}</p>}
     </Dialog>
   );
 }
@@ -240,6 +240,8 @@ function OrdersDesk({ now, scope }) {
         <Select label="Jurisdiction" value={jurisdiction} onChange={set(setJurisdiction)} testId="lab-orders-jurisdiction"
           options={[{ value: '', label: 'Jurisdiction: any' }, ...places.map(([k, w]) => ({ value: k, label: `Jurisdiction: ${w}` }))]} />
         <Select label="Sort" value={sort} onChange={set(setSort)} testId="lab-orders-sort" options={ORDER_SORTS.map((s) => ({ value: s.key, label: `Sort: ${s.label}` }))} />
+        {/* D6701 (#6701, HQI-10): HQ's queue of formation cases. This read carries no case reference, so the link opens the queue, not one case. */}
+        <Link to="/admin/formation" className="inline-flex min-h-[36px] items-center text-[12.5px] font-semibold text-axal-violet-deep hover:underline dark:text-violet-300" data-testid="lab-orders-open-formation">Open in Formation</Link>
       </div>
       <ReadState read={read} what="The formation orders" claim="No order is shown as waiting while they cannot be read." onRetry={reload} testId="lab-orders-read" />
       {hasRows(read) ? (

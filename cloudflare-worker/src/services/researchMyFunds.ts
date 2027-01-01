@@ -15,6 +15,7 @@ import type { Env } from '../types';
 import { citeSource, getFund, loadFundSources, SERVED_FUNDS } from './researchFundDirectory';
 import { SOURCE_WITHHELD_NOT_REVIEWED } from './researchFundTermsGate';
 import { SOURCE_WITHDRAWN_MESSAGE } from './researchFundProfile';
+import { savedBasisStatements } from './savedFundBasis';
 import { likeNeedle } from '../util/likeSearch';
 
 export const MY_FUNDS_LIMIT_DEFAULT = 50;
@@ -338,10 +339,13 @@ export async function saveFundShortlist(env: Env, owner: number, rawIds: unknown
   if (previous) return replay(previous);
   const canonical = await shortlistRows(env, ids, allowedKinds);
   const candidates = canonical.map(() => `fund-${crypto.randomUUID()}`), catalogueJson = JSON.stringify(canonical), candidateJson = JSON.stringify(candidates);
+  // D10614: which public facts, at which source version, each new save relied on. Written with the save or not at all.
+  const basis = await savedBasisStatements(env, canonical.map((catalogueUid, index) => ({ fundUid: candidates[index], catalogueUid })));
   let wroteRequest = false;
   try {
     const writes = await env.DB.batch([
       ...canonical.map((uid, index) => env.DB.prepare(INSERT_SHORTLIST_FUND).bind(candidates[index], owner, uid, owner, requestId)),
+      ...basis,
       env.DB.prepare(INSERT_FUND_SAVE_REQUEST).bind(owner, requestId, digest, catalogueJson, canonical.length,
         owner, catalogueJson, canonical.length, owner, candidateJson, owner, catalogueJson, candidateJson, owner, requestId),
     ]);

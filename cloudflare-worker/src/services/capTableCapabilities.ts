@@ -10,7 +10,7 @@
  * | `propose`, `import`     | yes   | yes        | yes, reasoned  | no          | no                               |
  * | `record` (record, accept, dismiss, void, classes, currency) | yes | no | yes, reasoned | no | no                |
  * | `correct`               | no    | no         | yes            | no          | no                               |
- * | `export`                | yes   | yes        | with a support read | with a support read | when it may read     |
+ * | `export`                | yes   | yes        | with a support read | with a support read | when it may read, and an advisor's level allows a file (D10628) |
  * | `admin_reason_required` | no    | no         | yes            | no          | no                               |
  *
  * An admin never holds the venture's own read or write gate (`captableAccess.ts`, D1130): an ordinary admin writes
@@ -31,6 +31,8 @@ export type RecordCapabilities = Record<RecordCapability, boolean> & { plan: boo
 export type RecordStanding = {
   /** The venture's read gate (`canReadProject`). */
   readable: boolean;
+  /** D10628: the founder's level for this advisor allows no file (`advisorExportScope` answered null). */
+  exportWithheld?: boolean;
   /** The venture's write gate (`canWriteProject`). */
   writable: boolean;
   /** The account is an admin. */
@@ -52,7 +54,7 @@ export function recordCapabilities(s: RecordStanding): RecordCapabilities {
     import: writer,
     record: records,
     correct: writer && correction,
-    export: s.readable,
+    export: s.readable && s.exportWithheld !== true,
     admin_reason_required: correction,
     plan: s.plan,
   };

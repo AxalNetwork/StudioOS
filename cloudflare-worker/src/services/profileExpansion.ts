@@ -14,7 +14,7 @@
  */
 import type { Env } from '../types';
 import { encryptColumn, decryptColumn, last4 } from './columnCipher';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 // --- Reference data ---------------------------------------------------------
 
@@ -809,30 +809,27 @@ export async function ensureProfileExpansionSchema(env: Env): Promise<void> {
     MIGRATED.set(bindingKey(env), true);
     return;
   }
-  const cols: Array<[string, string]> = [
-    ['display_name', 'TEXT'],
-    ['headline', 'TEXT'],
-    ['full_legal_name', 'TEXT'],
-    ['date_of_birth', 'TEXT'],
-    ['nationality', 'TEXT'],
-    ['tax_residency_country', 'TEXT'],
-    ['tax_id_number_enc', 'TEXT'],
-    ['tax_id_last4', 'TEXT'],
-    ['phone_e164_enc', 'TEXT'],
-    ['phone_last4', 'TEXT'],
-    ['address_line1', 'TEXT'],
-    ['address_line2', 'TEXT'],
-    ['city', 'TEXT'],
-    ['state_or_region', 'TEXT'],
-    ['postal_code', 'TEXT'],
-    ['country', 'TEXT'],
-    ['profile_completion_pct', 'INTEGER DEFAULT 0'],
-  ];
-  for (const [c, t] of cols) {
-    try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${t}`).run(); } catch {}
-  }
-  try {
-    await env.DB.prepare(
+  const ok = await runSchemaGroups(env, 'profile_expansion', [
+    [
+      'ALTER TABLE users ADD COLUMN display_name TEXT',
+      'ALTER TABLE users ADD COLUMN headline TEXT',
+      'ALTER TABLE users ADD COLUMN full_legal_name TEXT',
+      'ALTER TABLE users ADD COLUMN date_of_birth TEXT',
+      'ALTER TABLE users ADD COLUMN nationality TEXT',
+      'ALTER TABLE users ADD COLUMN tax_residency_country TEXT',
+      'ALTER TABLE users ADD COLUMN tax_id_number_enc TEXT',
+      'ALTER TABLE users ADD COLUMN tax_id_last4 TEXT',
+      'ALTER TABLE users ADD COLUMN phone_e164_enc TEXT',
+      'ALTER TABLE users ADD COLUMN phone_last4 TEXT',
+      'ALTER TABLE users ADD COLUMN address_line1 TEXT',
+      'ALTER TABLE users ADD COLUMN address_line2 TEXT',
+      'ALTER TABLE users ADD COLUMN city TEXT',
+      'ALTER TABLE users ADD COLUMN state_or_region TEXT',
+      'ALTER TABLE users ADD COLUMN postal_code TEXT',
+      'ALTER TABLE users ADD COLUMN country TEXT',
+      'ALTER TABLE users ADD COLUMN profile_completion_pct INTEGER DEFAULT 0',
+    ],
+    [
       `CREATE TABLE IF NOT EXISTS corporate_profiles (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         entity_name TEXT,
@@ -858,19 +855,17 @@ export async function ensureProfileExpansionSchema(env: Env): Promise<void> {
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`,
-    ).run();
-    await env.DB.prepare(
       `CREATE INDEX IF NOT EXISTS idx_corp_profiles_high_risk
         ON corporate_profiles(aml_high_risk_jurisdiction)
         WHERE aml_high_risk_jurisdiction = 1`,
-    ).run();
+    ],
     // Task #66/#67 — structured public background (experience/education/
     // certifications/website) + the LinkedIn photo URL live on a companion 1:1
     // table (users is at D1's 100-column limit; same pattern as author_websites
     // / corporate_profiles). Migrations 131/133 create this on prod; this
-    // self-heals a cold DB. The guarded ALTERs cover a table that exists but
-    // predates a column (e.g. 131 applied, 133 not).
-    await env.DB.prepare(
+    // self-heals a cold DB. The ALTERs cover a table that exists but predates a
+    // column (e.g. 131 applied, 133 not).
+    [
       `CREATE TABLE IF NOT EXISTS user_profile_ext (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         experience TEXT,
@@ -881,18 +876,12 @@ export async function ensureProfileExpansionSchema(env: Env): Promise<void> {
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`,
-    ).run();
-    for (const ddl of [
       'ALTER TABLE user_profile_ext ADD COLUMN experience TEXT',
       'ALTER TABLE user_profile_ext ADD COLUMN education TEXT',
       'ALTER TABLE user_profile_ext ADD COLUMN certifications TEXT',
       'ALTER TABLE user_profile_ext ADD COLUMN website TEXT',
       'ALTER TABLE user_profile_ext ADD COLUMN linkedin_picture_url TEXT',
-    ]) {
-      try { await env.DB.prepare(ddl).run(); } catch { /* column exists — ignore */ }
-    }
-  } catch (e) {
-    console.error('[profile_expansion] migration failed', e);
-  }
-  MIGRATED.set(bindingKey(env), true);
+    ],
+  ]);
+  if (ok) MIGRATED.set(bindingKey(env), true);
 }

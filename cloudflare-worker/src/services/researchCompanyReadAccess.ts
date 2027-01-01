@@ -151,7 +151,7 @@ export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'profile', rule: 'companies', file: 'routes/research.ts', routes: ['GET /api/research/company-directory/:uid', 'GET /api/research/company-directory/:uid?part='] },
   { key: 'publishers', rule: 'companies', file: 'routes/research_company_publishers.ts', routes: ['GET /api/research/company-publishers'] },
   { key: 'record_identity', rule: 'companies', file: 'routes/research_record_identity.ts', routes: ['GET /api/research/record-identity/:kind/:uid (company kind)'] },
-  { key: 'business_facts', rule: 'companies', file: 'routes/research_company_facts.ts', routes: ['GET /api/research/company-directory/:uid/facts', 'GET /api/research/company-directory/:uid/completeness'] },
+  { key: 'business_facts', rule: 'companies', file: 'routes/research_company_facts.ts', routes: ['GET /api/research/company-directory/:uid/facts', 'GET /api/research/company-directory/:uid/completeness', 'GET /api/research/company-facts/search'] },
   { key: 'organizations', rule: 'companies', file: 'routes/research_organizations.ts', routes: ['GET /api/research/organizations/record/:type/:uid (company type)', 'GET /api/research/organizations/:uid (an organization derived from a company record, D7826)'] },
   { key: 'competitive_context', rule: 'own_rule', file: 'routes/research_competitive_contexts.ts', routes: ['/api/research/competitive-contexts (a directory company named in a context: its name only while served to an admitted caller, else not_available)'], decided: 'D7835' },
   { key: 'analysis', rule: 'companies_fields', file: 'routes/competitors.ts', routes: ['POST /api/competitors/analyze', 'GET /api/competitors', 'GET /api/competitors/:id', 'GET /api/competitors/:id/export'] },
@@ -167,6 +167,7 @@ export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'price_observations', rule: 'companies_fields', file: 'routes/competitor_prices.ts', routes: ['GET /api/competitor-prices', 'GET /api/competitor-prices/series', 'GET /api/competitor-prices/proposals', 'POST /api/competitor-prices', 'POST /api/competitor-prices/:uid/withdraw'] },
   { key: 'study_alternatives', rule: 'own_rule', file: 'routes/research_study_alternatives.ts', routes: ['a kept subject name and a uid only'], decided: 'D7724' },
   { key: 'study_competitor_refs', rule: 'own_rule', file: 'services/studyRefs/competitor.ts', routes: ['a kept subject name and a uid only'], decided: 'D7724' },
+  { key: 'partnership_prospects', rule: 'companies', file: 'routes/research_partnership_prospects.ts', routes: ['POST /api/research/partnership-prospects', 'GET /api/research/partnership-prospects', 'GET /api/research/partnership-prospects/vocabulary', 'GET /api/research/partnership-prospects/export', 'GET /api/research/partnership-prospects/:uid', 'PATCH /api/research/partnership-prospects/:uid', 'POST /api/research/partnership-prospects/:uid/close'] },
 ]);
 
 /** Files that read directory company data and return no directory company record to a member, with why. */

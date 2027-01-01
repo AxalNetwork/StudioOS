@@ -486,7 +486,6 @@ export default function AdminInsights() {
         : 'This rail reads HQ’s own database, the accounts HQ holds on axal.vc, and no other.'}
       coverage={['Accounts by profile, plan, country, identity check and completeness; sign-ups, activity, activation and retention by week; dormant accounts, open tickets and AI spend, from the Insights read']}
       coverageNote="Each figure is read alone; one that cannot be read says so and the others still answer."
-      unavailable={[['Product testers', 'A sub-account #2377 has not defined yet.']]}
       data-testid="insights-rail"
     />
   );
