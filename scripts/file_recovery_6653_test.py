@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -125,6 +126,97 @@ class RecoveryIndependent(unittest.TestCase):
             out = Outside(); i.copy_bundle(bundle, out, encrypt)
             with self.assertRaises(ValueError): i.restore_one(out, RUN, root / 'never', decrypt)
             self.assertFalse((root / 'never').exists())
+
+    # --- the operator's restore from the outside copy, when the production account's own copy is gone ---
+    def ledger(self, *erased):
+        return r.SuppressionLedger([{'bucket': 'studioos-files', 'key_hash': r.sha(key.encode()), 'erased_at': at} for key, at in erased])
+
+    def copied(self, root):
+        source, bundle, manifest = self.bundle(root); out = Outside(); i.copy_bundle(bundle, out, encrypt)
+        contents = dict(source.source); source.source.clear(); source.archive.clear()
+        return out, manifest, contents
+
+    def test_a_whole_snapshot_is_restored_from_the_outside_copy_without_the_erased_object(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, contents = self.copied(root)
+            erased, kept = [e['key'] for e in manifest['entries']]
+            reads = []; get = out.get; out.get = lambda key: reads.append(key) or get(key)
+            result = i.restore_copy(out, RUN, root / 'back', decrypt, self.ledger((erased, '2026-11-20T00:00:00Z')))
+            self.assertEqual(result, {'outcome': 'restored', 'source': 'independent', 'restored': 1, 'suppressed': 1, 'failed': 0,
+                'not_attempted': 0, 'ledger_keys': 1, 'ledger_newest_erasure_at': '2026-11-20T00:00:00+00:00'})
+            self.assertEqual([p.name for p in (root / 'back').iterdir()], [r.sha(kept.encode())])
+            self.assertEqual((root / 'back' / r.sha(kept.encode())).read_bytes(), contents[kept])
+            self.assertFalse(any(r.sha(erased.encode()) in key for key in reads), 'the erased object is never fetched')
+
+    def test_no_ledger_no_finished_copy_or_a_changed_manifest_restores_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, _ = self.copied(root); good = dict(out.data); prefix = f'files-recovery/{RUN}/'
+            for ledger in [None, {}, lambda key: 'restore']:
+                with self.assertRaises(ValueError): i.restore_copy(out, RUN, root / 'never', decrypt, ledger)
+            short = {**manifest, 'entries': manifest['entries'][:1]}
+            def drop(): del out.data[prefix + 'copy.json']
+            def swap(): out.data[prefix + 'manifest.json.age'] = encrypt(json.dumps(short).encode())
+            def count():
+                raw = json.dumps(short).encode(); cipher = encrypt(raw); out.data[prefix + 'manifest.json.age'] = cipher
+                out.data[prefix + 'copy.json'] = json.dumps({**json.loads(good[prefix + 'copy.json']), 'manifest_sha256': r.sha(raw),
+                    'manifest_cipher_sha256': r.sha(cipher), 'manifest_cipher_size': len(cipher)}).encode()
+            def plain():
+                out.data[prefix + 'copy.json'] = json.dumps({**json.loads(good[prefix + 'copy.json']), 'manifest_sha256': '0' * 64}).encode()
+            for change in [drop, swap, count, plain]:
+                out.data = dict(good); change()
+                with self.assertRaises((ValueError, KeyError), msg=change.__name__): i.restore_copy(out, RUN, root / 'never', decrypt, self.ledger())
+            out.data = dict(good)
+            with self.assertRaises((ValueError, KeyError)): i.restore_copy(out, RUN.replace('9', '8'), root / 'never', decrypt, self.ledger())
+            self.assertFalse((root / 'never').exists())
+            self.assertEqual(i.restore_copy(out, RUN, root / 'back', decrypt, self.ledger())['restored'], 2, 'the control')
+
+    def test_a_damaged_outside_object_stops_the_restore_with_a_count_only_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, _ = self.copied(root)
+            out.data[manifest['entries'][1]['archive'] + '.age'] = encrypt(b'other bytes')
+            with self.assertRaises(r.RestoreIncomplete) as stopped: i.restore_copy(out, RUN, root / 'back', decrypt, self.ledger())
+            self.assertEqual(stopped.exception.receipt, {'restored': 1, 'suppressed': 0, 'failed': 1, 'not_attempted': 0})
+
+    def test_the_command_reads_a_local_ledger_first_and_prints_counts_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, _ = self.copied(root); erased = manifest['entries'][0]['key']
+            order = []; get = out.get; out.get = lambda key: order.append('outside') or get(key)
+            db = root / 'd1.sqlite'; con = sqlite3.connect(db)
+            con.execute('CREATE TABLE record_suppression_ledger (id INTEGER PRIMARY KEY, bucket TEXT, key_hash TEXT, erased_at TEXT)')
+            con.execute('INSERT INTO record_suppression_ledger VALUES (1, ?, ?, ?)', ('studioos-files', r.sha(erased.encode()), '2026-11-20 00:00:00')); con.commit(); con.close()
+            argv = ['--run-id', RUN, '--target', str(root / 'back'), '--identity', 'unused', '--ledger-sqlite', str(db)]
+            load = r.load_ledger
+            with patch.object(i, 'Store', lambda *a, **k: out), patch.object(i, 'age', lambda data, identity: decrypt(data)), \
+                    patch.object(r, 'load_ledger', lambda q: order.append('ledger') or load(q)):
+                printed = io.StringIO()
+                with redirect_stdout(printed): i.restore_main(argv, env())
+                self.assertEqual(order[0], 'ledger'); self.assertEqual(json.loads(printed.getvalue())['suppressed'], 1)
+                self.assertNotIn('synthetic-contracts', printed.getvalue()); self.assertNotIn(str(root), printed.getvalue())
+                again = argv[:3] + [str(root / 'never')] + argv[4:]
+                with self.assertRaises(ValueError): i.restore_main(again, {**env(), 'GITHUB_ACTIONS': 'true'})
+                empty = root / 'empty.sqlite'; sqlite3.connect(empty).close()
+                for bad in [empty, root / 'absent.sqlite']:
+                    order.clear()
+                    with self.assertRaises((ValueError, sqlite3.Error)): i.restore_main(again[:-1] + [str(bad)], env())
+                    self.assertNotIn('outside', order)
+                self.assertFalse((root / 'absent.sqlite').exists(), 'a missing ledger is not created')
+            self.assertFalse((root / 'never').exists())
+
+    def test_the_real_encryption_round_trips_for_an_operator_restore(self):
+        import shutil, subprocess
+        if not shutil.which('age-keygen'): self.skipTest('age is not installed here')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); identity = root / 'identity'
+            subprocess.run(['age-keygen', '-o', str(identity)], check=True, capture_output=True)
+            recipient = subprocess.run(['age-keygen', '-y', str(identity)], check=True, capture_output=True, text=True).stdout.strip()
+            _, bundle, _ = self.bundle(root); out = Outside(); i.copy_bundle(bundle, out, lambda data: i.age(data, recipient=recipient))
+            self.assertEqual(i.restore_copy(out, RUN, root / 'back', lambda data: i.age(data, identity=identity), self.ledger())['restored'], 2)
+            # age writes no output file for empty content: an empty record is still restored, and never stands in for another.
+            blank = i.age(i.age(b'', recipient=recipient), identity=identity)
+            self.assertEqual(blank, b'')
+            key = next(k for k in out.data if '/objects/' in k); out.data[key] = i.age(b'', recipient=recipient)
+            with self.assertRaises(r.RestoreIncomplete):
+                i.restore_copy(out, RUN, root / 'swapped', lambda data: i.age(data, identity=identity), self.ledger())
 
     def test_newest_key_time_is_unknown_when_source_metadata_is_missing(self):
         source = d.SyntheticStore(); manifest = r.snapshot(source, registry())

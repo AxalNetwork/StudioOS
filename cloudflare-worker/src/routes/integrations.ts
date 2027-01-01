@@ -42,6 +42,7 @@ import {
   directoryKeyFor,
   channelPage,
   type PageDescriptor,
+  type InBuild,
   type IntegrationRow,
   audienceFor,
   personalHqOnlyOffHq,
@@ -940,9 +941,10 @@ integrations.post('/:uid/sync', async (c) => {
  * `repositories_more` says how many were left out.
  */
 export const SYNC_LOG_REPOSITORY_CHARS = 2500;
-export function syncLogPayload(out: { counts?: Record<string, number | boolean>; repositories?: string[]; project_id?: number }): Record<string, unknown> | undefined {
+export function syncLogPayload(out: { counts?: Record<string, number | boolean>; repositories?: string[]; project_id?: number; in_build?: InBuild | null }): Record<string, unknown> | undefined {
   // D8774: a sync that read one venture names it, so a page can say when THIS venture was last read.
-  const venture = Number.isSafeInteger(out.project_id) ? { project_id: out.project_id } : {};
+  // D9927: and what that venture then held from it.
+  const venture = Number.isSafeInteger(out.project_id) ? { project_id: out.project_id, ...(out.in_build ? { in_build: out.in_build } : {}) } : {};
   if (!out.repositories) return out.counts && Object.keys(venture).length ? { ...out.counts, ...venture } : out.counts;
   const kept: string[] = [];
   let used = 0;

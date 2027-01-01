@@ -36,6 +36,7 @@ import { useBillingStatus } from './account/AccountBilling';
 import FollowingSection from './account/AccountFollowing';
 import UsageSection from './account/UsageOverview';
 import CompaniesProjects from './account/companies/CompaniesProjects';
+import ArchivedRail from './account/companies/ArchivedRail.jsx';
 import { ProfileMovedNotice } from './account/companies/CompaniesMoved';
 import { companiesTabFor, companyUidFor, portfolioProjectFor } from './account/companies/companiesModel';
 import CostPage from './account/CostPage';
@@ -263,6 +264,7 @@ export default function SettingsPage() {
   // Bumped when the profile cards save, so the editors under them remount and
   // re-read instead of holding a copy the cards just replaced.
   const [profileRev, setProfileRev] = useState(0);
+  const [archivedRail, setArchivedRail] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -336,7 +338,7 @@ export default function SettingsPage() {
   const allowedIds = new Set(sections.map(s => s.id));
   const safeActive = allowedIds.has(active) ? active : 'account';
   const reloadAccount = () => api.getSettings().then(setData);
-  const paneProps = { location, data, setData, flash, patch, reloadAccount, profileRev, setProfileRev, onSelect: setActive, role, allowedIds, connectorKey, usagePage, builderView, investorProfile };
+  const paneProps = { onRail: setArchivedRail, location, data, setData, flash, patch, reloadAccount, profileRev, setProfileRev, onSelect: setActive, role, allowedIds, connectorKey, usagePage, builderView, investorProfile };
 
   const toastNote = toast && (
     <div className={`mb-4 rounded-lg px-4 py-2.5 text-sm flex items-center gap-2 ${
@@ -355,10 +357,11 @@ export default function SettingsPage() {
     </>
   );
 
-  // The owner requested no AI rail on Account or its sections. The shared
-  // frame renders the body alone, without a rail column or phone trigger.
+  // The owner requested no AI rail on Account or its sections, then on 4 December
+  // confirmed a reduced one beside Portfolio › Archived (D9829, CMP20): that tab says
+  // when it is open. Everywhere else the frame renders the body alone.
   return (
-    <RailFrame>
+    <RailFrame rail={archivedRail && safeActive === 'companies' && !phone ? <ArchivedRail proposal={archivedRail.proposal} /> : null}>
     {phone ? (
       <AccountPhoneFrame
         view={active} sections={sections} top={top} toast={toastNote}
@@ -389,7 +392,7 @@ export default function SettingsPage() {
 }
 
 /** One section's pane: the same cards at every width. */
-function AccountPanes({ safeActive, location, data, setData, flash, patch, reloadAccount, profileRev, setProfileRev, onSelect, role, allowedIds, connectorKey = null, usagePage = null, builderView = null, investorProfile }) {
+function AccountPanes({ onRail, safeActive, location, data, setData, flash, patch, reloadAccount, profileRev, setProfileRev, onSelect, role, allowedIds, connectorKey = null, usagePage = null, builderView = null, investorProfile }) {
   return (
     <div className="min-w-0 space-y-6">
       {safeActive === 'account' && (
@@ -442,7 +445,7 @@ function AccountPanes({ safeActive, location, data, setData, flash, patch, reloa
         </>
       )}
       {/* D1140: the companies, each with its entity record, live on Companies and projects' Companies tab. */}
-      {safeActive === 'companies' && <CompaniesProjects role={role} entityRecords={<><YourCompaniesSection flash={flash} /><CorporateEntityCard flash={flash} /></>} />}
+      {safeActive === 'companies' && <CompaniesProjects role={role} onRail={onRail} entityRecords={<><YourCompaniesSection flash={flash} /><CorporateEntityCard flash={flash} /></>} />}
       {safeActive === 'following' && <FollowingSection />}
       {safeActive === 'usage' && (usagePage === 'storage' ? <StoragePage role={role} /> : usagePage === 'ai-tokens' ? <AiTokensPage /> : usagePage === 'limits' ? <LimitsPage /> : usagePage === 'cost' ? <CostPage role={role} /> : <UsageSection role={role} />)}
       {safeActive === 'builder' && <BuilderSection view={builderView ?? undefined} />}
@@ -1101,6 +1104,7 @@ const APPLE_LINK_ERRORS = {
   already_linked: 'An Apple ID is already linked to this account.',
   sub_owned_by_other: 'That Apple ID is linked to a different Axal VC account.',
   caller_email_unverified: 'Confirm your email before linking Apple.',
+  session_ended: 'You were signed out before Apple answered. Sign in and link again.',
   account_inactive: 'This account is inactive. Contact support.',
   cancelled: 'Apple linking cancelled.',
   provider_error: 'Apple could not link the account. Please try again.',
@@ -1137,6 +1141,7 @@ function ConnectedAccountsPanel({ flash }) {
         already_linked: 'A Google account is already linked to this user.',
         sub_owned_by_other: 'That Google account is linked to a different Axal VC user.',
         caller_email_unverified: 'Verify your email before linking Google.',
+        session_ended: 'You were signed out before Google answered. Sign in and link again.',
         cancelled: 'Google linking cancelled.',
         provider_error: 'Google could not link the account. Please try again.',
         exchange_failed: 'Could not verify your Google account. Please try again.',

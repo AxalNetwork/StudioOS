@@ -203,14 +203,15 @@ test('the publisher needs code.pr for the agent its provenance names, before any
       agent_checks: { tests: 'passed', scan: 'passed' }, idempotency_key: 'publish:task-1:1', summary: 'A change.',
     };
     let preflights = 0;
+    const on = { ...w.env, AGENT_PUBLISHER: 'on' };
     const ports: any = { authorize: async () => true, preflight: async () => { preflights++; throw new Error('not reached'); },
       appJwt: async () => 'x', fetch: async () => { throw new Error('no network'); }, now: () => 0 };
-    const r = await executeAgentPublication(w.env, scope, intent, 'b'.repeat(40), 'on', ports);
+    const r = await executeAgentPublication(on, scope, intent, 'b'.repeat(40), ports);
     assert.deepEqual(r, { ok: false, code: 'capability_missing', retryable: false, capability: 'code.pr' });
-    const other = await executeAgentPublication(w.env, scope, { ...intent, provenance: { ...intent.provenance, agent_id: 'robot' } }, 'b'.repeat(40), 'on', ports);
+    const other = await executeAgentPublication(on, scope, { ...intent, provenance: { ...intent.provenance, agent_id: 'robot' } }, 'b'.repeat(40), ports);
     assert.equal((other as any).code, 'capability_missing', 'an agent the provenance does not name holds nothing');
     grant(w, AGENT, 'code.pr');
-    const past = await executeAgentPublication(w.env, scope, intent, 'b'.repeat(40), 'on', ports);
+    const past = await executeAgentPublication(on, scope, intent, 'b'.repeat(40), ports);
     assert.notEqual((past as any).code, 'capability_missing', 'with code.pr the broker goes on to its next gate');
     assert.equal(preflights, 0);
   } finally { w.close(); }

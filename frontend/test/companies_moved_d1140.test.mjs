@@ -177,7 +177,7 @@ const split = (u) => { const m = u.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/); return [
 
 test('D1415 part 4: the constants are /account/portfolio; D1413 (#3696 Q1) names the section Portfolio', () => {
   assert.equal(BASE_PATH, '/account/portfolio');
-  assert.deepEqual(Object.values(TAB_PATHS), ['/account/portfolio', '/account/portfolio/projects', '/account/portfolio/funds', '/account/portfolio/engagements', '/account/portfolio/invitations']);
+  assert.deepEqual(Object.values(TAB_PATHS), ['/account/portfolio', '/account/portfolio/projects', '/account/portfolio/funds', '/account/portfolio/engagements', '/account/portfolio/invitations', '/account/portfolio/archived']);
   assert.equal(companyPathFor('acme'), '/account/portfolio/acme');
   assert.equal(SETTINGS_PATH, '/account/portfolio/settings');
   assert.equal(companySettingsPathFor('acme'), '/account/portfolio/acme/settings');

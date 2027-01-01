@@ -19,6 +19,7 @@ import {
   type DigestCard,
   type TintRow,
 } from './canvasEmailParts';
+import { escapeHtml } from '../email';
 import { footerFor, shell, type FooterLink } from './inviteChrome';
 
 export interface WorkspaceInviteVars {
@@ -141,21 +142,30 @@ export interface WeeklyDigestVars {
   to: string;
   weekLabel: string;
   cards: DigestCard[];
+  /** #11274: how many items the week had, when it is more than the cards drawn. */
+  total?: number;
   dashboardUrl: string;
   prefsUrl?: string;
   frequencyUrl?: string;
   unsubscribeUrl: string;
 }
 
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+
+/** The digest's heading, for how many items it reports. */
+const weekHeading = (n: number): string => `${COUNT_WORDS[n] ?? n} ${n === 1 ? 'thing' : 'things'} from your week`;
+
 export function renderWeeklyDigest(v: WeeklyDigestVars) {
   const reason = `Sent to ${v.to} as part of your weekly digest.`;
+  const total = Math.max(v.total ?? 0, v.cards.length);
+  const more = total - v.cards.length;
   const footLinks: FooterLink[] = [];
   if (v.frequencyUrl) footLinks.push({ label: 'Manage frequency', href: v.frequencyUrl });
   footLinks.push({ label: 'Unsubscribe from digests', href: v.unsubscribeUrl, muted: true });
   const body = `${label(`WEEK OF ${v.weekLabel.toUpperCase()}`)}
-${h1('Three things from your week', 'margin-top:11px;')}
+${h1(weekHeading(total), 'margin-top:11px;')}
 ${paragraph('Nothing here needs action today. It is a summary, and the numbers link back to the surfaces they came from.')}
-${digestCards(v.cards)}
+${digestCards(v.cards)}${more > 0 ? `\n<p style="margin:4px 0 0;font-size:13px;"><a href="${escapeHtml(v.dashboardUrl)}" style="color:#6d28d9;">and ${more} more in your inbox</a></p>` : ''}
 <div style="margin-top:24px;">${ctaButton('Open your dashboard', v.dashboardUrl)}</div>`;
   const footer = footerFor('broadcast', {
     to: v.to,

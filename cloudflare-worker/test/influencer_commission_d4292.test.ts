@@ -253,8 +253,11 @@ async function hook(env: any, type: string, object: Record<string, unknown>) {
   } finally { [console.warn, console.info] = saved; }
 }
 
-test('the Stripe webhook writes the commission on invoice.paid and claws it back on charge.refunded and a lost dispute', async () => {
+test('the Stripe webhook writes the commission on invoice.paid and claws it back on charge.refunded and a lost dispute', async (t) => {
   const { db, env } = world({ bps: 2000 });
+  // D11193: the plan-refund alert asks Stripe which invoice the charge paid. The commission does not depend on the answer.
+  t.mock.method(globalThis, 'fetch', async (url: any) => (String(url?.url ?? url).includes('/v1/charges/')
+    ? new Response(JSON.stringify({ id: 'ch_w2', payment_intent: 'pi_w2' })) : new Response('{"object":"list","data":[]}')));
   const PAST = Date.UTC(2026, 0, 2); // long past its hold whenever this runs
   const a = invoice(MEMBER0, PAST, { charge: 'ch_w1', pi: 'pi_w1' });
   assert.equal((await hook(env, 'invoice.paid', a)).status, 200);
