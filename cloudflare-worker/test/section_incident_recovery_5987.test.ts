@@ -74,6 +74,7 @@ function fixture(t: TestContext) {
       comments.push({ body: JSON.parse(raw).body });
       return Response.json({ id: comments.length }, { status: 201 });
     }
+    if (method === 'GET' && path === '/issues') return Response.json([]); // D5681-p2: no earlier bug
     if (method === 'GET' && path === '/issues/17/comments') return Response.json(comments);
     if (method === 'GET' && path === '/issues/17') return Response.json(issue);
     throw new Error(`unexpected GitHub call ${method} ${path}`);

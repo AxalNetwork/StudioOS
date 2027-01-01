@@ -38,7 +38,7 @@ already reads the store for, so each address redirects into that zone
 | --- | --- | --- | --- |
 | `DeliverablesByClient.jsx` | A1 · Deliverables | `/practice/delivery?view=by_client` — the "By client" chip now groups | `updateMyAdvisorDeliverable`, and a link as the next version |
 | `SessionTypesPanel.jsx` | A2 · Session types | `/practice/sessions#session-types` | `createMyAdvisorSessionType`, `updateMyAdvisorSessionType` |
-| `BookingLinksPanel.jsx` | A3 · Booking links | `/practice/sessions#booking-links` | create and toggle booking links |
+| `BookingLinksPanel.jsx` | A3 · Booking links | `/practice/sessions#booking-links` | create, toggle and repair booking links |
 | `ClientAccessLog.jsx` | A4 · Client data access log | `/practice/engagements#access-log`, and the founder's grant panel | nothing: read-only |
 
 `practiceTools.js` holds their derivations, and those of the profile a client

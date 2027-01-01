@@ -108,14 +108,6 @@ export default function ProjectDetail() {
   // `POST /api/legal/incorporate` had no Worker route, so this button only ever failed.
   const incorporate = () => navigate(`/incorporate?project=${encodeURIComponent(id)}`);
 
-  const spinout = async () => {
-    try {
-      const res = await api.spinoutProject(id);
-      showToast({ kind: 'success', msg: res.message || 'Spin-out triggered' });
-      load();
-    } catch (e) { showToast({ kind: 'error', msg: e.message }); }
-  };
-
   const handleDelete = async () => {
     if (!project) return;
     if (!window.confirm(`Delete "${project.name}"? This cannot be undone.`)) return;
@@ -247,11 +239,6 @@ export default function ProjectDetail() {
             {!project.entity_id && (
               <button onClick={incorporate} className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs text-white">
                 <Building size={12} /> Incorporate
-              </button>
-            )}
-            {project.entity_id && project.status !== 'spinout' && ['tier_1', 'tier_2'].includes(project.status) && (
-              <button onClick={spinout} className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs text-white">
-                <Rocket size={12} /> Spin Out
               </button>
             )}
             {canDelete && (

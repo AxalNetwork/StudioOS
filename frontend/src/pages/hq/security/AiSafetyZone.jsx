@@ -209,6 +209,13 @@ export function TokenAnomalies({ block }) {
           not hidden: a dormant account waking up looks exactly like this.
         </p>
       )}
+      {block.unmeasured_runs > 0 && (
+        <p className="mt-1 text-[11px] text-axal-muted" data-testid="hq-token-anomalies-unmeasured">
+          {num(block.unmeasured_runs)} run{block.unmeasured_runs === 1 ? '' : 's'} in the last {block.window_hours} hours,
+          {' '}from {num(block.unmeasured_accounts)} account{block.unmeasured_accounts === 1 ? '' : 's'}, had no token count
+          from the provider, so this check could not measure them.
+        </p>
+      )}
       <p className="mt-1 text-[10.5px] leading-relaxed text-axal-muted">{block.how}</p>
     </div>
   );

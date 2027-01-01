@@ -18,6 +18,8 @@
  *                        work).
  *   - last_used_at     : audit field — last successful TOTP/recovery
  *                        consumption.
+ *   - last_used_step   : the 30-second step of the last code accepted, so a
+ *                        code is accepted once (`useTotpCode`).
  *
  * Migration strategy (lazy, gated on read):
  *   - On every `verifyTotpForLogin` call, if `auth_totp` has no row for the
@@ -29,8 +31,10 @@
  *   - New TOTP enrolments (`/api/auth/setup-totp`) write straight to
  *     `auth_totp` and never touch `users.password_hash`.
  */
+import { TOTP, Secret } from 'otpauth';
 import type { Env } from '../types';
 import { encryptColumn, decryptColumn } from './columnCipher';
+import { hashToken } from '../auth';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
 
 const BASE32_RE = /^[A-Z2-7]{16,64}$/;
@@ -44,8 +48,10 @@ async function ensureSchema(env: Env): Promise<void> {
        secret_ct TEXT NOT NULL,
        recovery_hashes TEXT NOT NULL DEFAULT '[]',
        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-       last_used_at TEXT
+       last_used_at TEXT,
+       last_used_step INTEGER
      )`,
+    `ALTER TABLE auth_totp ADD COLUMN last_used_step INTEGER`,
     // password_reset_required flag — true for users whose legacy
     // password_hash was overwritten with a TOTP secret and must therefore
     // re-establish a real authenticator. Used by the login route to gate
@@ -93,26 +99,29 @@ export async function persistNewTotpEnrolment(
   userId: number,
   secretBase32: string,
   recoveryHashes: string[],
+  /** The step of the code that confirmed this secret, so that code opens nothing later. */
+  usedStep: number | null = null,
 ): Promise<void> {
   await ensureSchema(env);
   const ct = await encryptColumn(env, 'auth_totp', 'secret', userId, secretBase32);
   const json = JSON.stringify(recoveryHashes);
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO auth_totp (user_id, secret_ct, recovery_hashes)
-       VALUES (?, ?, ?)
+      `INSERT INTO auth_totp (user_id, secret_ct, recovery_hashes, last_used_step)
+       VALUES (?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          secret_ct = excluded.secret_ct,
          recovery_hashes = excluded.recovery_hashes,
+         last_used_step = excluded.last_used_step,
          created_at = datetime('now')`
-    ).bind(userId, ct, json),
+    ).bind(userId, ct, json, usedStep),
     env.DB.prepare(`UPDATE users SET totp_recovery_codes = ? WHERE id = ?`).bind(json, userId),
   ]);
 }
 
 /**
  * D430 — replace the recovery set in both stores at once, without touching
- * `last_used_at`. This is what a REGENERATE does; `updateRecoveryHashes`
+ * `last_used_at`. This is what a REGENERATE does; `consumeRecoveryCode`
  * below is what a CONSUMPTION does, and stamps `last_used_at` because a code
  * was used. Regenerate used to write `users.totp_recovery_codes` alone, which
  * left `auth_totp.recovery_hashes` holding the discarded set for the next
@@ -198,27 +207,65 @@ export async function loadTotp(
   return { secret: legacyPasswordHash, recoveryHashes: legacyHashes, source: 'legacy' };
 }
 
-/** Update the recovery_hashes array (after a single-use consumption). */
-export async function updateRecoveryHashes(
-  env: Env,
-  userId: number,
-  hashes: string[],
-): Promise<void> {
+/**
+ * Use one recovery code up. The list is swapped only if it is still the list that was read, so a code sent twice at
+ * once opens one session, and two codes sent at once are both spent. Every door that takes a recovery code uses this.
+ */
+export async function consumeRecoveryCode(env: Env, userId: number, raw: string): Promise<boolean> {
+  const normalized = raw.replace(/[\s-]/g, '').toUpperCase();
+  if (normalized.length !== 12) return false;
+  const hash = await hashToken(`${normalized.slice(0, 4)}-${normalized.slice(4, 8)}-${normalized.slice(8, 12)}`);
   await ensureSchema(env);
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE auth_totp SET recovery_hashes = ?, last_used_at = datetime('now') WHERE user_id = ?`)
-      .bind(JSON.stringify(hashes), userId),
-    env.DB.prepare(`UPDATE users SET totp_recovery_codes = ? WHERE id = ?`)
-      .bind(JSON.stringify(hashes), userId),
-  ]);
+  // One lost swap per code spent at the same moment; an account has ten.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const row = await env.DB.prepare('SELECT totp_recovery_codes AS codes FROM users WHERE id = ?').bind(userId).first<{ codes: string | null }>();
+    let stored: unknown = null;
+    try { stored = JSON.parse(row?.codes || '[]'); } catch { return false; }
+    if (!Array.isArray(stored) || !stored.includes(hash)) return false;
+    const left = JSON.stringify(stored.filter((h) => h !== hash));
+    const swapped = await env.DB.prepare('UPDATE users SET totp_recovery_codes = ? WHERE id = ? AND totp_recovery_codes = ? RETURNING id')
+      .bind(left, userId, row!.codes).first();
+    if (!swapped) continue;
+    await env.DB.prepare(`UPDATE auth_totp SET recovery_hashes = (SELECT totp_recovery_codes FROM users WHERE id = ?), last_used_at = datetime('now') WHERE user_id = ?`)
+      .bind(userId, userId).run();
+    return true;
+  }
+  return false;
 }
 
-export async function markTotpUsed(env: Env, userId: number): Promise<void> {
-  try {
-    await env.DB.prepare(`UPDATE auth_totp SET last_used_at = datetime('now') WHERE user_id = ?`)
-      .bind(userId).run();
-  } catch {}
+const TOTP_PERIOD_SECONDS = 30;
+
+/** The time step this code belongs to, one step either side of now, or null when it is not this secret's code. */
+export function totpStepOf(secretBase32: string, code: string): number | null {
+  const timestamp = Date.now();
+  const delta = new TOTP({ secret: Secret.fromBase32(secretBase32), period: TOTP_PERIOD_SECONDS }).validate({ token: code, window: 1, timestamp });
+  return delta === null ? null : Math.floor(timestamp / 1000 / TOTP_PERIOD_SECONDS) + delta;
 }
+
+/**
+ * Accept one authenticator code, once. The step is written only if it is later than the last one accepted, in one
+ * statement, so a code sent twice, or at two doors at once, passes one of them. Every check of a paired authenticator
+ * that grants something uses this. `signsIn` says the code is a sign-in or a step-up: only those stamp `last_used_at` (D430).
+ */
+export async function useTotpCode(env: Env, userId: number, secretBase32: string, code: string, signsIn = false): Promise<'ok' | 'invalid' | 'used'> {
+  const step = totpStepOf(secretBase32, code);
+  if (step === null) return 'invalid';
+  await ensureSchema(env);
+  const taken = await env.DB.prepare(
+    `UPDATE auth_totp SET last_used_step = ?, last_used_at = CASE WHEN ? = 1 THEN datetime('now') ELSE last_used_at END
+      WHERE user_id = ? AND (last_used_step IS NULL OR last_used_step < ?) RETURNING user_id`,
+  ).bind(step, signsIn ? 1 : 0, userId, step).first();
+  if (taken) return 'ok';
+  // No row at all: a legacy secret that `loadTotp` could not move this time. It is served from `users`, as before.
+  const row = await env.DB.prepare('SELECT 1 AS x FROM auth_totp WHERE user_id = ?').bind(userId).first();
+  return row ? 'used' : 'ok';
+}
+
+/** What a page prints for a code that was right and is spent. */
+export const TOTP_CODE_USED = {
+  error: 'code_already_used',
+  message: 'That code was already used. Wait for your app to show a new one, then try again.',
+} as const;
 
 /** True iff the user is currently in the legacy storage (for diagnostics). */
 export function isLegacyTotpSecret(passwordHash: string | null | undefined): boolean {

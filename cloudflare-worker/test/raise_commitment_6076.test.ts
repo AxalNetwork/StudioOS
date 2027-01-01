@@ -270,3 +270,39 @@ test('every other reader takes the saved commitment, the check where none was sa
   assert.ok(!/20000000|200000/.test(await evidence(f)), 'the check never stands in for a commitment saved blank');
   assert.ok(!/300000/.test(JSON.stringify(await committed(f))));
 });
+
+test('the committed figure is written in the round’s own currency, and a USD round reads as before (#11264)', async () => {
+  const f = fixture();
+  const usdRound = await committed(f);
+  assert.match(usdRound.reason, /Wired: \$100,000 \(Founder's figure\) · Signed: \$200,000/);
+  assert.doesNotMatch(usdRound.reason, /Bank matching/);
+  assert.deepEqual([usdRound.unit, usdRound.currency], ['of', 'USD']);
+
+  f.db.exec("UPDATE raise_rounds SET currency = 'EUR'");
+  for (const [id, minor] of [[2, 25000000], [3, 10000000]]) {
+    assert.equal((await save(f, id, set({ commit_status: 'signed', signed_file_id: 71, commitment_minor: minor, commitment_currency: 'EUR' }))).status, 200);
+  }
+  const eur = await committed(f);
+  assert.deepEqual([eur.value, eur.unit, eur.currency], [[350000, 1000000], 'of', 'EUR']);
+  assert.match(eur.reason, /Signed: EUR 350,000 \(Founder's figure\)/);
+  assert.match(eur.reason, /Bank matching reads USD only, and this round is in EUR$/);
+  assert.ok(!eur.reason.includes('$'), eur.reason);
+
+  f.db.exec('UPDATE raise_rounds SET target_amount = NULL');
+  const open = await committed(f);
+  assert.deepEqual([open.value, open.unit, open.currency], [350000, 'EUR', 'EUR'], 'with no target the unit itself names the currency');
+  assert.ok(!open.reason.includes('$'), open.reason);
+  f.db.exec("UPDATE raise_rounds SET currency = 'USD'");
+  assert.equal((await committed(f)).unit, 'usd');
+});
+
+test('the phone meter names the round’s currency too (#11264)', async () => {
+  const f = fixture();
+  f.db.exec("UPDATE raise_rounds SET currency = 'GBP'; UPDATE raise_prospects SET currency = 'GBP' WHERE project_id = 101");
+  const meter = async () => (await call(f, 'GET', '/cycles/raise/overview?project=101')).body.meter;
+  assert.equal((await meter()).display, 'GBP 300k of GBP 1M');
+  f.db.exec('UPDATE raise_rounds SET target_amount = NULL');
+  assert.equal((await meter()).display, 'GBP 300k');
+  f.db.exec("UPDATE raise_rounds SET currency = 'USD', target_amount = 1000000");
+  assert.equal((await meter()).display, '$300k of $1M');
+});

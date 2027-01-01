@@ -38,6 +38,11 @@ function Fact({ label, children }) {
   return <><dt className={`text-[12px] ${MUTED}`}>{label}</dt><dd className={`m-0 min-w-0 text-[12.5px] [overflow-wrap:anywhere] ${INK}`}>{children}</dd></>;
 }
 
+const REQUEST_NOTE = 'Opens a request with this person chosen. Opening it sends nothing and contacts nobody.';
+
+/** The request sheet's address with this person preset (`?person=`, read by `IntroRequestSheet`; #11295). */
+const requestIntroPath = (personUid) => `/network/introductions/requests/new?person=${encodeURIComponent(personUid)}`;
+
 const nr = (reason) => <DataState state="not_recorded" reason={reason} />;
 
 /** The shared profile, as every viewer who can see this person reads it. */
@@ -121,12 +126,13 @@ export default function PersonSheet({ uid, onClose, returnFocusTo, context = nul
     } catch { setCopied('The link could not be copied.'); }
   };
 
-  const footer = (
+  // The loaded entry's id, never the address's: a merged-away person's read answers the entry they were merged into.
+  const footer = isPerson ? (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <span className={`mr-auto text-[11.5px] ${MUTED}`} id={`req-${uid}`}>Introductions to people outside Axal are not open yet.</span>
-      <button type="button" className={PRIMARY} disabled aria-describedby={`req-${uid}`}>Request introduction</button>
+      <span className={`mr-auto text-[11.5px] ${MUTED}`} id={`req-${entry.uid}`}>{REQUEST_NOTE}</span>
+      <Link to={requestIntroPath(entry.uid)} className={PRIMARY} aria-describedby={`req-${entry.uid}`} data-person-request-intro="">Request introduction</Link>
     </div>
-  );
+  ) : null;
 
   let body;
   if (read.state === 'loading') body = <div className="p-5"><DataState state="loading" size="block" /></div>;

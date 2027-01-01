@@ -80,6 +80,7 @@ export function usageAnomalies(block) {
     multiple: t.multiple,
     baselineDays: t.baseline_days,
     windowHours: t.window_hours,
+    unmeasured: Number(t.unmeasured_runs) || 0,
     how: t.how || null,
     rows: t.rows || [],
   };
