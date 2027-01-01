@@ -56,6 +56,7 @@ function world() {
   addColumnsFrom(db, sql('migrations/597_company_archive_and_events.sql'), 'company_profiles');
   db.exec(MIGRATION);
   db.exec(sql('migrations/202611021724_team_agents_persona.sql')); // D4117: persona_key
+  db.exec(sql('migrations/202612231603_10630_agent_reassignments.sql')); // D10630 part 2: the revision an edit checks
   // #3846: migration 727's task_id and run_key, which an agent's proposal names.
   db.exec(stripForeignKeys(sql('migrations/727_scope_goals_and_tasks.sql')));
   // D9602 part 3: the queue closes a company agent's proposal by the project its run was admitted about (728's runs,

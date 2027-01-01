@@ -7,6 +7,7 @@ import { deckCheckApi } from '../../../lib/api/deckCheck.js';
 import { reportError } from '../../../lib/log';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { asList, currentVersion } from './pitchStudioModel';
+import { GROUP, HEAD, PHONE_TABLE, ROW, cell } from './phoneTable.js';
 import {
   APPROVAL_UNREAD, COMMENTS_ADMIN, COMMENTS_UNREAD, FIGURES_UNREAD, FIGURE_COLUMNS, FILTERS, NO_FIGURES, NO_THREADS,
   approvalView, cardLine, deckThreads, figureRows, figuresLine, filterCounts, filterThreads, initials, personName, replyLine, threadHref,
@@ -222,19 +223,19 @@ function Figures({ deckId, slides, projectId }) {
       {figures.status === 'ok' && !rows.length ? <p className={`m-0 ${MUTED}`} data-testid="pitch-review-figures-empty">{NO_FIGURES}</p> : null}
       {rows.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse">
-            <thead>
-              <tr className="border-b border-axal-hairline dark:border-gray-700">
-                {FIGURE_COLUMNS.map((h) => <th key={h} scope="col" className="px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[.04em] text-axal-muted dark:text-gray-400">{h}</th>)}
+          <table {...PHONE_TABLE} className="w-full min-w-[560px] border-collapse">
+            <thead {...GROUP}>
+              <tr {...ROW} className="border-b border-axal-hairline dark:border-gray-700">
+                {FIGURE_COLUMNS.map((h) => <th {...HEAD} key={h} scope="col" className="px-2 py-2 text-left text-[11px] font-bold uppercase tracking-[.04em] text-axal-muted dark:text-gray-400">{h}</th>)}
               </tr>
             </thead>
-            <tbody>
+            <tbody {...GROUP}>
               {rows.map((r) => (
-                <tr key={r.key} className="border-b border-axal-hairline last:border-0 dark:border-gray-700" data-testid={`pitch-review-figure-${r.key}`}>
-                  <td className="px-2 py-2"><Link className={LINK} to={r.href} data-testid={`pitch-review-figure-open-${r.key}`}>{r.name}</Link></td>
-                  <td className={`px-2 py-2 text-[12.5px] ${INK}`}>{r.card}</td>
-                  <td className={`px-2 py-2 text-[12.5px] ${INK}`}>{r.source}</td>
-                  <td className="px-2 py-2"><span className={r.checked ? PILL_OK : PILL_MU}>{r.check}</span></td>
+                <tr {...ROW} key={r.key} className="border-b border-axal-hairline last:border-0 dark:border-gray-700" data-testid={`pitch-review-figure-${r.key}`}>
+                  <td {...cell()} className="px-2 py-2"><Link className={LINK} to={r.href} data-testid={`pitch-review-figure-open-${r.key}`}>{r.name}</Link></td>
+                  <td {...cell(FIGURE_COLUMNS[1])} className={`px-2 py-2 text-[12.5px] ${INK}`}>{r.card}</td>
+                  <td {...cell(FIGURE_COLUMNS[2])} className={`px-2 py-2 text-[12.5px] ${INK}`}>{r.source}</td>
+                  <td {...cell(FIGURE_COLUMNS[3])} className="px-2 py-2"><span className={r.checked ? PILL_OK : PILL_MU}>{r.check}</span></td>
                 </tr>
               ))}
             </tbody>

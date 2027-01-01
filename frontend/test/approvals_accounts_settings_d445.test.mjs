@@ -76,7 +76,7 @@ test('deactivation is offered on a non-admin row and nowhere an admin or the vie
   assert.equal(canDeactivateMember({ id: 3, role: 'admin' }, viewer), false);
   assert.equal(canDeactivateMember({ id: 3, role: 'admin' }, { id: 7, is_super_admin: 0 }), false);
   assert.equal(canDeactivateMember(null, viewer), false);
-  assert.match(ACCOUNTS, /adminToggleActive\(member\.id\)/);
+  assert.match(ACCOUNTS, /adminToggleActive\(member\.id, !member\.is_active\)/);
   assert.doesNotMatch(ACCOUNTS, /adminToggleActive\([^)]*reason/);
   assert.match(ACCOUNTS, /Closed by a super admin\. This branch has none\./);
   assert.match(ACCOUNTS, /Forced password reset/);

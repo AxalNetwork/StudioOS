@@ -106,6 +106,8 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+/** #11264: whole units in the round's own currency: `$250,000` for USD, `EUR 250,000` for any other code. */
+const inCurrency = (n: number, code: string) => (code === 'USD' ? usd(n) : `${code} ${Math.round(n).toLocaleString('en-US')}`);
 const day = (v: unknown): string | null => {
   const s = String(v ?? '').slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
@@ -1950,15 +1952,15 @@ async function committedFigure(ctx: Ctx): Promise<Figure> {
       else if (breakdown[category] != null) breakdown[category] += value;
     }
     const amt = firmMissing > 0 || (firmRows === 0 && unclassified > 0) ? null : Number(breakdown.received) + Number(breakdown.wired) + Number(breakdown.signed);
-    const valueOf = (key: keyof typeof breakdown) => breakdown[key] == null ? 'Not recorded' : usd(breakdown[key]);
-    const split = `Received: ${valueOf('received')} (bank-matched) · Wired: ${valueOf('wired')} (Founder's figure) · Signed: ${valueOf('signed')} (Founder's figure) · Soft: ${valueOf('soft')} (Founder's figure) · Status not recorded: ${valueOf('unclassified')} · Firm amounts not recorded: ${firmMissing} · Incomplete commitments: ${incomplete}${fromCheck ? ` · Counted by the check, no commitment recorded: ${fromCheck}` : ''}${otherCurrency ? ` · In another currency, not added: ${otherCurrency}` : ''}`;
+    const valueOf = (key: keyof typeof breakdown) => breakdown[key] == null ? 'Not recorded' : inCurrency(breakdown[key], currency);
+    const split = `Received: ${valueOf('received')} (bank-matched) · Wired: ${valueOf('wired')} (Founder's figure) · Signed: ${valueOf('signed')} (Founder's figure) · Soft: ${valueOf('soft')} (Founder's figure) · Status not recorded: ${valueOf('unclassified')} · Firm amounts not recorded: ${firmMissing} · Incomplete commitments: ${incomplete}${fromCheck ? ` · Counted by the check, no commitment recorded: ${fromCheck}` : ''}${otherCurrency ? ` · In another currency, not added: ${otherCurrency}` : ''}${currency === 'USD' ? '' : ` · Bank matching reads USD only, and this round is in ${currency}`}`;
     const target = num(r?.target_amount);
     if (target == null || target <= 0) {
       if (commitments.length === 0) return { value: null, breakdown, delta_30d: null, spark: [], state: 'empty', as_of: ctx.today, reason: 'No active round and no commitment yet' };
-      return { value: amt, breakdown, unit: 'usd', delta_30d: null, spark: [], state: amt == null ? 'not_recorded' : 'ok', as_of: ctx.today, reason: `${split}; no active round target is recorded` };
+      return { value: amt, breakdown, currency, unit: currency === 'USD' ? 'usd' : currency, delta_30d: null, spark: [], state: amt == null ? 'not_recorded' : 'ok', as_of: ctx.today, reason: `${split}; no active round target is recorded` };
     }
-    if (amt == null) return { value: null, breakdown, delta_30d: null, spark: [], state: 'not_recorded', as_of: ctx.today, reason: split };
-    return { value: [Math.round(amt), Math.round(target)] as any, breakdown, delta_30d: null, spark: [], state: 'ok', as_of: ctx.today, reason: split };
+    if (amt == null) return { value: null, breakdown, currency, delta_30d: null, spark: [], state: 'not_recorded', as_of: ctx.today, reason: split };
+    return { value: [Math.round(amt), Math.round(target)] as any, breakdown, currency, delta_30d: null, spark: [], state: 'ok', as_of: ctx.today, reason: split };
   });
 }
 

@@ -197,7 +197,8 @@ async function inputReport(env: Env, n: Need, c: ReadContext, readers: Partial<R
   const cov = data?.coverage;
   if (cov && Array.isArray(data.records)) {
     if (cov.total === null) return { ...base, status: 'partial', note: 'How many records exist could not be counted.' };
-    if (cov.total === 0) return { ...base, status: 'empty', note: 'Nothing is recorded.' };
+    // A reader whose answer is narrower than its name says so in `scope_note` (D10409), and an empty one carries it.
+    if (cov.total === 0) return { ...base, status: 'empty', note: `Nothing is recorded.${typeof data.scope_note === 'string' ? ` ${data.scope_note}` : ''}` };
     if (!cov.complete) return { ...base, status: 'partial', note: `${cov.returned} of ${cov.total} records supplied; ${cov.omitted} left out.` };
     const newest = Math.max(...data.records.map((r: any) => Date.parse(String(r?.at ?? '').replace(' ', 'T') + (String(r?.at ?? '').includes('Z') ? '' : 'Z'))).filter(Number.isFinite));
     if (Number.isFinite(newest) && daysBetween(now, newest) > STALE_DAYS) return { ...base, status: 'stale', note: `The newest record is more than ${STALE_DAYS} days old.` };

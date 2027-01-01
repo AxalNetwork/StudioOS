@@ -181,9 +181,9 @@ function PacketDialog({ row, onClose, onChanged }) {
         <>
           <Radios name={`packet-${row.id}`} value={doc} onChange={setDoc} disabled={Boolean(w.reply)} testId="lab-order-packet-doc"
             options={row.documents.map((d) => ({ value: String(d.id), label: d.title }))} />
-          {row.docsCapped ? <p className={`m-0 ${SUB}`}>{`The newest ${DOCS_CAP} of the project’s documents.`}</p> : null}
+          {row.docsCapped ? <p className={`m-0 ${SUB}`}>{`The newest ${DOCS_CAP} of the ${row.forCompany ? 'company’s own' : 'project’s'} documents.`}</p> : null}
         </>
-      ) : <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100" data-testid="lab-order-packet-none">The project has no documents to choose from. Generate the formation documents first.</p>}
+      ) : <p className="m-0 text-[13px] text-axal-ink dark:text-gray-100" data-testid="lab-order-packet-none">{row.forCompany ? 'The company has no documents of its own to choose from. Add the packet to its documents first.' : 'The project has no documents to choose from. Generate the formation documents first.'}</p>}
     </Dialog>
   );
 }

@@ -135,11 +135,17 @@ Then read the spend again before you say it has stopped. If a member was charged
 ### A staff account is taken over
 
 1. **Contain first, then call.** A Super Admin deactivates the account with a reason
-   (`PATCH /api/admin/users/:id/toggle-active`). Its next request is refused.
+   (`PATCH /api/admin/users/:id/toggle-active` with `{"is_active": false, "reason": "…"}`). Its next
+   request is refused. Sending it twice is safe.
 2. Call the person on a number you already have. Never use one from the report.
 3. Read the admin audit log for what the account did, and save it.
-4. Before you reactivate it, sign it out everywhere (`POST /api/admin/security/force-reauth/:userId`) and have the person
-   secure their email and set up their authenticator again.
+4. Before you reactivate it, do all three:
+   - Have the person secure their email, and check that the account's email address is still theirs. A sign-in link goes
+     there.
+   - [Remove the ways back in](#remove-the-ways-back-in).
+   - Sign the account out everywhere (`POST /api/admin/security/force-reauth/:userId`).
+5. Reactivate it. The person sets up their authenticator again, which also replaces their recovery codes, then adds back
+   their own passkeys, phone number, Google sign-in and trusted contacts.
 
 ### The owner's own account is taken over
 
@@ -155,8 +161,37 @@ There is one Super Admin, so nobody can do this from inside the product. Use the
    ```
 
 3. Write the time down. This leaves no row in the HQ audit log.
-4. Once the email is safe, set `is_active = 1` for the same id, sign in, and set up the authenticator again. Then read the
-   admin audit log for what was done in your name.
+4. [Remove the ways back in](#remove-the-ways-back-in), and check that the `email` on your row is still yours.
+5. Once the email is safe, set `is_active = 1` for the same id, sign in, and set up the authenticator again. That also
+   replaces your recovery codes. Then read the admin audit log for what was done in your name.
+
+### Remove the ways back in
+
+Switching an account off and ending its sessions does not remove a sign-in method that was added during the takeover. It
+works again as soon as the account is switched back on. HQ has no route for this, so a person with access to D1 does it
+while the account is still off (Cloudflare, D1, `studioos-db`, Console).
+
+1. Read what is there and save it with the incident record:
+
+   ```sql
+   SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = <user id>;
+   SELECT created_at FROM user_google_links WHERE user_id = <user id>;
+   SELECT phone_last4, enrolled_at, last_used_at FROM auth_sms WHERE user_id = <user id>;
+   SELECT id, contact_email, status, added_at FROM auth_trusted_contacts WHERE user_id = <user id>;
+   SELECT id, layer, status, initiator_ip, created_at FROM auth_recovery_tickets WHERE user_id = <user id>;
+   ```
+
+2. Remove all of it, not only what looks wrong. The person adds their own back afterwards:
+
+   ```sql
+   DELETE FROM passkeys WHERE user_id = <user id>;
+   DELETE FROM user_google_links WHERE user_id = <user id>;
+   DELETE FROM auth_sms WHERE user_id = <user id>;
+   UPDATE auth_trusted_contacts SET status = 'removed', removed_at = CURRENT_TIMESTAMP WHERE user_id = <user id>;
+   UPDATE auth_recovery_tickets SET status = 'denied', state_json = NULL, resolved_at = CURRENT_TIMESTAMP WHERE user_id = <user id> AND status <> 'resolved';
+   ```
+
+   The last line closes any account recovery still under way and cancels its links.
 
 ### A connected provider says it was breached
 

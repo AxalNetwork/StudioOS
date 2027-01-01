@@ -12,6 +12,7 @@ import { advisorDeliverableFilesApi } from '../../lib/api/advisorDeliverableFile
 // which is why it is read here and not on the advisor's page.
 import { ClientCompanyAccessLog } from '../advisor/practice/ClientAccessLog';
 import { userFacingRaiseError } from '../../lib/raiseErrors.js';
+import { Unreadable } from '../../ui/Honesty.jsx';
 
 /**
  * Who among your advisors can read this startup's record, and how much of it.
@@ -63,10 +64,15 @@ const SCOPES = [
  * the worker refuses a share to an advisor with no live grant, and this picker
  * offers only advisors who have one. Offering an address the API would refuse
  * is how a control teaches the wrong model.
+ *
+ * A READ THAT FAILED IS NOT AN EMPTY LIST (#11245). Each list is `null` until it
+ * is read, and a failure says so with Retry: a founder told that nothing is
+ * shared cannot withdraw what is.
  */
 function DocumentShares({ projectUid, grants, busyOuter }) {
-  const [docs, setDocs] = useState([]);
-  const [shares, setShares] = useState([]);
+  const [docs, setDocs] = useState(null);
+  const [shares, setShares] = useState(null);
+  const [failed, setFailed] = useState({ docs: false, shares: false });
   const [docUid, setDocUid] = useState('');
   const [advisorEmail, setAdvisorEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,14 +82,13 @@ function DocumentShares({ projectUid, grants, busyOuter }) {
 
   const load = useCallback(async () => {
     if (!projectUid) return;
-    try {
-      const [d, s] = await Promise.all([
-        api.research.documents().catch(() => ({ items: [] })),
-        api.advisorSharedDocuments(projectUid).catch(() => ({ items: [] })),
-      ]);
-      setDocs(d?.items || d || []);
-      setShares(s?.items || []);
-    } catch { /* the section above already reports a load failure */ }
+    const [d, s] = await Promise.allSettled([
+      api.research.documents(),
+      api.advisorSharedDocuments(projectUid),
+    ]);
+    setDocs(d.status === 'fulfilled' ? (d.value?.items || []) : null);
+    setShares(s.status === 'fulfilled' ? (s.value?.items || []) : null);
+    setFailed({ docs: d.status === 'rejected', shares: s.status === 'rejected' });
   }, [projectUid]);
   useEffect(() => { load(); }, [load]);
 
@@ -130,7 +135,7 @@ function DocumentShares({ projectUid, grants, busyOuter }) {
           className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900"
         >
           <option value="">Choose a document…</option>
-          {docs.map((d) => <option key={d.uid} value={d.uid}>{d.title || d.uid}</option>)}
+          {(docs || []).map((d) => <option key={d.uid} value={d.uid}>{d.title || d.uid}</option>)}
         </select>
         <select
           value={advisorEmail} onChange={(e) => setAdvisorEmail(e.target.value)}
@@ -148,14 +153,28 @@ function DocumentShares({ projectUid, grants, busyOuter }) {
         </button>
       </div>
 
-      {!docs.length && (
+      {failed.docs && (
+        <div className="mt-2" data-testid="share-documents-unreadable">
+          <Unreadable what="Your library" claim="That does not mean it is empty." onRetry={load} />
+        </div>
+      )}
+      {docs && !docs.length && (
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           Your library is empty — upload a document in Research before sending one.
         </p>
       )}
       {note && <p className="mt-2 text-xs text-gray-700 dark:text-gray-300">{note}</p>}
 
-      {shares.map((sh) => (
+      {failed.shares && (
+        <div className="mt-2" data-testid="shared-documents-unreadable">
+          <Unreadable
+            what="The documents you have sent"
+            claim="That does not mean nothing is shared: an advisor may still be able to open one."
+            onRetry={load}
+          />
+        </div>
+      )}
+      {(shares || []).map((sh) => (
         <div key={sh.uid} className="flex items-start gap-3 border-t border-gray-100 py-2 dark:border-gray-800">
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm text-gray-900 dark:text-gray-100">{sh.title || sh.document_uid}</div>

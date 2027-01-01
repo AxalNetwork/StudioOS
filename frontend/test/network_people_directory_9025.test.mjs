@@ -263,3 +263,55 @@ test('an id that is not available reads the same words whatever the reason', asy
     assert.match(t.text(t.box), /This person is not available to you/);
   } finally { await t.done(); }
 });
+
+/* ------------------------------------------------------------------ Request introduction (#11295) */
+
+const askLinks = (t) => t.walk(t.box).filter((n) => n.tagName === 'A' && t.text(n).trim() === 'Request introduction');
+const readOnly = (entry, seen = []) => new Proxy({ entries: async () => ({ entries: PEOPLE, total: 2, next_cursor: null }), entry, overlay: async () => ({ overlay: null }) }, {
+  get: (o, k) => (/^(save|clear|link|unlink)/.test(String(k)) ? async () => { seen.push(k); } : o[k]),
+});
+
+test('#11295: Request introduction is a link naming the person, and it says opening it sends nothing', async () => {
+  const t = harness();
+  const writes = [];
+  try {
+    await mount(t, readOnly(async () => ENTRY, writes), '/network/people/per-1');
+    await settle();
+    assert.equal(t.button('Request introduction'), undefined, 'no disabled button is left');
+    const [ask, ...rest] = askLinks(t);
+    assert.equal(rest.length, 0);
+    assert.equal(t.props(ask).href, '/network/introductions/requests/new?person=per-1');
+    const note = t.walk(t.box).find((n) => t.props(n).id === t.props(ask)['aria-describedby']);
+    assert.match(t.text(note), /sends nothing and contacts nobody/);
+    assert.doesNotMatch(t.text(t.box), /not open yet/);
+    assert.deepEqual(writes, []);
+  } finally { await t.done(); }
+});
+
+test('#11295: a merged-away address asks for the person they were merged into, with the id encoded', async () => {
+  const t = harness();
+  try {
+    await mount(t, readOnly(async () => ({ ...ENTRY, entry: { ...ENTRY.entry, uid: 'per/2' }, redirected_from: 'per-1' })), '/network/people/per-1');
+    await settle();
+    assert.equal(t.props(askLinks(t)[0]).href, '/network/introductions/requests/new?person=per%2F2');
+  } finally { await t.done(); }
+});
+
+test('#11295: nobody can be asked for while the person is loading, unavailable, or not a person', async () => {
+  const cases = {
+    loading: () => new Promise(() => {}),
+    hidden: async () => { throw Object.assign(new Error('entry_not_found'), { status: 404 }); },
+    failed: async () => { throw Object.assign(new Error('raw'), { status: 500 }); },
+    organization: async () => ({ ...ENTRY, entry: { ...ENTRY.entry, kind: 'organization' } }),
+  };
+  for (const [name, entry] of Object.entries(cases)) {
+    const t = harness();
+    try {
+      await mount(t, readOnly(entry), '/network/people/per-1');
+      await settle();
+      assert.ok(t.walk(t.box).some((n) => t.props(n)['data-testid'] === 'person-sheet-close'), `${name}: the sheet is open`);
+      assert.equal(askLinks(t).length, 0, name);
+      assert.doesNotMatch(t.text(t.box), /Opens a request/, name);
+    } finally { await t.done(); }
+  }
+});

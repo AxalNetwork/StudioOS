@@ -23,7 +23,7 @@ import { installDocument } from './_contracts_dom.mjs';
 import { codeOnly } from './_codeOnly.mjs';
 import AdminLab from '../src/pages/admin/lab/AdminLab.jsx';
 import {
-  backfillLine, calendarDay, canRecordReview, etDay, etToday, filedOnProblem, filterGrads, filterHosts, filterOrders, filterReviews,
+  backfillLine, calendarDay, canRecordReview, etDay, etToday, filedOnProblem, ORDER_REFUSALS, filterGrads, filterHosts, filterOrders, filterReviews,
   gradRows, gradTiles, hostCounts, hostDecisions, hostDialog, hostRow, jurisdictionWord, orderRow, orderStep, refusalText, reviewRow,
   SCHEDULED_NOT_RECORDED, scheduledBackfillLine,
 } from '../src/pages/admin/lab/labDesksModel.js';
@@ -335,6 +335,22 @@ test('mounted Formation: the operator is assigned in a dialog; the packet and th
     assert.equal(v.of('lab-order-filed-problem'), 'The filing date is before the order was paid.');
     assert.equal(v.props('lab-order-filed-go').disabled, true);
   } finally { await v.close(); }
+});
+
+test('#11257: an order for a company, with no project, speaks of the company\'s own documents', async () => {
+  const forCompany = { project_id: null, project_name: null, subject_company_id: 40 };
+  assert.match(ORDER_REFUSALS.document_not_on_company, /not one of this company/);
+  assert.deepEqual([orderRow(order(1, forCompany), NOW).forCompany, orderRow(order(1), NOW).forCompany], [true, false]);
+  const v = await mount('/admin/programs/spinout-lab/formation', { review: REVIEW, orders: { orders: [order(1, { ...forCompany, documents: [] }), order(2, { documents: [] })] } });
+  try {
+    await v.click('lab-order-packet-1');
+    assert.match(v.of('lab-order-packet-none'), /^The company has no documents of its own/);
+  } finally { await v.close(); }
+  const w = await mount('/admin/programs/spinout-lab/formation', { review: REVIEW, orders: { orders: [order(2, { documents: [] })] } });
+  try {
+    await w.click('lab-order-packet-2');
+    assert.match(w.of('lab-order-packet-none'), /^The project has no documents/);
+  } finally { await w.close(); }
 });
 
 test('mounted Formation: one desk failing leaves the other standing', async () => {

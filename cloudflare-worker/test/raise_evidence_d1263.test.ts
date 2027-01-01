@@ -84,6 +84,14 @@ async function call(w:World,who:number|null,method='GET',tail='/evidence?project
 }
 const proposal=(w:World,kind='kpi-snapshot')=>w.db.prepare("SELECT uid,payload_json FROM ai_rail_proposals WHERE status='proposed' AND json_extract(payload_json,'$.kind')=? LIMIT 1").get(kind) as any;
 const auditCount=(w:World)=>Number(w.db.prepare("SELECT COUNT(*) n FROM activity_logs WHERE action<>'evidence_refreshed'").get()?.n);
+/** Fails when an admin's read carries a private name, a figure or a figure's field. Proposal and claim uids are random hex, so
+ * one can spell the marker amount by chance (#11375): a uid is set aside only at its own path and only when it is that table's row. */
+function assertAdminMetadataOnly(w:World,body:any){
+ const seen=structuredClone(body);
+ for(const [list,table] of [['proposals','ai_rail_proposals'],['claims','raise_claims']] as const)for(const row of seen[list]?.rows??[])
+  if(/^[a-f0-9]{32}$/.test(row.uid)&&w.db.prepare('SELECT 1 FROM '+table+' WHERE uid=?').get(row.uid))row.uid='verified uid';
+ assert.doesNotMatch(JSON.stringify(seen),/PRIVATE|123400|value_num|stated_value/);
+}
 async function pin(w:World,kind='kpi-snapshot'){await buildCandidates(w.ctx);const q=proposal(w,kind);return acceptItem(w.ctx,q.uid,JSON.parse(q.payload_json).snapshot_hash);}
 
 test('each pack kind has its source label and actual source date; missing dates and measured zero survive',async()=>{
@@ -166,7 +174,19 @@ test('routes enforce founder ownership, active company and support refusal; admi
  const own=await call(w,1);assert.equal(own.status,200);assert.equal(own.cache,'no-store');assert.equal(own.body.permissions.can_decide,true);
  for(const who of [2,4,5])assert.equal((await call(w,who)).status,403);assert.equal((await call(w,null)).status,401);
  assert.equal((await call(w,1,'GET','/evidence?project=1',undefined,{}, {'X-Company-Id':'20'})).status,403);
- const admin=await call(w,3);assert.equal(admin.status,200);assert.equal(admin.body.permissions.can_decide,false);assert.equal(admin.body.items.rows.some((r:any)=>r.uid===i.uid),false);assert.doesNotMatch(JSON.stringify(admin.body),/PRIVATE|123400|value_num|stated_value/);
+ // Both random uids spell the marker amount, so the check is proved on the unlucky draw every time.
+ const unlucky={proposals:'123400'+'a'.repeat(26),claims:'b'.repeat(26)+'123400'};
+ w.db.prepare('UPDATE ai_rail_proposals SET uid=? WHERE uid=?').run(unlucky.proposals,proposal(w).uid);
+ w.db.prepare('UPDATE raise_claims SET uid=? WHERE id=(SELECT MIN(id) FROM raise_claims)').run(unlucky.claims);
+ const admin=await call(w,3);assert.equal(admin.status,200);assert.equal(admin.body.permissions.can_decide,false);assert.equal(admin.body.items.rows.some((r:any)=>r.uid===i.uid),false);
+ for(const list of ['proposals','claims'] as const)assert.ok(admin.body[list].rows.some((r:any)=>r.uid===unlucky[list]),list);
+ assertAdminMetadataOnly(w,admin.body);
+ const leaks:Record<string,(b:any)=>void>={
+  'an amount as a number':b=>{b.proposals.rows[0].amount=123400;},'an amount in a summary':b=>{b.proposals.rows[0].summary='Committed 123400';},
+  'a real uid outside its own path':b=>{b.proposals.rows[0].summary=unlucky.proposals;},'a claim uid in a proposal':b=>{b.proposals.rows[0].uid=unlucky.claims;},
+  'a uid no row holds':b=>{b.claims.rows[0].uid='123400'+'c'.repeat(26);},'a value_num field':b=>{b.proposals.rows[0].value_num=null;},
+  'a stated_value field':b=>{b.claims.rows[0].stated_value=null;},'a private name':b=>{b.proposals.rows[0].area='PRIVATE NAME';}};
+ for(const [name,leak] of Object.entries(leaks)){const body=structuredClone(admin.body);leak(body);assert.throws(()=>assertAdminMetadataOnly(w,body),{code:'ERR_ASSERTION'},name);}
  assert.equal((await call(w,3,'PATCH',`/evidence/items/${i.uid}?project=1`,{version:1,visibility:'summary'})).status,403);
  assert.equal((await call(w,6)).status,200);assert.equal((await call(w,1,'GET','/evidence?project=1',undefined,{impersonated_by:3})).status,403);
  assert.equal((await call(w,1,'GET','/evidence?project=1&limit=banana')).status,400);

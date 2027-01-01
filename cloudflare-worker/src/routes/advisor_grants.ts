@@ -275,7 +275,7 @@ grants.get('/:projectUid/documents', async (c) => {
   const project = await ownedProject(c, user, c.req.param('projectUid'));
   if (!project) return c.json({ detail: 'Project not found' }, 404);
   const rows = await c.env.DB.prepare(
-    `SELECT s.uid, s.status, s.created_at, d.uid AS document_uid, d.title, d.kind,
+    `SELECT s.uid, s.status, s.created_at, s.advisor_user_id, d.uid AS document_uid, d.title, d.kind,
             u.email AS advisor_email, u.name AS advisor_name, u.role AS advisor_role
        FROM advisor_client_document_shares s
        JOIN research_documents d ON d.id = s.document_id
@@ -284,6 +284,13 @@ grants.get('/:projectUid/documents', async (c) => {
         AND s.status = 'active'
       ORDER BY s.created_at DESC LIMIT 200`,
   ).bind(project.founder_id).all<any>();
+  // #11245: one licence read per advisor, however many documents they hold.
+  const licences = new Map<number, ReturnType<typeof heldLicences>>();
+  for (const r of rows.results || []) {
+    if (!licences.has(r.advisor_user_id)) {
+      licences.set(r.advisor_user_id, heldLicences(c.env.DB, { id: r.advisor_user_id, role: r.advisor_role }));
+    }
+  }
   return c.json({
     items: await Promise.all((rows.results || []).map(async (r: any) => ({
       uid: r.uid, document_uid: r.document_uid, title: r.title, kind: r.kind,
@@ -292,7 +299,7 @@ grants.get('/:projectUid/documents', async (c) => {
       // Same surfacing the grant list does: a share to someone who is no longer
       // an advisor is inert, and the founder should see that rather than
       // believe a document is being read.
-      advisor_is_advisor: (await heldLicences(c.env.DB, { id: r.advisor_user_id, role: r.advisor_role })).includes('advisor'),
+      advisor_is_advisor: (await licences.get(r.advisor_user_id)!).includes('advisor'),
     }))),
   });
 });
@@ -414,6 +421,9 @@ grants.get('/:projectUid/access-log', async (c) => {
 /**
  * Everything open to this advisor. The shape `GET /api/data-room/shared` set,
  * which is the product's entire "shared with me" mechanism.
+ *
+ * A deleted venture is left out, as `/shared/:projectUid/brief` refuses it: a
+ * soft delete keeps the grant, so restoring the venture brings the row back.
  */
 grants.get('/shared/list', async (c) => {
   const user = await requireAuth(c);
@@ -423,7 +433,7 @@ grants.get('/shared/list', async (c) => {
             g.scope_project, g.scope_data_room, g.scope_sessions, g.granted_by_user_id,
             p.uid AS project_uid, p.name AS project_name
        FROM advisor_client_grants g
-       JOIN projects p ON p.id = g.project_id
+       JOIN projects p ON p.id = g.project_id AND p.deleted_at IS NULL
       WHERE g.advisor_user_id = ? AND g.status = 'active'
         AND (g.expires_at IS NULL OR datetime(g.expires_at) > datetime('now'))
       ORDER BY g.created_at DESC LIMIT 200`,

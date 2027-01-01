@@ -334,7 +334,7 @@ test('D248: the cool-off covers the elevation, account and role writes, and leav
   const paused: Array<[string, string, Record<string, unknown>?]> = [
     ['POST', `/api/admin/super-admins/${PEER}?transfer=1`, { reason: 'handing the platform on for the audit' }],
     ['DELETE', `/api/admin/super-admins/${PEER}`],
-    ['PATCH', `/api/admin/users/${PEER}/toggle-active`, { reason: 'closing a compromised admin account' }],
+    ['PATCH', `/api/admin/users/${PEER}/toggle-active`, { is_active: false, reason: 'closing a compromised admin account' }],
     ['PATCH', `/api/admin/users/${FOUNDER}/role?role=investor`, {}],
   ];
   for (const [method, path, body] of paused) {

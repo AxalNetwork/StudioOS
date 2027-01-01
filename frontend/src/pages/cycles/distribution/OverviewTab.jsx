@@ -74,7 +74,7 @@ export function OverviewView({ data, loading = false, onRetry, search = '', proj
       </Card>
     </div><aside className="ds-overview-side">
       <Card><Head title="Connected channels" href={distributionPath('channels', search)} link="Open Channels" />
-        {!Array.isArray(channels?.items) ? channels?.reason?.startsWith('Not recorded:') ? <Missing reason={channels.reason} /> : <Failed onRetry={onRetry} /> : <ul className="ds-overview-list">{channels.items.map((channel) => <li key={channel.name}><span>{channel.name}</span><Pill tone={channel.status === 'Connected' ? 'positive' : channel.status === 'Reconnect' ? 'amber' : 'muted'}>{channel.status}</Pill></li>)}</ul>}
+        {!Array.isArray(channels?.items) ? channels?.reason?.startsWith('Not recorded:') ? <Missing reason={channels.reason} /> : <Failed onRetry={onRetry} /> : <ul className="ds-overview-list">{channels.items.map((channel) => <li key={channel.name}><span>{channel.name}</span><Pill tone={channel.status === 'Connected' ? 'positive' : ['Reconnect', 'Needs approval'].includes(channel.status) ? 'amber' : channel.status === 'Unreadable' ? 'negative' : 'muted'}>{channel.status}</Pill></li>)}</ul>}
         {Array.isArray(channels?.items)&&channels.items.length===0&&<p className="ds-overview-sub">No connected channels recorded.</p>}
         <p className="ds-overview-sub">Account connections, not campaign plans. WhatsApp capture does not send marketing messages.</p>
       </Card>

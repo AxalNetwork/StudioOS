@@ -15,6 +15,7 @@ const SENTENCES={
  correction:'A correcting period must refer to an issued period of this fund.',
  linked_pack:'This draft is linked to a reporting pack and cannot be deleted.',
  linked_statement:'This draft has a linked bank statement and cannot be deleted.',
+ linked_close:'This draft has a named exception owner or a saved close on file, so it is kept and cannot be deleted.',
  missing:'This reporting period has not been recorded.',
 } as const;
 export class FundReportRefusal extends Error {
@@ -227,9 +228,15 @@ export async function deleteFundPeriod(env: Env, fundId: number, periodId: numbe
  if(row.status!=='draft')throw new FundReportRefusal('issued',409);
  const current = shapeFundPeriod(row);
  if(typeof revision!=='string'||revision!==current?.revision)throw new FundReportRefusal('conflict',409);
+ // D10653: a rehearsal's exception owners and closes name this period and are append-only, so the store refuses the delete.
+ // Those tables are read only after that refusal: no other fund's delete depends on them.
  const results = await deleteReportWithoutStatement(env, {
   fundId, periodId, actorId, notes: row.notes, updatedAt: row.updated_at,
   details: JSON.stringify({fund_id:fundId,period_id:periodId,period:current.period,corrects_period_id:current.corrects_period_id,revision:current.revision}),
+ }).catch(async(error:any)=>{
+  if(/FOREIGN KEY/i.test(String(error?.message))&&await env.DB.prepare(`SELECT 1 FROM fund_close_exception_owners WHERE report_period_id=?
+   UNION ALL SELECT 1 FROM fund_period_closes WHERE report_period_id=? LIMIT 1`).bind(periodId,periodId).first())throw new FundReportRefusal('linked_close',409);
+  throw error;
  });
  if(results.length!==2||results.some(r=>r.success!==true)||results[0].meta.changes!==results[1].meta.changes)throw new Error('Report transaction unreadable');
  if(Number(results[1].meta.changes)===1)return;

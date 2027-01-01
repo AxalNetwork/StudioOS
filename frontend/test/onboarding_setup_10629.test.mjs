@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { companyProblems } from '../src/pages/OnboardingFounderPage.jsx';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const list = src('cloudflare-worker/src/services/onboardingDrafts.ts');
@@ -20,7 +21,8 @@ const demanded = (page) => {
 
 for (const [flow, page] of [['founder', 'OnboardingFounderPage'], ['investor', 'OnboardingInvestorPage'], ['partner', 'OnboardingPartnerPage']]) {
   test(`${flow}: the checklist asks for exactly what the wizard asks for`, () => {
-    const wanted = demanded(`frontend/src/pages/${page}.jsx`);
+    // The founder's company step lists its problems instead of refusing with one sentence (part 3).
+    const wanted = [...demanded(`frontend/src/pages/${page}.jsx`), ...(flow === 'founder' ? companyProblems({}).map((p) => p.field) : [])];
     assert.ok(wanted.length >= 2, `read the page's checks: ${wanted}`);
     assert.deepEqual([...listed(flow)].sort(), [...wanted].sort());
   });
@@ -29,5 +31,5 @@ for (const [flow, page] of [['founder', 'OnboardingFounderPage'], ['investor', '
 test('the client reads the two routes this part serves', () => {
   const client = src('frontend/src/lib/api/onboardingSetup.js');
   assert.match(client, /`\/onboarding\/setup\$\{query/);
-  assert.match(client, /`\/onboarding\/progress\?flow=\$\{encodeURIComponent\(flow\)\}`/);
+  assert.match(src('frontend/src/lib/api.js'), /`\/onboarding\/progress\?flow=\$\{encodeURIComponent\(flow\)\}`/);
 });

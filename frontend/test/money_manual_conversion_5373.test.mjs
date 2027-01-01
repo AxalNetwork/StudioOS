@@ -96,6 +96,7 @@ const ALLOW = [
     "cloudflare-worker/src/services/fundAdminLps.ts": 1,
     "cloudflare-worker/src/services/fundCallLedger.ts": 7,
     "cloudflare-worker/src/services/fundCallSplit.ts": 1,
+    "cloudflare-worker/src/services/fundClose.ts": 3, // D10653: the legacy REAL call amounts, read by the same COALESCE as fundCallLedger.ts
     "cloudflare-worker/src/services/fundDistributionSplit.ts": 1,
     "cloudflare-worker/src/services/fundFees.ts": 1,
     "cloudflare-worker/src/services/fundLpComms.ts": 2,

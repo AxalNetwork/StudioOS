@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Card, Skeleton } from '../../../ui';
 import { api } from '../../../lib/api';
 import { railProposalsApi } from '../../../lib/api/railProposals.js';
+import { advisorSlotsApi } from '../../../lib/api/advisorSlots.js';
 import {
   BLOCK_EXACT_SCOPE, BLOCK_QUERY_KEYS, blockWallInstant, blockWallRange, parseBlockQuery,
 } from '../../../ui/sessionsBlockHandoff.js';
@@ -278,11 +279,11 @@ export default function SessionsZone() {
   }, []);
   useEffect(() => { if (blockForm.open) blockFromRef.current?.focus?.(); }, [blockForm.open]);
 
-  const submitBlock = useCallback(async (event) => {
-    event?.preventDefault?.();
-    const { from, startTime, until, endTime, reason, proposal } = blockForm;
-    if (!from || !until) { setBlockForm((f) => ({ ...f, error: 'Choose the first day and the day after the last.' })); return; }
-    if (!!startTime !== !!endTime) { setBlockForm((f) => ({ ...f, error: 'Choose both a start time and an end time, or leave both empty for whole days.' })); return; }
+  /** The form's range as two instants, or null once the form says what is wrong with it. */
+  const formRange = useCallback(() => {
+    const { from, startTime, until, endTime } = blockForm;
+    if (!from || !until) { setBlockForm((f) => ({ ...f, error: 'Choose the first day and the day after the last.' })); return null; }
+    if (!!startTime !== !!endTime) { setBlockForm((f) => ({ ...f, error: 'Choose both a start time and an end time, or leave both empty for whole days.' })); return null; }
     let fromInstant;
     let untilInstant;
     try {
@@ -300,14 +301,20 @@ export default function SessionsZone() {
       }
     } catch (e) {
       setBlockForm((f) => ({ ...f, error: e?.message || 'Choose a valid range.' }));
-      return;
+      return null;
     }
-    if (Date.parse(untilInstant) <= Date.parse(fromInstant)) { setBlockForm((f) => ({ ...f, error: 'The end comes after the start.' })); return; }
+    if (Date.parse(untilInstant) <= Date.parse(fromInstant)) { setBlockForm((f) => ({ ...f, error: 'The end comes after the start.' })); return null; }
+    return { from: fromInstant, until: untilInstant };
+  }, [blockForm, rules?.timezone]);
+
+  const submitBlock = useCallback(async (event) => {
+    event?.preventDefault?.();
+    const { reason, proposal } = blockForm;
+    const range = formRange();
+    if (!range) return;
     setBlocking(true); setBlockNote(null);
     try {
-      const res = await api.blockMyAdvisorSlotRange({
-        from: fromInstant, until: untilInstant, reason: reason || '',
-      });
+      const res = await api.blockMyAdvisorSlotRange({ ...range, reason: reason || '' });
       // THE SKIPPED COUNT IS REPORTED, NEVER SWALLOWED. A booked hour cannot be
       // blocked — someone holds it — and an advisor who asked for a fortnight
       // and got eleven days needs to know which request was not honoured.
@@ -329,7 +336,22 @@ export default function SessionsZone() {
     } catch (e) {
       setBlockNote({ ok: false, text: e?.message || 'Nothing was blocked.' });
     } finally { setBlocking(false); }
-  }, [blockForm, loadSlots, rules?.timezone, view]);
+  }, [blockForm, formRange, loadSlots, view]);
+
+  // D11250: a block is undone here, one slot from its card or a range from the
+  // Block form. The count is the Worker's: an hour that was open is not in it.
+  const reopen = useCallback(async (what) => {
+    if (!what) return;
+    setBlocking(true); setBlockNote(null);
+    try {
+      const { reopened } = await advisorSlotsApi.unblock(what);
+      setBlockNote({ ok: true, text: reopened ? `Reopened ${reopened} slot${reopened === 1 ? '' : 's'}.` : 'No blocked slot was found there.' });
+      if (!what.slot_id) setBlockForm({ ...CLOSED_BLOCK });
+      loadSlots(view);
+    } catch (e) {
+      setBlockNote({ ok: false, text: e?.message || 'Nothing was reopened.' });
+    } finally { setBlocking(false); }
+  }, [loadSlots, view]);
 
   // #4832: Share booking link copies the one active link, or sends the reader
   // to the Booking links card to choose; it never picks one of several for them.
@@ -436,7 +458,10 @@ export default function SessionsZone() {
                 onChange={(e) => setBlockForm({ ...blockForm, reason: e.target.value })} />
             </Field>
             <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
-              <button type="submit" className={`${buttonClass} ${TAP}`} disabled={blocking}>{blocking ? 'Blocking…' : 'Block'}</button>
+              <button type="submit" className={`${buttonClass} ${TAP}`} disabled={blocking}>{blocking ? 'Saving…' : 'Block'}</button>
+              {blockForm.proposal ? null : (
+                <button type="button" className={`${ghostButtonClass} ${TAP}`} disabled={blocking} onClick={() => reopen(formRange())}>Reopen blocked slots</button>
+              )}
               <button type="button" className={`${ghostButtonClass} ${TAP}`} onClick={() => setBlockForm({ ...CLOSED_BLOCK })}>Cancel</button>
               {blockForm.error ? <span className="text-[12px] text-rose-700 dark:text-rose-300" role="alert">{blockForm.error}</span> : null}
             </div>
@@ -527,7 +552,7 @@ export default function SessionsZone() {
                     {day.label}
                   </div>
                   <div className="mt-2 grid gap-1.5">
-                    {day.slots.map((s) => <SlotCard key={s.id} slot={s} />)}
+                    {day.slots.map((s) => <SlotCard key={s.id} slot={s} busy={blocking} onReopen={() => reopen({ slot_id: s.id })} />)}
                   </div>
                 </div>
               ))}
@@ -609,7 +634,7 @@ function Stat({ label, value, note }) {
   );
 }
 
-function SlotCard({ slot }) {
+function SlotCard({ slot, busy = false, onReopen }) {
   const kind = slotKind(slot);
   const rec = RECORDING_LABEL[slot.recording_state] || null;
   return (
@@ -633,6 +658,12 @@ function SlotCard({ slot }) {
           <Pill tone={KIND_TONE[kind]}>{KIND_LABEL[kind]}</Pill>
         )}
       </div>
+      {kind === 'blocked' && (
+        <button type="button" className={`${ghostButtonClass} ${TAP} mt-1.5`} disabled={busy} onClick={onReopen}
+          aria-label={`Reopen ${slotTime(slot.starts_at) ?? 'this slot'}`} data-testid={`slot-reopen-${slot.id}`}>
+          Reopen
+        </button>
+      )}
     </div>
   );
 }

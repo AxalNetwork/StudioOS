@@ -15,7 +15,8 @@ import { SignJWT } from 'jose';
 
 import legal from '../src/routes/legal.ts';
 import { companyFormations } from '../src/services/formationState.ts';
-import { markFiled } from '../src/services/incorporationFiling.ts';
+import { listPaidOrders, markFiled, markPacketReady } from '../src/services/incorporationFiling.ts';
+import { ensureCaseForOrder } from '../src/services/formationCase.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 
@@ -134,4 +135,51 @@ test('a paid company order reads in formation; filing it fills only the company\
   assert.deepEqual(co, { legal_name: 'Forty Labs Holdings Ltd', legal_form: 'ltd', jurisdiction: 'GB', incorporation_date: '2026-10-04' }, 'the recorded name is kept; empty fields are filled');
   assert.equal(one(db, 'SELECT COUNT(*) AS n FROM company_profiles').n, 2, 'no new company');
   assert.equal((await companyFormations(env, [40]))(40).formation_state, 'incorporated');
+});
+
+// ── #11257: HQ's two hand steps on an order placed for a company ─────────────
+function companyDocs(db: DatabaseSync) {
+  db.exec(`INSERT INTO company_profiles (id, uid, company_name) VALUES (42, 'co-other', 'Other Co');
+    INSERT INTO projects (id, name, founder_id, company_id) VALUES (2, 'Forty venture', 2002, 40);
+    INSERT INTO documents (id, project_id, company_id, title, doc_type, status) VALUES
+      (61, NULL, 40, 'Forty Labs packet', 'other', 'generated'), (62, NULL, 42, 'Other packet', 'other', 'generated'),
+      (63, 2, 40, 'Venture deck', 'other', 'generated'), (64, 1, NULL, 'Acme packet', 'other', 'generated'),
+      (65, NULL, NULL, 'Loose file', 'other', 'generated');`);
+}
+
+test('#11257: a paid company order lists that company\'s own documents, takes one as its packet, and is filed', async () => {
+  const db = fixture(); companyDocs(db);
+  const env: any = { DB: d1Over(db) };
+  const id = (await quiet(() => call(db, COMPANY_ADMIN, 'POST', '/legal/incorporation/order', { ...ORDER, company_uid: 'co-forty' }))).body.incorporation_id;
+  db.prepare("UPDATE incorporations SET status = 'packet_processing', paid_at = '2026-10-02 09:00:00' WHERE id = ?").run(id);
+  const listed = (await quiet(() => listPaidOrders(env))).find((o: any) => o.id === id) as any;
+  assert.deepEqual([listed.project_id, listed.subject_company_id], [null, 40]);
+  assert.deepEqual(listed.documents.map((d: any) => ({ ...d })), [{ id: 61, title: 'Forty Labs packet' }]);
+  for (const other of [62, 63, 64, 65, 999]) {
+    assert.deepEqual(await quiet(() => markPacketReady(env, id, other, ADMIN)), { ok: false, status: 400, error: 'document_not_on_company' }, `document ${other}`);
+  }
+  assert.deepEqual(await quiet(() => markPacketReady(env, id, 61, ADMIN)), { ok: true, id, status: 'packet_ready' });
+  const filed = await quiet(() => markFiled(env, id, '2026-10-04', ADMIN, '2026-11-16'));
+  assert.equal(filed.ok, true, JSON.stringify(filed));
+  assert.deepEqual(one(db, 'SELECT status, packet_document_id, company_id FROM incorporations WHERE id = ?', id), { status: 'filed', packet_document_id: 61, company_id: 40 });
+});
+
+test('#11257: a company order\'s case carries the company, also one opened before; a venture\'s case and packet are as before', async () => {
+  const db = fixture(); companyDocs(db);
+  const env: any = { DB: d1Over(db) };
+  const make = (id: number, project: number | null, company: number | null) => db.prepare(`INSERT INTO incorporations
+    (id, user_id, project_id, subject_company_id, jurisdiction_id, company_name, amount_cents, status, paid_at)
+    VALUES (?, ?, ?, ?, 'uk_ltd', 'Forty Labs Ltd', 50000, 'packet_processing', '2026-10-02 09:00:00')`).run(id, COMPANY_ADMIN, project, company);
+  make(701, null, 40); make(702, null, 40); make(703, 1, null);
+  assert.equal((await quiet(() => ensureCaseForOrder(env, 701)))?.company_id, 40);
+  // Opened before this change: linked, with neither a project nor a company.
+  db.exec(`INSERT INTO formation_cases (id, uid, user_id, intent, track, stage, waiting_on, revision) VALUES (900, 'fc_legacy_702', ${COMPANY_ADMIN}, 'convert_project', 'legacy_v1', 'preparing', 'hq', 3);
+    INSERT INTO formation_case_orders (case_id, incorporation_id) VALUES (900, 702);`);
+  const healed = await quiet(() => ensureCaseForOrder(env, 702));
+  assert.deepEqual([healed?.id, healed?.company_id, healed?.revision, healed?.stage], [900, 40, 3, 'preparing']);
+  assert.equal(one(db, 'SELECT company_id FROM formation_cases WHERE id = 900').company_id, 40);
+  const venture = await quiet(() => ensureCaseForOrder(env, 703));
+  assert.deepEqual([venture?.project_id, venture?.company_id], [1, null]);
+  assert.deepEqual(await quiet(() => markPacketReady(env, 703, 61, ADMIN)), { ok: false, status: 400, error: 'document_not_on_project' });
+  assert.deepEqual(await quiet(() => markPacketReady(env, 703, 64, ADMIN)), { ok: true, id: 703, status: 'packet_ready' });
 });
