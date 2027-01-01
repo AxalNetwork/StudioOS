@@ -12,6 +12,8 @@
 -- rows go back to `started` ("recorded; the source has not confirmed"), where
 -- HQ can ask the source what it did. A refusal the source gave in its own
 -- words keeps its status.
+--
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202701011201_11265_account_move_followup.fix.sql
 
 ALTER TABLE hq_account_moves ADD COLUMN invite_expires_at TEXT;
 ALTER TABLE hq_account_moves ADD COLUMN invite_accepted_at TEXT;
