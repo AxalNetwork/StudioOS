@@ -218,3 +218,90 @@ test('a move whose invitation landed without its email says not sent, with the n
   assert.doesNotMatch(page.text(), NEVER_TOLD);
   await page.unmount();
 });
+
+/* ------------------------------------------------------------------ *
+ * D11265: an invitation that never left or ended, and a lost answer    *
+ * ------------------------------------------------------------------ */
+
+const stored = (inv, over = {}) => item({
+  status: 'invited', state: 'invitation_not_sent', last_error_code: null, last_error: null, can_retry: true,
+  invitation: { uid: 'inv_1', stored: true, email_sent: false, email_reason: null, expired: false, accepted: false, checked: true, ...inv }, ...over,
+});
+
+test('D11265: after a refresh an unsent invitation offers Retry, which says the old link stops working', async () => {
+  hqAccountMovesApi.open = async () => ({ items: [stored({})] });
+  const page = await mountForm(h(OpenAccountMoves, {}));
+  await page.flush();
+  assert.match(page.text(), /Retry invitation gives you a new one/);
+  await press(page, 'hq-team-move-retry');
+  assert.match(page.text(), /the old link stops working/);
+  hqAccountMovesApi.retryInvitation = async () => ({
+    operation: stored({}), retried: true,
+    invited: { ok: true, stored: true, uid: 'inv_1', email_sent: false, invite_link: 'https://dach.axal.vc/join/invt_new' },
+  });
+  await press(page, 'hq-team-move-retry-send');
+  assert.match(page.text(), /invt_new/);
+  assert.ok(!page.by('hq-team-move-retry'), 'Retry is offered beside a link it would stop');
+  await page.unmount();
+});
+
+test('D11265: an ended invitation says whether the destination confirmed it was unused', () => {
+  const last = (checked) => invitationLines(moveView(stored({ email_sent: true, expired: true, checked }))).at(-1);
+  assert.equal(last(true).state, 'expired');
+  assert.match(last(true).text, /ended and was not used/);
+  for (const c of [false, null]) {
+    assert.match(last(c).text, /has not said whether it was used/);
+    assert.doesNotMatch(last(c).text, /was not used\. Retry/);
+  }
+  const used = invitationLines(moveView(stored({ email_sent: true, expired: true, accepted: true })));
+  assert.deepEqual(used.map((l) => l.state), ['created', 'sent']);
+  assert.match(used[0].text, /already accepted/);
+});
+
+test('D11265: a failed second attempt shows the failure and the invitation that still exists', async () => {
+  const view = moveView(stored({}, { last_error_code: 'destination_unreachable', last_error: 'dach could not be reached.' }));
+  const page = await mountForm(h(MoveOutcome, { view }));
+  assert.equal(page.props(page.by('hq-team-move-failure'))['data-code'], 'destination_unreachable');
+  assert.match(page.text(), /Invitation created on dach/);
+  assert.ok(page.by('hq-team-move-retry'));
+  await page.unmount();
+});
+
+test('D11265: a move the source never answered for is checked, and never called closed', async () => {
+  const lost = (can_retry) => item({
+    status: 'started', state: 'not_moved_out', moved_out: false, can_retry, last_error_code: null, last_error: 'the source did not answer',
+    target: { name: null, email: null, role: null },
+  });
+  const early = await mountForm(h(MoveOutcome, { view: moveView(lost(false)), onRefresh() {} }));
+  assert.ok(!early.by('hq-team-move-retry'));
+  assert.ok(early.by('hq-team-move-refresh'));
+  assert.match(early.text(), /two minutes/);
+  await early.unmount();
+
+  const page = await mountForm(h(MoveOutcome, { view: moveView(lost(true)) }));
+  assert.match(page.text(), /Account 51: fr → dach/);
+  assert.match(page.text(), /Not confirmed as closed on fr/);
+  assert.doesNotMatch(page.text(), /Closed on fr\./);
+  assert.ok(!page.by('hq-team-move-unrecoverable'));
+  await press(page, 'hq-team-move-retry');
+  assert.match(page.text(), /Asks fr whether this move closed the account/);
+  assert.doesNotMatch(page.text(), /HQ recorded that fr closed/);
+  await page.unmount();
+});
+
+test('D11265: a move that got no answer reads Moves to finish again', async () => {
+  let asked = 0;
+  api.hqMoveAccount = async () => { const e = new Error('no answer'); e.status = 502; e.data = { error: 'branch_unreachable', message: 'fr did not answer.' }; throw e; };
+  const page = await mountForm(h(MoveHit, {
+    hit: { id: 51, name: 'Remy Blanc', email: 'remy@fr.example', role: 'founder', is_active: 1 }, from: 'fr', destinations: ['dach'], onUnanswered: () => { asked += 1; },
+  }));
+  await press(page, 'hq-team-move-toggle');
+  const area = page.nodes().find((n) => n.tagName === 'TEXTAREA');
+  await act(async () => page.props(area).onChange({ target: { value: 'Relocated to DACH, ticket 902' } }));
+  await act(async () => page.props(page.by('hq-team-move')).onSubmit({ preventDefault() {} }));
+  await press(page, 'hq-team-move-dialog-confirm');
+  await page.flush();
+  assert.ok(page.by('hq-team-move-unknown'));
+  assert.equal(asked, 1);
+  await page.unmount();
+});
