@@ -19,7 +19,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 
 import overviewRoute, {
-  accountsOverview, OPEN_LP, PROFILES, PRODUCT_TESTERS_REASON, ROW_LIMIT, SIGNUP_WEEKS,
+  accountsOverview, OPEN_LP, PROFILES, ROW_LIMIT, SIGNUP_WEEKS,
 } from '../src/routes/admin_accounts_overview.ts';
 import { adminInsights } from '../src/services/adminInsights.ts';
 import { HQ_SCOPE_LABEL } from '../src/services/studioGlance.ts';
@@ -41,6 +41,12 @@ const LEGAL = (() => {
   const i = m.indexOf('CREATE TABLE IF NOT EXISTS legal_acceptances');
   return m.slice(i, m.indexOf(');', i) + 2);
 })();
+
+/** The tester pool as migration 576 makes it. */
+const TESTERS = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/576_product_testers.sql'), 'utf8');
+const tester = (db: InstanceType<typeof DatabaseSync>, userId: number, status: string, appliedAt = '2026-10-16 09:00:00') =>
+  db.prepare('INSERT INTO product_testers (user_id, status, applied_at, decided_at) VALUES (?, ?, ?, ?)')
+    .run(userId, status, appliedAt, status === 'applied' ? null : '2026-10-17 09:00:00');
 
 function makeD1(db: InstanceType<typeof DatabaseSync>) {
   return {
@@ -74,6 +80,7 @@ const INSIGHTS_ONLY = ['company_invitations', 'project_member_invitations', 'par
  *   7 Xan  explorer unverified (2 days), agreement sent, not signed, never seen
  *   8 Xev  explorer verified, agreement signed 18 Oct, seen 10 days ago
  *   9 Ari  advisor  verified, seen 5 days ago, Terms accepted, LP application pending since 5 Oct
+ *            Product testers: 2 and 4 active, 9 applied 16 Oct, 6 paused, 8 declined, 5 active but deactivated
  *  10 Ola  admin    unverified (today), identity waiting since 2 Oct, never seen
  */
 function seeded() {
@@ -83,6 +90,7 @@ function seeded() {
     try { db.exec(ddl(t)); } catch { /* absent from the baseline */ }
   }
   db.exec(LEGAL);
+  db.exec(TESTERS);
   const u = db.prepare(`INSERT INTO users (id, role, name, email, is_active, email_verified, created_at, country,
                           kyc_status, kyc_submitted_at, profile_completion_pct, last_active_at)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -117,6 +125,13 @@ function seeded() {
   tos.run(9, 'tos_v1'); // accepted twice: one account
   tos.run(3, 'privacy_v1'); // another obligation: not the Terms
   tos.run(5, 'tos_v1'); // deactivated: not counted
+
+  tester(db, 2, 'active');
+  tester(db, 4, 'active');
+  tester(db, 9, 'applied');
+  tester(db, 6, 'paused');
+  tester(db, 8, 'declined');
+  tester(db, 5, 'active'); // deactivated: not counted
   return db;
 }
 
@@ -130,10 +145,10 @@ test('the four figures: accounts, active in 30 days, email not verified, waiting
   assert.deepEqual(o.kpis.active_30d, { available: true, count: 5, of: 9, never_seen: 3, dormant: 1 });
   assert.deepEqual(o.kpis.unverified, { available: true, count: 4, overdue: 1, overdue_days: 7 });
   assert.equal(o.kpis.waiting.available, true);
-  assert.equal(o.kpis.waiting.total, 2);
+  assert.equal(o.kpis.waiting.total, 3);
   assert.equal(o.kpis.waiting.explorers_ready, 1);
   assert.equal(o.kpis.waiting.lp_applications, 1);
-  assert.deepEqual(o.kpis.waiting.tester_applications.recorded, false, 'testers wait on D1302, never a zero');
+  assert.equal(o.kpis.waiting.tester_applications, 1, 'the application waiting is in the total');
 });
 
 test('a widget per profile, in ACC1’s order, each with eight weeks of sign-ups (deactivated included, this week to date)', async () => {
@@ -159,7 +174,9 @@ test('a widget per profile, in ACC1’s order, each with eight weeks of sign-ups
 test('LPs are approved LP applications of live accounts, by the account’s own profile; testers say why they have no figure', async () => {
   const o: any = await overview();
   assert.deepEqual(o.lps, { available: true, count: 1, by_profile: [{ profile: 'investor', count: 1 }], open_applications: 1 });
-  assert.deepEqual(o.product_testers, { available: false, recorded: false, reason: PRODUCT_TESTERS_REASON });
+  assert.deepEqual(o.product_testers, {
+    available: true, count: 2, by_profile: [{ profile: 'founder', count: 1 }, { profile: 'investor', count: 1 }], applications: 1,
+  }, 'active testers only: not paused, declined, applied or deactivated');
 });
 
 test('readiness: each step over the live accounts, for all and for each profile', async () => {
@@ -182,18 +199,19 @@ test('Newest and Needs attention name the account, never its email; another admi
   assert.deepEqual(plain.newest.rows.map((r: any) => r.id), [2, 7, 6, 3, 8]);
   assert.deepEqual(plain.newest.rows[0], { id: 2, name: 'Fay Sample', profile: 'founder', country: 'Kenya', joined_at: '2026-10-20 09:00:00' });
   assert.equal(plain.newest.rows.find((r: any) => r.id === 3).country, null, 'a blank country is not a country');
-  // Oldest wait first: Finn's email (1 Oct), Ari's LP application (5 Oct), Fay's identity (15 Oct), Xev's agreement (18 Oct).
-  assert.deepEqual(plain.attention.rows.map((r: any) => [r.id, r.kind]), [[3, 'email_unverified'], [9, 'lp_application'], [2, 'identity_waiting'], [8, 'explorer_signed']]);
+  // Oldest wait first: Finn's email (1 Oct), Ari's LP application (5 Oct), Fay's identity (15 Oct), Ari's tester application (16 Oct), Xev's agreement (18 Oct).
+  assert.deepEqual(plain.attention.rows.map((r: any) => [r.id, r.kind]), [[3, 'email_unverified'], [9, 'lp_application'], [2, 'identity_waiting'], [9, 'tester_application'], [8, 'explorer_signed']]);
   assert.deepEqual(plain.attention.by_kind, {
     email_unverified: { available: true, count: 1 }, identity_waiting: { available: true, count: 1 },
     explorer_signed: { available: true, count: 1 }, lp_application: { available: true, count: 1 },
+    tester_application: { available: true, count: 1 },
   });
   assert.equal(plain.attention.partial, false);
-  assert.deepEqual(Object.keys(plain.attention.not_recorded), ['tester_application', 'limited_access']);
+  assert.deepEqual(Object.keys(plain.attention.not_recorded), ['limited_access']);
 
   const sup: any = await overview(seeded(), true);
   assert.deepEqual(sup.newest.rows.map((r: any) => r.id), [10, 2, 7, 6, 3]);
-  assert.deepEqual(sup.attention.rows.map((r: any) => r.id), [3, 10, 9, 2, 8]);
+  assert.deepEqual(sup.attention.rows.map((r: any) => r.id), [3, 10, 9, 2, 9]);
   assert.equal(sup.attention.by_kind.identity_waiting.count, 2);
   for (const o of [plain, sup]) assert.doesNotMatch(JSON.stringify(o), /@example\.test/, 'an email left the read');
 });
@@ -225,7 +243,7 @@ test('edges: an agreement whose envelope is gone is sent, not twice counted; a w
   const ids = o.attention.rows.map((r: any) => r.id);
   assert.equal(o.attention.by_kind.identity_waiting.count, 2);
   assert.ok(!ids.includes(12) || ids.at(-1) === 12, 'an identity check with no start is listed after every dated wait');
-  assert.deepEqual(ids, [3, 9, 2, 8, 12]);
+  assert.deepEqual(ids, [3, 9, 2, 9, 8]);
 });
 
 test('counts agree with the Insights read on the same accounts', async () => {
@@ -258,7 +276,7 @@ test('a failed store costs its own block: the rest read, and nothing becomes a z
   assert.equal(o.attention.available, true);
   assert.equal(o.attention.partial, true);
   assert.equal(o.attention.by_kind.explorer_signed.unreadable, true);
-  assert.deepEqual(o.attention.rows.map((r: any) => r.id), [3, 9, 2]);
+  assert.deepEqual(o.attention.rows.map((r: any) => r.id), [3, 9, 2, 9]);
   assert.equal(o.kpis.accounts.total, 9);
   assert.equal(o.readiness.available, true);
 
@@ -284,7 +302,18 @@ test('a failed store costs its own block: the rest read, and nothing becomes a z
   for (const k of ['profiles', 'readiness', 'newest', 'attention', 'lps', 'explorers']) assert.equal(o[k].unreadable, true, k);
   assert.match(o.profiles.reason, /That is not the same as none\./);
   assert.match(o.attention.reason, /Needs attention could not be read/, 'every kind failed: the list is unreadable, not empty');
-  assert.equal(o.product_testers.recorded, false);
+  assert.equal(o.product_testers.unreadable, true);
+
+  // #11269: a database without the tester pool says so where testers are counted, and nowhere else.
+  const noPool = seeded();
+  noPool.exec('DROP TABLE product_testers');
+  o = await overview(noPool);
+  assert.deepEqual([o.product_testers.available, o.product_testers.unreadable, o.product_testers.count], [false, true, undefined]);
+  assert.match(o.product_testers.reason, /^The tester pool could not be read .*not the same as none\.$/);
+  assert.deepEqual([o.kpis.waiting.unreadable, o.kpis.waiting.total], [true, undefined], 'a total short of one queue is not a total');
+  assert.equal(o.attention.by_kind.tester_application.unreadable, true);
+  assert.equal(o.attention.partial, true);
+  assert.equal(o.lps.available, true);
 });
 
 test('a reason never quotes the database or a person: an error is logged as a block name and a message', async () => {

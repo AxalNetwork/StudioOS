@@ -10,6 +10,8 @@ import {
   CARRIED_FIELDS, NOT_CARRIED_LINES, NO_EMAIL, RECORD_WARNING, copiedBanner, differs, exportIncluded, exportWithheld, hasResponses,
   indicatedLine, lineConflict, reachingLimit, remindWho, sentenceOf, successorBody, successorSeed, typedCents, usd, whoText,
 } from './callFollowThroughModel';
+import CallEadwyn from './CallEadwyn';
+import { CALL_CONTROLS } from './callEadwynModel';
 import { longDay } from './raiseCallModel';
 
 const BTN = 'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-axal-hairline bg-white px-3.5 text-sm font-semibold text-axal-ink disabled:opacity-40 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 md:min-h-[36px]';
@@ -119,7 +121,7 @@ export function ExportSheet({ d, onClose, onExport }) {
   );
 }
 
-/** RAC20B, RAC26b: step 1 of a new call, copied from the closed one. Saving makes a draft; the next steps are the new-call sheet's. */
+/** RAC20, RAC20B, RAC26b: step 1 of a new call, copied from the closed one, with Eadwyn's shorter terms on request (D7512). Saving makes a draft; the next steps are the new-call sheet's. */
 export function NewCallSheet({ source, today, onClose, onStart }) {
   const [form, setForm] = useState(() => successorSeed(source));
   const [busy, setBusy] = useState(false);
@@ -146,6 +148,7 @@ export function NewCallSheet({ source, today, onClose, onStart }) {
           <label className="flex flex-col gap-1 text-sm font-semibold"><span>Minimum cheque (USD){carried()}</span><input inputMode="decimal" className={INPUT} value={form.minimum} onChange={set('minimum')} data-testid="ft-new-minimum" /></label>
         </div>
         <label className="flex flex-col gap-1 text-sm font-semibold"><span>Plain terms{carried()}</span><textarea rows={4} className={INPUT} value={form.terms} onChange={set('terms')} data-testid="ft-new-terms" /></label>
+        {source?.id ? <CallEadwyn key={source.id} control={CALL_CONTROLS.terms} projectId={source.project_id} callId={source.id} onKeep={(terms) => setForm((f) => ({ ...f, terms }))} /> : null}
         <section className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1" data-testid="ft-carried">
             <span className={EYEBROW}>Carried, and still editable</span>

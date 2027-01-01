@@ -24,7 +24,9 @@ const BASELINE = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.
 const GP = 40;
 
 const SCHEMA = ['users', 'vc_funds', 'limited_partners', 'fund_distributions', 'activity_logs']
-  .map((t) => stripForeignKeys(tableFromBaseline(BASELINE, t))).join('\n');
+  .map((t) => stripForeignKeys(tableFromBaseline(BASELINE, t)))
+  .concat(readFileSync(new URL('../sql/migrations/202612041901_9757_fund_distribution_executions.sql', import.meta.url), 'utf8'))
+  .concat(readFileSync(new URL('../sql/migrations/202612232310_10900_fund_carry_records.sql', import.meta.url), 'utf8')).join('\n');
 
 /**
  * Commitments of 333, 333 and 334 split $1,000.01 unevenly, and a 1-dollar

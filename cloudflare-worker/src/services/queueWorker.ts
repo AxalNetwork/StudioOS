@@ -21,9 +21,8 @@ import { aiValueAsset, aiMatchBuyers, type BuyerCandidate } from '../../ai-worke
 import { aiGenerateLPA } from '../../ai-workers/lpa';
 import { Listings, Matches } from '../models/liquidity';
 import { Funds } from '../models/funds';
-import { Distributions } from '../models/distributions';
 import { issueFundCall } from './fundCallLedger';
-import { DISTRIBUTION_LPS_SQL, assertWithinDistributable, splitDistribution } from './fundDistributionSplit';
+import { recordDistributionEvent } from './fundCarryRecords';
 import {
   recentSnapshots, metricPointsFrom, recordReview, latestMomentum,
 } from './tractionSnapshots';
@@ -389,29 +388,13 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       for (const fundId of fundIds) {
         const fund = await Funds.getById(env, fundId);
         if (!fund) continue;
-        const lps = await env.DB.prepare(DISTRIBUTION_LPS_SQL)
-          .bind(fundId).all<{ id: number; commitment_amount: number; invested_amount: number }>();
-        // D714 — the split is `splitDistribution`, which the preview route
-        // also calls, so what a Super Admin reads before Execute is what this
-        // writes. D10226: the split is the largest remainder in whole cents.
-        const split = splitDistribution(proceedsCents, fund.carried_interest, lps.results || []);
-        if (!split.distributable) continue;
-
-        const items = split.lines.map(line => ({
-          fund_id: fundId,
-          lp_id: line.lp_id,
-          amount_cents: line.amount_cents,
-          distribution_type: split.distribution_type,
-          source_liquidity_event_id: eventId,
-          status: 'pending' as const,
+        // D714 — the split is `splitDistribution`, which the preview route also
+        // calls. D10900: it reads the fund's running records, and the event,
+        // the records and the LPs' lines land in one batch or not at all.
+        await recordDistributionEvent(env, {
+          fundId, carriedInterest: fund.carried_interest, liquidityEventId: Number(eventId), proceedsCents,
           notes: subId ? `From subsidiary #${subId}` : null,
-        }));
-
-        // D10226: the job's own bound, independent of the split's arithmetic.
-        // Rows totalling more than the proceeds less the carry withheld throw
-        // here, before any row is written.
-        assertWithinDistributable(items, proceedsCents, split.carry_withheld_cents);
-        await Distributions.insertMany(env, items);
+        });
       }
       return;
     }

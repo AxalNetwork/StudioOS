@@ -71,7 +71,9 @@ export function ddRailRunRoutes(deps: { run?: Runner; quote?: Quoter; search?: S
       } catch { why = 'access_changed'; }
       const usageLogId = result.usageLogId ?? null;
       const proposals: Array<Record<string, unknown>> = [];
-      for (const payload of drafts) {
+      for (const draft of drafts) {
+        // The section it rests on, so a later read can follow the reader's access to it.
+        const payload = scope.sectionId === null ? draft : { ...draft, section_id: scope.sectionId };
         const p = await proposeRail(c.env, { userId: Number(user.id), page: DD_PAGE, option: input.option, record: scope.record, kind: 'proposal', payload, model: result.usage?.model ?? null, usageLogId });
         proposals.push({ uid: p.uid, ...payload });
       }

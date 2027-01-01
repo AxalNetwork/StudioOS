@@ -40,6 +40,7 @@ import type { Env } from '../types';
 import { bindingKey } from '../util/schemaBootstrap';
 import { currencyCode } from './currencies';
 import { fromStripe } from './refundReview';
+import { invoiceSubscriptionMetadata } from './stripeInvoiceShape';
 
 export const FINANCIAL_EVENT_KINDS = ['invoice', 'charge', 'payment', 'refund', 'dispute', 'adjustment'] as const;
 export type FinancialEventKind = (typeof FINANCIAL_EVENT_KINDS)[number];
@@ -296,7 +297,7 @@ export async function stripeFinancialEvent(env: Env, event: StripeEventLike): Pr
   };
   if (event.type === 'invoice.paid') {
     const customer = idOf(o.customer, ['cus']);
-    const meta = metadataOf(o.metadata, (o.subscription_details as Obj | undefined)?.metadata);
+    const meta = metadataOf(o.metadata, invoiceSubscriptionMetadata(o));
     return {
       ...base, kind: 'invoice', object_ref: idOf(o.id, ['in']), invoice_ref: idOf(o.id, ['in']),
       charge_ref: idOf(o.charge, ['ch', 'py']), payment_intent_ref: idOf(o.payment_intent, ['pi']), customer_ref: customer,

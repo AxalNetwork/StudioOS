@@ -55,6 +55,7 @@ import { orderByRanking, rank } from '../services/ai/decide';
 import { companyScope, esignEnvelopeScope } from '../services/tenancyScope';
 import { fundAllocationNote, fundOverlapNote } from '../services/researchFundRead';
 import { MyFundsQueryError, catalogueHolder, fundIdentity, listMyFunds, parseMyFundsQuery, publicRecordFor } from '../services/researchMyFunds';
+import { recordSavedBasis, savedBasis } from '../services/savedFundBasis';
 import { BENCHMARK_NOT_FOUND, PEER_BASE_REQUIRED, benchDto, benchmarkChanged, benchmarkDetail, historySnapshot, ownedBenchmark, type BenchRow } from '../services/researchBenchmarks';
 import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
@@ -4395,7 +4396,9 @@ research.get('/fund-directory', async (c) => {
     // D7824 (fund_list, Q4 A): a Funds-page account reads the page unchanged; an account the Companies rule admits and
     // the Funds pages do not reads the fixed field list a company profile's fund list reads, and nothing else.
     return c.json(fundListFor(user, { ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY }));
-  } catch {
+  } catch (e) {
+    // D10428: a long name whose start fits too many funds is refused, never answered in part.
+    if (e instanceof DirectoryQueryError) return c.json({ detail: e.reason, field: e.field, code: e.code }, 400);
     // A failed read says so; it is never an empty directory.
     return c.json({ detail: 'Unreadable', reason: 'The fund directory could not be read' }, 503);
   }
@@ -4492,6 +4495,8 @@ research.post('/funds', async (c) => {
     allocationOf(body.intended_allocation_cents), now, now,
   ).run();
   const created = Number(write.meta?.changes ?? 1) > 0;
+  // D10614: the public facts this save relied on. Only the request that wrote the row records them.
+  if (created && catalogueUid !== null) await recordSavedBasis(c.env, uid, catalogueUid);
   const row = created
     ? await c.env.DB.prepare(`SELECT * FROM research_funds WHERE uid = ? AND owner_user_id = ?`).bind(uid, user.id).first<FundRow>()
     : await c.env.DB.prepare(`SELECT * FROM research_funds WHERE owner_user_id = ? AND catalogue_uid = ?`).bind(user.id, catalogueUid).first<FundRow>();
@@ -4878,6 +4883,8 @@ research.patch('/funds/:uid', async (c) => {
     // Changed between the read and the write.
     return refuse(c, 409, { code: 'fund_changed', message: FUND_CHANGED, extra: { item: fundDto(row) } });
   }
+  // D10614: a link made now relies on the vehicle's public facts as they stand now.
+  if (catalogueUid && catalogueUid !== (existing.catalogue_uid ?? null)) await recordSavedBasis(c.env, uid, catalogueUid);
   return c.json(fundDto(row));
 });
 
@@ -4985,11 +4992,13 @@ research.get('/funds/:uid', async (c) => {
     `SELECT * FROM research_funds WHERE uid = ? AND owner_user_id = ?`
   ).bind(c.req.param('uid'), user.id).first<FundRow>();
   if (!row) return c.json({ detail: 'Not found' }, 404);
-  const [askCents, publicRecord] = await Promise.all([
+  const [askCents, publicRecord, basis] = await Promise.all([
     activeRaiseTargetCents(c, user),
     // D7168: the linked catalogue row, read-only and apart from the private
     // fields above it; Unavailable or the directory's 410 never hide the dossier.
     publicRecordFor(c.env, row.catalogue_uid),
+    // D10614: which of the public facts it relied on when saved have moved since.
+    savedBasis(c.env, row),
   ]);
   return c.json({
     ...fundDto(row),
@@ -4997,6 +5006,7 @@ research.get('/funds/:uid', async (c) => {
     overlap_note: fundOverlapNote(row, askCents),
     allocation_test: fundAllocationNote(row),
     public_record: publicRecord,
+    saved_basis: basis,
   });
 });
 
