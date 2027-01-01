@@ -43,7 +43,10 @@ export interface Figure {
   label: string;
   /** `null` whenever the state is not `ok`. Never 0 for "missing". */
   value: number | string | null;
+  /** `usd`, or a currency's own code for money in another one; else `pct`, `score`, `of`, `months` or `count`. */
   unit: string;
+  /** The currency of a money figure whose unit cannot say it (`of`). */
+  currency?: string;
   /** Change over the last 30 days; `null` when it cannot be computed. */
   delta_30d: number | null;
   spark: number[];
