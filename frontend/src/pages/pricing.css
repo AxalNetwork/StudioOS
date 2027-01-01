@@ -351,6 +351,9 @@
   .axp-h1 { font-size: 42px; }
   .axp-tabwrap { justify-content: flex-start; }
   .axp-tabs { flex-wrap: wrap; overflow: visible; }
+  /* #11311: the audience tabs, the billing buttons and every pricing button are at least 44px tall. */
+  .axp-tab, .axp-bill-sw button { min-height: 44px; }
+  .axp .axp-btn { min-height: 44px; }
   .axp-grid-2, .axp-grid-3, .axp-grid-4, .axp-lp, .axp-lp-feats { grid-template-columns: minmax(0, 1fr); }
   .axp-band, .axp-closing { flex-direction: column; align-items: flex-start; padding: 28px; }
   .axp-desk { display: none; }

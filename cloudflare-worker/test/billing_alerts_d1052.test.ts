@@ -247,6 +247,7 @@ test('a refunded plan payment is recorded and told once per total; a charge that
   told = notices(db, 'billing.plan_refunded');
   assert.deepEqual([alerts(db).length, a.amount_cents, told.length, told[1].title], [1, 24900, 2, 'A plan payment was refunded']);
   assert.equal((await hit(db, 'GET', '/api/billing/alerts', [ADA, 'founder'])).body.alerts.length, 0, 'a refund is told, not left open');
+  stripe['/invoice_payments'] = { body: { object: 'list', data: [] } }; // D11193: this charge paid no invoice
   await hook(db, 'charge.refunded', { id: 'ch_once', amount: 500, amount_refunded: 500, currency: 'usd', payment_intent: 'pi_once' });
   stripe['/invoices/in_other'] = { body: { id: 'in_other', subscription: 'sub_nobody' } };
   await hook(db, 'charge.refunded', { id: 'ch_other', invoice: 'in_other', amount: 500, amount_refunded: 500, currency: 'usd' });

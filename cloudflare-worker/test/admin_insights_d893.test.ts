@@ -18,9 +18,10 @@ import { SignJWT } from 'jose';
 
 import adminInsightsRoute from '../src/routes/admin_insights.ts';
 import {
-  adminInsights, activatedRate, COMPLETENESS_BANDS, DORMANT_DAYS, INSIGHTS_DEFINITIONS, PRODUCT_TESTERS_REASON,
+  adminInsights, activatedRate, COMPLETENESS_BANDS, DORMANT_DAYS, INSIGHTS_DEFINITIONS,
   type InsightsQuery,
 } from '../src/services/adminInsights.ts';
+import { pageRows } from '../src/services/insightsExport.ts';
 import { ACTIVE_ACCOUNT_BASIS } from '../src/services/activeAccounts.ts';
 import { HQ_SCOPE_LABEL } from '../src/services/studioGlance.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -35,6 +36,12 @@ function ddl(name: string): string {
   assert.ok(i >= 0, `${name} is no longer defined in schema_baseline.sql`);
   return BASELINE.slice(i, BASELINE.indexOf(');', i) + 2);
 }
+
+/** The tester pool as migration 576 makes it. */
+const TESTERS = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/576_product_testers.sql'), 'utf8');
+const tester = (db: InstanceType<typeof DatabaseSync>, userId: number, status: string, appliedAt = '2026-10-16 09:00:00') =>
+  db.prepare('INSERT INTO product_testers (user_id, status, applied_at, decided_at) VALUES (?, ?, ?, ?)')
+    .run(userId, status, appliedAt, status === 'applied' ? null : '2026-10-17 09:00:00');
 
 function makeD1(db: InstanceType<typeof DatabaseSync>) {
   return {
@@ -78,6 +85,13 @@ function seeded() {
   lp.run(4, 'approved');
   lp.run(2, 'pending');
   lp.run(5, 'approved'); // deactivated: not counted
+
+  db.exec(TESTERS);
+  tester(db, 2, 'active');
+  tester(db, 4, 'active');
+  tester(db, 6, 'applied');
+  tester(db, 3, 'paused');
+  tester(db, 5, 'active'); // deactivated: not counted
 
   const a = db.prepare(`INSERT INTO activity_logs (user_id, action, endpoint, created_at) VALUES (?, ?, ?, ?)`);
   a.run(1, 'request', '/api/projects', '2026-08-25 09:00:00'); // the log's first day (week of 08-24)
@@ -141,13 +155,28 @@ test('the KPIs: accounts, new this week, active last week, activated', async () 
     'only the 08-31 cohort has closed its week two: user 4 of users 4 and 6');
 });
 
+test('#11269: product testers follow the page’s filters, reach the CSV, and are unreadable, never 0, without the table', async () => {
+  const of = async (db: any, over: Partial<InsightsQuery> = {}) => (await read(db, over)).blocks.who.product_testers;
+  assert.deepEqual(await of(seeded(), { role: 'founder' }), { available: true, count: 1 });
+  assert.deepEqual(await of(seeded(), { role: 'admin' }), { available: true, count: 0 });
+  assert.deepEqual(await of(seeded(), { country: 'France' }), { available: true, count: 0 }, 'the only tester in France is paused or deactivated');
+  const row = async (db: any) => pageRows(await read(db)).find((r) => r.figure === 'product testers');
+  assert.deepEqual(await row(seeded()), { section: 'Who', figure: 'product testers', label: '', value: '2' });
+  const none = seeded();
+  none.exec('DROP TABLE product_testers');
+  const t = await of(none);
+  assert.deepEqual([t.available, t.unreadable, t.count], [false, true, undefined]);
+  assert.match(String((await row(none))?.value), /^Unreadable: The tester pool could not be read/);
+  assert.equal((await read(none)).blocks.who.lps, 1, 'the rest of the block still answers');
+});
+
 test('who, plan, countries, identity, completeness, dormant: one pass over the live accounts', async () => {
   const { blocks: b } = await read(seeded());
   assert.deepEqual(b.who, {
     available: true, total: 5,
     by_profile: [{ profile: 'founder', count: 3 }, { profile: 'admin', count: 1 }, { profile: 'investor', count: 1 }],
     lps: 1,
-    product_testers: { recorded: false, reason: PRODUCT_TESTERS_REASON },
+    product_testers: { available: true, count: 2 },
   });
   assert.deepEqual(b.plan, {
     available: true,

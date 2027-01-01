@@ -3,17 +3,19 @@
  * mounted at /api/round-revisions.
  *
  *   GET   /:projectId                           the active round, its revisions, and the latest with its figures
- *   GET   /:projectId/compare?a=&b=             today, A, B and the difference; each `revision:<uid>` or `scenario:<uid>`
+ *   GET   /:projectId/compare?a=&b=             today, A, B and the difference; each `revision:<uid>`, `scenario:<uid>` or `return:<uid>`
  *   GET   /:projectId/revisions/:uid            one revision with its figures
  *   POST  /:projectId/revisions                 the next revision {…terms, instruments?, expected_revision, request_key}
  *   POST  /:projectId/revisions/:uid/return     the next revision, with this one's terms {expected_revision, request_key}
- *   POST  /:projectId/revisions/:uid/review     ask for a review, or withdraw the request {state, expected_seq}
+ *   POST  /:projectId/revisions/:uid/review     send it to a reviewer, or withdraw that {state, reviewer_user_id, expected_seq}
+ *   POST  /:projectId/reviews/:uid/verdict      the reviewer accepts, returns or declines {verdict, reason, request_key}
+ *   POST  /:projectId/revisions/:uid/issue      make the accepted revision the investor view {review_uid}
  *   POST  /:projectId/revisions/:uid/gaps       add a readiness gap {label, holds_up, about, …, request_key}
  *   PATCH /:projectId/gaps/:uid                 assign it, date it, attach evidence, mark it {expected_version, …}
  *
  * WHO. A revision holds the cap table and every investor's amount, so this is the strictest gate those have, the raise
  * pipeline's (D1191): reads are the venture's owner, in the company they are working in, and its accepted co-founders;
- * writes are the owner's. A support session and staff are refused before any venture is looked up. An advisor, anyone
+ * writes are the owner's, except a verdict, which is only the named reviewer's. A support session and staff are refused before any venture is looked up. An advisor, anyone
  * with an investor licence and a stranger get the 404 a missing venture gets. A draft is never shown to an investor.
  */
 import { Hono, type Context } from 'hono';
@@ -29,7 +31,8 @@ import { roundReach } from '../services/roundRevisions/access';
 import type { Scope } from '../services/roundRevisions/position';
 import { compareRead, overview, revisionRead } from '../services/roundRevisions/read';
 import { RoundRefusal } from '../services/roundRevisions/refusal';
-import { addGap, returnTo, saveRevision, setReview, updateGap } from '../services/roundRevisions/store';
+import { decide, issue, setReview } from '../services/roundRevisions/review';
+import { addGap, returnTo, saveRevision, updateGap } from '../services/roundRevisions/store';
 import { projectInActiveCompany } from '../services/tenancyScope';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -65,10 +68,10 @@ async function read(c: Ctx, run: (s: Scope) => Promise<object>) {
   if (s instanceof Response) return s;
   try { return c.json({ ...(await run(s)), viewer: { owner: s.owner, reason: s.owner ? null : OWNER_ONLY } }); } catch (e) { return fail(c, e); }
 }
-async function write(c: Ctx, run: (s: Scope, body: Record<string, unknown>) => Promise<object>) {
+async function write(c: Ctx, run: (s: Scope, body: Record<string, unknown>) => Promise<object>, ownerOnly = true) {
   const s = await venture(c);
   if (s instanceof Response) return s;
-  if (!s.owner) return refuse(c, 403, { code: 'owner_only', message: OWNER_ONLY });
+  if (ownerOnly && !s.owner) return refuse(c, 403, { code: 'owner_only', message: OWNER_ONLY });
   const body = await readJsonObject(c);
   if (body instanceof Response) return body;
   try { return c.json(await run(s, body)); } catch (e) { return fail(c, e); }
@@ -80,7 +83,9 @@ r.get('/:projectId/compare', (c) => read(c, (s) => compareRead(c.env, s, c.req.q
 r.get('/:projectId/revisions/:uid', (c) => read(c, (s) => revisionRead(c.env, s, uid(c), today())));
 r.post('/:projectId/revisions', (c) => write(c, (s, b) => saveRevision(c.env, s, b)));
 r.post('/:projectId/revisions/:uid/return', (c) => write(c, (s, b) => returnTo(c.env, s, uid(c), b)));
-r.post('/:projectId/revisions/:uid/review', (c) => write(c, (s, b) => setReview(c.env, s, uid(c), b)));
+r.post('/:projectId/revisions/:uid/review', (c) => write(c, (s, b) => setReview(c.env, s, uid(c), b, today())));
+r.post('/:projectId/reviews/:uid/verdict', (c) => write(c, (s, b) => decide(c.env, s, uid(c), b, today()), false));
+r.post('/:projectId/revisions/:uid/issue', (c) => write(c, (s, b) => issue(c.env, s, uid(c), b, today())));
 r.post('/:projectId/revisions/:uid/gaps', (c) => write(c, (s, b) => addGap(c.env, s, uid(c), b)));
 r.patch('/:projectId/gaps/:uid', (c) => write(c, (s, b) => updateGap(c.env, s, uid(c), b)));
 

@@ -51,7 +51,7 @@ function recorded(record: RecordRead): (Instrument & { converted: boolean })[] {
 /** Those that no recorded conversion has converted. */
 export const outstanding = (record: RecordRead): Instrument[] => recorded(record).filter((i) => !i.converted);
 
-const SAID = ['recorded', 'none', 'not_verified', 'unreadable'] as const;
+const SAID = ['recorded', 'none', 'not_recorded', 'not_verified', 'unreadable'] as const;
 type Said = typeof SAID[number];
 
 /** `[{ instrument_uid, terms: { cap: 'none', mfn: 'not_verified' } }]` → what the founder says of each term. */
@@ -66,11 +66,13 @@ function readSaid(v: unknown, list: Instrument[]): Map<string, Said> {
     if (!said || typeof said !== 'object' || Array.isArray(said)) throw invalid('Say what is known of each term.', 'instruments');
     for (const [term, state] of Object.entries(said)) {
       if (!(i.terms as readonly string[]).includes(term)) throw invalid('That instrument has no such term.', 'instruments');
-      if (!SAID.includes(state as Said)) throw invalid('A term is recorded, none, not_verified or unreadable.', 'instruments');
+      if (!SAID.includes(state as Said)) throw invalid('A term is recorded, none, not_recorded, not_verified or unreadable.', 'instruments');
       const has = i.values[term] !== null;
       const word = TERM_WORDS[term as TermName];
       if (state === 'none' && !MAY_HAVE_NONE.includes(term)) throw invalid(`${word} cannot be marked as none.`, 'instruments');
       if (state === 'none' && has) throw new RoundRefusal(409, 'term_on_record', `${word} is recorded on the cap table, so it cannot be marked as none.`, { instrument_uid: i.uid, term });
+      // This takes back a "none" said by mistake. A signed StudioOS SAFE with no discount says so itself.
+      if (state === 'not_recorded' && (has || (i.linked && term === 'discount'))) throw new RoundRefusal(409, 'term_on_record', `${word} is known from the record, so it cannot be marked as not recorded.`, { instrument_uid: i.uid, term });
       if ((state === 'recorded' || state === 'not_verified') && !has) throw new RoundRefusal(409, 'term_not_on_record', `${word} is not recorded on the cap table yet. Record it there first.`, { instrument_uid: i.uid, term });
       out.set(`${i.uid} ${term}`, state as Said);
     }

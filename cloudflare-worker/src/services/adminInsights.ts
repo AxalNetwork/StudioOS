@@ -39,7 +39,7 @@ import { HQ_SCOPE_LABEL } from './studioGlance';
 import { OPEN_TICKET_STATUSES, ticketBacklog } from './supportQueues';
 import {
   DAY_MS, DORMANT_DAYS, type AccountFilter, type AccountRow, deactivatedCount, dormantCount, fb, liveAccounts,
-  lpTotal, n, signupsByWeek, sqlTime, sumBy,
+  lpTotal, n, signupsByWeek, sqlTime, sumBy, testersByProfile,
 } from './accountCounts';
 
 // D1301: how an account is counted lives in `accountCounts.ts`, shared with Admin › Accounts.
@@ -58,9 +58,6 @@ export const COMPLETENESS_BANDS: ReadonlyArray<{ band: string; lo: number; hi: n
 
 /** The identity-check states the page names, with #2384's words beside them. */
 export const IDENTITY_STATES = ['not_started', 'pending', 'approved', 'rejected'] as const;
-
-export const PRODUCT_TESTERS_REASON =
-  'A Product tester is a sub-account that #2377 and #2318 have not defined yet, so nothing on this database marks one.';
 
 export const DORMANT_LAST_MONTH_REASON =
   'Only the latest request is kept per account (`users.last_active_at`), so how many were dormant a month ago cannot be read back.';
@@ -100,7 +97,6 @@ export type InsightsQuery = InsightsFilter & {
 };
 
 type Unreadable = { available: false; unreadable: true; reason: string };
-type NotRecorded = { recorded: false; reason: string };
 
 const unreadable = (what: string, e: unknown): Unreadable => {
   console.error('[admin-insights]', what, typeof e === 'string' ? e : (e as Error)?.message);
@@ -317,11 +313,12 @@ export async function adminInsights(env: Env, q: InsightsQuery, nowMs: number = 
   // The log's first day dates every activity line; failing it fails activity only.
   const first = await firstLoggedDay(env).then((d) => ({ ok: true as const, d }), (e) => ({ ok: false as const, e }));
 
-  const [accounts, deactivated, lps, growth, activity, previous, funnel, retention, dormant, tix, spend, group] =
+  const [accounts, deactivated, lps, testers, growth, activity, previous, funnel, retention, dormant, tix, spend, group] =
     await Promise.all([
       block('The account table', async () => ({ rows: await liveAccounts(env, f, nowMs) })),
       block('Deactivated accounts', async () => ({ count: await deactivatedCount(env, f) })),
       lpCount(env, f),
+      block('The tester pool', async () => ({ count: (await testersByProfile(env, f)).reduce((t, r) => t + r.active, 0) })),
       block('Sign-ups', async () => ({ weeks: await signupsByWeek(env, axis, f) })),
       first.ok
         ? block('The request log', async () => ({ values: await activeByWeek(env, axis, f, first.d) }))
@@ -385,7 +382,7 @@ export async function adminInsights(env: Env, q: InsightsQuery, nowMs: number = 
         by_profile: sumBy(r, 'role').map((x) => ({ profile: x.key, count: x.count })),
         lps: lps.available ? lps.count : null,
         ...(lps.available ? {} : { lps_reason: lps.reason }),
-        product_testers: { recorded: false, reason: PRODUCT_TESTERS_REASON } as NotRecorded,
+        product_testers: testers,
       })),
       plan: accountBlock((r, t) => {
         const by_tier = sumBy(r, 'tier').map((x) => ({ tier: x.key, count: x.count }));
