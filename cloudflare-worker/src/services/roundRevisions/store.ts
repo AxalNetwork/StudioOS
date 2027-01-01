@@ -1,7 +1,7 @@
 /**
  * D10647 part 2 (#10647): the round revisions' own reads and writes.
  *
- * Writes only this feature's four tables and one audit line each. `raise_rounds`, the cap table, the plan, the books
+ * Writes only this feature's own tables and one audit line each; the review, its verdict and the investor view are `review.ts`. `raise_rounds`, the cap table, the plan, the books
  * and the commitments are read, never written.
  *
  * TWO WRITERS. A revision's number is taken inside its INSERT, only while the latest is still the one the caller
@@ -25,15 +25,22 @@ export type RevisionRow = {
   close_on: string | null; price_per_share_micros: number | null; pool_top_up_shares: number | null; milestones_json: string; required_evidence_json: string;
   returned_from_id: number | null; returned_from: number | null; request_hash: string; made_by_user_id: number; made_by_name: string | null; made_at: string;
   review_state: 'in_review' | 'withdrawn' | null; review_seq: number; review_at: string | null; latest: number;
+  review_id: number | null; review_uid: string | null; reviewer_user_id: number | null; reviewer_name: string | null; packet_json: string | null;
+  verdict: 'accepted' | 'returned' | 'declined' | null; verdict_reason: string | null; verdict_at: string | null;
+  issued_seq: number | null; issued_at: string | null; issued_by_user_id: number | null; issued_by_name: string | null; issued_now: number;
 };
 const REVISIONS_LISTED = 100;
 const GAPS_MAX = 100;
 
 const REVISION = `SELECT r.*, u.name AS made_by_name, (SELECT f.revision FROM raise_round_revisions f WHERE f.id = r.returned_from_id) AS returned_from,
     e.state AS review_state, COALESCE(e.seq, 0) AS review_seq, e.created_at AS review_at,
-    r.revision = (SELECT MAX(m.revision) FROM raise_round_revisions m WHERE m.round_id = r.round_id) AS latest
+    r.revision = (SELECT MAX(m.revision) FROM raise_round_revisions m WHERE m.round_id = r.round_id) AS latest,
+    q.id AS review_id, q.uid AS review_uid, q.reviewer_user_id, w.name AS reviewer_name, q.packet_json, v.verdict, v.reason AS verdict_reason, v.created_at AS verdict_at,
+    i.seq AS issued_seq, i.issued_at, i.issued_by_user_id, y.name AS issued_by_name, COALESCE(i.seq = (SELECT MAX(z.seq) FROM raise_round_issued z WHERE z.round_id = r.round_id), 0) AS issued_now
   FROM raise_round_revisions r LEFT JOIN users u ON u.id = r.made_by_user_id
   LEFT JOIN raise_round_revision_events e ON e.revision_id = r.id AND e.seq = (SELECT MAX(x.seq) FROM raise_round_revision_events x WHERE x.revision_id = r.id)
+  LEFT JOIN raise_round_reviews q ON q.event_id = e.id LEFT JOIN users w ON w.id = q.reviewer_user_id LEFT JOIN raise_round_verdicts v ON v.review_id = q.id
+  LEFT JOIN raise_round_issued i ON i.revision_id = r.id LEFT JOIN users y ON y.id = i.issued_by_user_id
   WHERE r.project_id = ?`;
 
 export async function activeRound(env: Env, projectId: number): Promise<Round | null> {
@@ -57,6 +64,8 @@ export async function revisionByUid(env: Env, projectId: number, uid: string): P
   if (!r) throw new RoundRefusal(404, 'revision_not_found', 'That revision is not on this venture.');
   return r;
 }
+/** The revision that is the investor view now, whichever number the round is at. */
+export const issuedOf = (env: Env, projectId: number, roundId: number) => env.DB.prepare(`${REVISION} AND r.round_id = ? AND i.seq IS NOT NULL ORDER BY i.seq DESC LIMIT 1`).bind(projectId, roundId).first<RevisionRow>();
 const latestOf = (env: Env, projectId: number, roundId: number) => env.DB.prepare(`${REVISION} AND r.round_id = ? ORDER BY r.revision DESC LIMIT 1`).bind(projectId, roundId).first<RevisionRow>();
 
 const list = <T>(raw: string): T[] => {
@@ -69,8 +78,12 @@ export const termsOf = (r: RevisionRow): Terms => ({
   target_minor: Number(r.target_minor), currency: r.currency, period_start: r.period_start, period_end: r.period_end, close_on: r.close_on,
   price_per_share_micros: r.price_per_share_micros, pool_top_up_shares: r.pool_top_up_shares, milestones: list(r.milestones_json), required_evidence: list(r.required_evidence_json),
 });
-/** Draft, In review or Withdrawn, and Superseded once a later revision exists. There is no accepted or issued state here. */
-export const stateOf = (r: RevisionRow) => (!r.latest ? 'superseded' as const : r.review_state ?? 'draft' as const);
+/**
+ * The investor view keeps saying Issued while later revisions are drafted. Any other earlier revision is Superseded. The
+ * latest is its reviewer's verdict, or In review, Withdrawn or Draft. A request sent before reviewers were named has
+ * nobody to answer it, so it reads as Draft and can be sent again.
+ */
+export const stateOf = (r: RevisionRow) => (r.issued_now ? 'issued' as const : !r.latest ? 'superseded' as const : r.verdict ?? (r.review_state === 'in_review' && !r.review_id ? 'draft' as const : r.review_state ?? 'draft' as const));
 
 export async function termRows(env: Env, projectId: number, revisionId: number): Promise<TermRow[]> {
   return (await env.DB.prepare('SELECT instrument_uid, term, state, none, value FROM raise_round_term_states WHERE project_id = ? AND revision_id = ? ORDER BY id').bind(projectId, revisionId).all<TermRow>()).results ?? [];
@@ -79,28 +92,28 @@ export async function termRows(env: Env, projectId: number, revisionId: number):
 // ─────────────────────────────────────────────────────────────── writes
 
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
-function requestKey(body: Record<string, unknown>): string {
+export function requestKey(body: Record<string, unknown>): string {
   if (typeof body.request_key !== 'string' || !KEY.test(body.request_key)) throw new RoundRefusal(400, 'request_key_required', 'Send a request_key, so the same request is never saved twice.');
   return body.request_key;
 }
-const known = (body: Record<string, unknown>, keys: readonly string[]) => {
+export const known = (body: Record<string, unknown>, keys: readonly string[]) => {
   const extra = Object.keys(body).find((k) => !keys.includes(k));
   if (extra) throw invalid('The request has a field a round revision does not use.', extra.slice(0, 40));
 };
-const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);
-async function hashOf(v: unknown): Promise<string> {
+export const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);
+export async function hashOf(v: unknown): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(sorted(v))));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-const isUnique = (e: unknown) => /UNIQUE/i.test(String((e as Error)?.message ?? e));
-const reused = () => new RoundRefusal(409, 'request_key_reused', 'That request_key was already used for a different change. Nothing was saved.');
+export const isUnique = (e: unknown) => /UNIQUE/i.test(String((e as Error)?.message ?? e));
+export const reused = () => new RoundRefusal(409, 'request_key_reused', 'That request_key was already used for a different change. Nothing was saved.');
 const moved = (now: number) => new RoundRefusal(409, 'revision_changed', `This round is at r${now} now. Nothing of yours was saved. Read it, then make your change again.`, { current_revision: now });
 
 async function recordFor(env: Env, projectId: number): Promise<RecordRead> {
   try { return await readRecord(env, projectId); }
   catch { throw new RoundRefusal(503, 'cap_table_unreadable', 'The cap table could not be read, so the state of its instruments is not known. Nothing was saved. Try again.'); }
 }
-const audit = (env: Env, s: Scope, action: string, details: string, uid: string) => env.DB.prepare(
+export const audit = (env: Env, s: Scope, action: string, details: string, uid: string) => env.DB.prepare(
   `INSERT INTO activity_logs (project_id, user_id, entity_type, entity_id, action, details, actor) SELECT ?, ?, 'raise.round-revision', ?, ?, ?, ? WHERE changes() > 0`,
 ).bind(s.projectId, s.user.id, uid, action, details, `user:${s.user.id}`);
 
@@ -158,10 +171,11 @@ async function append(env: Env, s: Scope, body: Record<string, unknown>, from: R
         SELECT lower(hex(randomblob(16))), project_id, next_id, id, label, about, holds_up, instrument_uid, term, CASE WHEN moved THEN NULL ELSE evidence_ref END,
             assignee_user_id, due_on, CASE WHEN moved AND state = 'done' THEN 'open' ELSE state END, created_by_user_id, ?
           FROM prior ORDER BY id`).bind(JSON.stringify(parts), uid, latest.id, s.user.id));
-    // A request to review the old terms does not carry over to new ones.
+    // A request to review the old terms does not carry over to new ones. One already answered stays as it was answered.
     statements.push(env.DB.prepare(`INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id)
         SELECT e.project_id, e.revision_id, e.seq + 1, 'withdrawn', ? FROM raise_round_revision_events e
          WHERE e.revision_id = ? AND e.seq = (SELECT MAX(seq) FROM raise_round_revision_events WHERE revision_id = ?) AND e.state = 'in_review'
+           AND NOT EXISTS (SELECT 1 FROM raise_round_reviews q JOIN raise_round_verdicts v ON v.review_id = q.id WHERE q.event_id = e.id)
            AND EXISTS (SELECT 1 FROM raise_round_revisions n WHERE n.uid = ?)`).bind(s.user.id, latest.id, latest.id, uid));
   }
   let wrote = 0;
@@ -181,31 +195,6 @@ export function saveRevision(env: Env, s: Scope, body: Record<string, unknown>) 
 export async function returnTo(env: Env, s: Scope, uid: string, body: Record<string, unknown>) {
   known(body, ['expected_revision', 'request_key']);
   return append(env, s, body, await revisionByUid(env, s.projectId, uid));
-}
-
-/** Ask for a review of the latest revision, or withdraw that request. Nobody is told, and nothing here can accept it. */
-export async function setReview(env: Env, s: Scope, uid: string, body: Record<string, unknown>) {
-  known(body, ['state', 'expected_seq']);
-  const to = body.state;
-  if (to !== 'in_review' && to !== 'withdrawn') throw new RoundRefusal(400, 'state_invalid', 'A revision can be sent for review, or that request withdrawn. Accepting one is a reviewer’s decision and is not made here.');
-  if (typeof body.expected_seq !== 'number' || !Number.isInteger(body.expected_seq) || body.expected_seq < 0) throw new RoundRefusal(400, 'expected_seq_required', 'Read the revision again, then change it.');
-  const r = await revisionByUid(env, s.projectId, uid);
-  if (r.latest && r.review_state === to) return { state: 'unchanged' as const, uid, review: to, seq: r.review_seq };
-  if (!r.latest) throw new RoundRefusal(409, 'revision_superseded', 'A later revision exists. Only the latest one can be sent for review.');
-  if (to === 'withdrawn' && r.review_state !== 'in_review') throw new RoundRefusal(409, 'not_in_review', 'This revision is not in review, so there is no request to withdraw.');
-  const changed = () => new RoundRefusal(409, 'revision_changed', 'This revision changed since you opened it. Nothing was saved. Read it again.');
-  try {
-    const [ins] = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id)
-          SELECT r.project_id, r.id, m.n + 1, ?, ? FROM raise_round_revisions r JOIN raise_rounds d ON d.id = r.round_id AND d.status = 'active',
-              (SELECT COALESCE(MAX(seq), 0) AS n FROM raise_round_revision_events WHERE revision_id = ?) m
-           WHERE r.id = ? AND r.project_id = ? AND m.n = ? AND r.revision = (SELECT MAX(revision) FROM raise_round_revisions WHERE round_id = r.round_id)`)
-        .bind(to, s.user.id, r.id, r.id, s.projectId, body.expected_seq),
-      audit(env, s, to === 'in_review' ? 'round_revision_sent_for_review' : 'round_revision_review_withdrawn', to === 'in_review' ? `Sent round r${r.revision} for review.` : `Withdrew the review request for round r${r.revision}.`, uid),
-    ]);
-    if (!ins.meta.changes) throw changed();
-  } catch (e) { if (isUnique(e)) throw changed(); throw e; }
-  return { state: 'saved' as const, uid, review: to, seq: body.expected_seq + 1 };
 }
 
 // ─────────────────────────────────────────────────────────────── readiness gaps

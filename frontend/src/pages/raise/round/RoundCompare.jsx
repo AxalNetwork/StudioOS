@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { BTN, BTN_GHOST, FIELD, LINK, MUTED, Skeleton, useRead } from '../useoffunds/UseOfFundsParts';
 import { BOX, Chip, ErrorLine, INK, Missing, NUM, TD, TH, WhyButton } from './RoundParts.jsx';
 import { useSend } from './RoundGapSheets.jsx';
-import { compareRows, compareSides, keyKeeper, selectPlan } from './roundReviewModel.js';
+import { ReviewerField, onlyReviewer, reviewerWhy } from './RoundVerdict.jsx';
+import { compareRows, compareSides, keyKeeper, selectPlan, sentWords } from './roundReviewModel.js';
 
 /**
  * D10647 part 4 (#10647): two of the round's revisions or saved cap-table scenarios beside today (RRV-03, RRV-P3), and
@@ -101,20 +102,22 @@ function Select({ review, out, pick, setPick, off, onBack }) {
   key.current ??= keyKeeper();
   const side = pick === 'a' ? out.a : pick === 'b' ? out.b : null;
   const plan = side ? selectPlan(side, r, view, out.currency) : null;
-  const why = off || (!side ? 'Choose which one to send.' : plan.why);
+  const [who, setWho] = useState(() => onlyReviewer(r.reviewers));
+  const why = off || (!side ? 'Choose which one to send.' : plan.why || reviewerWhy(r.reviewers, who));
   const go = () => send.run(async () => {
     const s = saved.current ?? await plan.save(review.client, review.projectId, { expected_revision: r.revision, request_key: key.current([pick, side.ref, plan.body]) });
     // Kept, so a second press after a failed request asks for the review and does not save again.
     saved.current = s;
-    await review.client.review(review.projectId, s.uid, { state: 'in_review', expected_seq: s.uid === r.uid ? r.review.seq : 0 });
-    return s;
-  }, (s) => onBack(`${s.revision === r.revision ? `r${s.revision}` : `r${s.revision} is saved from ${side.name} and`} is marked In review. Nobody was sent a message, and nothing changed for investors.`, true));
+    const sent = await review.client.review(review.projectId, s.uid, { state: 'in_review', reviewer_user_id: who, expected_seq: s.uid === r.uid ? r.review.seq : 0 });
+    return { ...s, told: sent.told };
+  }, (s) => onBack(`${s.revision === r.revision ? '' : `r${s.revision} is saved from ${side.name}. `}${sentWords(s.revision, r.reviewers.items.find((p) => p.user_id === who), s.told, view)}`, true));
   return (
     <div className="flex flex-col gap-2 border-t border-axal-hairline pt-3 dark:border-gray-800">
       <fieldset className="m-0 flex flex-wrap gap-x-5 border-0 p-0" disabled={send.busy || !!saved.current}><legend className={`text-[12.5px] font-bold ${INK}`}>Select one for review</legend>
         {[['a', out.a], ['b', out.b]].map(([k, s]) => <label key={k} className={`flex min-h-[34px] items-center gap-2 text-[13px] max-md:min-h-[44px] ${INK}`}><input type="radio" name="rrv-pick" checked={pick === k} onChange={() => { setPick(k); send.setError(''); }} data-testid={`rrv-pick-${k}`} />{s.name}</label>)}</fieldset>
       {plan && !plan.why ? <p className={`m-0 text-[12.5px] ${MUTED}`} data-testid="rrv-pick-note">{plan.note}</p> : null}
       {plan?.differs ? <p className={`m-0 rounded-[10px] border border-amber-500 bg-amber-50 px-3 py-2.5 text-[12.5px] dark:bg-amber-500/10 ${INK}`} data-testid="rrv-pick-differs">{plan.differs}</p> : null}
+      {side && !plan.why && !off ? <ReviewerField reviewers={r.reviewers} value={who} onChange={(id) => { setWho(id); send.setError(''); }} disabled={send.busy} /> : null}
       <div className="flex flex-wrap items-center gap-2"><WhyButton why={why} className={BTN} onClick={() => { if (!send.busy) go(); }} testId="rrv-send-pick">{send.busy ? 'Saving…' : plan?.cta || 'Send for review'}</WhyButton></div>
       <ErrorLine testId="rrv-send-pick-error">{send.error && saved.current ? `r${saved.current.revision} is saved, but it was not sent for review. ${send.error}` : send.error}</ErrorLine>
     </div>

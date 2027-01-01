@@ -8,18 +8,25 @@ import { peopleOn, type Person } from './access';
 import { block, cashOf, commitmentsOf, linesOf, usesOf, type Scope } from './position';
 import { instrumentsView, outstanding, snapshot, type RecordRead, type TermRow } from './instruments';
 import { differenceOf, sideOf, todayOf, type Ask, type Side } from './ownership';
+import { moved, packetOf, readPacket } from './packet';
 import { RoundRefusal } from './refusal';
-import { activeRound, evidenceThere, gapRows, revisionByUid, revisionsOf, stateOf, termRows, termsOf, type GapRow, type RevisionRow } from './store';
+import { activeRound, evidenceThere, gapRows, issuedOf, revisionByUid, revisionsOf, stateOf, termRows, termsOf, type GapRow, type RevisionRow } from './store';
 import { changedParts, type Terms } from './terms';
 
 const readable = (r: RevisionRow): Terms | null => { try { return termsOf(r); } catch { return null; } };
 const BROKEN = 'This revision’s stored terms could not be read, so none of its figures are shown.';
 
+/** The last request to review a revision, and its answer. */
+const reviewOf = (r: RevisionRow) => ({
+  state: r.review_state, seq: r.review_seq, at: r.review_at, uid: r.review_uid, reviewer: r.reviewer_user_id === null ? null : { user_id: r.reviewer_user_id, name: r.reviewer_name },
+  verdict: r.verdict === null ? null : { verdict: r.verdict, reason: r.verdict_reason, at: r.verdict_at },
+});
+
 /** One revision as a history row. */
 function summary(r: RevisionRow, before: RevisionRow | undefined) {
   const terms = readable(r), was = before ? readable(before) : null;
   return {
-    uid: r.uid, revision: r.revision, state: stateOf(r), latest: !!r.latest, review: { state: r.review_state, seq: r.review_seq, at: r.review_at },
+    uid: r.uid, revision: r.revision, state: stateOf(r), latest: !!r.latest, review: reviewOf(r), issued_at: r.issued_at,
     returned_from: r.returned_from, made_by: { user_id: r.made_by_user_id, name: r.made_by_name }, made_at: r.made_at,
     terms, terms_state: terms ? 'ok' as const : 'unreadable' as const, terms_reason: terms ? null : BROKEN,
     // Null when the revision before is not in hand, which is not "nothing changed".
@@ -66,18 +73,42 @@ async function detail(env: Env, s: Scope, r: RevisionRow, before: RevisionRow | 
     'investors' in lines ? block('The commitments', () => commitmentsOf(env, s, lines)) : lines,
   ]);
   const failed = cap.state === 'unreadable' ? cap : 'reason' in rows ? rows : null;
+  const ownershipRead = !terms ? broken : failed ?? ownership((cap as { record: RecordRead }).record, (rows as { rows: TermRow[] }).rows, terms);
+  const live = packetOf({ ...row, ownership: ownershipRead, uses, gaps }), sent = r.review_uid ? readPacket(r.packet_json) : null;
   return {
-    ...row, people, gaps, uses, cash, commitments,
+    ...row, people, gaps, uses, cash, commitments, reviewers: reviewersOf(people, r, s),
+    // `mine`: this caller is the reviewer it waits for. A withdrawn request has no reviewer on its row. `moved`: the figures are not the ones that were sent; null when that cannot be told.
+    review: { ...row.review, mine: !!r.latest && !r.verdict && r.reviewer_user_id === s.user.id, packet: sent, moved: sent && live.ok ? moved(sent, live.packet) : null },
     instruments: failed ?? { state: 'ok' as const, items: instrumentsView(outstanding((cap as { record: RecordRead }).record), (rows as { rows: TermRow[] }).rows) },
-    ownership: !terms ? broken : failed ?? ownership((cap as { record: RecordRead }).record, (rows as { rows: TermRow[] }).rows, terms),
+    ownership: ownershipRead,
   };
 }
 function ownership(record: RecordRead, rows: TermRow[], terms: Terms) {
   return { state: 'ok' as const, currency: record.currency.code, before: todayOf(record), after: sideOf(record, rows, { kind: 'revision', terms }) };
 }
 
-/** Nothing in this part records an issued revision, so the answer says that rather than "none". */
-const ISSUED = { state: 'not_recorded' as const, reason: 'Which revision investors see is not recorded yet. Nothing on this page is shown to an investor.' };
+/**
+ * Who can review a revision (Q2, option A): somebody who can open the round and is neither the person who made it nor
+ * the one who sends it, who is always the owner.
+ */
+type People = { state: 'ok'; items: Person[] } | { state: 'unreadable'; reason: string };
+function reviewersOf(people: People, r: RevisionRow, s: Scope) {
+  if (people.state === 'unreadable') return people;
+  const items = people.items.filter((p) => p.user_id !== r.made_by_user_id && !(s.owner && p.user_id === s.user.id));
+  return { state: 'ok' as const, items, reason: items.length ? null : `Nobody else can open this round, so nobody can review r${r.revision}. A revision is never reviewed by the person who made it. Add a co-founder to the venture first.` };
+}
+
+const NOT_SENT = 'It is a record in StudioOS: nobody is sent it, and no investor page shows it.';
+/** The investor view: the last accepted revision the owner issued, with the figures its reviewer accepted. */
+async function issuedView(env: Env, projectId: number, roundId: number) {
+  const r = await issuedOf(env, projectId, roundId);
+  if (!r) return { state: 'none' as const, reason: 'No revision is the investor view yet. Nothing on this page is shown to an investor.' };
+  const packet = readPacket(r.packet_json);
+  return {
+    state: 'issued' as const, uid: r.uid, revision: r.revision, issued_at: r.issued_at, issued_by: { user_id: Number(r.issued_by_user_id), name: r.issued_by_name },
+    review: reviewOf(r), packet, packet_reason: packet ? null : 'The figures its reviewer accepted could not be read.', reason: `r${r.revision} is the investor view. ${NOT_SENT}`,
+  };
+}
 
 /** The cap table's saved scenarios a round can be compared with, newest first. */
 const SCENARIOS_LISTED = 50;
@@ -88,10 +119,10 @@ async function scenariosOf(env: Env, projectId: number) {
 
 export async function overview(env: Env, s: Scope, today: string) {
   const round = await activeRound(env, s.projectId);
-  if (!round) return { today, round: null, round_reason: 'No active round is recorded.', revisions: [], revisions_not_listed: 0, scenarios: { state: 'ok' as const, items: [], more: false }, latest: null, issued: ISSUED };
+  if (!round) return { today, round: null, round_reason: 'No active round is recorded.', revisions: [], revisions_not_listed: 0, scenarios: { state: 'ok' as const, items: [], more: false }, latest: null, issued: { state: 'none' as const, reason: 'No round is recorded, so no revision is the investor view.' } };
   const { list, not_listed } = await revisionsOf(env, s.projectId, round.id);
   return {
-    today, round: { uid: round.uid, name: round.name, close_date: round.close_date }, round_reason: null, issued: ISSUED,
+    today, round: { uid: round.uid, name: round.name, close_date: round.close_date }, round_reason: null, issued: await block('The investor view', () => issuedView(env, s.projectId, round.id)),
     revisions: list.map((r, i) => summary(r, list[i + 1])), revisions_not_listed: not_listed,
     scenarios: await block('The saved scenarios', () => scenariosOf(env, s.projectId)),
     latest: list[0] ? await detail(env, s, list[0], list[1], today) : null,

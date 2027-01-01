@@ -14,7 +14,8 @@ export const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one
 export const roundName = (round) => round?.name || 'This round';
 
 /** Glyph, word and border of each state. A glyph repeats only across domains, never inside one (RRV-07). */
-export const REVISION_CHIP = { draft: ['◔', 'Draft', 'violet'], in_review: ['◑', 'In review', 'amber'], withdrawn: ['◔', 'Draft · review withdrawn', 'violet'], superseded: ['⊖', 'Superseded', 'dotted'] };
+export const REVISION_CHIP = { draft: ['◔', 'Draft', 'violet'], in_review: ['◑', 'In review', 'amber'], withdrawn: ['◔', 'Draft · review withdrawn', 'violet'], superseded: ['⊖', 'Superseded', 'dotted'],
+  accepted: ['✓', 'Accepted', 'green'], returned: ['↩', 'Returned', 'amber'], declined: ['×', 'Declined', 'dotted'], issued: ['●', 'Issued', 'green'] };
 export const GAP_CHIP = { open: ['○', 'Open', 'solid'], in_progress: ['◐', 'In progress', 'solid'], done: ['✓', 'Done', 'green'], unassigned: ['+', 'Unassigned', 'dashed'] };
 export const gapState = (g) => (g.state === 'done' ? 'done' : g.assignee?.can_reach ? g.state : 'unassigned');
 export const GAP_ORDER = ['done', 'in_progress', 'open', 'unassigned'];
@@ -204,7 +205,7 @@ export function selectPlan(side, latest, view, currency) {
   const next = latest.revision + 1, [kind, uid] = side.ref.split(':');
   const kept = ` r${latest.revision} is kept.`;
   if (kind === 'revision') {
-    if (uid === latest.uid) return { why: latest.review.state === 'in_review' ? `r${latest.revision} is already in review.` : null, cta: `Send r${latest.revision} for review`, note: `r${latest.revision} is the latest revision, so nothing new is saved.`, body: null, save: async () => ({ uid: latest.uid, revision: latest.revision }) };
+    if (uid === latest.uid) return { why: sendBlock(latest), cta: `Send r${latest.revision} for review`, note: `r${latest.revision} is the latest revision, so nothing new is saved.`, body: null, save: async () => ({ uid: latest.uid, revision: latest.revision }) };
     if (!view.revisions.find((r) => r.uid === uid)?.terms) return { why: 'Its stored terms could not be read, so it cannot be sent.' };
     return { why: null, cta: `Send ${side.name} for review as r${next}`, note: `r${next} takes ${side.name}’s terms.${kept}`, body: { from: uid }, save: (client, project, o) => client.returnTo(project, uid, o) };
   }
@@ -220,6 +221,36 @@ export function selectPlan(side, latest, view, currency) {
     note: `r${next} takes its price of ${formatMicro(f.price_per_share_micros, currency)} a share, its pool top-up of ${plural(f.pool_top_up_shares, 'share')} and its new money of ${amount(f.new_money_minor, currency)} as the target. The dates, milestones and evidence stay.${kept}`,
     differs: saved.same ? null : `r${next} will not read the same as ${side.name}. A revision adds its pool top-up after the new money, and this scenario takes it from the holders there now. As r${next}: ${amount(g.pre_money_minor, currency)} pre-money, not ${amount(f.pre_money_minor, currency)}; ${count(g.fully_diluted_shares)} fully diluted shares, not ${count(f.fully_diluted_shares)}${g.founders.pct === null ? '' : `; founders at ${percent(g.founders.pct)}, not ${percent(f.founders.pct)}`}.`,
   };
+}
+
+// ───────────────────────────────────────────────────────────── part 5: review, verdict, investor view
+
+/** Why the latest revision cannot be sent for review, or null. Who reviews it is asked separately. */
+export const sendBlock = (r) => (r.state === 'issued' ? `r${r.revision} is the investor view already.` : r.state === 'in_review' ? `r${r.revision} is already in review.` : r.state === 'accepted' && !r.review.moved ? `r${r.revision} is accepted already.` : null);
+/** What a figure or its state is on the investor view, as one line per term or result. `was` is the view it would replace. */
+export function viewRows(packet, was = null) {
+  const rows = (p) => [
+    ['target', 'Target', amount(p.terms.target_minor, p.terms.currency)], ['price', 'Price a share', p.terms.price_per_share_micros === null ? null : formatMicro(p.terms.price_per_share_micros, p.terms.currency)],
+    ['pool', 'Option pool top-up', p.terms.pool_top_up_shares === null ? null : plural(p.terms.pool_top_up_shares, 'share')], ['founders', 'Founders after', p.after ? percent(p.after.founders_pct) : NONE],
+    ['horizon', 'Cash horizon', p.horizon_months ? plural(p.horizon_months, 'month') : null],
+  ];
+  const old = was ? rows(was) : null;
+  return rows(packet).map(([key, label, value], i) => ({ key, label, value, from: old ? old[i][2] : null, changed: !!old && old[i][2] !== value }));
+}
+/** What a version still lacks: a figure that waits for terms, and open readiness gaps. Empty when it lacks neither. */
+export function packetNote({ after, missing, gaps }) {
+  const names = [...new Set(missing.map((m) => m.name).filter(Boolean))], open = gaps.open.length;
+  return [after ? null : `There is no definitive dilution figure${names.length ? `: terms of ${names.join(', ')} are missing` : ''}.`, open ? `${plural(open, 'readiness gap')} ${open === 1 ? 'is' : 'are'} open.` : null].filter(Boolean).join(' ');
+}
+export const issuedWords = (view) => (view.issued.state === 'issued' ? `The investor view is still r${view.issued.revision}.` : view.issued.state === 'none' ? 'No revision is the investor view yet.' : '');
+export const sentWords = (revision, person, told, view) => [`r${revision} is sent to ${personName(person)}.`, told ? '' : 'StudioOS could not notify them, so tell them yourself.', issuedWords(view)].filter(Boolean).join(' ');
+/** "Accepted by Cid". */
+export const verdictWords = (q) => `${{ accepted: 'Accepted', returned: 'Returned', declined: 'Declined' }[q.verdict.verdict]} by ${personName(q.reviewer)}`;
+/** Why the latest revision cannot become the investor view, or null (RRV-06). */
+export function replaceWhy(view) {
+  const r = view.latest, now = view.issued.state === 'issued' ? `r${view.issued.revision}, the investor view` : null;
+  if (r.state !== 'accepted') return `r${r.revision} is not accepted. An unapproved revision ${now ? `cannot replace ${now}` : 'cannot become the investor view'}.`;
+  return r.review.moved ? `The cap table or the plan changed since r${r.revision} was sent, so its reviewer accepted other figures. Send it for review again.` : null;
 }
 
 /** Each term state's glyph, word and border (RRV-07). */
