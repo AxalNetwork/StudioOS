@@ -1,15 +1,66 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Skeleton, Unreadable, Unrecorded } from '../../../ui';
 import { api } from '../../../lib/api';
 import { Field, SaveNote, buttonClass, ghostButtonClass, inputClass } from '../expertise/kit';
 import { Switch } from './SessionTypesPanel';
 import {
-  AUDIENCE_LABEL, LINK_AUDIENCES, bookingLinkAddress, bookingLinkUrl, linkBody, linksByType,
+  AUDIENCE_LABEL, LINK_AUDIENCES, bookableState, bookingLinkAddress, bookingLinkUrl, linkBody, linksByType,
   priceMode, suggestSlug,
 } from './practiceTools';
+import { cohortLabel } from '../cohorts/cohortModel';
 
-/** Ops A3: create/toggle links, copy working /b/* addresses and show recorded opens and attributed bookings. */
+/**
+ * Ops A3: create/toggle links, copy working /b/* addresses and show recorded opens and attributed bookings.
+ * D11249 (#11249): a link names a bookable session type, and a cohort link one of the advisor's own cohorts, each picked
+ * from a list. A link nobody can open says why on its card and is repaired there, keeping its address.
+ */
+
+/** The session types a link can sell. One that is off or unpriced is listed and cannot be chosen; nor can one in `taken`. */
+function TypeField({ types, value, onChange, taken = null }) {
+  return (
+    <Field label="Session type">
+      <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} data-testid="link-type-select">
+        <option value="">Choose a session type</option>
+        {types.map((t) => {
+          const why = taken?.has(t.id) ? ' (has a link)' : bookableState(t) !== 'bookable' ? ' (not bookable yet)' : '';
+          return <option key={t.id} value={String(t.id)} disabled={Boolean(why)}>{t.name}{why}</option>;
+        })}
+      </select>
+    </Field>
+  );
+}
+
+/** The cohorts an admin has assigned this advisor to, read when a cohort is needed. */
+function CohortField({ value, onChange }) {
+  const [cohorts, setCohorts] = useState(undefined);
+  const load = useCallback(async () => {
+    setCohorts(undefined);
+    try {
+      const r = await api.listMyAdvisorCohorts();
+      if (!Array.isArray(r?.items)) throw new Error('no cohort list');
+      setCohorts(r.items);
+    } catch { setCohorts(null); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  if (cohorts === undefined) return <div aria-busy="true"><Skeleton className="h-10" /></div>;
+  if (cohorts === null) return <Unreadable what="Your cohorts" claim="This is not a claim that you have none." onRetry={load} />;
+  if (cohorts.length === 0) {
+    return (
+      <p className="text-[12px] leading-relaxed text-axal-muted" data-testid="link-no-cohorts">
+        You are not assigned to a cohort, so this link has nobody to admit. An admin assigns cohorts.
+      </p>
+    );
+  }
+  return (
+    <Field label="Cohort" hint="Only its members can open the link.">
+      <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} data-testid="link-cohort-select">
+        <option value="">Choose a cohort</option>
+        {cohorts.map((a) => <option key={a.cohort_cycle_id} value={String(a.cohort_cycle_id)}>{cohortLabel(a.cohort)}</option>)}
+      </select>
+    </Field>
+  );
+}
 
 export default function BookingLinksPanel({ links, types, loading = false, read = true, typesRead = true, onChanged }) {
   const [form, setForm] = useState(null);
@@ -24,7 +75,7 @@ export default function BookingLinksPanel({ links, types, loading = false, read 
   const openCreate = (type) => {
     setError(''); setNote(null);
     setForm({
-      session_type_id: type ? String(type.id) : '',
+      session_type_id: type && bookableState(type) === 'bookable' ? String(type.id) : '',
       slug: suggestSlug(type?.name),
       audience: 'public',
       cohort_ref: '',
@@ -65,6 +116,18 @@ export default function BookingLinksPanel({ links, types, loading = false, read 
     const type = typeList.find((t) => t.id === link.session_type_id);
     if (type) return type.name;
     return typesRead ? 'Session type not found' : 'Session type could not be read';
+  };
+  /** Repairs a link in place. Answers the refusal to show on the card, or '' once saved. */
+  const repair = async (link, change) => {
+    setBusy(true); setNote(null);
+    try {
+      await api.updateMyAdvisorBookingLink(link.id, change);
+      setNote({ ok: true, text: `${bookingLinkAddress(link.slug)} is fixed.` });
+      await onChanged?.();
+      return '';
+    } catch (err) {
+      return err?.message || 'The link could not be changed.';
+    } finally { setBusy(false); }
   };
   const toggle = async (link) => {
     setBusy(true); setNote(null);
@@ -109,20 +172,11 @@ export default function BookingLinksPanel({ links, types, loading = false, read 
         <form onSubmit={create} data-testid="form-a3-create"
           className="mt-3 rounded-[10px] border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/20">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Session type">
-              <select className={inputClass} value={form.session_type_id}
-                onChange={(e) => {
-                  const type = typeList.find((t) => String(t.id) === e.target.value) || null;
-                  setForm((f) => ({ ...f, session_type_id: e.target.value, slug: f.slug || suggestSlug(type?.name) }));
-                }}>
-                <option value="">No session type</option>
-                {typeList.map((t) => (
-                  <option key={t.id} value={String(t.id)} disabled={linked.has(t.id)}>
-                    {t.name}{linked.has(t.id) ? ' (has a link)' : ''}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <TypeField types={typeList} taken={linked} value={form.session_type_id}
+              onChange={(id) => {
+                const type = typeList.find((t) => String(t.id) === id) || null;
+                setForm((f) => ({ ...f, session_type_id: id, slug: f.slug || suggestSlug(type?.name) }));
+              }} />
             <Field label="Address" hint="Lowercase letters, digits, hyphens and slashes. It must be free across Axal.">
               <div className="flex items-baseline gap-1">
                 <span className="font-mono text-[11.5px] text-axal-faint">axal.vc/b/</span>
@@ -137,10 +191,7 @@ export default function BookingLinksPanel({ links, types, loading = false, read 
               </select>
             </Field>
             {form.audience === 'cohort' && (
-              <Field label="Cohort" hint="The cohort the link admits.">
-                <input className={inputClass} value={form.cohort_ref}
-                  onChange={(e) => setForm((f) => ({ ...f, cohort_ref: e.target.value }))} />
-              </Field>
+              <CohortField value={form.cohort_ref} onChange={(id) => setForm((f) => ({ ...f, cohort_ref: id }))} />
             )}
             <Field label="Note" hint="Optional. Shown under the link here.">
               <input className={inputClass} value={form.note}
@@ -172,16 +223,24 @@ export default function BookingLinksPanel({ links, types, loading = false, read 
           {groups.flatMap((group) => (group.links.length
             ? group.links.map((link) => (
               <LinkCard key={link.id} link={link} typeName={typeLabel(link)} copied={copied === link.slug}
-                onCopy={copy} onToggle={() => toggle(link)} busy={busy} />
+                onCopy={copy} onToggle={() => toggle(link)} busy={busy} types={typeList} onRepair={(change) => repair(link, change)} />
             ))
             : [(
               <div key={`type-${group.type.id}`} data-testid={`unlinked-a3-${group.type.id}`}
                 className="flex flex-col justify-between gap-2 rounded-[10px] border border-dashed border-axal-hairline p-3 dark:border-gray-700">
                 <span className="text-[12.5px] font-bold">{group.type.name}</span>
-                <span className="text-[11px] text-axal-faint">No link yet.</span>
-                <button type="button" className={`${ghostButtonClass} self-start`} onClick={() => openCreate(group.type)}>
-                  Create link
-                </button>
+                {bookableState(group.type) === 'bookable' ? (
+                  <>
+                    <span className="text-[11px] text-axal-faint">No link yet.</span>
+                    <button type="button" className={`${ghostButtonClass} self-start`} onClick={() => openCreate(group.type)}>
+                      Create link
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[11px] leading-relaxed text-axal-faint">
+                    No link yet. Make this session type bookable above before you share it.
+                  </span>
+                )}
               </div>
             )]))}
         </div>
@@ -199,8 +258,44 @@ export default function BookingLinksPanel({ links, types, loading = false, read 
   );
 }
 
+/** What a link nobody can open needs, and the control that changes it (D11249). */
+function RepairLink({ link, types, onRepair, busy }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const cohort = link.problem.code === 'cohort_not_found';
+  const save = async () => {
+    setError('');
+    const refusal = await onRepair(cohort ? { cohort_ref: value } : { session_type_id: Number(value) });
+    if (refusal) setError(refusal); else setOpen(false);
+  };
+  return (
+    <div data-testid={`problem-a3-${link.id}`}
+      className="rounded-lg border border-amber-200 bg-amber-50/60 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
+      <p>{link.problem.message}</p>
+      {onRepair && !open && (
+        <button type="button" className={`${ghostButtonClass} mt-2`} onClick={() => setOpen(true)} data-testid={`repair-a3-${link.id}`}>
+          {cohort ? 'Choose its cohort' : 'Choose another session type'}
+        </button>
+      )}
+      {open && (
+        <div className="mt-2 space-y-2">
+          {cohort ? <CohortField value={value} onChange={setValue} /> : <TypeField types={types} value={value} onChange={setValue} />}
+          {error && <p className="font-semibold text-red-700 dark:text-red-300" role="alert">{error}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={ghostButtonClass} onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className={buttonClass} disabled={busy || !value} onClick={save} data-testid={`repair-save-a3-${link.id}`}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** One link: its type, its stored state, the address to copy, and what is not counted. */
-export function LinkCard({ link, typeName, copied = false, onCopy, onToggle, busy = false }) {
+export function LinkCard({ link, typeName, copied = false, onCopy, onToggle, busy = false, types = [], onRepair = null }) {
   return (
     <div data-testid={`link-a3-${link.id}`}
       className="flex flex-col gap-2 rounded-[10px] border border-axal-hairline p-3 dark:border-gray-700">
@@ -219,9 +314,10 @@ export function LinkCard({ link, typeName, copied = false, onCopy, onToggle, bus
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
+      {link.problem && <RepairLink link={link} types={types} onRepair={onRepair} busy={busy} />}
       <div className="text-[11px] leading-relaxed text-axal-faint">
         {AUDIENCE_LABEL[link.audience] || <Unrecorded>Audience not recorded</Unrecorded>}
-        {link.audience === 'cohort' && link.cohort_ref ? ` (${link.cohort_ref})` : ''}
+        {link.audience === 'cohort' && link.cohort_ref ? ` (${link.cohort ? cohortLabel(link.cohort) : link.cohort_ref})` : ''}
         {link.requires_payout_account ? '. Requires a verified payout account.' : '.'}
         {link.note && <span className="block">{link.note}</span>}
       </div>

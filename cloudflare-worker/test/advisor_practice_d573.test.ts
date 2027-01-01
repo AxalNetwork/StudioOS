@@ -336,6 +336,95 @@ test('D573: link toggles are owned, typed, audited and preserve another advisorâ
   } finally { db.close(); }
 });
 
+/* D11249 (#11249): a link is created, changed and listed by whether anyone can open it. */
+const assign = (db: InstanceType<typeof DatabaseSync>, user: number, cycle: number, active = 1) => db.prepare(
+  'INSERT INTO advisor_cohort_assignments (uid, advisor_user_id, cohort_cycle_id, is_active) VALUES (?,?,?,?)',
+).run(`a-${user}-${cycle}`, user, cycle, active);
+const cohortRow = (db: InstanceType<typeof DatabaseSync>, id: number, month: number) => db.prepare(
+  "INSERT OR REPLACE INTO cohort_cycles (id, year, month, start_at, end_at) VALUES (?, 2037, ?, '2037-01-01', '2037-02-01')").run(id, month);
+
+test('D11249: a link that names no bookable session type is refused, naming the field', async () => {
+  const db = freshDb(); try {
+    seed(db); const e = env(db);
+    const before = db.prepare('SELECT COUNT(*) AS n FROM advisor_booking_links').get()?.n;
+    const post = (body: any) => call(e, 'POST', '/me/booking-links', ada, { slug: 'ada/new', ...body });
+    for (const session_type_id of [undefined, null, '']) {
+      const r = await post({ session_type_id });
+      assert.deepEqual([r.status, r.body.error, r.body.field], [400, 'session_type_required', 'session_type_id']);
+    }
+    db.exec('UPDATE advisor_session_types SET is_included = 0, price_cents = NULL WHERE id = 1');
+    const unpriced = await post({ session_type_id: 1 });
+    db.exec('UPDATE advisor_session_types SET is_included = 1, is_active = 0 WHERE id = 1');
+    const off = await post({ session_type_id: 1 });
+    const theirs = await post({ session_type_id: 2 });
+    assert.deepEqual([unpriced.status, unpriced.body.error, off.status, off.body.error, theirs.status],
+      [400, 'session_type_not_bookable', 400, 'session_type_not_bookable', 404]);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM advisor_booking_links').get()?.n, before);
+  } finally { db.close(); }
+});
+
+test('D11249: a cohort link takes a cohort the advisor is assigned to, and opens for its member alone', async () => {
+  const db = freshDb(); try {
+    seed(db); const e = env(db);
+    await call(e, 'GET', '/me/booking-links', ada); // creates the advisor stores this fixture leaves out
+    cohortRow(db, CYCLE, 11); cohortRow(db, OTHER_CYCLE, 12); cohortRow(db, 11, 1);
+    assign(db, ADVISOR_USER, CYCLE); assign(db, ADVISOR_USER, OTHER_CYCLE, 0); assign(db, ADVISOR_USER, 404);
+    const post = (cohort_ref: unknown) => call(e, 'POST', '/me/booking-links', ada, { slug: 'ada/batch', audience: 'cohort', session_type_id: 1, cohort_ref });
+    // A label, none, one that ended for this advisor, one never theirs, and an assignment to a cohort with no record.
+    for (const ref of ['Spring cohort', '', null, `${CYCLE}abc`, String(OTHER_CYCLE), '11', '404']) {
+      const r = await post(ref);
+      assert.deepEqual([r.status, r.body?.error, r.body?.field], [400, 'cohort_not_assigned', 'cohort_ref'], String(ref));
+    }
+    const made = await post(CYCLE);
+    assert.deepEqual([made.status, made.body.cohort_ref, made.body.cohort, made.body.problem], [201, String(CYCLE), { year: 2037, month: 11 }, null]);
+    const member = await call(e, 'POST', '/booking-links/open', fran, { slug: 'ada/batch' });
+    const outsider = await call(e, 'POST', '/booking-links/open', otto, { slug: 'ada/batch' });
+    assert.deepEqual([member.status, outsider.status], [200, 404]);
+  } finally { db.close(); }
+});
+
+test('D11249: the list names what stops each link, and a repaired link keeps its address and opens', async () => {
+  const db = freshDb(); try {
+    seed(db); const e = env(db);
+    await call(e, 'GET', '/me/booking-links', ada);
+    cohortRow(db, CYCLE, 11); assign(db, ADVISOR_USER, CYCLE);
+    db.prepare(`INSERT INTO advisor_booking_links (id, uid, advisor_id, slug, session_type_id, audience, cohort_ref) VALUES
+      (11, 'l11', 1, 'ada/none', NULL, 'public', NULL), (12, 'l12', 1, 'ada/gone', 99, 'public', NULL), (13, 'l13', 1, 'ada/hers', 2, 'public', NULL),
+      (14, 'l14', 1, 'ada/label', 1, 'cohort', 'Spring cohort'), (15, 'l15', 1, 'ada/lost', 1, 'cohort', '404'), (16, 'l16', 1, 'ada/good', 1, 'cohort', ?)`).run(String(CYCLE));
+    const listed = await call(e, 'GET', '/me/booking-links', ada);
+    assert.deepEqual(listed.body.items.map((l: any) => [l.id, l.problem?.code ?? null]), [[1, null], [11, 'session_type_missing'],
+      [12, 'session_type_not_bookable'], [13, 'session_type_not_bookable'], [14, 'cohort_not_found'], [15, 'cohort_not_found'], [16, null]]);
+    // The list agrees with the door: a flagged link opens for nobody.
+    for (const l of listed.body.items) {
+      const r = await call(e, 'POST', '/booking-links/open', fran, { slug: l.slug });
+      assert.equal(r.status === 200, l.problem === null, l.slug);
+    }
+    const typed = await call(e, 'PATCH', '/me/booking-links/11', ada, { session_type_id: 1 });
+    const cohort = await call(e, 'PATCH', '/me/booking-links/14', ada, { cohort_ref: String(CYCLE) });
+    assert.deepEqual([typed.status, typed.body.problem, typed.body.is_active, cohort.status, cohort.body.problem, cohort.body.session_type_id], [200, null, true, 200, null, 1]);
+    for (const slug of ['ada/none', 'ada/label']) assert.equal((await call(e, 'POST', '/booking-links/open', fran, { slug })).status, 200, slug);
+  } finally { db.close(); }
+});
+
+test('D11249: a change is held to the same rules, and a refused one leaves the link as it was', async () => {
+  const db = freshDb(); try {
+    seed(db); const e = env(db);
+    const before = db.prepare('SELECT * FROM advisor_booking_links WHERE id = 1').get();
+    const patch = (body: any, who = ada) => call(e, 'PATCH', '/me/booking-links/1', who, body);
+    const refused = [await patch({}), await patch({ session_type_id: null }), await patch({ session_type_id: 2 }),
+      await patch({ cohort_ref: String(CYCLE) }), await patch({ session_type_id: 1, is_active: 'no' }), await patch({ session_type_id: 1 }, grace)];
+    assert.deepEqual(refused.map((r) => [r.status, r.body.error ?? null]), [[400, null], [400, 'session_type_required'], [404, 'session_type_not_found'],
+      [400, 'not_a_cohort_link'], [400, null], [404, null]]);
+    db.exec("UPDATE advisor_booking_links SET audience = 'cohort' WHERE id = 1");
+    assert.equal((await patch({ cohort_ref: 'Spring cohort' })).body.error, 'cohort_not_assigned');
+    db.exec("UPDATE advisor_booking_links SET audience = 'public' WHERE id = 1");
+    assert.deepEqual(db.prepare('SELECT * FROM advisor_booking_links WHERE id = 1').get(), before);
+    // Repairing a link that is switched off does not switch it on.
+    await patch({ is_active: false });
+    assert.equal((await patch({ session_type_id: 1 })).body.is_active, false);
+  } finally { db.close(); }
+});
+
 test('D573: due date and work status round-trip, invalid dates and a fabricated acceptance are refused', async () => {
   const db = freshDb(); try {
     seed(db); const e = env(db);
