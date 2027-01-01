@@ -126,7 +126,8 @@ export default function ViewerAnalyticsSheet({ deck, row, projectId = null, sinc
           {!next.ok ? <p className={`m-0 text-right ${MUTED}`} data-testid="viewer-analytics-next-reason">{next.reason}</p> : null}
         </div>
       )}>
-      <div className="flex flex-col gap-3">
+      {/* D6063: the sheet can hold no control, so its text takes focus: arrow keys scroll it. */}
+      <div tabIndex={0} role="region" aria-label="Visits and time per card" className="flex flex-col gap-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <b className="text-[14px] text-axal-ink dark:text-gray-100">{who}</b>
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${PILL[pill.tone]}`} data-testid="viewer-analytics-nda">{pill.words}</span>

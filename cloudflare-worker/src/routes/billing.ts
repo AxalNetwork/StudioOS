@@ -29,6 +29,7 @@ import {
   upsertAccountPlanFromStripe,
   markAccountPlanDeleted,
   devUpgradeAccountPlan,
+  subscriptionPeriodEnd,
 } from '../services/accountPlans';
 import { automaticTaxParams, stripeTaxEnabled } from '../util/stripeTax';
 import { devPaymentFallbackAllowed } from '../util/paymentMode';
@@ -954,17 +955,12 @@ interface StripeCharge {
   created?: number;
 }
 
-function subPeriodEnd(sub: StripeSubscription): string | null {
-  const unix = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end ?? null;
-  return unix ? new Date(unix * 1000).toISOString() : null;
-}
-
 function normSub(sub: StripeSubscription) {
   return {
     id: sub.id,
     status: sub.status,
     cancel_at_period_end: !!sub.cancel_at_period_end,
-    current_period_end: subPeriodEnd(sub),
+    current_period_end: subscriptionPeriodEnd(sub),
     cancel_at: sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : null,
     // D1054 (PAYX11): "Cancelled on [date]" on Billing's cancelled card.
     canceled_at: sub.canceled_at ? new Date(sub.canceled_at * 1000).toISOString() : null,
@@ -1650,6 +1646,12 @@ billing.post('/stripe/webhook', async (c) => {
     // unfinished and the 503 below makes Stripe retry; a replay writes nothing new.
     const { recordStripeFinancialEvent } = await import('../services/financialEvents');
     await recordStripeFinancialEvent(c.env, event as Parameters<typeof recordStripeFinancialEvent>[1]);
+    // D9747 (#9747): queue the event for the branch that owns its customer. Off unless HQ switched it on; nothing is
+    // sent from here. A failed queue write throws like the ledger's, so Stripe retries.
+    if (c.env.BILLING_EVENT_FORWARDING === 'on') {
+      const { queueStripeForward } = await import('../services/billingForward');
+      await queueStripeForward(c.env, event as Parameters<typeof queueStripeForward>[1]);
+    }
     const completed = await c.env.DB.prepare(`UPDATE stripe_webhook_events
       SET handled_at = datetime('now'), processing_uid = NULL, processing_until = NULL
       WHERE event_id = ? AND processing_uid = ? AND handled_at IS NULL`)
@@ -1788,9 +1790,7 @@ async function handleStripeEvent(
       catch (e) { console.warn('[billing] subscription amount not recorded:', (e as Error).message); }
       const customer = obj.customer as string | null;
       const status = (obj.status as string) ?? 'active';
-      const periodEnd = obj.current_period_end
-        ? new Date(Number(obj.current_period_end) * 1000).toISOString()
-        : null;
+      const periodEnd = subscriptionPeriodEnd(obj);
       // Persona account-plan subscription — self-contained: upsert the side
       // table by user_id and return before any founder/investor/MI logic (those
       // are gated on isTier/isInvestor and would no-op anyway, but returning
@@ -2239,7 +2239,7 @@ async function handleStripeEvent(
         const orderRef = (meta.order_ref || '').trim();
         if (!orderRef) return;
         const { fulfilOrder } = await import('../services/orders');
-        await fulfilOrder(env, orderRef);
+        await fulfilOrder(env, orderRef, typeof obj.id === 'string' ? obj.id : null);
         return;
       }
       // Task #6 — embedded-terminal incorporation fee. The invoice's PI carries
@@ -2332,8 +2332,11 @@ async function handleStripeEvent(
     case 'charge.refunded': {
       const { onChargeRefunded } = await import('../services/influencerCommission');
       await onChargeRefunded(env, obj);
+      // D10440: a cart order's licences, before the token pack such an order may also hold.
+      const { recordOrderRefund } = await import('../services/orders');
+      const order = await recordOrderRefund(env, obj);
       const { reverseRefund } = await import('../services/aiCreditReversals');
-      if (await reverseRefund(env, obj)) return;
+      if (await reverseRefund(env, obj) || order) return;
       const { recordPlanRefund } = await import('../services/billingAlerts');
       await recordPlanRefund(env, obj);
       return;
@@ -2341,8 +2344,10 @@ async function handleStripeEvent(
     case 'charge.dispute.created': {
       const { onDispute } = await import('../services/influencerCommission');
       await onDispute(env, event.type, obj);
+      const { recordOrderDispute } = await import('../services/orders');
+      const order = await recordOrderDispute(env, obj);
       const { reverseDispute } = await import('../services/aiCreditReversals');
-      if (await reverseDispute(env, obj)) return;
+      if (await reverseDispute(env, obj) || order) return;
       const { recordPlanDispute } = await import('../services/billingAlerts');
       await recordPlanDispute(env, obj);
       return;
@@ -2350,8 +2355,10 @@ async function handleStripeEvent(
     case 'charge.dispute.closed': {
       const { onDispute } = await import('../services/influencerCommission');
       await onDispute(env, event.type, obj);
+      const { recordOrderDispute } = await import('../services/orders');
+      const order = await recordOrderDispute(env, obj);
       const { closeDispute } = await import('../services/aiCreditReversals');
-      if (await closeDispute(env, obj)) return;
+      if (await closeDispute(env, obj) || order) return;
       const { closePlanDispute } = await import('../services/billingAlerts');
       await closePlanDispute(env, obj);
       return;

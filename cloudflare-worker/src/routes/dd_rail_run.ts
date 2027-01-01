@@ -47,7 +47,8 @@ export function ddRailRunRoutes(deps: { run?: Runner; quote?: Quoter; search?: S
         const found = await (deps.search ?? searchDdRoom)(c.env, Number(user.id), scope.projectId, ctx.query.slice(0, 500), ctx.scrub);
         if (!found.available) throw new DdRunRefusal(503, 'dd_room_unavailable', 'Your data-room search is unavailable right now.');
         hits = found.value.hits;
-        ctx = await ddContext(c.env, scope, input, hits);
+        // D10619: the search takes a while; who may ask is read again before any passage reaches the drafting model.
+        ctx = await ddContext(c.env, await ddScope(c.env, user as any, input, ownsRoom), input, hits);
         if (!ctx.sources.some(s => s.file_uid)) return finish({ proposals: [], dropped: [], reason: 'no_matching_passages', message: 'No matching passage was found in your data room.' });
       }
       const prompt = ddMessages(ctx, input);
@@ -70,7 +71,9 @@ export function ddRailRunRoutes(deps: { run?: Runner; quote?: Quoter; search?: S
       } catch { why = 'access_changed'; }
       const usageLogId = result.usageLogId ?? null;
       const proposals: Array<Record<string, unknown>> = [];
-      for (const payload of drafts) {
+      for (const draft of drafts) {
+        // The section it rests on, so a later read can follow the reader's access to it.
+        const payload = scope.sectionId === null ? draft : { ...draft, section_id: scope.sectionId };
         const p = await proposeRail(c.env, { userId: Number(user.id), page: DD_PAGE, option: input.option, record: scope.record, kind: 'proposal', payload, model: result.usage?.model ?? null, usageLogId });
         proposals.push({ uid: p.uid, ...payload });
       }

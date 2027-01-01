@@ -42,6 +42,11 @@ export const VIEWS = Object.freeze([
 export type View = typeof VIEWS[number];
 export const TRACKS = Object.freeze(['legacy_v1', 'v2'] as const);
 export const ROUTES = Object.freeze(['simple', 'specialist'] as const);
+/**
+ * D11260: the holds HQ's screening decision answers: a sanctions match (`screenFormationCase`) and a restricted place
+ * (the founder's answers). They mark a case at whatever stage it has reached; no stage means "in screening".
+ */
+export const SCREENING_HOLDS = Object.freeze(['screening', 'restricted_place'] as const);
 /** Stages a case is closing in: registered, then its company is activated and handed off. */
 export const CLOSING_STAGES = Object.freeze(['registered', 'activating', 'handed_off'] as const);
 
@@ -120,7 +125,7 @@ export function inView(view: View, c: QueueCase, clocks: Clocks): boolean {
     case 'all': return true;
     case 'unassigned': return open && (c.hq_owner_user_id == null || Number(c.partner_offer_returned) === 1);
     case 'waiting_on_hq': return open && c.waiting_on === 'hq';
-    case 'screening_review': return open && c.stage === 'structure_review';
+    case 'screening_review': return open && (SCREENING_HOLDS as readonly (string | null)[]).includes(c.hold_reason);
     case 'partner_late': return open && c.waiting_on === 'partner' && clocks.bands.partner === 'late';
     case 'with_registry': return open && c.stage === 'submitted';
     case 'registry_question': return open && c.stage === 'registry_query';

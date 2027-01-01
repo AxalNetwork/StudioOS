@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
 import { makeD1 } from './_d1_sqlite.mjs';
 import advisors from '../src/routes/advisors.ts';
+import { mount as slotMounts } from '../src/routes/advisors_slots.ts';
 import {
   blackoutHit, canonicalInstant, isBlocked, isPaidType, ruleRefusal, rulesFromRow, wallClock, weekBounds,
 } from '../src/services/advisorBookingRules.ts';
@@ -88,7 +89,9 @@ function fixture() {
   async function call(who: number, role: string, method: string, path: string, body?: unknown) {
     const token = await new SignJWT({ user_id: who, role }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
       .sign(new TextEncoder().encode(SECRET));
-    const res = await advisors.request(path, {
+    // The slots router mounts ahead of `advisors` at the same prefix (D11250).
+    const router = path === '/me/slots/unblock' ? slotMounts[0].router : advisors;
+    const res = await router.request(path, {
       method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }, env, { waitUntil() {}, passThroughOnException() {} } as any);
@@ -509,4 +512,82 @@ test('D4692: the slot list says what the booking would say — notice, blackout,
   const after = await f.gus('GET', '/adv-1/slots');
   assert.equal(after.body.items.find((s: any) => s.id === far).paid_cap_reached, true);
   assert.equal((await book(f, far, {}, 'gus')).status, 409);
+});
+
+// D11250 (#11250) ─────────────────────────────────────────────────────────────
+test('D11250: a session completed or missed without Confirm records the accept; an answer on record keeps its time', async () => {
+  const f = fixture();
+  const held = (status: string, decision: string | null = null, decidedAt: string | null = null) => {
+    const s = f.slot(NOW() - 2 * DAY + f.rows('SELECT id FROM advisor_bookings').length * HOUR);
+    return Number(f.db.prepare(`INSERT INTO advisor_bookings (uid, slot_id, advisor_id, founder_user_id, status, advisor_decision, advisor_decided_at)
+      VALUES (?,?,1,?,?,?,?)`).run(`b-${s}`, s, FRAN, status, decision, decidedAt).lastInsertRowid);
+  };
+  const read = (id: number) => f.row('SELECT status, advisor_decision, advisor_decided_at FROM advisor_bookings WHERE id = ?', id);
+  for (const [path, status] of [['complete', 'completed'], ['no-show', 'no_show']]) {
+    const id = held('pending');
+    assert.equal((await f.ada('POST', `/bookings/${id}/${path}`, {})).status, 200);
+    const b = read(id);
+    assert.deepEqual([b.status, b.advisor_decision], [status, 'accepted']);
+    assert.ok(Date.parse(b.advisor_decided_at) > NOW() - 60_000, 'when is recorded');
+    const before = '2026-11-01T09:00:00.000Z';
+    const answered = held('confirmed', 'accepted', before);
+    await f.ada('POST', `/bookings/${answered}/${path}`, {});
+    assert.deepEqual(read(answered), { status, advisor_decision: 'accepted', advisor_decided_at: before });
+  }
+});
+
+test('D11250: the backfill records the accept on sessions held, and infers nothing else', () => {
+  const f = fixture();
+  const states = ['pending', 'confirmed', 'completed', 'no_show', 'cancelled'];
+  states.forEach((st, i) => f.db.prepare('INSERT INTO advisor_bookings (id, uid, slot_id, advisor_id, founder_user_id, status) VALUES (?,?,?,1,?,?)').run(i + 1, `b${i}`, 900 + i, FRAN, st));
+  f.db.exec("INSERT INTO advisor_bookings (id, uid, slot_id, advisor_id, founder_user_id, status, advisor_decision) VALUES (9, 'b9', 909, 1, 72, 'completed', 'declined')");
+  f.db.exec(mig('202701010659_11250_advisor_held_session_decision'));
+  assert.deepEqual(f.rows('SELECT status, advisor_decision AS d, advisor_decided_at AS t FROM advisor_bookings ORDER BY id').map((r) => [r.status, r.d, r.t]),
+    [['pending', null, null], ['confirmed', 'accepted', null], ['completed', 'accepted', null], ['no_show', 'accepted', null], ['cancelled', null, null], ['completed', 'declined', null]]);
+});
+
+test('D11250: a review needs a whole rating from 1 to 5, and only the two people in the session may file one', async () => {
+  const f = fixture();
+  const s = f.slot(NOW() - DAY);
+  f.db.prepare("INSERT INTO advisor_bookings (id, uid, slot_id, advisor_id, founder_user_id, status) VALUES (1, 'b1', ?, 1, ?, 'completed')").run(s, FRAN);
+  for (const body of [{}, { rating: null }, { rating: 0 }, { rating: -1 }, { rating: 4.5 }, { rating: 9 }, { rating: 'five' }, { rating: true }, null]) {
+    assert.equal((await f.fran('POST', '/bookings/1/review', body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await f.call(ROOT, 'admin', 'POST', '/bookings/1/review', { rating: 1 })).status, 403);
+  assert.deepEqual(f.rows('SELECT * FROM advisor_reviews'), []);
+  assert.equal((await f.fran('POST', '/bookings/1/review', { rating: 1 })).status, 200);
+  assert.equal((await f.ada('POST', '/bookings/1/review', { rating: 5 })).status, 200);
+  assert.deepEqual(f.rows('SELECT reviewer_role AS r, rating AS n FROM advisor_reviews ORDER BY id').map((x) => [x.r, x.n]), [['founder', 1], ['advisor', 5]]);
+});
+
+test('D11250: a blocked range or one blocked slot reopens, is listed and can be booked; nothing else is touched', async () => {
+  const f = fixture();
+  const a = f.slot(NOW() + 3 * DAY, { blocked: 'Away' });
+  const b = f.slot(NOW() + 4 * DAY, { blocked: 'Away' });
+  const open = f.slot(NOW() + 4.5 * DAY);
+  const early = f.slot(NOW() + 1 * DAY, { blocked: 'Away' });
+  const later = f.slot(NOW() + 9 * DAY, { blocked: 'Away' });
+  const gone = f.slot(NOW() + 3.5 * DAY, { blocked: 'Away' });
+  f.db.prepare('UPDATE advisor_office_hour_slots SET is_cancelled = 1 WHERE id = ?').run(gone);
+  const hers = f.slot(NOW() + 3 * DAY, { blocked: 'Hers' });
+  f.db.prepare('UPDATE advisor_office_hour_slots SET advisor_id = 2 WHERE id = ?').run(hers);
+  const blocked = () => f.rows('SELECT id FROM advisor_office_hour_slots WHERE blocked_reason IS NOT NULL ORDER BY id').map((r) => r.id);
+  const range = { from: at(NOW() + 2 * DAY), until: at(NOW() + 5 * DAY) };
+  for (const bad of [{}, { from: range.from }, { from: range.until, until: range.from }, { slot_id: 0 }, { slot_id: 'x', ...range }, { slot_id: null, ...range }]) {
+    const r = await f.ada('POST', '/me/slots/unblock', bad);
+    assert.deepEqual([r.status, r.body.error], [400, 'unblock_range_required'], JSON.stringify(bad));
+  }
+  assert.equal((await f.fran('POST', '/me/slots/unblock', range)).status, 403, 'an account with no advisor profile');
+  assert.equal((await f.ada('POST', '/me/slots/unblock', { slot_id: hers })).body.reopened, 0);
+  assert.deepEqual(blocked(), [a, b, early, later, gone, hers]);
+  assert.deepEqual((await f.ada('POST', '/me/slots/unblock', { slot_id: a })).body, { reopened: 1 });
+  assert.deepEqual(blocked(), [b, early, later, gone, hers]);
+  assert.deepEqual((await f.ada('POST', '/me/slots/unblock', range)).body, { reopened: 1 }, 'an open slot is not counted');
+  assert.deepEqual(blocked(), [early, later, gone, hers]);
+  assert.deepEqual((await f.fran('GET', '/adv-1/slots')).body.items.map((x: any) => x.id), [a, b, open]);
+  assert.equal((await book(f, a)).status < 300, true);
+});
+
+test('D11250: the slots router answers ahead of `/:uid`, at both prefixes', () => {
+  assert.deepEqual(slotMounts.map((m) => [m.path, m.before?.[0] === advisors]), [['/api/advisors', true], ['/api/mentors', true]]);
 });

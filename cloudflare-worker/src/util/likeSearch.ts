@@ -92,6 +92,17 @@ export function likeNeedleLower(raw: unknown, minLength = 2): string | null {
   return pattern(raw, minLength, true, '%');
 }
 
+/**
+ * D10428: the start of the term that `likeNeedle` keeps, when the whole term does not fit its pattern; `null` when it
+ * fits. A caller that gets a string here knows its pattern may match more than was typed.
+ */
+export function likeCut(raw: unknown): string | null {
+  const term = String(raw ?? '').trim();
+  const budget = LIKE_PATTERN_MAX_BYTES - 2;
+  if (likeEscapeCapped(term, budget) === likeEscapeCapped(term, Infinity)) return null;
+  return likeEscapeCapped(term, budget).replace(/\\(.)/gsu, '$1');
+}
+
 /** A "starts with" pattern, `term%`, escaped and capped the same way. */
 export function likePrefix(raw: unknown, minLength = 1): string | null {
   return pattern(raw, minLength, false, '');

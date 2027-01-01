@@ -54,6 +54,7 @@ import { orderByRanking, rank } from '../services/ai/decide';
 import { companyScope, esignEnvelopeScope } from '../services/tenancyScope';
 import { fundAllocationNote, fundOverlapNote } from '../services/researchFundRead';
 import { MyFundsQueryError, catalogueHolder, fundIdentity, listMyFunds, parseMyFundsQuery, publicRecordFor } from '../services/researchMyFunds';
+import { recordSavedBasis, savedBasis } from '../services/savedFundBasis';
 import { BENCHMARK_NOT_FOUND, PEER_BASE_REQUIRED, benchDto, benchmarkChanged, benchmarkDetail, historySnapshot, ownedBenchmark, type BenchRow } from '../services/researchBenchmarks';
 import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
@@ -99,6 +100,7 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
 import { conclusionsOf } from '../services/citedConclusions';
 import { citedSources, servable } from '../services/citedPassages';
+import { answerReviews, requestsFor, type AnswerReviews, type ServedCitation } from '../services/researchReviewRequests';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
@@ -109,6 +111,7 @@ import { investorRoomRequests, type InvestorRoomRequest } from '../services/data
 import { suffixAmount } from '../../../frontend/src/lib/money.js';
 import { putRecordOrThrow } from '../services/recordStore';
 import { eraseRecordObjects } from '../services/recordErasure';
+import { commitmentBasis, commitmentColumns, commitmentMajor, type CommitmentColumns } from '../services/prospectCommitment';
 
 const research = new Hono<{ Bindings: Env }>();
 research.route('/collections', researchCollections);
@@ -698,8 +701,20 @@ function storedCitations(raw: string | null | undefined): Array<{ n?: number | n
  */
 async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
   const cited = rows.map((r) => storedCitations(r.citations));
-  const sources = await citedSources(env, userId, cited.flat());
-  return rows.map((r, i) => answerDto(r, servable(cited[i], sources)));
+  const [sources, requests] = await Promise.all([citedSources(env, userId, cited.flat()), requestsFor(env, userId, rows.map((r) => r.id))]);
+  return rows.map((r, i) => {
+    const dto = answerDto(r, servable(cited[i], sources));
+    // D10614 part 4: which cited sources the member may ask a reviewer about, and what they already asked.
+    const reviews: AnswerReviews = answerReviews(env, dto.citations as ServedCitation[], requests && (requests.get(r.id) ?? []));
+    return { ...dto, reviews };
+  });
+}
+
+/** D10614 part 4: one of the caller's own answers as it is served now, with its row id. Null when it is not theirs. */
+export async function ownAnswer(env: Env, userId: number, uid: string) {
+  const row = await env.DB.prepare('SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?')
+    .bind(uid, userId).first<AskAnswerRow>();
+  return row && { id: row.id, item: (await answerDtos(env, userId, [row]))[0] };
 }
 
 const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
@@ -3437,9 +3452,10 @@ const DRAFT_SURFACES: Record<string, {
       const pid = await founderProject(c, userId, scope);
       if (pid == null) return [];
       const round = await c.env.DB.prepare(
-        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at
+        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at, currency
            FROM raise_rounds WHERE project_id = ? AND status = 'active'`
       ).bind(pid).first<{
+        currency: string | null;
         name: string | null; target_amount: number | null; pre_money: number | null;
         pro_rata_reserved: number | null; close_date: string | null; created_at: string | null;
       }>();
@@ -3452,11 +3468,20 @@ const DRAFT_SURFACES: Record<string, {
           + `close ${round.close_date || 'NOT RECORDED'}`);
       }
       const allocs = await c.env.DB.prepare(
-        `SELECT COALESCE(commit_status, 'signed') AS state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
-           FROM raise_prospects WHERE project_id = ? AND stage = 'committed' AND amount IS NOT NULL
-          GROUP BY COALESCE(commit_status, 'signed')`
-      ).bind(pid).all<{ state: string; n: number; total: number }>();
-      for (const a of (allocs.results || [])) {
+        `SELECT commit_status, ${commitmentColumns()}
+           FROM raise_prospects WHERE project_id = ? AND stage = 'committed'`
+      ).bind(pid).all<{ commit_status: string | null } & CommitmentColumns>();
+      // D6076: the saved commitment, or the check where none was saved, named apart. Another currency is never added in.
+      const groups = new Map<string, { state: string; n: number; total: number }>();
+      for (const p of (allocs.results || [])) {
+        const amount = commitmentMajor(p, round?.currency || 'USD');
+        if (amount == null) continue;
+        const state = commitmentBasis(p) === 'check' ? `${p.commit_status ?? 'signed'}, by the indicative check with no commitment amount recorded` : p.commit_status ?? 'status not recorded';
+        const g = groups.get(state) ?? { state, n: 0, total: 0 };
+        g.n += 1; g.total += amount;
+        groups.set(state, g);
+      }
+      for (const a of [...groups.values()].sort((x, y) => x.state.localeCompare(y.state))) {
         lines.push(`Committed as ${a.state}: ${a.n} allocation${a.n === 1 ? '' : 's'} totalling ${a.total}`);
       }
       const scenario = await c.env.DB.prepare(
@@ -4370,7 +4395,9 @@ research.get('/fund-directory', async (c) => {
     // D7824 (fund_list, Q4 A): a Funds-page account reads the page unchanged; an account the Companies rule admits and
     // the Funds pages do not reads the fixed field list a company profile's fund list reads, and nothing else.
     return c.json(fundListFor(user, { ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY }));
-  } catch {
+  } catch (e) {
+    // D10428: a long name whose start fits too many funds is refused, never answered in part.
+    if (e instanceof DirectoryQueryError) return c.json({ detail: e.reason, field: e.field, code: e.code }, 400);
     // A failed read says so; it is never an empty directory.
     return c.json({ detail: 'Unreadable', reason: 'The fund directory could not be read' }, 503);
   }
@@ -4467,6 +4494,8 @@ research.post('/funds', async (c) => {
     allocationOf(body.intended_allocation_cents), now, now,
   ).run();
   const created = Number(write.meta?.changes ?? 1) > 0;
+  // D10614: the public facts this save relied on. Only the request that wrote the row records them.
+  if (created && catalogueUid !== null) await recordSavedBasis(c.env, uid, catalogueUid);
   const row = created
     ? await c.env.DB.prepare(`SELECT * FROM research_funds WHERE uid = ? AND owner_user_id = ?`).bind(uid, user.id).first<FundRow>()
     : await c.env.DB.prepare(`SELECT * FROM research_funds WHERE owner_user_id = ? AND catalogue_uid = ?`).bind(user.id, catalogueUid).first<FundRow>();
@@ -4852,6 +4881,8 @@ research.patch('/funds/:uid', async (c) => {
     // Changed between the read and the write.
     return refuse(c, 409, { code: 'fund_changed', message: FUND_CHANGED, extra: { item: fundDto(row) } });
   }
+  // D10614: a link made now relies on the vehicle's public facts as they stand now.
+  if (catalogueUid && catalogueUid !== (existing.catalogue_uid ?? null)) await recordSavedBasis(c.env, uid, catalogueUid);
   return c.json(fundDto(row));
 });
 
@@ -4959,11 +4990,13 @@ research.get('/funds/:uid', async (c) => {
     `SELECT * FROM research_funds WHERE uid = ? AND owner_user_id = ?`
   ).bind(c.req.param('uid'), user.id).first<FundRow>();
   if (!row) return c.json({ detail: 'Not found' }, 404);
-  const [askCents, publicRecord] = await Promise.all([
+  const [askCents, publicRecord, basis] = await Promise.all([
     activeRaiseTargetCents(c, user),
     // D7168: the linked catalogue row, read-only and apart from the private
     // fields above it; Unavailable or the directory's 410 never hide the dossier.
     publicRecordFor(c.env, row.catalogue_uid),
+    // D10614: which of the public facts it relied on when saved have moved since.
+    savedBasis(c.env, row),
   ]);
   return c.json({
     ...fundDto(row),
@@ -4971,6 +5004,7 @@ research.get('/funds/:uid', async (c) => {
     overlap_note: fundOverlapNote(row, askCents),
     allocation_test: fundAllocationNote(row),
     public_record: publicRecord,
+    saved_basis: basis,
   });
 });
 

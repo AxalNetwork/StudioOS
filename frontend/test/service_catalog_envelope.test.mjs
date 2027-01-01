@@ -121,11 +121,9 @@ test('the catalogue is the LEDGER body alone — no tab row, no second heading',
   assert.doesNotMatch(code, /<h1\b/, 'a second heading inside the shell that already drew one');
   assert.doesNotMatch(code, /label: 'Browse catalogue'/, 'the removed /services tab row is back');
 
-  // The two subjects the tab row offered still live where a founder reaches
-  // them: the founder marketplace imports both from this file.
+  // Browse catalogue still lives where a founder reaches it: the founder
+  // marketplace imports it from this file. Stripe Connect is removed (#11286).
   const founder = codeOnly(read('frontend/src/pages/FounderMarketplacePage.jsx'));
   assert.match(founder, /BrowseTab as ServicesBrowseTab/, 'the founder marketplace lost Browse catalogue');
-  assert.match(founder, /\bStripeTab\b/, 'the founder marketplace lost Stripe Connect');
   assert.match(code, /export function BrowseTab\b/);
-  assert.match(code, /export function StripeTab\b/);
 });

@@ -15,7 +15,7 @@ import {
   stageANames, stageASections, thenTeardown, timeLimit, toCreate, withinLimit,
 } from './stageARun.mjs';
 import { buildFresh, postCutoffMigrations } from '../check-baseline-drift.mjs';
-import { seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
+import { runMark, seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
 import { preflight } from './previewIsolation.mjs';
 import { parseToml } from './branchConfig.mjs';
 
@@ -43,7 +43,13 @@ test('names: every resource carries the run, and a non-run id is refused', () =>
   assert.equal(n.bucket('studioos-files-preview'), 'studioos-files-s4594-abc123');
   assert.throws(() => n.queue('studioos-agent-queue'), /not a preview queue/, 'production\'s queue name is never renamed into the run');
   for (const bad of ['', 'ABC123', 'abc', 'a'.repeat(21), 'abc-12', "abc'1", undefined]) assert.throws(() => stageANames(bad), /run id/, String(bad));
-  assert.deepEqual(fixtureIds(RUN), { sponsorEmail: 'syn-abc123-t0@synthetic.invalid', agentUid: 'syn-abc123-t0-a0', taskUid: 'syn-abc123-t0-a0-k0', skillUid: 'syn-abc123-skill' });
+  // The routes a hosted run calls look an agent, a task and a skill up by 32 hex digits and answer 404 to anything else (D4594 part 5).
+  const ids = fixtureIds(RUN);
+  assert.equal(ids.sponsorEmail, 'syn-abc123-t0@synthetic.invalid');
+  for (const k of ['agentUid', 'taskUid', 'skillUid']) assert.match(ids[k], /^[a-f0-9]{32}$/, k);
+  assert.equal(new Set([ids.agentUid, ids.taskUid, ids.skillUid]).size, 3, 'three different rows');
+  const other = fixtureIds('abc124');
+  for (const k of ['agentUid', 'taskUid', 'skillUid']) assert.notEqual(ids[k].slice(0, 20), other[k].slice(0, 20), `${k}: another run has another mark`);
 });
 
 test('the config: flat, on workers.dev, no route, no cron, no browser, every identity the run\'s, the engine and the stub on', () => {
@@ -154,10 +160,10 @@ test('#4555 pass: the seed lands on the committed schema with foreign keys on, a
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
     const link = db.prepare(`SELECT l.version, s.status, s.scope, s.uid, a.uid AS agent FROM agent_skill_links l
       JOIN agent_skills s ON s.id = l.skill_id JOIN team_agents a ON a.id = l.agent_id`).all();
-    assert.deepEqual(link.map((r) => ({ ...r })), [{ version: 1, status: 'published', scope: 'hq', uid: 'syn-abc123-skill', agent: 'syn-abc123-t0-a0' }]);
+    assert.deepEqual(link.map((r) => ({ ...r })), [{ version: 1, status: 'published', scope: 'hq', uid: fixtureIds(RUN).skillUid, agent: fixtureIds(RUN).agentUid }]);
     const v = db.prepare('SELECT version, roles_json FROM agent_skill_versions').get();
     assert.deepEqual([v.version, JSON.parse(v.roles_json)], [1, ['ceo']], 'the agent\'s own role (fixture agent 0 is the ceo)');
-    for (const x of skillSeed(RUN)) for (const a of x.args) assert.match(String(a), /abc123|synthetic|Synthetic/, 'every value is synthetic');
+    for (const x of skillSeed(RUN)) for (const a of x.args) assert.ok(/abc123|synthetic|Synthetic/.test(String(a)) || String(a).startsWith(runMark(RUN)), 'every value is synthetic');
   } finally { db.close(); }
   assert.throws(() => skillSeed("x'; --"), /run id/);
 });

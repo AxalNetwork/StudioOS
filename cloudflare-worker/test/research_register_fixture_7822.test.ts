@@ -4,7 +4,7 @@
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRegisterCrosswalk } from '../../scripts/build-classification-crosswalk.mjs';
+import { buildRegisterCrosswalk, isReviewed } from '../../scripts/build-classification-crosswalk.mjs';
 import { classifyCompany, recomputeCompanyClassifications } from '../src/services/researchCompanyClassification.ts';
 import type { ClassificationCrosswalk } from '../src/services/researchCompanyClassification.ts';
 import { COUNTED_COMPANIES, REACHABLE_COMPANIES } from '../src/services/researchCompanyRead.ts';
@@ -91,8 +91,36 @@ test('invalid date or code: a malformed review day, an empty code or a market th
 });
 
 // Accepted by the generator on main today; reported to S04 on #7822 rather than changed here (S04 holds the script).
-test.todo('#7822 (S04): a calendar-impossible review day such as 2026-02-30 is refused, not seeded');
-test.todo('#7822 (S04): a code with surrounding spaces is refused, since it can never equal the register code it is meant to place');
+test('a day that is not on the calendar is refused, as the review day and as a retrieval day', () => {
+  for (const day of ['2026-02-30', '2026-13-01', '2026-00-10', '2025-02-29', '2026-2-3', ' 2026-10-01', '', null, 20261001]) {
+    const unreviewed = file({ reviewed_on: day });
+    assert.equal(isReviewed(unreviewed), false, String(day));
+    assert.throws(() => buildRegisterCrosswalk(unreviewed, 'fixture'), /no review date/, String(day));
+    const schemes = structuredClone(REGISTER_CROSSWALK_FILE.schemes).map((s) => ({ ...s, retrieved_on: day }));
+    assert.throws(() => buildRegisterCrosswalk(file({ schemes }), 'fixture'), /retrieval day/, String(day));
+  }
+  assert.match(buildRegisterCrosswalk(file({ reviewed_on: '2024-02-29' }), 'fixture'), /'2024-02-29'/);
+});
+
+test('a code, scheme or version with a space around it is refused, since it can never equal the register’s own', () => {
+  const pad = (v: string) => [` ${v}`, `${v} `, `\u00a0${v}`, `${v}\t`];
+  const [first, ...rest] = structuredClone(REGISTER_CROSSWALK_FILE.lines) as Array<Record<string, any>>;
+  for (const code of pad(first.code)) assert.throws(() => buildRegisterCrosswalk(file({ lines: [{ ...first, code }, ...rest] }), 'fixture'), /the code as published/, JSON.stringify(code));
+  for (const field of ['scheme', 'scheme_version'] as const) {
+    for (const value of pad(first[field])) {
+      const schemes = structuredClone(REGISTER_CROSSWALK_FILE.schemes).map((s: any) => (s[field] === first[field] ? { ...s, [field]: value } : s));
+      const lines = [first, ...rest].map((l) => (l[field] === first[field] ? { ...l, [field]: value } : l));
+      assert.throws(() => buildRegisterCrosswalk(file({ schemes, lines }), 'fixture'), /each scheme names/, `${field} ${JSON.stringify(value)}`);
+    }
+  }
+  const child = [first, ...rest].find((l) => l.parent)!;
+  assert.ok(child, 'the fixture has a line with a parent');
+  for (const field of ['scheme', 'scheme_version', 'code']) {
+    for (const value of pad(child.parent[field])) {
+      assert.throws(() => buildRegisterCrosswalk(file({ lines: [{ ...child, parent: { ...child.parent, [field]: value } }] }), 'fixture'), /a parent names/, `parent ${field} ${JSON.stringify(value)}`);
+    }
+  }
+});
 
 test('order: the same companies inserted in reverse store the same mappings, and reordered lines write the same seed', async () => {
   const forward = seeded();

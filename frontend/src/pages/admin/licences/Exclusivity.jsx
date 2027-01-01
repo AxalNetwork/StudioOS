@@ -46,6 +46,8 @@ function formFrom(x, currency) {
   };
 }
 
+const codesOf = (text) => text.split(',').map((code) => code.trim()).filter(Boolean);
+
 function Editor({ api, view, onDone, setNotice }) {
   const [form, setForm] = useState(() => formFrom(view.exclusivity, view.operating.currency));
   const [errors, setErrors] = useState({});
@@ -53,7 +55,7 @@ function Editor({ api, view, onDone, setNotice }) {
   const [picking, setPicking] = useState(false);
   const [added, setAdded] = useState(null);
   const pickerOpener = useRef(null);
-  const selectedRegions = form.regions.split(',').map((code) => code.trim()).filter(Boolean);
+  const selectedRegions = codesOf(form.regions);
   const choose = (ids) => setForm((old) => ({ ...old, regions: ids.join(', ') }));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setT = (i, k) => (e) => setForm((f) => ({ ...f, targets: f.targets.map((t, j) => (j === i ? { ...t, [k]: e.target.value } : t)) }));
@@ -90,7 +92,8 @@ function Editor({ api, view, onDone, setNotice }) {
         <button ref={pickerOpener} type="button" className={`${btn} min-h-11`} onClick={() => setPicking(true)} disabled={busy}>Choose regions…</button>
         {errors.regions && <span className="text-[11px] text-red-600" role="alert">{errors.regions}</span>}
         {added && <p role="status" className="text-xs text-gray-600 dark:text-gray-400">{added.name} · {added.id} was recorded and selected. Save the exclusivity to use it.</p>}
-        {picking && <TerritoryRegionPicker api={api} selected={selectedRegions} opener={pickerOpener} onClose={() => setPicking(false)} onApply={(ids, region) => {
+        {picking && <TerritoryRegionPicker api={api} selected={selectedRegions} held={view.exclusivity?.territory?.regions || []} opener={pickerOpener} onClose={() => setPicking(false)}
+          onRetired={(id) => { setForm((old) => ({ ...old, regions: codesOf(old.regions).filter((code) => code !== id).join(', ') })); setAdded((old) => (old?.id === id ? null : old)); }} onApply={(ids, region) => {
           choose(ids);
           if (region) setAdded(region);
           setErrors((old) => ({ ...old, regions: null }));

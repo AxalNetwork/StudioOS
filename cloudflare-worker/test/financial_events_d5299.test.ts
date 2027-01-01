@@ -53,6 +53,8 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   }
   if (url.includes('/v1/payment_intents/')) return json({ id: 'pi_hq', amount: charge.amount, currency: 'eur', latest_charge: 'ch_hq', customer: 'cus_ada', metadata: { kind: 'cart_order', user_id: String(ADA) } });
   if (url.includes('/v1/charges/')) return json({ id: 'ch_hq', amount: charge.amount, amount_refunded: charge.refunded, currency: 'eur', paid: true, payment_intent: 'pi_hq', customer: 'cus_ada', metadata: {} });
+  // D11193: no charge in this file paid an invoice, which Stripe answers with an empty list.
+  if (url.includes('/v1/invoice_payments?')) return json({ object: 'list', data: [] });
   if (url.startsWith('https://api.stripe.com/')) return json({ error: { message: 'no stub' } }, 404);
   return new Response('unexpected call in test', { status: 599 });
 }) as typeof fetch;
