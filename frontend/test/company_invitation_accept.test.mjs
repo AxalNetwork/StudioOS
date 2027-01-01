@@ -63,7 +63,7 @@ test('already a member is a success, and the wrong account says which one', () =
   // must not be. `already_member` is 200 with the outcome the invitation
   // asked for; `wrong_account` is the one error the reader can actually act
   // on, and only if the page tells them the address.
-  assert.match(ROUTE, /already_member: !!already/, 'the route no longer reports already_member');
+  assert.match(ROUTE, /already_member: joined\.alreadyMember/, 'the route no longer reports already_member');
   const done = PAGE.slice(PAGE.indexOf("state === 'done'"), PAGE.indexOf('Open company settings'));
   assert.ok(done.length > 100, 'the success branch is gone');
   assert.match(done, /result\?\.already_member/,
