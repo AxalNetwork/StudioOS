@@ -34,7 +34,8 @@ import { OPEN_STATUSES } from '../services/lpApplicationReview';
 import { ownScope, scopeLabel } from '../services/adminInsights';
 import {
   DAY_MS, DORMANT_DAYS, NO_FILTER, READY_PROFILE_PCT, UNVERIFIED_OVERDUE_DAYS, type AccountRow,
-  deactivatedCount, dormantCount, liveAccounts, lpByProfile, n, signupsByWeek, sqlTime,
+  deactivatedCount, dormantCount, liveAccounts, lpByProfile, n, PRODUCT_TESTERS_DEFINITION, signupsByWeek, sqlTime,
+  testersByProfile,
 } from '../services/accountCounts';
 
 /** The five profiles ACC1 draws a widget for, in its order, with `users.role`'s key for each (#2377 G1). */
@@ -52,12 +53,6 @@ export const SIGNUP_WEEKS = 8;
 /** How many rows Newest and Needs attention list. */
 export const ROW_LIMIT = 5;
 
-export const PRODUCT_TESTERS_REASON =
-  'A Product tester is a sub-account D1302 adds; until its store lands nothing on this database marks one, so no figure is shown.';
-
-export const TESTER_APPLICATIONS_REASON =
-  'Applications to become a Product tester are D1302’s store, which has not landed; they are not counted here yet.';
-
 export const LIMITED_ACCESS_REASON =
   'How long an account has had limited access is not recorded: `users.access_level` keeps the level, not when it was set.';
 
@@ -66,23 +61,22 @@ export const OVERVIEW_DEFINITIONS = {
   accounts: 'Accounts that are not deactivated, as Insights counts them. New in 30 days counts those created in the last 30 days; deactivated are counted apart.',
   active_30d: `Accounts that are not deactivated whose latest request (users.last_active_at) is under ${DORMANT_DAYS} days old. Accounts never seen are counted apart, never as idle.`,
   unverified: `Accounts that are not deactivated whose email is not verified; overdue counts those created more than ${UNVERIFIED_OVERDUE_DAYS} days ago.`,
-  waiting: 'Explorers whose binding agreement is signed and who still have no profile, and LP applications still open (pending, in review, or needing follow-up).',
+  waiting: 'Explorers whose binding agreement is signed and who still have no profile, LP applications still open (pending, in review, or needing follow-up), and applications to become a Product tester that wait for a decision.',
   profiles: 'Accounts that are not deactivated, by profile. Each widget’s weeks count every account created that week, deactivated included, as Insights’ growth chart does; the current week is to date.',
   lps: 'Accounts that are not deactivated with an approved LP application, by their own profile, as Insights counts them. An LP record in a fund (limited_partners) is not counted (D1301).',
+  product_testers: `${PRODUCT_TESTERS_DEFINITION} By their own profile, and not added to the total.`,
   readiness: `Of the accounts that are not deactivated, how many have done each step, in any order: email verified, the Terms accepted, identity check approved, a profile at least ${READY_PROFILE_PCT}% complete, active in the last ${DORMANT_DAYS} days.`,
   explorers: 'Explorers that are not deactivated, by their binding agreement: not sent, sent and not signed, or signed and ready for a profile.',
   newest: 'The five accounts created most recently that are not deactivated.',
-  attention: `Accounts that are not deactivated and wait on an administrator: an email unverified for more than ${UNVERIFIED_OVERDUE_DAYS} days, an identity check waiting, an Explorer whose agreement is signed, an open LP application. Oldest first.`,
+  attention: `Accounts that are not deactivated and wait on an administrator: an email unverified for more than ${UNVERIFIED_OVERDUE_DAYS} days, an identity check waiting, an Explorer whose agreement is signed, an open LP application, a Product tester application. Oldest first.`,
 } as const;
 
 type Unreadable = { available: false; unreadable: true; reason: string };
-type NotRecorded = { available: false; recorded: false; reason: string };
 
 const unreadable = (what: string, e: unknown): Unreadable => {
   console.error('[admin-accounts-overview]', what, typeof e === 'string' ? e : (e as Error)?.message);
   return { available: false, unreadable: true, reason: `${what} could not be read on this database. That is not the same as none.` };
 };
-const notRecorded = (reason: string): NotRecorded => ({ available: false, recorded: false, reason });
 
 async function block<T extends object>(what: string, read: () => Promise<T>): Promise<({ available: true } & T) | Unreadable> {
   try {
@@ -155,7 +149,7 @@ async function newestAccounts(env: Env, admins: 0 | 1) {
   return { rows: (q.results || []).map((r) => ({ ...person(r), joined_at: r.at ?? null })) };
 }
 
-type AttentionKind = 'email_unverified' | 'identity_waiting' | 'explorer_signed' | 'lp_application';
+type AttentionKind = 'email_unverified' | 'identity_waiting' | 'explorer_signed' | 'lp_application' | 'tester_application';
 
 /** Each kind of "needs attention" is its own statement, so one store failing costs only its own rows. */
 const ATTENTION: ReadonlyArray<{ kind: AttentionKind; what: string; sql: string; binds: (nowMs: number) => unknown[] }> = [
@@ -196,6 +190,14 @@ const ATTENTION: ReadonlyArray<{ kind: AttentionKind; what: string; sql: string;
            ORDER BY datetime(MIN(l.created_at)) ASC, u.id ASC LIMIT ?`,
     binds: () => [...OPEN_LP],
   },
+  {
+    kind: 'tester_application', what: 'Product tester applications',
+    sql: `SELECT u.id, u.name, u.role, u.country, t.applied_at AS at, COUNT(*) OVER () AS total
+            FROM product_testers t JOIN users u ON u.id = t.user_id
+           WHERE u.is_active = 1 AND t.status = 'applied' AND (? = 1 OR u.role <> 'admin')
+           ORDER BY datetime(t.applied_at) ASC, u.id ASC LIMIT ?`,
+    binds: () => [],
+  },
 ];
 
 async function needsAttention(env: Env, admins: 0 | 1, nowMs: number) {
@@ -222,9 +224,8 @@ async function needsAttention(env: Env, admins: 0 | 1, nowMs: number) {
   return {
     rows,
     by_kind,
-    // Two kinds the canvas draws that nothing here can read yet.
+    // A kind the canvas draws that nothing here records.
     not_recorded: {
-      tester_application: TESTER_APPLICATIONS_REASON,
       limited_access: LIMITED_ACCESS_REASON,
     },
     // Rows from a kind that failed are missing, so the list says it is partial.
@@ -256,13 +257,14 @@ export async function accountsOverview(env: Env, opts: { nowMs?: number; include
   const admins: 0 | 1 = opts.includeAdmins ? 1 : 0;
   const axis = weekAxis(new Date(nowMs).toISOString(), SIGNUP_WEEKS);
 
-  const [accounts, deactivated, lastSeen, growth, lps, lpOpen, terms, explorers, newest, attention] = await Promise.all([
+  const [accounts, deactivated, lastSeen, growth, lps, lpOpen, testers, terms, explorers, newest, attention] = await Promise.all([
     block('The account table', async () => ({ rows: await liveAccounts(env, NO_FILTER, nowMs) })),
     block('Deactivated accounts', async () => ({ count: await deactivatedCount(env, NO_FILTER) })),
     block('Last activity', async () => dormantCount(env, NO_FILTER, nowMs)),
     block('Sign-ups', async () => ({ weeks: await signupsByWeek(env, axis, NO_FILTER) })),
     block('The LP applications', async () => ({ by_profile: await lpByProfile(env, NO_FILTER) })),
     block('Open LP applications', async () => ({ count: await openLpApplications(env) })),
+    block('The tester pool', async () => ({ by_profile: await testersByProfile(env, NO_FILTER) })),
     block('The Terms acceptances', async () => ({ by_profile: await termsByProfile(env) })),
     block('The Exploring board', async () => explorerSplit(env)),
     block('The newest accounts', async () => newestAccounts(env, admins)),
@@ -294,6 +296,7 @@ export async function accountsOverview(env: Env, opts: { nowMs?: number; include
 
   const explorersReady = explorers.available ? explorers.signed_ready : null;
   const lpWaiting = lpOpen.available ? lpOpen.count : null;
+  const testerWaiting = testers.available ? testers.by_profile.reduce((t, r) => t + r.applied, 0) : null;
 
   return {
     as_of: new Date(nowMs).toISOString(),
@@ -308,15 +311,15 @@ export async function accountsOverview(env: Env, opts: { nowMs?: number; include
         ? { available: true, count: sum('active_30d'), of: total, never_seen: lastSeen.never_seen, dormant: lastSeen.dormant }
         : (!accounts.available ? accounts : lastSeen),
       unverified: rows ? { available: true, count: sum('unverified'), overdue: sum('unverified_overdue'), overdue_days: UNVERIFIED_OVERDUE_DAYS } : accounts,
-      waiting: explorersReady !== null && lpWaiting !== null
+      waiting: explorersReady !== null && lpWaiting !== null && testerWaiting !== null
         ? {
           available: true,
-          total: explorersReady + lpWaiting,
+          total: explorersReady + lpWaiting + testerWaiting,
           explorers_ready: explorersReady,
           lp_applications: lpWaiting,
-          tester_applications: notRecorded(TESTER_APPLICATIONS_REASON),
+          tester_applications: testerWaiting,
         }
-        : (!explorers.available ? explorers : lpOpen),
+        : (!explorers.available ? explorers : !lpOpen.available ? lpOpen : testers),
     },
     profiles: rows
       ? {
@@ -340,7 +343,14 @@ export async function accountsOverview(env: Env, opts: { nowMs?: number; include
       }
       : accounts,
     lps: lpBlock,
-    product_testers: notRecorded(PRODUCT_TESTERS_REASON),
+    product_testers: testers.available
+      ? {
+        available: true as const,
+        count: testers.by_profile.reduce((t, r) => t + r.active, 0),
+        by_profile: testers.by_profile.filter((r) => r.active > 0).map((r) => ({ profile: r.profile, count: r.active })),
+        applications: testerWaiting,
+      }
+      : testers,
     readiness: rows
       ? {
         available: true,

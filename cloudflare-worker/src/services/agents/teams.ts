@@ -29,6 +29,8 @@ export type AgentRow = {
   persona_key?: string | null;
   sponsor_user_id: number; monthly_cap_microusd: number; status: 'active' | 'paused' | 'removed'; paused_reason: string | null;
   created_at: string; updated_at: string; removed_at: string | null;
+  /** D8913: the registry manifest version a deployed copy is held to; null or absent for any other agent. */
+  registry_name?: string | null; registry_version?: string | null;
 };
 export type Spend = { available: false } | { available: true; value_microusd: number };
 

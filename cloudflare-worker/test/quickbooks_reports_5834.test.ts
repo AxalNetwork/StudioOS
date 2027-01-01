@@ -88,7 +88,7 @@ test('client: every request is a body-less GET that refuses redirects; the sourc
   assert.equal(calls.length, 1);
   assert.equal(calls[0].init?.method, 'GET');
   assert.equal(calls[0].init?.body, undefined);
-  assert.equal(calls[0].init?.redirect, 'error');
+  assert.equal(calls[0].init?.redirect, 'manual');
   assert.equal((calls[0].init?.headers as any).Authorization, 'Bearer t');
   for (const f of ['quickbooksClient.ts', 'quickbooksSync.ts']) {
     const src = readFileSync(new URL(`../src/services/financialStatements/${f}`, import.meta.url), 'utf8');

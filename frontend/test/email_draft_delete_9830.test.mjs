@@ -11,14 +11,14 @@
  * asks before deleting an unsaved edit and closes first; Eadwyn's proposal
  * deletes nothing.
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
 import EmailPage from '../src/pages/email/EmailPage.jsx';
-import { confirmOf, deleteOutcome, draftGroups, groupWith, removeVersions, sentOf, sentProposal, sentRowLine, tallyOf } from '../src/pages/email/draftDelete.js';
+import { confirmOf, deleteOutcome, draftGroups, groupWith, removeVersions, sentOf, sentProposal, sentRowLine, tallyOf, wholeDraft } from '../src/pages/email/draftDelete.js';
 import { readFileSync } from 'node:fs';
 
 const h = React.createElement;
@@ -53,30 +53,41 @@ async function mounted(element, entry) {
 // Sample content only: a bracketed person and draft text.
 const PERSON = 'interviewee:11';
 const PACK = { person: { ref: PERSON, kind: 'interviewee', name: '[Sia Andersen]', relationship: 'customer' }, items: [] };
-const v = (uid, over = {}) => ({ uid, parent_uid: null, person: PERSON, intent: 'thank_follow_up', tone: 'warm', length: 'short', subject: '[Intro]', body: '[Hi, we met at Demo Day.]',
+// The Worker records which draft a version belongs to on the version (part 2): here the first letter and 1.
+const v = (uid, over = {}) => ({ uid, parent_uid: null, family_uid: `${uid[0]}1`, person: PERSON, intent: 'thank_follow_up', tone: 'warm', length: 'short', subject: '[Intro]', body: '[Hi, we met at Demo Day.]',
   sources: [{ ref: PERSON, label: 'Customer research · [Sia Andersen]' }], edit: null, cost: { charged_microusd: 140_000 }, created_at: '2026-10-10 09:00:00', ...over });
 const INTRO = [v('a1'), v('a2', { parent_uid: 'a1', created_at: '2026-10-10 09:05:00' }), v('a3', { parent_uid: 'a2', created_at: '2026-10-11 10:00:00', edit: { to: '[sia@example.test]', subject: '[Intro]', body: '[My words]', revision: 1, at: '2026-10-11 10:30:00' } })];
 const FUP = [v('b1', { subject: '[Follow-up]', created_at: '2026-11-20 08:00:00', cost: { charged_microusd: null } })];
 const page = (items, total = items.length, n = 1) => ({ page: n, per_page: 20, total, items });
 const sentRow = (uid, draft, over = {}) => ({ uid, to: '[sia@example.test]', subject: '[Intro]', sent_at: '2026-10-12T09:40:00Z', status: 'sent', error: null, draft_uid: draft, person: PERSON, quoted: [], ...over });
 
-function stub({ drafts = [...INTRO, ...FUP], sent = page([sentRow('s1', 'a2')]), remove } = {}) {
+function stub({ drafts = [...INTRO, ...FUP], sent = page([sentRow('s1', 'a2')]), remove, family } = {}) {
   const calls = [];
   let store = [...drafts];
   const log = (name, fn) => (...args) => { calls.push([name, ...args]); return fn(...args); };
   const api = {
     calls,
     accounts: log('accounts', () => Promise.resolve({ accounts: [{ uid: 'acc-1', address: '[me@example.test]', provider: 'gmail', status: 'connected', can_send: true }], providers: {} })),
-    drafts: log('drafts', () => Promise.resolve({ drafts: [...store] })),
+    // Newest first, as the Worker lists them.
+    drafts: log('drafts', () => Promise.resolve({ drafts: [...store].sort((x, y) => y.created_at.localeCompare(x.created_at)), more: false })),
+    draftFamily: log('draftFamily', family ?? ((uid) => familyOf(store, uid))),
     shares: () => Promise.resolve({ items: [] }),
     people: () => Promise.resolve({ profile: 'founder', groups: [] }),
     context: () => Promise.resolve(PACK),
     sent: log('sent', typeof sent === 'function' ? sent : () => Promise.resolve(sent)),
     estimate: () => Promise.resolve({ estimate: { hold_microusd: 1, model: 'm', quote: 'q', expires_at: '2099-01-01T00:00:00Z' } }),
     remove: log('remove', remove ?? ((uid) => { store = store.filter((d) => d.uid !== uid); return Promise.resolve({ ok: true }); })),
+    add(d) { store = [...store, d]; },
     drop(uid) { store = store.filter((d) => d.uid !== uid); },
   };
   return api;
+}
+function familyOf(store, uid) {
+  const one = store.find((d) => d.uid === uid);
+  if (!one) return Promise.reject(Object.assign(new Error('Draft not found.'), { status: 404, code: 'not_found' }));
+  const all = one.family_uid ? store.filter((d) => d.family_uid === one.family_uid) : [one];
+  return Promise.resolve({ family_uid: one.family_uid ?? null, complete: true, versions: [...all].sort((x, y) => x.created_at.localeCompare(y.created_at))
+    .map((d) => ({ uid: d.uid, created_at: d.created_at, edited: Boolean(d.edit), edit_revision: d.edit?.revision ?? 0, cost: d.cost, has_sources: d.sources.length > 0 })) });
 }
 const removes = (api) => api.calls.filter(([n]) => n === 'remove').map(([, uid]) => uid);
 const notFound = () => Object.assign(new Error('Draft not found.'), { status: 404, code: 'not_found' });
@@ -87,14 +98,14 @@ const deleteRow = async (ui, i = 1) => { await ui.press(ui.all('thread-draft-act
 
 test('the readings: whole drafts, their sent status and the confirm\'s words', () => {
   const groups = draftGroups([...FUP, ...INTRO].reverse());
-  assert.deepEqual(groups.map((g) => g.uids), [['b1'], ['a1', 'a2', 'a3']], 'newest first, every version joined to its oldest ancestor');
+  assert.deepEqual(groups.map((g) => g.uids), [['b1'], ['a1', 'a2', 'a3']], 'newest first, every version of one draft together');
   const [fup, intro] = groups;
   assert.equal(intro.count, 3); assert.equal(intro.tip.uid, 'a3'); assert.equal(intro.edited, true); assert.equal(intro.editedAt, '2026-10-11');
   assert.equal(intro.subject, '[Intro]'); assert.equal(intro.body, '[My words]', 'the row shows the member\'s own text');
   assert.deepEqual(intro.cost, { micro: 420_000, missing: 0 });
   assert.equal(fup.cost, null, 'no recorded cost is no cost line, never zero');
-  assert.equal(groupWith(INTRO, ['a2']).key, 'a1');
-  assert.deepEqual(groupWith(INTRO, ['a3', 'new']).uids, ['a1', 'a2', 'a3', 'new'], 'a version the composer made since the read is deleted too');
+  assert.equal(groupWith(INTRO, 'a2').key, 'a1');
+  assert.equal(groupWith(INTRO, 'gone'), null);
 
   const sent = page([sentRow('s1', 'a2')]);
   assert.deepEqual(sentOf(intro, 'ready', sent), { state: 'sent', at: '2026-10-12', version: 2 });
@@ -313,4 +324,162 @@ test('the Write with Eadwyn form says Close, not Discard', () => {
   const src = readFileSync(new URL('../src/pages/email/EmailDraftIntent.jsx', import.meta.url), 'utf8');
   assert.match(src, /data-testid="email-intent-discard">Close<\/button>/);
   assert.doesNotMatch(src, />Discard<\/button>/);
+});
+
+// ---- part 2: which draft a version belongs to is recorded, and never guessed ----
+
+test('p2: versions left by a part-deleted draft stay one draft; one with no record stands alone, even when its parent is here', () => {
+  // The first version is gone: b's parent and c's parent name nothing, and they are still one draft.
+  const left = draftGroups([v('a3', { parent_uid: 'gone', created_at: '2026-10-12 09:00:00' }), v('a2', { parent_uid: 'a1', created_at: '2026-10-11 09:00:00' })]);
+  assert.deepEqual(left.map((g) => [g.key, g.uids, g.known, g.numbered]), [['a1', ['a2', 'a3'], true, false]]);
+  assert.deepEqual(sentOf(left[0], 'ready', page([sentRow('s1', 'a3')])), { state: 'sent', at: '2026-10-12', version: null }, 'which version it was is not known without the first');
+  assert.match(sentProposal(left, 'ready', page([sentRow('s1', 'a3')])).q, /^You sent a version of/);
+  // Not recorded: the same subject, the same day and a parent in the list join nothing.
+  const none = draftGroups([v('c2', { parent_uid: 'c1', family_uid: null }), v('c1', { parent_uid: 'c0', family_uid: null }), v('d1', { parent_uid: 'd1', family_uid: undefined }),
+    v('e1', { parent_uid: 'e0', family_uid: null }), v('e2', { parent_uid: 'e0', family_uid: null })]);
+  assert.deepEqual(none.map((g) => g.uids.length), [1, 1, 1, 1, 1], 'nor does the same deleted parent');
+  assert.ok(none.every((g) => g.known === false));
+  assert.equal(sentProposal(none, 'ready', page([sentRow('s1', 'c1')])), null, 'the whole draft is not proposed for deletion');
+  const words = confirmOf(none[0], { state: 'none' });
+  assert.match(words.title, /^Delete this version of/);
+  assert.equal(words.goes, 'This one version.');
+  assert.match(words.stays[0], /not recorded, so any other version stays/);
+  assert.match(confirmOf(left[0], { state: 'none' }, { loose: 2 }).stays[0], /^2 other versions to this person do not record which draft they belong to\. They stay/);
+  // Two versions of one second keep the Worker's order (the list is newest first).
+  assert.deepEqual(draftGroups([v('a2', { created_at: '2026-10-10 09:00:00' }), v('a1')])[0].uids, ['a1', 'a2']);
+});
+
+test('p2: the whole draft is what the Worker names now; anything else is refused', async () => {
+  const [group] = draftGroups([...INTRO].reverse());
+  const answer = (over) => ({ draftFamily: () => Promise.resolve({ family_uid: 'a1', complete: true, versions: [{ uid: 'a1' }, { uid: 'a9', edited: true, cost: { charged_microusd: 5 } }], ...over }) });
+  const ok = await wholeDraft(answer(), group);
+  assert.deepEqual([ok.state, ok.group.uids, ok.group.edited, ok.group.cost], ['ready', ['a1', 'a9'], true, { micro: 5, missing: 1 }], 'a version the list never held goes too');
+  for (const over of [{ family_uid: 'b1' }, { family_uid: null }, { versions: [] }, { versions: null }, { complete: false }, { complete: undefined }]) {
+    assert.equal((await wholeDraft(answer(over), group)).state, 'refused', JSON.stringify(over));
+  }
+  assert.equal((await wholeDraft({ draftFamily: () => Promise.reject(network()) }, group)).state, 'refused');
+  const asked = [];
+  const tipGone = await wholeDraft({ draftFamily: (uid) => { asked.push(uid); return uid === 'a3' ? Promise.reject(notFound()) : answer().draftFamily(); } }, group);
+  assert.deepEqual([tipGone.state, asked], ['ready', ['a3', 'a2']], 'the newest gone in another tab: the next one is asked');
+  assert.equal((await wholeDraft({ draftFamily: () => Promise.reject(notFound()) }, group)).state, 'gone');
+});
+
+test('p2: a versions read that fails, or is still out, deletes nothing; Try again reads again', async () => {
+  let fail = true; let release;
+  const api = stub({ family: (uid) => (fail ? Promise.reject(network()) : fail === null ? new Promise((r) => { release = r; }) : familyOf([...INTRO], uid)) });
+  const ui = await open(api);
+  try {
+    await deleteRow(ui);
+    assert.match(ui.textOf('draft-delete-result'), /Its versions could not be read, so nothing was deleted\./);
+    assert.equal(ui.by('draft-delete-submit'), undefined);
+    fail = null;
+    await ui.press(ui.by('draft-delete-retry'));
+    assert.match(ui.textOf('draft-delete-reading'), /Reading every version/);
+    assert.equal(ui.props(ui.by('draft-delete-submit')).disabled, true);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), []);
+    fail = false;
+    await act(async () => { release(await familyOf([...INTRO], 'a3')); }); await act(flush);
+    assert.match(ui.textOf('draft-delete-goes'), /All 3 versions/);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['a1', 'a2', 'a3']);
+  } finally { await ui.close(); }
+});
+
+test('p2: a version added while the confirm is open is shown before anything is deleted', async () => {
+  const api = stub(); const ui = await open(api);
+  try {
+    await deleteRow(ui);
+    api.add(v('a4', { parent_uid: 'a3', created_at: '2026-10-12 10:00:00' }));
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), []);
+    assert.match(ui.textOf('draft-delete-changed'), /Nothing was deleted/);
+    assert.match(ui.textOf('draft-delete-goes'), /All 4 versions/);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['a1', 'a2', 'a3', 'a4']);
+  } finally { await ui.close(); }
+});
+
+test('p2: a version with no record goes alone, says so, and leaves its neighbours', async () => {
+  const api = stub({ drafts: [v('c1', { parent_uid: 'c0', family_uid: null }), v('c2', { parent_uid: 'c1', family_uid: null, created_at: '2026-10-11 09:00:00' })], sent: page([]) });
+  const ui = await open(api);
+  try {
+    assert.equal(ui.all('thread-draft').length, 2);
+    assert.equal(ui.all('thread-draft-unrecorded').length, 2);
+    await ui.press(ui.all('thread-draft-actions-button')[0]);
+    assert.equal(ui.textOf('thread-draft-menu-delete'), 'Delete this version');
+    await ui.press(ui.by('thread-draft-menu-delete'));
+    assert.equal(ui.textOf('draft-delete-submit'), 'Delete this version');
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['c2']);
+    assert.equal(api.calls.some(([n]) => n === 'draftFamily'), false);
+    assert.equal(ui.textOf('draft-toast'), 'Version deleted.');
+    assert.equal(ui.all('thread-draft').length, 1);
+  } finally { await ui.close(); }
+});
+
+test('p2: an edit saved again in another tab, on a version already edited, is shown before anything is deleted', async () => {
+  const api = stub(); const ui = await open(api);
+  try {
+    await deleteRow(ui);
+    api.drop('a3');
+    api.add(v('a3', { parent_uid: 'a2', created_at: '2026-10-11 10:00:00', edit: { to: '[sia@example.test]', subject: '[Intro]', body: '[Later words]', revision: 2, at: '2026-10-13 10:30:00' } }));
+    let focused = 0; ui.by('draft-delete-cancel').focus = () => { focused += 1; };
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), []);
+    assert.equal(focused, 1, 'focus goes to Cancel, not to the page body');
+    assert.match(ui.textOf('draft-delete-changed'), /Nothing was deleted/);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['a1', 'a2', 'a3']);
+  } finally { await ui.close(); }
+});
+
+const walkAll = (n) => [n, ...(n.childNodes || []).flatMap(walkAll)];
+/** The composer over [Follow-up], with one run that answers when `go()` is called. */
+async function composing() {
+  const api = stub({ drafts: [...FUP], sent: page([]) }); let release;
+  const quote = { estimate: { hold_microusd: 1, model: 'm', quote: 'q', expires_at: '2099-01-01T00:00:00Z' } };
+  const out = (made) => new Promise((r) => { release = () => { api.add(made); r({ draft: made }); }; });
+  api.revise = (uid, b) => (b.estimate ? Promise.resolve(quote) : out(v('b2', { parent_uid: uid, created_at: '2026-11-21 08:00:00' })));
+  api.draft = () => out(v('c1', { created_at: '2026-11-21 08:00:00' }));
+  const ui = await open(api);
+  // The composer asks for a price after a short pause; the pause runs on a fake clock.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await ui.press(ui.by('thread-draft-open'));
+    await act(async () => { mock.timers.tick(1000); }); await act(flush);
+  } finally { mock.timers.reset(); }
+  return { api, ui, go: async () => { await act(async () => { release(); }); await act(flush); } };
+}
+
+test('p2: while Eadwyn is still writing a version the composer does not delete, so none is left behind after "Draft deleted."', async () => {
+  const { api, ui, go } = await composing();
+  try {
+    await ui.press(ui.by('compose-shorter'));
+    await ui.press(ui.by('compose-actions-button'));
+    assert.equal(ui.props(ui.by('compose-menu-delete'))['aria-disabled'], true);
+    await ui.press(ui.by('compose-menu-delete'));
+    assert.equal(ui.by('draft-delete-confirm'), undefined);
+    await go();
+    await ui.press(ui.by('compose-menu-delete') ?? ui.by('compose-actions-button'));
+    if (!ui.by('draft-delete-confirm')) await ui.press(ui.by('compose-menu-delete'));
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['b1', 'b2']);
+    assert.deepEqual((await api.drafts()).drafts, []);
+  } finally { await ui.close(); }
+});
+
+test('p2: a regenerated draft is a separate draft, and the composer\'s confirm says the other version stays', async () => {
+  const { api, ui, go } = await composing();
+  try {
+    await ui.press(walkAll(ui.by('compose-draft-view')).find((n) => ui.props(n).onClick && /^Regenerate/.test(ui.textN(n))));
+    await go();
+    assert.match(ui.textOf('compose-draft-view'), /version 2 of 2/);
+    await ui.press(ui.by('compose-actions-button'));
+    await ui.press(ui.by('compose-menu-delete'));
+    assert.equal(ui.textOf('draft-delete-goes'), 'Its one version.');
+    assert.match(ui.textOf('draft-delete-stays'), /The other version in this window is a separate draft and stays\./);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['c1']);
+  } finally { await ui.close(); }
 });

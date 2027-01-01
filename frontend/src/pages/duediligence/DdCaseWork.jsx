@@ -17,6 +17,7 @@ import {
 } from './ddCaseModel.js';
 import { SEVERITY_WORD } from './ddListModel.js';
 import { Note, btnCls, cardCls, eyebrowCls, inputCls, muted, primaryCls } from './DdUi.jsx';
+import { CaseSummary } from './DdEadwyn.jsx';
 import { codeAmount } from '../../lib/money';
 
 export function Who({ text, testId }) {
@@ -138,7 +139,7 @@ export function DecisionStrip({ data, onDecide }) {
  * Overview (DDL3)
  * ------------------------------------------------------------------ */
 
-export function OverviewTab({ data, focusSection, open, sectionRefs }) {
+export function OverviewTab({ uid, base, data, focusSection, open, sectionRefs }) {
   const cs = data.case;
   const links = caseContextLinks(cs);
   const score = cs.risk_score != null ? Math.round(Number(cs.risk_score) * 100) : null;
@@ -147,6 +148,7 @@ export function OverviewTab({ data, focusSection, open, sectionRefs }) {
     <div className="flex flex-col gap-4" data-testid="dd-case-overview">
       <DecisionStrip data={data} onDecide={() => open('decide')} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{caseTiles(data).map((t) => <Tile key={t.key} tile={t} />)}</div>
+      {cs.scoped ? null : <CaseSummary uid={uid} base={base} data={data} />}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-3 lg:col-span-2">
           <h2 className="m-0 text-[14px] font-bold">Sections</h2>

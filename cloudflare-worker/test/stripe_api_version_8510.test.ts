@@ -191,14 +191,16 @@ for (const shape of ['pre-basil', 'basil'] as Shape[]) {
     // The entitlement: Bea's first invoice is paid; Stripe says her subscription is active.
     stripe['/subscriptions/sub_fixturebea'] = {
       id: 'sub_fixturebea', object: 'subscription', status: 'active', customer: 'cus_fixturebea',
-      current_period_end: 1_800_000_000, metadata: { kind: 'tier', tier: 'growth' },
+      metadata: { kind: 'tier', tier: 'growth' },
+      // D11193: Basil moved the period end to the subscription's items.
+      ...(shape === 'pre-basil' ? { current_period_end: 1_800_000_000 } : { items: { data: [{ id: 'si_bea', current_period_end: 1_800_000_000 }] } }),
     };
     const paid = invoice(shape, 'sub_fixturebea', { id: 'in_fixture2', billing_reason: 'subscription_create', customer: 'cus_fixturebea' });
     assert.equal(await hook(db, 'invoice.paid', paid), 200);
     assert.ok(calls.some((c) => c.method === 'GET' && c.path === '/subscriptions/sub_fixturebea'), 'the subscription the invoice names is read');
     assert.ok(calls.every((c) => c.version === '2026-04-22.dahlia'), 'every platform call names the account version');
-    const bea = db.prepare('SELECT subscription_tier, subscription_status FROM users WHERE id = ?').get(BEA) as any;
-    assert.deepEqual([bea.subscription_tier, bea.subscription_status], ['growth', 'active']);
+    const bea = db.prepare('SELECT subscription_tier, subscription_status, subscription_renews_at FROM users WHERE id = ?').get(BEA) as any;
+    assert.deepEqual([bea.subscription_tier, bea.subscription_status, bea.subscription_renews_at], ['growth', 'active', '2027-01-15T08:00:00.000Z']);
   });
 }
 

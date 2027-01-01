@@ -55,7 +55,7 @@ export const ACCOUNTS_LINE = 'Every account this studio holds, by profile: who j
 /**
  * ACC1's widgets, one per profile, in #2377's order and words (G1's names).
  * `role` is the `users.role` the glance counts. The two sub-accounts have no
- * count on any read yet, so each says why rather than drawing a zero.
+ * role to count, so each says why rather than drawing a zero.
  */
 export const PROFILE_WIDGETS = Object.freeze([
   { key: 'founder', label: 'Founders', role: 'founder' },
@@ -64,7 +64,7 @@ export const PROFILE_WIDGETS = Object.freeze([
   { key: 'partner', label: 'Operating Partners', role: 'partner' },
   { key: 'exploring', label: 'Explorers', role: 'exploring' },
   { key: 'lp', label: 'LPs', role: null, reason: 'An LP is an approved LP application, not a role, so no account count holds it yet. The overview read counts it (D1301).' },
-  { key: 'tester', label: 'Product testers', role: null, reason: 'Not recorded: there is no Product tester sub-account yet. D1302 adds it.' },
+  { key: 'tester', label: 'Product testers', role: null, reason: 'A Product tester is a place in the tester pool, not a role, so no account count holds it. The overview read counts it (D1301).' },
 ]);
 
 /**

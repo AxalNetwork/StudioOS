@@ -5,7 +5,9 @@
  * This pins, with both pages mounted against answered `fetch` calls:
  *   - with an open cohort and no events, `/resources` and `/events` both draw
  *     the one `LabProgramCard` and the events' own empty line, and neither
- *     draws the programmes' empty line;
+ *     says applications are closed;
+ *   - with no open cohort both draw the card's closed state (D7009 part 2,
+ *     WB-04), never an unavailable one;
  *   - a rejected list read draws "Unavailable", "We could not load this list."
  *     and Try again, never the list's empty sentence, and Try again reads again;
  *   - a failed cohort read and a failed stats read are Unavailable too, and no
@@ -114,9 +116,10 @@ test('with an open cohort and no events, /resources draws the cohort card and th
     const t = v.text();
     assert.equal(v.byTestId('lab-program-card').length, 1, 'the hub draws the Lab card');
     assert.match(t, /Spin-Out Lab · December 2026/, 'named as the cohort record names it');
-    assert.match(t, /Apply to December 2026/);
+    assert.match(t, /Applications open/);
+    assert.match(t, /See the programme →/);
     assert.ok(t.includes(hub.EVENTS_EMPTY), 'the events say their own empty line');
-    assert.ok(!t.includes(card.PROGRAMS_EMPTY), 'the programmes do not say they are empty');
+    assert.ok(!t.includes(card.PROGRAM_CLOSED) && !t.includes('Applications closed'), 'the programme does not say it is closed');
     assert.ok(!t.includes('Nothing is scheduled right now.'), 'the old shared line is gone');
     assert.ok(v.requests.some((u) => u.includes('/spinout-lab/brief')), 'the card reads the cohort record');
   } finally { await v.unmount(); }
@@ -128,18 +131,21 @@ test('with an open cohort and no events, /events draws the same cohort card and 
     const t = v.text();
     assert.equal(v.byTestId('lab-program-card').length, 1, '/events draws the Lab card');
     assert.match(t, /Spin-Out Lab · December 2026/, 'the same name the hub draws');
-    assert.match(t, /No upcoming events are scheduled right now\./, 'the events say their own empty line');
-    assert.ok(!t.includes(card.PROGRAMS_EMPTY));
+    assert.match(t, /No events are scheduled right now\./, 'the events say their own empty line');
+    assert.ok(!t.includes(card.PROGRAM_CLOSED) && !t.includes('Applications closed'));
     assert.ok(!t.includes('match your filters'), 'with no filter set, the line does not speak of filters');
   } finally { await v.unmount(); }
 });
 
-test('with no open cohort, each page says so in the programmes\' own line', async () => {
+test('with no open cohort, each page\'s card says applications are closed, and nothing of a cohort', async () => {
   for (const [el, at] of [[h(ResourcesPage), '/resources'], [h(PublicEventsPage), '/events']]) {
     const v = await mounted(el, at, handler({ '/spinout-lab/brief': () => response({ applications_open: false, cohort: { name: 'December 2026' } }) }));
     try {
-      assert.equal(v.byTestId('lab-program-card').length, 0, `${at}: no card for a closed cohort`);
-      assert.ok(v.text().includes(card.PROGRAMS_EMPTY), `${at}: the programmes' empty line`);
+      assert.equal(v.byTestId('lab-program-card').length, 1, `${at}: one card`);
+      const t = v.textOf(v.byTestId('lab-program-card')[0]);
+      assert.match(t, /Applications closed/, `${at}: closed, in words`);
+      assert.ok(t.includes(card.PROGRAM_CLOSED), `${at}: and that no date is set`);
+      assert.doesNotMatch(t, /Applications open|Unavailable|December 2026|Starts|places/, `${at}: a closed cohort is not drawn as open or unread`);
     } finally { await v.unmount(); }
   }
 });
@@ -174,14 +180,16 @@ test('a rejected list read draws Unavailable and Try again, not the empty line, 
   } finally { await v.unmount(); }
 });
 
-test('a failed cohort read is Unavailable with Try again on both pages, never the programmes\' empty line', async () => {
+test('a failed cohort read is Unavailable with Try again on both pages, never open or closed', async () => {
   for (const [el, at] of [[h(ResourcesPage), '/resources'], [h(PublicEventsPage), '/events']]) {
     const v = await mounted(el, at, handler({ '/spinout-lab/brief': () => response({ error: 'down' }, 503) }));
     try {
       const off = v.byTestId('lab-program-unavailable');
       assert.equal(off.length, 1, `${at}: the programmes slot says Unavailable`);
-      assert.match(v.textOf(off[0]), /Unavailable.*We could not load the open cohort\..*Try again/s);
-      assert.ok(!v.text().includes(card.PROGRAMS_EMPTY), `${at}: a failed read is not "no programme is open"`);
+      assert.match(v.textOf(off[0]), /Unavailable.*We could not load the cohort dates\. This is not a statement that applications are closed\..*Try again/s);
+      const t = v.textOf(v.byTestId('lab-program-card')[0]);
+      assert.ok(!t.includes(card.PROGRAM_CLOSED), `${at}: a failed read is not "no date is set"`);
+      assert.doesNotMatch(t, /Applications (open|closed)(?!\.)/, `${at}: a failed read draws no open or closed chip`);
     } finally { await v.unmount(); }
   }
 });
@@ -213,10 +221,13 @@ test('the list read states: loaded, empty, unavailable, loading', () => {
 test('no cohort value is typed, and a blank field reads Not recorded', () => {
   const blank = { status: 'ok', cohort: { open: true, name: 'December 2026', startLabel: null, endLabel: null, deadlineLabel: null, places: null } };
   const html = renderToStaticMarkup(h(MemoryRouter, null, h(card.LabProgramCard, { read: blank })));
-  assert.match(html, /<dt>Starts<\/dt><dd><span[^>]*data-platform-state="not_recorded"[^>]*>.*?Not recorded<\/span><\/dd>/, 'a blank start reads Not recorded');
-  assert.match(html, /<dt>Applications close<\/dt><dd><span[^>]*>.*?Not recorded<\/span><\/dd>/, 'a blank deadline reads Not recorded');
-  assert.match(html, /<dt>Places<\/dt><dd><span[^>]*>.*?Not recorded<\/span><\/dd>/, 'blank places read Not recorded, not 0');
-  assert.doesNotMatch(html, /<dd class="ax-mono">0<\/dd>/);
+  const facts = html.slice(html.indexOf('data-testid="lab-program-facts"'));
+  assert.match(facts, />Starts<\/span> <span[^>]*data-platform-state="not_recorded"[^>]*>(?:(?!<\/span>).)*Not recorded<\/span> · <span class="ax-mono">Apply by<\/span> /, 'a blank start reads Not recorded');
+  assert.match(facts, />Apply by<\/span> <span[^>]*data-platform-state="not_recorded"[^>]*>(?:(?!<\/span>).)*Not recorded<\/span> · <span class="ax-mono">Places<\/span> /, 'a blank deadline reads Not recorded');
+  assert.match(facts, />Places<\/span> <span[^>]*data-platform-state="not_recorded"[^>]*>(?:(?!<\/span>).)*Not recorded<\/span><\/p>/, 'blank places read Not recorded, not 0');
+  assert.doesNotMatch(facts, /\b0 places\b/);
+  const unread = renderToStaticMarkup(h(MemoryRouter, null, h(card.LabProgramCard, { read: { ...blank, cohort: { ...blank.cohort, placesUnreadable: true } } })));
+  assert.match(unread, />Places<\/span> <span[^>]*data-platform-state="unavailable"/, 'places the Worker could not read say Unavailable (D511)');
   assert.deepEqual(placesFromRecord(blank), { status: 'error', places: null, retry: undefined });
   assert.equal(placesFromRecord({ status: 'ok', cohort: { places: 12 } }).places, 12);
 

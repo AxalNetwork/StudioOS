@@ -192,7 +192,8 @@ const compact = (n) => {
 const trim = (n) => (Math.round(n * 10) / 10).toString();
 
 /**
- * A figure's value with its unit. `usd` is compact ($38.4k), `pct` a percent,
+ * A figure's value with its unit. `usd` is compact ($38.4k), another currency's
+ * code goes before its amount (EUR 38.4k, #11264), `pct` a percent,
  * `days`, `months` and `count` plain numbers, and `of` a pair ([11, 18] → "11 of 18").
  * Null is never a number: it is "Not recorded".
  */
@@ -203,6 +204,7 @@ export function figureValue(fig) {
   if (unit === 'of' && Array.isArray(v) && v.length === 2 && v.every(num)) return `${v[0].toLocaleString('en-US')} of ${v[1].toLocaleString('en-US')}`;
   if (!num(v)) return null;
   if (unit === 'usd') return `$${compact(v)}`;
+  if (/^[A-Z]{3}$/.test(unit)) return `${unit} ${compact(v)}`;
   if (unit === 'pct') return `${trim(v)}%`;
   if (unit === 'score') return `${v} / 100`;
   return v.toLocaleString('en-US');

@@ -2,6 +2,8 @@
 export type Env = MergeControlBindings & {
   WEBHOOK_SECRET?: string;
   OWNER_TOKEN?: string;
+  /** D5580: opens GET /claims and nothing else. Unset, only OWNER_TOKEN reads leases. */
+  LEASE_READ_TOKEN?: string;
   GITHUB_APP_ID?: string;
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;

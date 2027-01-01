@@ -1,6 +1,7 @@
 // D5984: every GitHub call is faked through a mocked fetch. No test reaches a real repository.
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Env } from '../src/types';
 import { makeD1 } from './_d1_sqlite.mjs';
@@ -9,6 +10,8 @@ import {
   linkSectionIncidentIssue, reconcileSectionIncidentIssue, restrictedClassifications, sectionOwners,
   syncSectionIncidentIssues, validOwner,
 } from '../src/services/sectionIncidentIssue';
+
+import { issueDraft, issueKeyInput, issueMarker, milestoneComment } from '../../scripts/lib/sectionIncidentIssue.mjs';
 
 const section = 'axalvc-all-learning';
 const channel = 'CPRIVATE0001';
@@ -32,6 +35,7 @@ function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
   const comments: Array<{ body: string }> = [];
   const intents: unknown[] = [];
   let created: Record<string, unknown> | null = null;
+  let history: (query: URLSearchParams) => Response = () => Response.json([]);
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit = {}) => {
     const parsed = new URL(url);
     assert.equal(parsed.host, 'api.github.com');
@@ -52,6 +56,8 @@ function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
       if (reply instanceof Error) throw reply;
       return reply ?? Response.json({ id: comments.length }, { status: 201 });
     }
+    // D5681-p2: the repository's history of section bugs, asked before every first filing.
+    if (call.method === 'GET' && path === '/issues') return history(parsed.searchParams);
     if (call.method === 'GET' && path === '/issues/17/comments') return Response.json(comments);
     if (call.method === 'GET' && /^\/issues\/\d+$/.test(path)) {
       const number = Number(path.slice(8));
@@ -69,7 +75,7 @@ function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
   const row = (episodeId = 'episode-1') => db.prepare('SELECT * FROM section_incident_outbox WHERE episode_id = ?').get(episodeId) as any;
   const keepThread = () => db.prepare('UPDATE section_incident_outbox SET channel_id = ?, message_ts = ?').run(channel, threadTs);
   const creates = () => calls.filter(c => c.method === 'POST' && c.path === '/issues');
-  return { env, calls, replies, comments, intents, occur, row, keepThread, creates };
+  return { env, db, calls, replies, comments, intents, occur, row, keepThread, creates, setHistory: (h: typeof history) => { history = h; } };
 }
 
 test('off by default: no flag, another flag value or a branch Worker makes no GitHub call', async t => {
@@ -116,7 +122,7 @@ test('the Slack thread, episode and customer data stay on the row and never reac
   await f.occur('b');
   await syncSectionIncidentIssues(f.env, time(1));
   assert.deepEqual([f.row().channel_id, f.row().message_ts], [channel, threadTs]);
-  assert.equal(f.calls.length, 2);
+  assert.deepEqual(f.calls.map(c => c.method), ['GET', 'POST', 'POST']); // the history, the bug, the count
   const sent = f.calls.map(c => c.raw).join('\n');
   for (const secret of [channel, threadTs, fingerprint, 'episode-1', section, 'slack.com', 'archives']) {
     assert.ok(!sent.includes(secret), `GitHub request carried ${secret}`);
@@ -240,4 +246,71 @@ test('an ambiguous count comment is checked against its receipt and never resent
   assert.equal(f.row().github_milestone, 2);
   assert.equal(f.row().github_milestone_pending, null);
   assert.equal(posts(), 1);
+});
+
+// D5681 part 2: the operator CLI files with the same marker from its own ledger. One episode, one issue.
+test('a bug the operator already filed for this episode is linked, not filed again, and its count goes on', async t => {
+  const f = fixture(t);
+  await f.occur('a');
+  const key = createHash('sha256').update(issueKeyInput('fixture-owner/fixture-repo', ask.caseId, 'episode-1')).digest('hex');
+  const theirs = { number: 17, state: 'open',
+    body: issueDraft({ repo: 'fixture-owner/fixture-repo', caseId: ask.caseId, key, count: 1, revision: null }).body };
+  f.setHistory(q => Response.json(q.get('page') === '1' ? Array.from({ length: 100 }, (_, i) => ({ number: i + 100, body: 'other' }))
+    : [{ number: 41, body: `quotes ${issueMarker(key)}` }, { ...theirs, number: 42, pull_request: {} }, theirs]));
+  assert.deepEqual(await linkSectionIncidentIssue(f.env, { episodeId: 'episode-1', ...ask }, time(0)), { state: 'linked', issue: 17 });
+  assert.equal(f.creates().length, 0);
+  assert.equal(f.row().github_issue, 17);
+  assert.equal(f.row().github_milestone, 1);
+  await f.occur('b');
+  await syncSectionIncidentIssues(f.env, time(1));
+  assert.equal(f.comments.length, 1, 'recurrence updates that same issue');
+});
+
+test('history that cannot be read in full, or names two bugs, files nothing and is asked again later', async t => {
+  const key = createHash('sha256').update(issueKeyInput('fixture-owner/fixture-repo', ask.caseId, 'episode-1')).digest('hex');
+  const mine = (number: number) => ({ number, body: `x\n${issueMarker(key)}` });
+  for (const history of [() => new Response('', { status: 404 }), () => Response.json({}), () => Response.json([mine(17), mine(18)]),
+    () => Response.json(Array.from({ length: 100 }, (_, i) => ({ number: i + 100, body: 'other' })))]) {
+    const f = fixture(t);
+    await f.occur('a');
+    f.setHistory(history);
+    assert.deepEqual(await linkSectionIncidentIssue(f.env, { episodeId: 'episode-1', ...ask }, time(0)), { state: 'lookup_unavailable' });
+    assert.equal(f.creates().length, 0);
+    assert.equal(f.row().github_state, null, 'no intent is left to block every other filing');
+    assert.deepEqual(await linkSectionIncidentIssue(f.env, { episodeId: 'episode-1', ...ask }, time(1)), { state: 'deferred' });
+    f.setHistory(() => Response.json([]));
+    assert.deepEqual(await linkSectionIncidentIssue(f.env, { episodeId: 'episode-1', ...ask }, time(16)), { state: 'filed', issue: 17 });
+    t.mock.restoreAll();
+  }
+});
+
+test('a count the operator already posted on that bug is not posted again', async t => {
+  const f = fixture(t);
+  await f.occur('a'); await f.occur('b');
+  const key = createHash('sha256').update(issueKeyInput('fixture-owner/fixture-repo', ask.caseId, 'episode-1')).digest('hex');
+  f.setHistory(() => Response.json([{ number: 17, state: 'open',
+    body: issueDraft({ repo: 'fixture-owner/fixture-repo', caseId: ask.caseId, key, count: 1, revision: null }).body }]));
+  f.comments.push({ body: milestoneComment(key, 2) });
+  assert.deepEqual(await linkSectionIncidentIssue(f.env, { episodeId: 'episode-1', ...ask }, time(0)), { state: 'linked', issue: 17 });
+  assert.equal(f.row().github_milestone, 2);
+  await syncSectionIncidentIssues(f.env, time(1));
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 0, 'the count is already there');
+  await f.occur('c'); await f.occur('d');
+  await syncSectionIncidentIssues(f.env, time(2));
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 1, 'the control: a new count is posted');
+});
+
+test('a rate limit on the history stops the scheduled pass, so the next episodes do not read it again', async t => {
+  const f = fixture(t);
+  for (const n of [1, 2, 3]) await f.occur(`first-${n}`, `episode-${n}`);
+  f.db.exec(`UPDATE section_incident_outbox SET incident_case = '${ask.caseId}', classification = 'ordinary-ui-regression'`);
+  const reads = () => f.calls.filter(c => c.method === 'GET' && c.path === '/issues').length;
+  const before = reads();
+  f.setHistory(() => new Response('', { status: 429 }));
+  await syncSectionIncidentIssues(f.env, time(0));
+  const limited = reads() - before;
+  assert.equal(limited, 2, 'one episode asked, its read tried twice');
+  f.setHistory(() => new Response('', { status: 404 }));
+  await syncSectionIncidentIssues(f.env, time(20));
+  assert.equal(reads() - before - limited, 3, 'the control: another failure asks for each episode');
 });
