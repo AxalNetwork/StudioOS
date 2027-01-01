@@ -1164,14 +1164,18 @@ advisors.post('/bookings/:id/review', async (c) => {
     const user = await requireAuth(c);
     const id = Number(c.req.param('id'));
     const body = await c.req.json().catch(() => ({} as any));
-    const rating = Math.max(1, Math.min(5, Number(body.rating || 0)));
-    if (!rating) return c.json({ detail: 'rating must be 1..5' }, 400);
+    // D11250: a missing or odd rating is refused, never rounded into a star the
+    // reviewer did not give.
+    const rating = body?.rating;
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return c.json({ detail: 'rating must be a whole number from 1 to 5' }, 400);
     const b = await c.env.DB.prepare('SELECT * FROM advisor_bookings WHERE id = ?').bind(id).first<BookingRow>();
     if (!b) return c.json({ detail: 'Booking not found' }, 404);
     if (b.status !== 'completed') return c.json({ detail: 'Can only review completed bookings' }, 409);
     const isAdvisor = await actsForAdvisor(c.env, user, b.advisor_id);
     const isOwner = b.founder_user_id === user.id;
-    if (!isAdvisor && !isOwner && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    // D11250: a review belongs to one of the two people in the session. An
+    // admin's used to be filed as the founder's and took the founder's place.
+    if (!isAdvisor && !isOwner) return c.json({ detail: 'Forbidden' }, 403);
     const reviewer_role = isAdvisor && !isOwner ? 'advisor' : 'founder';
     const uid = newUid();
     try {
