@@ -170,14 +170,15 @@ eventSyndication.put('/:id/syndication', async (c) => {
            status = CASE WHEN event_syndications.status IN ('withdrawn', 'cancelled', 'skipped') THEN excluded.status ELSE event_syndications.status END,
            skip_reason = CASE WHEN event_syndications.status IN ('withdrawn', 'cancelled', 'skipped') THEN NULL ELSE event_syndications.skip_reason END,
            attempts = CASE WHEN event_syndications.status IN ('withdrawn', 'cancelled', 'skipped') THEN 0 ELSE event_syndications.attempts END,
+           moves = event_syndications.moves + CASE WHEN event_syndications.status IN ('withdrawn', 'cancelled', 'skipped') THEN 1 ELSE 0 END,
            updated_at = datetime('now')
-         RETURNING uid, status`,
-      ).bind(crypto.randomUUID(), m.event.id, p.account.id, p.account.channel, start, JSON.stringify(p.overrides), hash, m.user.id, p.overridesSupplied ? 1 : 0).first<{ uid: string; status: string }>();
+         RETURNING uid, status, moves`,
+      ).bind(crypto.randomUUID(), m.event.id, p.account.id, p.account.channel, start, JSON.stringify(p.overrides), hash, m.user.id, p.overridesSupplied ? 1 : 0).first<{ uid: string; status: string; moves: number }>();
       const was = current.find((r: any) => Number(r.account_id) === p.account.id);
       if (!was || !ON_STATES.includes(was.status)) {
         await logSyndication(c.env, { account_id: p.account.id, event_id: m.event.id, channel: p.account.channel, action: 'select', outcome: 'ok', actor_user_id: m.user.id });
       }
-      if (row && row.status === 'pending' && (!was || was.status !== 'pending')) await enqueueSyndication(c.env, row.uid, 'post', hash);
+      if (row && row.status === 'pending' && (!was || was.status !== 'pending')) await enqueueSyndication(c.env, row.uid, 'post', row.moves);
     } else {
       const gone = await c.env.DB.prepare(
         "DELETE FROM event_syndications WHERE event_id = ? AND account_id = ? AND status != 'posted' RETURNING id",
@@ -229,14 +230,13 @@ eventSyndication.post('/:id/syndication/:uid/retry', async (c) => {
   const settings = await readSettings(c.env);
   const ok = eligibility(m.event as any, { status: row.account_status, owner_kind: row.owner_kind, owner_user_id: row.owner_user_id }, await hostRole(c.env, m.event), settings);
   if (postFailed && !ok.ok) return refuse(c, 409, { code: 'not_eligible', message: ok.reason });
-  const hash = await contentHash(m.event);
   const moved = postFailed
-    ? await c.env.DB.prepare("UPDATE event_syndications SET status = 'pending', attempts = 0, updated_at = datetime('now') WHERE id = ? AND status = 'failed' RETURNING uid").bind(row.id).first()
-    : await c.env.DB.prepare("UPDATE event_syndications SET sync_state = 'pending', attempts = 0, updated_at = datetime('now') WHERE id = ? AND status = 'posted' AND sync_state = 'failed' RETURNING uid").bind(row.id).first();
+    ? await c.env.DB.prepare("UPDATE event_syndications SET status = 'pending', attempts = 0, moves = moves + 1, updated_at = datetime('now') WHERE id = ? AND status = 'failed' RETURNING moves").bind(row.id).first<{ moves: number }>()
+    : await c.env.DB.prepare("UPDATE event_syndications SET sync_state = 'pending', attempts = 0, moves = moves + 1, updated_at = datetime('now') WHERE id = ? AND status = 'posted' AND sync_state = 'failed' RETURNING moves").bind(row.id).first<{ moves: number }>();
   if (!moved) return refuse(c, 409, { code: 'not_failed', message: 'Only a failed listing can be retried.' });
   await logSyndication(c.env, { syndication_id: row.id, account_id: row.account_id, event_id: m.event.id, channel: row.channel, action: 'retry', outcome: 'ok', actor_user_id: m.user.id });
   // A failed edit retries as an update; an edit failure after a cancel is not retried here.
-  await enqueueSyndication(c.env, row.uid, postFailed ? 'post' : 'update', `${hash}:retry:${Date.now()}`);
+  await enqueueSyndication(c.env, row.uid, postFailed ? 'post' : 'update', moved.moves);
   return c.json({ row: await rowOut(c.env, m.event, row.uid) });
 });
 
@@ -247,12 +247,13 @@ eventSyndication.post('/:id/syndication/:uid/withdraw', async (c) => {
   if (!row) return refuse(c, 404, { code: 'not_found', message: 'This listing could not be found.' });
   if (row.status !== 'posted') return refuse(c, 409, { code: 'not_posted', message: 'Only a posted listing can be withdrawn.' });
   const cancels = !!syndicationChannel(row.channel, c.env)?.cancels;
-  await c.env.DB.prepare(
-    "UPDATE event_syndications SET sync_state = ?, attempts = 0, updated_at = datetime('now') WHERE id = ? AND status = 'posted'",
-  ).bind(cancels ? 'pending' : 'unsupported', row.id).run();
+  const moved = await c.env.DB.prepare(
+    `UPDATE event_syndications SET sync_state = ?, attempts = 0, moves = moves + CASE WHEN sync_state = 'pending' THEN 0 ELSE 1 END, updated_at = datetime('now') WHERE id = ? AND status = 'posted' RETURNING moves`,
+  ).bind(cancels ? 'pending' : 'unsupported', row.id).first<{ moves: number }>();
+  if (!moved) return refuse(c, 409, { code: 'not_posted', message: 'Only a posted listing can be withdrawn.' });
   await logSyndication(c.env, { syndication_id: row.id, account_id: row.account_id, event_id: m.event.id, channel: row.channel, action: 'withdraw', outcome: cancels ? 'ok' : 'skipped', actor_user_id: m.user.id,
     detail: cancels ? null : 'This channel cannot remove its post. Remove it on the channel by hand.' });
-  if (cancels) await enqueueSyndication(c.env, row.uid, 'withdraw', `withdraw:${Date.now()}`);
+  if (cancels) await enqueueSyndication(c.env, row.uid, 'withdraw', moved.moves);
   return c.json({ row: await rowOut(c.env, m.event, row.uid) });
 });
 
