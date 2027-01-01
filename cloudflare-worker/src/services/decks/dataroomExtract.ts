@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { Env } from '../../types';
 import { quoteRun, run, type RunOptions } from '../aiRouter';
 import { AI_SURFACE } from '../aiSurfaces';
+import { mayServe } from '../dataRoomProcessing';
 import { untrustedBlock, withUntrustedRule, unrecordedLinks } from '../ai/untrusted';
 import { checkedDocumentValues, clipDocumentText, csvRows, DATAROOM_SLOTS, DOCUMENT_TEXT_MAX, docxPages, valuesFromRows, xlsxValues, type DocumentPage, type DocumentValue } from './dataroomFormats';
 
@@ -166,6 +167,8 @@ export async function extractDataroomFile(env: Env, payload: { project_id?: unkn
       const q = await quoteRun(env, ceilingOptions(file, file.deck_source_user_id, approval.model));
       if (!q.ok || q.hold_microusd > approval.hold_microusd) throw new Error('quote_changed');
     }
+    // D10619: a file in Trash, on hold or erased is not read. Asked again before the paid run below.
+    if (!(await mayServe(env, file.project_id, file.id, file.r2_key))) throw new Error('document_unreadable');
     const object = await env.FILES?.get(file.r2_key);
     if (!object || object.size > 20 * 1024 * 1024) throw new Error('document_unreadable');
     const bytes = new Uint8Array(await object.arrayBuffer());
@@ -182,6 +185,7 @@ export async function extractDataroomFile(env: Env, payload: { project_id?: unkn
         // Recheck after conversion; a disable or replacement never starts a new paid run.
         const current = await sourceFile(env, file.project_id, file.uid);
         if (!current?.deck_source || current.deck_source_token !== payload.token) return;
+        if (!(await mayServe(env, file.project_id, file.id, file.r2_key))) throw new Error('document_unreadable');
         const opts = options(file, file.deck_source_user_id!, pages, approval!.model);
         const q = await quoteRun(env, opts);
         if (!q.ok || q.hold_microusd > approval!.hold_microusd) throw new Error('quote_changed');

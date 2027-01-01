@@ -4,7 +4,7 @@
  * requireAdmin, and every write is recorded through logAdminAction.
  *
  *   GET  /?scope=lab|all      → paid orders, each with its project's documents; lab keeps Lab ventures (D946)
- *   POST /:id/packet-ready    → { document_id } — the packet, a document of the order's project
+ *   POST /:id/packet-ready    → { document_id } — the packet, a document of the order's project or company
  *   POST /:id/filed           → { filed_on: 'YYYY-MM-DD' } — the date it was filed with the state
  *
  * Nothing here assembles a packet or files with a state; it records what an

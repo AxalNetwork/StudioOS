@@ -8,6 +8,7 @@ import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { recordHref, walkthroughCell, walkthroughOf } from './walkthroughModel.js';
 import ViewerAnalyticsSheet from './ViewerAnalyticsSheet.jsx';
 import { OFF_KEEPS, SWITCH_FAILED, TIME_PER_SLIDE, analyticsCellWords } from './slideAnalyticsModel.js';
+import { GROUP, HEAD, PHONE_TABLE, ROW, cell } from './phoneTable.js';
 import { linkStatusLine } from './shareModel.js';
 
 /**
@@ -207,47 +208,47 @@ export default function InvestorLinksTable({ deck, projectId = null, refreshKey 
       <span className={EYE}>One link per investor</span>
       {!rows.length ? <p className={`m-0 ${MUTED}`}>No investor has a link to this version yet.</p> : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[12px]">
-            <thead>
-              <tr className={EYE}>{['Investor', 'Version (frozen)', 'Status', 'NDA', 'Expiry', 'View cap', TIME_PER_SLIDE, ...(walkColumn ? [WALKTHROUGH] : []), 'Analytics', ''].map((h) => <th key={h || 'actions'} scope="col" className="py-1 pr-2 font-semibold">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
+          <table {...PHONE_TABLE} className="w-full border-collapse text-left text-[12px]">
+            <thead {...GROUP}>
+              <tr {...ROW} className={EYE}>{['Investor', 'Version (frozen)', 'Status', 'NDA', 'Expiry', 'View cap', TIME_PER_SLIDE, ...(walkColumn ? [WALKTHROUGH] : []), 'Analytics', ''].map((h) => <th {...HEAD} key={h || 'actions'} scope="col" className="py-1 pr-2 font-semibold">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
             </thead>
-            <tbody>
+            <tbody {...GROUP}>
               {rows.map((r) => (
-                <tr key={r.id} className="border-t border-axal-hairline align-top dark:border-gray-800" data-testid={`investor-link-${r.id}`}>
-                  <td className="py-1.5 pr-2 text-axal-ink dark:text-gray-100">
+                <tr {...ROW} key={r.id} className="border-t border-axal-hairline align-top dark:border-gray-800" data-testid={`investor-link-${r.id}`}>
+                  <td {...cell()} className="py-1.5 pr-2 text-axal-ink dark:text-gray-100">
                     <b className="block">{r.investor?.label || 'Not recorded'}</b>
                     {r.investor?.fund ? <span className={MUTED}>{r.investor.fund}</span> : null}
                     {r.watermark ? <span className={`block ${MUTED}`} data-testid={`investor-link-watermark-${r.id}`}>{r.watermark}</span> : null}
                   </td>
-                  <td className="py-1.5 pr-2">
+                  <td {...cell('Version (frozen)')} className="py-1.5 pr-2">
                     <span className="block font-mono">{versionWords(r, deck)}</span>
                     {sinceLine ? <span className={`block ${MUTED}`} data-testid={`investor-link-changes-${r.id}`}>{sinceLine}</span> : null}
                   </td>
-                  <td className="py-1.5 pr-2" data-testid={`investor-link-status-${r.id}`}>
+                  <td {...cell('Status')} className="py-1.5 pr-2" data-testid={`investor-link-status-${r.id}`}>
                     <span className={r.status === 'live' ? 'font-semibold text-emerald-700 dark:text-emerald-300' : MUTED}>{linkStatusLine(r)}</span>
                   </td>
-                  <td className="py-1.5 pr-2">{ndaWords(r.nda)}</td>
-                  <td className="py-1.5 pr-2">{expiryWords(r)}</td>
-                  <td className="py-1.5 pr-2 font-mono">{capWords(r.view_cap)}</td>
-                  <td className="py-1.5 pr-2">
-                    <input type="checkbox" role="switch" aria-label={`${TIME_PER_SLIDE}, ${r.investor?.label || 'this investor'}`} checked={r.time_per_slide !== false}
-                      disabled={r.status !== 'live' || switching === r.id} onChange={(e) => setTimePerSlide(r, e.target.checked)} data-testid={`investor-link-time-${r.id}`} />
+                  <td {...cell('NDA')} className="py-1.5 pr-2">{ndaWords(r.nda)}</td>
+                  <td {...cell('Expiry')} className="py-1.5 pr-2">{expiryWords(r)}</td>
+                  <td {...cell('View cap')} className="py-1.5 pr-2 font-mono">{capWords(r.view_cap)}</td>
+                  <td {...cell(TIME_PER_SLIDE)} className="py-1.5 pr-2">
+                    <label className="inline-flex items-center max-sm:min-w-[44px]"><input type="checkbox" role="switch" aria-label={`${TIME_PER_SLIDE}, ${r.investor?.label || 'this investor'}`} checked={r.time_per_slide !== false}
+                      disabled={r.status !== 'live' || switching === r.id} onChange={(e) => setTimePerSlide(r, e.target.checked)} data-testid={`investor-link-time-${r.id}`} /></label>
                     {r.time_per_slide === false ? <span className={`block ${MUTED}`}>{OFF_KEEPS}</span> : null}
                     {switchFailed === r.id ? <span role="alert" className="block text-[11.5px] text-axal-destructive dark:text-red-300">{SWITCH_FAILED}</span> : null}
                   </td>
                   {walkColumn ? (
-                    <td className="py-1.5 pr-2" data-testid={`investor-link-walkthrough-${r.id}`}>
+                    <td {...cell(WALKTHROUGH)} className="py-1.5 pr-2" data-testid={`investor-link-walkthrough-${r.id}`}>
                       <WalkthroughCell walk={walk} read={walkRead} row={r} href={recordHref(projectId, deck.id)} busy={attaching === r.id}
                         onAttach={(on) => attach(r, on)} onRetry={loadWalk} />
                       {attachFailed?.id === r.id ? <span role="alert" className="block text-[11.5px] text-axal-destructive dark:text-red-300">{attachFailed.message}</span> : null}
                     </td>
                   ) : null}
-                  <td className="py-1.5 pr-2">
+                  <td {...cell('Analytics')} className="py-1.5 pr-2">
                     <button type="button" className="text-left text-axal-ink underline decoration-dotted underline-offset-2 hover:text-axal-violet dark:text-gray-100"
                       onClick={() => setSheet(r)} data-testid={`investor-link-analytics-${r.id}`}>{analyticsCellWords(r)}</button>
                     {signalTag(r.signals) ? <span className="ml-1 rounded border border-axal-hairline px-1 text-[11px] text-axal-ink dark:border-gray-700 dark:text-gray-100" data-testid={`investor-link-signal-${r.id}`}>{signalTag(r.signals)}</span> : null}
                   </td>
-                  <td className="py-1.5">
+                  <td {...cell()} className="py-1.5">
                     {r.status === 'live' ? <button type="button" className={GHOST} onClick={() => { setRefusal(''); setConfirm(r); }} data-testid={`investor-link-withdraw-${r.id}`}>Withdraw</button>
                       : null}
                   </td>

@@ -24,6 +24,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 
 import dataRoom from '../src/routes/data_room.ts';
 import { withGrantFolders } from './_data_room_scope.mjs';
+import { applyDataRoomHolds } from './_data_room_hold_tables.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = readFileSync(resolve(ROOT, 'cloudflare-worker/sql/schema_baseline.sql'), 'utf8');
@@ -38,6 +39,7 @@ const RIVAL = 4;       // a founder who owns p-rival
 
 function freshDb() {
   const db = new DatabaseSync(':memory:');
+  applyDataRoomHolds(db); // D10619
   db.exec(`
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, founder_id INTEGER,

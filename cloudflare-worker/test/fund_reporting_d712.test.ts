@@ -416,13 +416,18 @@ test('the schedule builds each administered fund once, skips an outside GP\'s fu
   assert.equal((index.match(/getUTCHours\(\) === 5 && now\.getUTCMinutes\(\) === 20\)/g) || []).length, 1, '05:20 holds one block');
 });
 
-test('a period issued outside the queue is never built, and an open quarter is refused', async () => {
+test('a period issued outside the queue is never built, and an open quarter is refused', async (t) => {
+  // The route judges a quarter by today's date: Q4 2026 is open until its last day has passed (#7124).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T23:59:59Z') });
   const f = fixture();
   f.db.exec("INSERT INTO fund_report_periods (fund_id, period, period_start, period_end, status, notes) VALUES (10, 'Q3 2026', '2026-07-01', '2026-09-30', 'issued', '{}')");
   const r = await built(f);
   assert.deepEqual(r.results.map((x: any) => x.result), ['issued_outside_queue']);
   const open = await f.call(ADMIN, 'POST', '/fund-reporting/build', { kind: 'lp_quarterly_report', period_label: 'Q4 2026', fund_id: 10 });
   assert.deepEqual([open.status, open.body.error], [409, 'period_open']);
+  t.mock.timers.setTime(Date.parse('2027-01-01T00:00:00Z'));
+  const closed = await f.call(ADMIN, 'POST', '/fund-reporting/build', { kind: 'lp_quarterly_report', period_label: 'Q4 2026', fund_id: 10 });
+  assert.equal(closed.status, 201, JSON.stringify(closed.body));
   const outside = await f.call(ADMIN, 'POST', '/fund-reporting/build', { kind: 'lp_quarterly_report', period_label: 'Q3 2026', fund_id: 20 });
   assert.deepEqual([outside.status, outside.body.error], [409, 'not_administered']);
 });

@@ -109,7 +109,7 @@ test('D8010 a real `tar --format=ustar` archive is accepted; the same files in G
 });
 
 const clocked = new WeakSet();
-function exporterFixture(t, { bytes = valid(), copy = null, pauseFails = false, stageMode = null } = {}) {
+function exporterFixture(t, { bytes = valid(), copy = null, pauseFails = false, stageMode = null, timers } = {}) {
   if (!clocked.has(t)) { t.mock.timers.enable({ apis: ['Date'], now: NOW }); clocked.add(t); }
   const root = mkdtempSync(join(tmpdir(), 'export-7905-')); t.after(() => rmSync(root, { recursive: true, force: true }));
   const stagingRoot = join(root, 'trace-export'), tarFile = join(root, 'archive.tar'); writeFileSync(tarFile, bytes);
@@ -117,7 +117,7 @@ function exporterFixture(t, { bytes = valid(), copy = null, pauseFails = false, 
   const calls = [];
   const engine = args => { calls.push(args); if (args[0] === 'pause' && pauseFails) throw new Error('engine down'); return ''; };
   const spawnCopy = args => { calls.push(args); return copy ? copy(tarFile) : spawn('/bin/cat', [tarFile], { stdio: ['ignore', 'pipe', 'ignore'] }); };
-  const exporter = createTraceExporter({ stagingRoot, engine, spawnCopy });
+  const exporter = createTraceExporter({ stagingRoot, engine, spawnCopy, ...(timers && { timers }) });
   const go = (extra = {}) => exporter({ receipt: receipt(), container: { id: CID, owner: '202-1-1' }, observedTest: { phase: 'test', status: 'success', exitCode: 0 }, deadline: NOW + 60000, ...extra });
   return { root, stagingRoot, calls, go, ready: join(stagingRoot, '202-1-1', 'ready') };
 }
@@ -159,11 +159,18 @@ test('D8010 every failed export leaves no ready offer and reports the stage that
     assert.deepEqual(await f.go(), { state: 'failed', phase, reason }, reason);
     assert.equal(existsSync(f.ready), false, reason);
   }
-  const hang = exporterFixture(t, { copy: () => spawn('/bin/sleep', ['30'], { stdio: ['ignore', 'pipe', 'ignore'] }) });
-  const controller = new AbortController(); setTimeout(() => controller.abort(), 50);
+  // The abort and the deadline land once the copy has started, never after 50 ms of wall time: a busy runner can
+  // still be making the stage's directories by then, and the export then fails in 'stage' (as #8489, below).
+  const sleeping = () => spawn('/bin/sleep', ['30'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const controller = new AbortController();
+  const hang = exporterFixture(t, { copy: () => { setImmediate(() => controller.abort()); return sleeping(); } });
   assert.deepEqual(await hang.go({ signal: controller.signal }), { state: 'failed', phase: 'copy', reason: 'export_cancelled' });
-  const slow = exporterFixture(t, { copy: () => spawn('/bin/sleep', ['30'], { stdio: ['ignore', 'pipe', 'ignore'] }) });
+  const armed = new Map(); let next = 0;
+  const timers = { setTimeout: (fn, ms) => { armed.set(++next, { fn, ms }); return next; }, clearTimeout: id => { armed.delete(id); } };
+  const waits = [];
+  const slow = exporterFixture(t, { timers, copy: () => { setImmediate(() => { for (const { fn, ms } of [...armed.values()]) { waits.push(ms); fn(); } }); return sleeping(); } });
   assert.deepEqual(await slow.go({ deadline: NOW + 50 }), { state: 'failed', phase: 'copy', reason: 'export_budget_exhausted' });
+  assert.deepEqual(waits, [50, 50], 'the phase and the copy are each armed for what is left of the budget');
   const late = exporterFixture(t);
   assert.deepEqual(await late.go({ deadline: NOW - 1 }), { state: 'failed', phase: 'stage', reason: 'export_budget_exhausted' });
   assert.deepEqual(late.calls, [], 'no pause or copy without budget');

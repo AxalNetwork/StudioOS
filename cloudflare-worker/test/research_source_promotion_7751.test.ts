@@ -22,7 +22,7 @@ import comparisons, { mount as comparisonsMount } from '../src/routes/research_p
 import {
   AUDIT_ACTIONS, PROMOTION_LIMITS, PROMOTION_VOCABULARY, SAVED_UID, WITHDRAW_REASONS, catalogueUid, cellText, personProfile, recordRef,
 } from '../src/services/researchSourcePromotion.ts';
-import { recomputeFlags } from '../src/services/researchSourceRules.ts';
+import { recomputeFlags, setPublication } from '../src/services/researchSourceRules.ts';
 import { decideOne } from '../src/services/researchSourceMapping.ts';
 import { readFundStatements } from '../src/services/researchFundObservations.ts';
 import { membershipDigest, openRun, sealRun, writeChunk, type SourceRecordInput } from '../src/services/researchSourceRecords.ts';
@@ -64,17 +64,17 @@ const inputOf = (r: Rec, tag = ''): SourceRecordInput => ({ source_key: SRC, pro
   captured_at: '2026-12-01T08:00:00Z', cells: Object.entries(r).filter(([k]) => k !== 'id') as any });
 
 let n = 0;
-async function stage(f: { DB: any; env: any }, rows: Rec[], tag = '') {
+async function stage(f: { DB: any; env: any }, rows: Rec[], tag = '', at = NOW) {
   const records = rows.map((r) => inputOf(r, tag));
   const columns = Object.keys(COLUMNS);
   const manifest = { sources: [{ source_key: SRC, columns, expected_records: records.length, expected_cells: records.length * columns.length, digest: await membershipDigest(records) }] };
   const columnClasses = { [SRC]: Object.fromEntries(Object.entries(COLUMNS).map(([k, [role, , cls]]) => [k, { class: cls ?? 'fact', ...(role ? { role } : {}) }])) };
   const run = await openRun(f.DB, { idempotencyKey: `synthetic-7751-${n}-${tag || 'first'}`, actorUserId: SUPER, payloadSha256: 'a'.repeat(64), hashRecipeId: null,
-    manifest: manifest as any, columnClasses: columnClasses as any, now: NOW });
-  const chunk = await writeChunk(f.DB, f.env, { runUid: run.run_uid, chunkIndex: 0, records, now: NOW } as any);
+    manifest: manifest as any, columnClasses: columnClasses as any, now: at });
+  const chunk = await writeChunk(f.DB, f.env, { runUid: run.run_uid, chunkIndex: 0, records, now: at } as any);
   assert.equal(chunk.refused.length, 0, JSON.stringify(chunk.refused));
-  await sealRun(f.DB, run.run_uid, NOW);
-  await recomputeFlags(f.env, SUPER, { source_key: SRC }, NOW);
+  await sealRun(f.DB, run.run_uid, at);
+  await recomputeFlags(f.env, SUPER, { source_key: SRC }, at);
   return run.run_uid;
 }
 
@@ -435,6 +435,51 @@ test('a link decided differently after its statements were written is listed for
   assert.equal(one(f, 'SELECT COUNT(*) AS n FROM research_fund_observations').n, 0);
 });
 
+test('a record the source changed after it was decided is flagged in the preview, still promoted at its new values, and cleared by a decision made since', async () => {
+  const later = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
+  const f = await fixture([rec('c1', { hq: 'First' }), rec('l1', { cheque: '$1M' }), rec('same'), rec('undecided'), rec('no')]);
+  await decide(f, 'c1', 'manager'); await linkTo(f, 'l1'); await decide(f, 'same', 'manager'); await decide(f, 'no', 'manager', 'reject', { reason: 'out_of_scope' });
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+  // The same day, an hour on: every record but one is stated differently.
+  await stage(f, [rec('c1', { hq: 'Second' }), rec('l1', { cheque: '$2M' }), rec('undecided', { hq: 'x' }), rec('no', { hq: 'x' })], '-2', later(1));
+  const before = dump(f); const p = await preview(f);
+  assert.deepEqual(p.changed_since_review, [{ provider_record_id: 'c1', action: 'create' }, { provider_record_id: 'l1', action: 'link' }]);
+  assert.equal(dump(f), before);
+  assert.ok(!JSON.stringify(p).includes('Second'));
+  // The same decision again changes nothing, so it does not clear the flag. One with a new note does.
+  const again = (note?: string) => decideOne(f.DB, f.env, SUPER, { source_key: SRC, provider_record_id: 'c1', kind: 'manager', decision: 'create', ...(note ? { note } : {}) } as any, later(2));
+  await again(); assert.equal((await preview(f)).changed_since_review.length, 2);
+  await again('Read again after the change.');
+  assert.deepEqual((await preview(f)).changed_since_review, [{ provider_record_id: 'l1', action: 'link' }]);
+  // Flagged, not refused; once promoted it is no longer waiting on a review.
+  const r = await promote(f, ['c1', 'l1']);
+  assert.deepEqual([r.body.counts.create, r.body.counts.link, row(f, r.body.records.find((x: any) => x.provider_record_id === 'c1').uid).hq], [1, 1, 'Second']);
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+});
+
+test('a record that went back to the version it was decided on is not flagged; one decided while its import was still running is', async () => {
+  const later = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
+  const f = await fixture([rec('r1', { hq: 'First' })]); await decide(f, 'r1', 'manager');
+  await stage(f, [rec('r1', { hq: 'Second' })], '-2', later(1));
+  assert.equal((await preview(f)).changed_since_review.length, 1);
+  // Stated as at first again. The run has its own key; the record's hash is the first one.
+  f.db.prepare(`INSERT INTO research_source_runs (uid, idempotency_key, payload_sha256, manifest_json, status, started_at, verified_at)
+    VALUES ('run-back', 'synthetic-run-back', ?, '{}', 'complete', ?, ?)`).run('b'.repeat(64), later(3).toISOString(), later(5).toISOString());
+  f.db.prepare(`INSERT INTO research_source_run_records (run_uid, source_key, provider_record_id, stated_row_hash, outcome, chunk_index) VALUES ('run-back', ?, 'r1', 'h-r1', 'unchanged', 0)`).run(SRC);
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+  // Decided at hour 4, between that run's start and its end: what the person saw was the version before it.
+  await decideOne(f.DB, f.env, SUPER, { source_key: SRC, provider_record_id: 'r1', kind: 'manager', decision: 'create', note: 'Read mid-run.' } as any, later(4));
+  assert.deepEqual((await preview(f)).changed_since_review, [{ provider_record_id: 'r1', action: 'create' }]);
+  // A run whose outcome was never verified has no end, so its start counts. A row it refused was never a version.
+  f.db.exec("UPDATE research_source_runs SET status = 'uncertain', verified_at = NULL WHERE uid = 'run-back'");
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+  f.db.exec(`INSERT INTO research_source_runs (uid, idempotency_key, payload_sha256, manifest_json, status, started_at)
+      SELECT 'run-refused', 'synthetic-run-refused', payload_sha256, '{}', 'uncertain', started_at FROM research_source_runs WHERE uid = 'run-back';
+    INSERT INTO research_source_run_records (run_uid, source_key, provider_record_id, stated_row_hash, outcome, refusal_code, chunk_index)
+      SELECT 'run-refused', source_key, provider_record_id, 'h-refused', 'refused', 'invented', 0 FROM research_source_run_records WHERE run_uid = 'run-back'`);
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+});
+
 /* ------------------------------------------------------------------ once, whole, or not at all */
 
 test('the same request again writes nothing, audit row included; the same records under another key are already promoted; a key is not reused', async () => {
@@ -451,6 +496,17 @@ test('the same request again writes nothing, audit row included; the same record
   const late = await promote(f, ['a'], 'synthetic-same-key');
   assert.deepEqual([late.body.replayed, late.body.read_back.complete, one(f, 'SELECT COUNT(*) AS n FROM research_source_promotion_origins').n], [true, false, 0]);
   assert.equal((await promote(f, ['a'])).body.written, 1, 'a new request does');
+});
+
+test('a repeated request names the records its key did not write, and a new key can still promote them', async () => {
+  const f = await fixture([rec('a'), rec('b')]); await decide(f, 'a', 'manager');
+  const first = await promote(f, ['a', 'b'], 'synthetic-partial-key');
+  assert.deepEqual([first.body.written, first.body.counts.refused], [1, 1]);
+  await decide(f, 'b', 'manager');
+  const again = await promote(f, ['a', 'b'], 'synthetic-partial-key');
+  assert.deepEqual([again.body.written, again.body.replayed, again.body.records.map((x: any) => x.provider_record_id), again.body.not_in_this_write], [0, true, ['a'], ['b']]);
+  assert.deepEqual((await promote(f, ['a'], 'synthetic-partial-key')).body.not_in_this_write, []);
+  assert.equal((await promote(f, ['b'], 'synthetic-second-key')).body.written, 1);
 });
 
 test('requests are bounded and shaped: 20 records, once each, a key, and a batch under the statement ceiling', async () => {
@@ -662,8 +718,61 @@ test('withdraw is refused for a list holding a row, statement or fact from elsew
   beforeBatch(f, () => f.db.prepare(`UPDATE research_fund_sources SET verdict = 'not allowed' WHERE source_name = ?`).run(LIST));
   const raced = await withdraw(f);
   assert.deepEqual([raced.body.withdrawn, raced.body.written, audits(f, AUDIT_ACTIONS.withdrawn).length], [true, false, 0]);
-  f.db.exec('UPDATE research_source_publication SET source_name = NULL');
+  f.db.exec('UPDATE research_source_publication SET source_name = NULL; DELETE FROM research_source_promotion_origins');
   assert.equal((await withdraw(f)).body.error, 'no_list_name');
+});
+
+const nextList = (f: F) => f.db.prepare(`INSERT INTO research_fund_sources (source_name, title, publisher, published_url, terms_status, terms_quote, evidence_url, evidence, verdict, verdict_reason, reviewed_on)
+  VALUES ('Invented next list', 'Next', 'Invented publisher', 'https://list.example.org/next', 'found', 'q', 'https://terms.example.org', 'e', 'republish allowed', 'r', '2026-12-01')`).run();
+
+test('withdrawing a source whose list name changed hides what was promoted under the old name too', async () => {
+  const f = await fixture([rec('a', { cheque: '$1M' }), rec('b')]); await decide(f, 'a', 'manager'); await decide(f, 'b', 'manager');
+  const a = (await promote(f, ['a'])).body.records[0].uid;
+  nextList(f);
+  await setPublication(f.env, SUPER, { source_key: SRC, source_name: 'Invented next list' }, NOW);
+  const b = (await promote(f, ['b'])).body.records[0].uid;
+  const res = await withdraw(f, 'publisher_request');
+  assert.deepEqual([res.status, res.body], [200, { withdrawn: true, written: true, source_key: SRC, source_name: 'Invented next list', other_lists: [LIST] }]);
+  for (const uid of [a, b]) assert.equal((await member(f, `/api/research/fund-directory/${uid}`)).status, 410);
+  assert.deepEqual(audits(f, AUDIT_ACTIONS.withdrawn).map((x) => x.source_name), ['Invented next list', LIST]);
+  assert.equal((await withdraw(f)).body.written, false);
+});
+
+test('withdrawing still works when the list name was cleared, and is refused whole when the old list holds rows from elsewhere', async () => {
+  const f = await fixture([rec('a')]); await decide(f, 'a', 'manager');
+  const uid = (await promote(f, ['a'])).body.records[0].uid;
+  f.db.prepare('UPDATE research_source_publication SET source_name = NULL').run();
+  f.db.prepare(`INSERT INTO research_fund_directory (uid, name, source_name, source_url, as_of) VALUES ('stray', 'Stray', ?, 'x', 'x')`).run(LIST);
+  const before = dump(f);
+  assert.deepEqual([(await withdraw(f)).body.error, dump(f)], ['rows_outside_promotion', before]);
+  f.db.exec(`DELETE FROM research_fund_directory WHERE uid = 'stray'`);
+  assert.deepEqual([(await withdraw(f)).body.written, (await member(f, `/api/research/fund-directory/${uid}`)).status], [true, 410]);
+});
+
+test('an undo and a promotion together between the plan and the write are seen, though the row count and last rowid are the same', async () => {
+  const f = await fixture([rec('a'), rec('b'), rec('c', { name: 'Invented b Capital', website: null })]);
+  for (const id of ['a', 'b', 'c']) await decide(f, id, 'manager');
+  await promote(f, ['a']);
+  // Another tab undoes the newest entry and promotes the twin of the record this request is writing.
+  const real = f.DB.batch; let armed = true;
+  f.DB.batch = async (s: any[]) => {
+    if (armed) { armed = false; f.DB.batch = real; assert.equal((await undo(f, 'a')).status, 200); assert.equal((await promote(f, ['b'])).body.written, 1); }
+    return real.call(f.DB, s);
+  };
+  const res = await promote(f, ['c']);
+  assert.deepEqual([res.status, res.body.error], [409, 'state_changed']);
+  assert.equal(one(f, `SELECT COUNT(*) AS n FROM research_fund_directory WHERE name = 'Invented b Capital'`).n, 1);
+});
+
+test('the other shapes of a LinkedIn person page and a bracketed phone number are caught too', async () => {
+  const pages = ['https://www.linkedin.com/profile/view?id=12345', 'https://www.linkedin.com/mwlite/in/invented-person', 'https://www.linkedin.com//in/invented-person'];
+  const f = await fixture([...pages.map((website, i) => rec(`p${i}`, { website })), rec('ph', { hq: 'Call (555)010-4567' })]);
+  for (const id of ['p0', 'p1', 'p2', 'ph']) await decide(f, id, 'manager');
+  const res = await promote(f, ['p0', 'p1', 'p2', 'ph']);
+  for (const id of ['p0', 'p1', 'p2']) assert.equal(refusalOf(res.body, id), 'person_profile_link');
+  assert.deepEqual(res.body.records.find((x: any) => x.provider_record_id === 'ph').skipped.contact_shaped, ['hq']);
+  assert.equal(one(f, `SELECT COUNT(*) AS n FROM research_fund_directory WHERE hq LIKE '%555%' OR website LIKE '%linkedin%'`).n, 0);
+  assert.equal(personProfile('https://www.linkedin.com/company/profile-partners'), false);
 });
 
 test('preview pages hold 100 records and the counts cover them all', async () => {

@@ -96,6 +96,7 @@ const ALLOW = [
     "cloudflare-worker/src/services/fundAdminLps.ts": 1,
     "cloudflare-worker/src/services/fundCallLedger.ts": 7,
     "cloudflare-worker/src/services/fundCallSplit.ts": 1,
+    "cloudflare-worker/src/services/fundClose.ts": 3, // D10653: the legacy REAL call amounts, read by the same COALESCE as fundCallLedger.ts
     "cloudflare-worker/src/services/fundDistributionSplit.ts": 1,
     "cloudflare-worker/src/services/fundFees.ts": 1,
     "cloudflare-worker/src/services/fundLpComms.ts": 2,
@@ -161,9 +162,8 @@ const ALLOW = [
     "frontend/src/pages/admin/contracts/SettlementsDesk.jsx": 1,
     "frontend/src/pages/calendarAgentModel.js": 1,
     "frontend/src/pages/cycles/adapters/grow.js": 5,
-    "frontend/src/pages/cycles/distribution/AdsTab.jsx": 3,
+    "frontend/src/pages/cycles/distribution/AdsTab.jsx": 2,
     "frontend/src/pages/cycles/distribution/OverviewTab.jsx": 1,
-    "frontend/src/pages/cycles/distribution/adsModel.js": 1,
     "frontend/src/pages/cycles/distribution/campaignModel.js": 3,
     "frontend/src/pages/cycles/distribution/overviewModel.js": 1,
     "frontend/src/pages/cycles/distribution/resultsModel.js": 2,

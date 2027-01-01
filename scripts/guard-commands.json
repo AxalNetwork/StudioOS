@@ -230,6 +230,14 @@
     ]
   },
   {
+    "id": "staging-shadow-check",
+    "command": [
+      "node",
+      "scripts/staging-shadow.mjs",
+      "check"
+    ]
+  },
+  {
     "id": "check-ai-gateways",
     "command": [
       "node",
@@ -439,6 +447,15 @@
     ],
     "requires": [
       "generated"
+    ]
+  },
+  {
+    "id": "build-connector-inventory",
+    "command": [
+      "node",
+      "--no-warnings",
+      "scripts/build-connector-inventory.mjs",
+      "--check"
     ]
   },
   {

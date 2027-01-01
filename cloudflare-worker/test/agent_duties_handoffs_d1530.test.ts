@@ -17,8 +17,9 @@ import { runTaskLoop, buildContext } from '../src/agents/loop.ts';
 import { sweepAgentDuties, sweepAgentRetention } from '../src/agents/sweep.ts';
 import { eraseAccountAgents } from '../src/agents/erasure.ts';
 import { DUTY_TEMPLATES, claimDuty, nextDue, sqlTime, sweepDuties, type DutyDeps, type DutyRow } from '../src/services/agents/duties.ts';
-import { DEPTH_MAX, HANDS_OFF_TO, parseHandoff, proposeHandoff } from '../src/services/agents/handoffs.ts';
+import { DEPTH_MAX, HANDS_OFF_TO, decideHandoff, parseHandoff, proposeHandoff } from '../src/services/agents/handoffs.ts';
 import { RETENTION, eraseAgentData, exportAgentData, onAgentRemoved, purgeExpired, retentionText } from '../src/services/agents/memory.ts';
+import { timeline } from '../src/services/agents/workItems.ts';
 import { decideRail } from '../src/services/railProposals.ts';
 import { hardDeleteProject } from '../src/services/projectTrash.ts';
 import engineRoutes from '../src/routes/agent_engine.ts';
@@ -231,6 +232,59 @@ test('a handoff is a proposal: no task and no run for the target before a person
     assert.equal(trail.body.chains.length, 2);
     assert.ok(trail.body.chains.some((c: any) => c.steps[0].status === 'accepted' && c.steps[0].from.role_key === 'cfo' && c.steps[0].to.role_key === 'general_counsel' && c.steps[0].decided_by?.name));
     assert.equal((await call(w, STRANGER, 'GET', `/project/${PROJECT}/handoffs`)).status, 403);
+  } finally { w.close(); }
+});
+
+/** A CFO's task 300 whose run asked to hand part of it to the General Counsel; the proposal is still open. */
+async function handoffWaiting(w: World) {
+  w.agent(CFO, 'cfo'); w.agent(GC, 'general_counsel');
+  w.db.prepare("UPDATE team_agents SET status = 'active' WHERE id = ?").run(CFO);
+  w.task(300, CFO);
+  w.db.prepare("UPDATE scope_tasks SET module = 'use-of-funds', option = 'draft:raise/use-of-funds-runway' WHERE id = 300").run();
+  await runWithOutput(w, CFO, 300, handoffText('general_counsel'));
+  return w.db.prepare('SELECT * FROM agent_handoffs').get() as any;
+}
+/** Every warning `fn` logs. */
+async function warningsOf(fn: () => Promise<unknown>): Promise<string[]> {
+  const real = console.warn, said: string[] = [];
+  console.warn = (...a: unknown[]) => { said.push(a.map(String).join(' ')); };
+  try { await fn(); } finally { console.warn = real; }
+  return said;
+}
+
+for (const decision of ['accept', 'edit'] as const) {
+  test(`#11206: ${decision} on a handoff is recorded once on the task it came from, and its timeline says so`, async () => {
+    const w = world();
+    try {
+      const h = await handoffWaiting(w);
+      const before = count(w, 'SELECT COUNT(*) AS n FROM scope_task_events WHERE task_id = 300');
+      const said = await warningsOf(() => decideRail(w.env, SPONSOR, h.proposal_uid, decision, ...(decision === 'edit' ? [{ title: 'Read the term sheet' }] : []) as [any?]));
+      assert.deepEqual(said.filter((x) => /handoff/.test(x)), [], 'an applied handoff is never logged as unapplied');
+      const made = tasksOf(w, GC);
+      assert.equal(made.length, 1);
+      const events = w.db.prepare('SELECT kind, actor_user_id, detail_json FROM scope_task_events WHERE task_id = 300 ORDER BY id').all().slice(before) as any[];
+      assert.deepEqual(events.map((e) => [e.kind, e.actor_user_id, JSON.parse(e.detail_json)]),
+        [['updated', SPONSOR, { handoff: { to_role: 'general_counsel', task: made[0].uid } }]]);
+      const read = await timeline(w.env, { kind: 'project', id: PROJECT } as any, w.db.prepare('SELECT * FROM scope_tasks WHERE id = 300').get() as any);
+      const entry = read.entries.filter((e: any) => e.type === 'handed_off') as any[];
+      assert.deepEqual(entry.map((e) => [e.to, e.actor?.kind]), [['general_counsel', 'person']]);
+      assert.ok(!JSON.stringify(entry).includes(made[0].uid), 'the other role\'s task is not named to the reader');
+    } finally { w.close(); }
+  });
+}
+
+test('#11206: an event that cannot be written is said as that: the handoff stands and its task is still admitted', async () => {
+  const w = world();
+  try {
+    const h = await handoffWaiting(w);
+    w.db.exec("CREATE TRIGGER no_events BEFORE INSERT ON scope_task_events WHEN NEW.task_id = 300 BEGIN SELECT RAISE(ABORT, 'synthetic'); END");
+    const admitted: number[] = [];
+    let step: any = null;
+    const said = await warningsOf(async () => { step = await decideHandoff(w.env, h.proposal_uid, 'accepted', SPONSOR, null, { admit: async (_e, _a, t) => { admitted.push(t.id); } }); });
+    assert.deepEqual(said, ['[agents] handoff_event_not_recorded']);
+    assert.equal(step.status, 'accepted');
+    assert.deepEqual(admitted, tasksOf(w, GC).map((t) => t.id));
+    assert.equal(admitted.length, 1);
   } finally { w.close(); }
 });
 

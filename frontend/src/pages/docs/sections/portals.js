@@ -34,6 +34,9 @@ export default {
         'Open Studio from the sidebar (default landing page for partner accounts).',
         'Manage your service listings under Offers · Catalog.',
         'Read the open founder needs matched to your firm under Pipeline · Leads.',
+        'At the top of Leads, Opportunities lists each client need you are working, with its next action and dated scope, deliverables, collection and renewal. Choose Next action on a lead to add it. Choose a client’s name to record the owner, the next action, its date and what the buyer said must be true for them to buy.',
+        'When the client signs, open the opportunity and choose Hand off to Delivery. Check the list against the signed scope, choose who must deliver, then hand it off. Each line becomes a deliverable marked Not sent. This happens once, and no message goes to the client.',
+        'If a client disputes something you sent, choose Client disputed on it under Delivery · Deliverables. Their unpaid invoice shows as on hold until you record how you put it right. Your answer does not sign the deliverable off: only the client can.',
         'Publish open slots under My Office Hours.',
       ],
       tips: [

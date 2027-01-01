@@ -95,7 +95,7 @@ function runOptions(c: C, user: User, uid: string, f: ProposalFacts): RunOptions
 const basisOf = (f: ProposalFacts) => ({ based_on_version: f.from, version: f.to, company: f.company });
 
 /** What the run settled at, from its own usage rows (the guard's included); null when it cannot be read. */
-async function chargedOf(env: Env, userId: number, usageLogId: number | null | undefined): Promise<number | null> {
+export async function chargedOf(env: Env, userId: number, usageLogId: number | null | undefined): Promise<number | null> {
   if (usageLogId == null) return null;
   try {
     const rows = (await env.DB.prepare('SELECT charged_microusd FROM ai_usage_logs WHERE user_id = ? AND (id = ? OR guard_for = ?)')

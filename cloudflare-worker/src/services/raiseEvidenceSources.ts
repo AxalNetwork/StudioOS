@@ -2,6 +2,7 @@
 import type { Env } from '../types';
 import { loadPainGroupModel, normPhrase, resolvePhrase, safeParseStrings } from './painGroups';
 import { exponentOf } from '../../../frontend/src/lib/money.js';
+import { commitmentCurrencySql, commitmentMinorSql } from './prospectCommitment';
 
 export const EVIDENCE_AREAS = [
   'Fundraising readiness', 'Investor narrative and Pitch deck', 'Use of funds', 'Data room',
@@ -146,7 +147,7 @@ const QUERIES = {
     JOIN integrations i ON i.id=m.integration_id AND i.provider_key='mercury' AND i.status='active' JOIN users u ON u.id=i.user_id AND u.is_active=1
     JOIN projects p ON p.id=r.project_id AND p.founder_id=u.founder_id WHERE r.project_id=? AND i.user_id=? AND m.state='confirmed'`,
   responses: `SELECT r.id,r.commitment_cents,r.responded_at,r.last_response_at,r.committed_at FROM round_call_recipients r JOIN round_calls c ON c.id=r.call_id WHERE c.project_id=? AND r.responded_at IS NOT NULL`,
-  prospects: `SELECT id,amount_cents,currency,commit_status,created_at,updated_at FROM raise_prospects WHERE project_id=? AND stage='committed' AND commit_status IS NOT NULL`,
+  prospects: `SELECT id,${commitmentMinorSql()} AS amount_cents,${commitmentCurrencySql()} AS currency,commit_status,created_at,updated_at FROM raise_prospects WHERE project_id=? AND stage='committed' AND commit_status IS NOT NULL`,
   models: `SELECT id,assumptions_json,updated_at FROM financial_models WHERE project_id=? AND updated_by IS NOT NULL`,
   // D5837: a current selection still standing on its exact revision and line, through the selecting founder's own active
   // connection (member authority). A generic `project_metrics.source` string never reaches this query. A correction keeps the

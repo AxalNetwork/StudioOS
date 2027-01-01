@@ -59,7 +59,7 @@ import { agentBudgetView, haltedRuns } from '../services/agentBudgets';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Env, User } from '../types';
-import { requireAuth } from '../auth';
+import { onSupportSession, requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { agentQuote, agentRun, type AgentRefusal } from '../services/agents/agentRun';
 import { checkGrants, grantsView } from '../services/agents/agentTools';
@@ -75,7 +75,9 @@ import { QUEUE_STATUSES, queueCount, queueDecide, queueItem, queueList, type Que
 import { ALWAYS_ASKS_FLOOR, MODULES, ROLES, moduleOf, optionsIn, roleOf } from '../services/agents/catalogue';
 import { AREAS, ROLE_PERSONA, VALUE_LEGEND, personaOf } from '../services/agents/personas';
 import { PLATFORM_CAP_MAX_MICROUSD, RETIRED_PAUSE, galleryPersonas, loadPersonaSettings, maxCapOf, personaView, statusOf, unavailable } from '../services/agents/rosterAdmin';
+import { capAboveOffer, deployPlan, deployStatements, isDeployed, maxCapOfCopy, offerableOf, offersWithEntries } from '../services/agents/registryDeploy';
 import { checkRules, diffRules } from '../services/agents/rulebook';
+import { HANDOFF_PAUSE, endRunsStatements, forgetRuns, openRequest, type Assigned } from '../services/agents/reassignment';
 import { SPONSOR_WORDS, capResumesAt, sponsorRefusal, teamMembers } from '../services/agents/sponsor';
 import { notify } from '../services/notify';
 import { outsideBindingForAgent, revokeOutsideBinding, OutsideProviderCleanupPending } from '../services/agents/outsideAssistant';
@@ -194,6 +196,8 @@ async function agentDto(env: Env, a: AgentRow) {
     reads_line: await readsLineOf(env, a),
     // D8769: an outside assistant holds no Axal skills, so it has no count.
     skill_count: a.source === 'mcp_client' ? null : await skillCountOf(env, a.id),
+    // D8913: the manifest version it was deployed from; null for an agent added the ordinary way.
+    registry: isDeployed(a) ? { name: a.registry_name, version: a.registry_version } : null,
   };
 }
 
@@ -379,7 +383,7 @@ router.post('/queue/:proposalUid/decide', async (c) => {
     const payload = b?.payload && typeof b.payload === 'object' && !Array.isArray(b.payload) ? b.payload : null;
     if (decision === 'edit' && !payload) return say(c, 400, 'payload_required', 'Send your edited version.');
     try {
-      const r = await queueDecide(c.env, user, c.req.param('proposalUid'), decision, payload);
+      const r = await queueDecide(c.env, user, c.req.param('proposalUid'), decision, payload, () => onSupportSession(c, user.id));
       return r.ok ? c.json({ item: r.item }) : queueAnswer(c, r);
     } catch (e) {
       if (e instanceof NeverFillRefusal) return say(c, 422, 'never_fill', neverFillMessage(e.field), { field: e.field, discarded: e.discarded });
@@ -537,6 +541,10 @@ router.patch('/agents/:uid', async (c) => {
           && statusOf((await loadPersonaSettings(c.env)).get(a.persona_key)) === 'retired') {
           return say(c, 409, 'persona_retired', 'Axal VC HQ retired this agent. It cannot be resumed.');
         }
+        // D10630 part 2: while someone is being asked to take the agent, it waits for them or for the request's cancel.
+        if (b.status === 'active' && a.paused_reason === HANDOFF_PAUSE && await openRequest(c.env, a.id)) {
+          return say(c, 409, 'handoff_open', 'This agent is waiting for its new sponsor to accept. Cancel the request to resume it.');
+        }
         next.status = b.status; next.paused_reason = b.status === 'paused' ? 'manual' : null;
         events.push([b.status === 'paused' ? 'paused' : 'resumed', b.status === 'paused' ? { reason: 'manual' } : undefined]);
       }
@@ -549,6 +557,11 @@ router.patch('/agents/:uid', async (c) => {
       if (maxCap != null && b.monthly_cap_microusd > maxCap && b.monthly_cap_microusd > a.monthly_cap_microusd) {
         return say(c, 422, 'cap_above_max', 'That cap is above the most a team may set for this agent.', { max_cap_microusd: maxCap });
       }
+      // D8913: a copy deployed from the registry stays under what HQ offered it at.
+      if (isDeployed(a) && b.monthly_cap_microusd > a.monthly_cap_microusd) {
+        const most = await maxCapOfCopy(c.env, a.registry_name!, a.registry_version!);
+        if (most == null || b.monthly_cap_microusd > most) return answer(c, capAboveOffer(most ?? a.monthly_cap_microusd));
+      }
       if (b.monthly_cap_microusd !== a.monthly_cap_microusd) {
         next.cap = b.monthly_cap_microusd;
         events.push(['cap_changed', { from_microusd: a.monthly_cap_microusd, to_microusd: b.monthly_cap_microusd }]);
@@ -560,10 +573,14 @@ router.patch('/agents/:uid', async (c) => {
       if (!n.ok) return say(c, 400, 'invalid_name', `A name is at most ${NAME_MAX} characters.`);
       next[k] = n.value;
     }
-    await c.env.DB.prepare(
+    // D10630 part 2: only over what was read. A sponsor who accepted meanwhile keeps the cap they accepted.
+    const u = await c.env.DB.prepare(
       `UPDATE team_agents SET status = ?, paused_reason = ?, monthly_cap_microusd = ?, first_name = ?, last_name = ?,
-         updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    ).bind(next.status, next.paused_reason, next.cap, next.first_name, next.last_name, a.id).run();
+         updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND assignment_revision = ? AND status = ? AND paused_reason IS ? AND monthly_cap_microusd = ?`,
+    ).bind(next.status, next.paused_reason, next.cap, next.first_name, next.last_name,
+      a.id, (a as Assigned).assignment_revision, a.status, a.paused_reason, a.monthly_cap_microusd).run();
+    if (!u.meta?.changes) return say(c, 409, 'agent_changed_meanwhile', 'Someone changed this agent a moment ago. Reload it and try again.');
     for (const [kind, detail] of events) await logEvent(c.env, a.id, user.id, kind, detail);
     const fresh = await c.env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(a.id).first<AgentRow>();
     return c.json({ agent: await agentDto(c.env, fresh!) });
@@ -640,14 +657,17 @@ router.put('/agents/:uid/sponsor', async (c) => {
     }
     const resume = a.status === 'paused' && a.paused_reason === 'sponsor_left';
     // Only from the sponsor this read saw: a change made meanwhile is not overwritten.
-    const u = await c.env.DB.prepare(
+    // Its unfinished runs end with it (D10630 part 2), so none finishes on the new sponsor's tokens.
+    const [u, , ended] = await c.env.DB.batch([c.env.DB.prepare(
       `UPDATE team_agents SET sponsor_user_id = ?, tool_grants_json = ?,
          status = CASE WHEN status = 'paused' AND paused_reason = 'sponsor_left' THEN 'active' ELSE status END,
          paused_reason = CASE WHEN status = 'paused' AND paused_reason = 'sponsor_left' THEN NULL ELSE paused_reason END,
          updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND sponsor_user_id = ? AND status <> 'removed'`,
-    ).bind(target.id, grants.length ? '[]' : a.tool_grants_json, a.id, a.sponsor_user_id).run();
+    ).bind(target.id, grants.length ? '[]' : a.tool_grants_json, a.id, a.sponsor_user_id),
+    ...endRunsStatements(c.env, a.id, { sponsor: target.id, revision: (a as Assigned).assignment_revision + 1, decision: null })]);
     if (!u.meta?.changes) return say(c, 409, 'sponsor_changed_meanwhile', 'Someone changed this agent a moment ago. Reload it and try again.');
+    await forgetRuns(c.env, a, ended);
     await logEvent(c.env, a.id, user.id, 'sponsor_changed', {
       from: await personOf(c.env, a.sponsor_user_id), to: { uid: target.uid, name: target.name }, reason,
       ...(grants.length ? { tools_dropped: grants.length } : {}),
@@ -813,6 +833,26 @@ router.put('/:scope/:id/allowlists', async (c) => {
   } catch (e) { return mapError(c, e); }
 });
 
+/**
+ * D8913 (#8913): the registry entries HQ offers teams, for the people who may add one here: what each may do, the
+ * manifest's limits and the most a month. An entry its manifest has since paused, retired or replaced is left out.
+ * `POST /:scope/:id/agents` deploys one with `registry_name`, `registry_version` and, to narrow it, `capabilities`
+ * and `prs_per_day_cap`.
+ */
+router.get('/:scope/:id/registry-agents', async (c) => {
+  try {
+    const user = await requireAuth(c);
+    const s = await loadScope(c.env, c.req.param('scope'), c.req.param('id'));
+    if (!s) return notFound(c);
+    if (!(await managesAgents(c, s, user))) return say(c, 403, 'not_manager', 'Only the team’s editors can add agents.');
+    const agents = (await offersWithEntries(c.env)).flatMap(({ offer, entry }) => {
+      const may = offerableOf(entry);
+      return may.ok ? [{ name: entry.name, version: entry.version, kind: entry.kind, capabilities: may.carried, limits: may.limits, max_cap_microusd: offer.max_cap_microusd }] : [];
+    });
+    return c.json({ agents });
+  } catch (e) { return mapError(c, e); }
+});
+
 router.post('/:scope/:id/agents', async (c) => {
   try {
     const user = await requireAuth(c);
@@ -847,6 +887,10 @@ export async function addAgentAs(c: C, s: NonNullable<Awaited<ReturnType<typeof 
     if (over) return over;
     const maxCap = maxCapOf(setting);
     if (maxCap != null && b.monthly_cap_microusd > maxCap) return say(c, 422, 'cap_above_max', 'That cap is above the most a team may set for this agent.', { max_cap_microusd: maxCap });
+    // D8913 (#8913): a registry entry deployed as this agent, held to HQ's offer and to its manifest.
+    const plan = b.registry_name !== undefined || b.registry_version !== undefined ? await deployPlan(c.env, b) : null;
+    if (plan && !plan.ok) return answer(c, plan);
+    if (plan && b.monthly_cap_microusd > plan.offer.max_cap_microusd) return answer(c, capAboveOffer(plan.offer.max_cap_microusd));
     const first = namePart(b.first_name); const last = namePart(b.last_name);
     if (!first.ok || !last.ok) return say(c, 400, 'invalid_name', `A name is at most ${NAME_MAX} characters.`);
     if (typeof b.model_id !== 'string' || !agentModels(c.env, user).some((m) => m.id === b.model_id && !m.plan_locked)) {
@@ -882,7 +926,9 @@ export async function addAgentAs(c: C, s: NonNullable<Awaited<ReturnType<typeof 
     if (taken?.persona_hit) return personaTaken();
     const uid = newUid();
     try {
-      await c.env.DB.prepare(
+      if (plan) await c.env.DB.batch(deployStatements(c.env, plan, { uid, scope_kind: s.kind, company_id: companyId, project_id: projectId, role_key: role.key,
+        persona_key: persona.key, first_name: first.value, last_name: last.value, model_id: b.model_id, sponsor_id: user.id, monthly_cap_microusd: b.monthly_cap_microusd }));
+      else await c.env.DB.prepare(
         `INSERT INTO team_agents (uid, scope_kind, company_id, project_id, role_key, persona_key, first_name, last_name, model_id,
            tool_grants_json, sponsor_user_id, monthly_cap_microusd, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -895,7 +941,10 @@ export async function addAgentAs(c: C, s: NonNullable<Awaited<ReturnType<typeof 
       throw e;
     }
     const a = await c.env.DB.prepare('SELECT * FROM team_agents WHERE uid = ?').bind(uid).first<AgentRow>();
-    await logEvent(c.env, a!.id, user.id, 'added', { role_key: role.key, persona_key: persona.key, model_id: b.model_id, monthly_cap_microusd: b.monthly_cap_microusd });
+    // The offer was withdrawn between the plan and the write: nothing was written.
+    if (!a) return say(c, 409, 'registry_not_offered', 'Axal VC HQ stopped offering that agent a moment ago. Nothing was added.');
+    await logEvent(c.env, a.id, user.id, 'added', { role_key: role.key, persona_key: persona.key, model_id: b.model_id, monthly_cap_microusd: b.monthly_cap_microusd,
+      ...(plan ? { registry_name: plan.entry.name, registry_version: plan.entry.version, capabilities: plan.capabilities, prs_per_day_cap: plan.prs_per_day_cap } : {}) });
     if (skillsChecked.wanted.length) {
       await c.env.DB.batch(skillsChecked.wanted.map((w) => linkStatement(c.env, a!.id, w.s.id, w.version, user.id)));
       // D4534: the skills an agent was added with.

@@ -204,23 +204,22 @@ export const LPs = {
    * was `POST /api/funds/:id/lps`, and no screen offered that form. Task #195
    * adds the form, which is what made the omission visible.
    *
-   * `user_id` STAYS OPTIONAL. An LP is often an institution with no platform
-   * login, and requiring an account to record a commitment would make the
-   * register unable to describe most real funds. When there is no `user_id`,
-   * `name`/`email` are the only identity the row has — which is exactly why
-   * they must be written.
+   * `user_id` IS NOT WRITTEN HERE. An LP is often an institution with no
+   * platform login, so a row starts with `name`/`email` as its only identity.
+   * The account link is written by `services/lpClaim.ts` alone, by matching
+   * the row's email address (D5318 H8).
    */
-  async create(env: Env, data: Partial<LimitedPartner>) {
+  async create(env: Env, data: Omit<Partial<LimitedPartner>, 'user_id'>) {
     const text = (v: unknown, max: number) => {
       const s = v == null ? '' : String(v).trim();
       return s ? s.slice(0, max) : null;
     };
     const r = await env.DB.prepare(
       `INSERT INTO limited_partners
-        (user_id, fund_id, commitment_amount, invested_amount, returns, status, commitment_date, name, email)
-       VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?, ?) RETURNING *`
+        (fund_id, commitment_amount, invested_amount, returns, status, commitment_date, name, email)
+       VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?) RETURNING *`
     ).bind(
-      data.user_id ?? null, data.fund_id,
+      data.fund_id,
       data.commitment_amount ?? 0, data.invested_amount ?? 0,
       data.returns ?? 0, data.status ?? 'committed',
       text(data.name, 200), text(data.email, 320),
