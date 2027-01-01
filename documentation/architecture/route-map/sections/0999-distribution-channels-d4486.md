@@ -12,4 +12,8 @@ The three doors stay `/grow/launch`, `/build/brand`, `/comarketing`.
 Below them, D6106 (#6106) draws `ChannelSources.jsx` from the Distribution module
 read: the at-a-glance chart, From Mercury, From Facebook, From X, From TikTok and
 Published from here. `/grow/distribution/new` opens Add channel over this tab.
-Unsupported providers show a disabled Connect control and a reason.
+D10818 (#10818) built it to DS2 and MK10. WhatsApp, Telegram, Mercury, Meta, X and
+TikTok each read the caller's own connection and open that connector's page; one this
+environment has not set up is Not offered yet. LinkedIn is Needs approval, Google Ads ·
+YouTube has no connector, and Beehiiv is on the Publish card. A support session reads none.
+Results count this UTC month. The Overview's Connected channels reads the same cards.

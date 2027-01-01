@@ -37,7 +37,7 @@ const SEG = {
     { id: 'academic', members: 0, new_30d: 0 }, { id: 'service_provider', members: 0, new_30d: 0 },
   ] },
   sub_accounts: { available: true, lp: { total: 2, by_segment: { lp_individual: 2 }, no_segment: 0, definition: 'Accounts with an approved LP application.' },
-    product_tester: { recorded: false, reason: 'Nothing on the database marks a product tester yet.' } },
+    product_tester: { available: true, total: 3, by_segment: { founder_new: 1 }, no_segment: 2, definition: 'Accounts active in the tester pool.' } },
   by_profile: { available: true, profiles: [
     { profile: 'founder', members: 7, no_segment: 2, segments: [{ id: 'founder_new', count: 5 }] },
     { profile: 'investor', members: 9, no_segment: 2, segments: [{ id: 'angel_scout', count: 4 }, { id: 'lp_individual', count: 3 }] },
@@ -137,7 +137,10 @@ test('the cards join HQ\'s profiles, D999\'s counts and D1000\'s needs, grouped 
   assert.equal(extra.groups[1].cards.find((c) => c.key === 'gp_external').members, 0);
   assert.equal(segmentCardsRead({ seg: SEG, profiles: { failed: true } }).failed, true);
   assert.deepEqual(segmentCardsRead({ seg: SEG, profiles: PROFILES, coverage: COVERAGE }, 'investor').groups.map((g) => g.role), ['investor']);
-  assert.deepEqual(subAccountChips(SEG).productTester, { recorded: false, reason: 'Nothing on the database marks a product tester yet.' });
+  assert.deepEqual(subAccountChips(SEG).productTester, { recorded: true, total: 3, noSegment: 2, bySegment: { founder_new: 1 }, definition: 'Accounts active in the tester pool.' });
+  const withTesters = (product_tester) => subAccountChips({ ...SEG, sub_accounts: { ...SEG.sub_accounts, product_tester } });
+  assert.deepEqual(withTesters({ available: false, unreadable: true, reason: 'x' }).productTester, { failed: true, reason: 'x' });
+  assert.deepEqual(withTesters({ recorded: false, reason: 'an older read' }).productTester, { recorded: false, reason: 'an older read' });
 });
 
 test('needs and offers: gaps first, a Gap where a need asks for a kind nothing answers, a dash where nothing is offered, and a failed store said', () => {
@@ -230,7 +233,11 @@ test('mounted as an Admin: the tiles, the filter, the LP chip, the weekly chart,
     assert.match(v.of('seg-card-angel_scout'), /Top need: Not recorded.*Needs met: Not recorded/s);
     assert.match(v.of('seg-card-advisors-none'), /No segment for Advisors yet\..*HQ is defining them\. 3 advisors have none\./s);
     assert.equal(v.count('seg-needs-row'), 5);
-    assert.match(v.of('seg-sub-accounts'), /LPs\s*2.*Product testers · Not recorded/s);
+    assert.match(v.of('seg-sub-accounts'), /LPs\s*2.*Product testers\s*3/s);
+    assert.ok(!v.has('seg-card-testers-founder_new'));
+    await v.click('seg-chip-testers');
+    assert.match(v.of('seg-card-testers-founder_new'), /1 active as Product testers/);
+    assert.match(v.of('seg-testers-line'), /tester pool\. 2 have no segment\./);
     assert.ok(!v.has('seg-card-lp-lp_individual'));
     await v.click('seg-chip-lp');
     assert.match(v.of('seg-card-lp-lp_individual'), /2 with an LP sub-account/);
@@ -264,6 +271,13 @@ test('one failed block never blanks the page; each has its own Try again; all th
     assert.match(v.of('seg-tile-tagged'), /Could not be read/);
     assert.ok(v.has('seg-failed-weekly'));
     assert.match(v.of('seg-group-founder'), /Founder — New Venture/, 'by profile still answers');
+  } finally { await v.unmount(); s.restore(); }
+
+  s = stub({ ...OK, '/api/personas/admin/segments': () => json({ ...SEG, sub_accounts: { ...SEG.sub_accounts, product_tester: { available: false, unreadable: true, reason: 'The tester pool could not be read.' } } }) });
+  v = await render(h(PersonaSegments));
+  try {
+    assert.match(v.of('seg-sub-accounts'), /LPs\s*2.*Product testers could not be read\./s);
+    assert.ok(!v.has('seg-chip-testers'));
   } finally { await v.unmount(); s.restore(); }
 
   const down = () => json({ detail: 'down' }, 503);

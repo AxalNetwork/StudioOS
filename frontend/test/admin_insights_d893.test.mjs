@@ -59,7 +59,7 @@ const RESPONSE = {
         { profile: 'mentor', count: 12 }, { profile: 'no role', count: 12 },
       ],
       lps: 41,
-      product_testers: { recorded: false, reason: 'A Product tester is a sub-account that #2377 and #2318 have not defined yet.' },
+      product_testers: { available: true, count: 12 },
     },
     plan: { available: true, by_tier: [{ tier: 'free', count: 1027 }, { tier: 'pro', count: 200 }, { tier: 'plus', count: 57 }], paid: 257, paid_pct: 20 },
     growth: {
@@ -162,7 +162,7 @@ test('every block the read fills is drawn, and none says "Not recorded"', () => 
   for (const [k, v] of Object.entries(b)) assert.equal(v.state, 'ready', `${k} is ${v.state}`);
 });
 
-test('Who merges mentors into Advisors, names the largest group and counts LPs; Product testers keep their reason', () => {
+test('Who merges mentors into Advisors, names the largest group and counts LPs and Product testers', () => {
   const b = byKey(buildBlocks({ insights: ok(), filters: F }));
   const rows = b.who.chart.rows;
   assert.deepEqual(rows.map((r) => r.label), ['Founders', 'Explorers', 'Investors', 'Advisors', 'Operating Partners', 'Admins', 'No role']);
@@ -170,7 +170,10 @@ test('Who merges mentors into Advisors, names the largest group and counts LPs; 
   assert.equal(b.who.take, 'Founders are the largest group, 39% of accounts.');
   assert.ok(b.who.chart.clickable, 'the profile bars open the group lightbox');
   assert.deepEqual(b.who.badges[0], ['LPs', '41 investors with an approved LP application']);
-  assert.match(b.who.badges[1][1], /^not recorded: .*#2377/);
+  assert.deepEqual(b.who.badges[1], ['Product testers', '12 active in the tester pool']);
+  const down = ok();
+  down.data.blocks.who.product_testers = { available: false, unreadable: true, reason: 'The tester pool could not be read on this database.' };
+  assert.equal(byKey(buildBlocks({ insights: down, filters: F })).who.badges[1][1], 'not read: The tester pool could not be read on this database.');
 });
 
 test('Plan is the donut with the paid share in the middle', () => {

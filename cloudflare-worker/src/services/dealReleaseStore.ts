@@ -17,7 +17,8 @@
  * PUBLISH re-checks everything at the final write: the Super Admin who did not write the revision, the approval of
  * this exact revision, content, manifest and audience under this policy version, a reviewer who still holds admin
  * authority, the issuer pair, and D5457 readiness evaluated now. It allocates or updates the `deals` row, records
- * the release, supersedes the previous one and moves the pointers in the same batch. It notifies nobody.
+ * the release, supersedes the previous one, invites the people it names (part 9) and moves the pointers in the same
+ * batch. It notifies nobody.
  *
  * NOTICES are a separate press (one durable intent per recipient, keyed by `noticeIntentKey`) and a separate
  * dispatch that re-checks eligibility, sends after the commit, and records only what the provider answered.
@@ -381,6 +382,40 @@ function editorialValues(content: Record<string, unknown>): Record<(typeof RELEA
   return out;
 }
 
+/** The audiences that name their people. `marketplace_teaser` names nobody. */
+const NAMES_RECIPIENTS: ReadonlySet<string> = new Set<ReleaseAudience>(['invited', 'invited_nda']);
+
+/**
+ * D5458 part 9: publishing a release to an invited audience invites its recipients, in the same batch. An invitation is
+ * what the deal page asks for (`dealAudience`), so without one a named recipient could not open the release.
+ *
+ * The first statement takes back what an earlier release of this preparation gave to somebody the new one leaves out:
+ * an invitation that carries that release's time and publisher, that nobody has answered, and that has no commitment.
+ * An invitation an admin made by hand carries neither, so it stays. The second invites everyone on the release who has
+ * no invitation yet; an existing one keeps its answer. Any other audience names nobody and changes no invitation.
+ * Nobody is told: the notice is a separate press.
+ */
+function invitationStatements(env: Env, prep: any, manifest: Manifest, actorId: number, at: string, g: { binds: unknown[] }) {
+  const audience = manifest.audience;
+  if (!audience || !NAMES_RECIPIENTS.has(audience.audience)) return [];
+  const recipients = JSON.stringify(audience.recipients);
+  return [
+    env.DB.prepare(`DELETE FROM deal_invitations
+        WHERE deal_id = (SELECT deal_id FROM deal_preparations WHERE id = ?) AND status = 'invited' AND responded_at IS NULL
+          AND investor_user_id NOT IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+          AND EXISTS (SELECT 1 FROM deal_preparation_releases r WHERE r.preparation_id = ? AND r.published_at = deal_invitations.created_at
+                AND r.published_by_user_id = deal_invitations.invited_by_user_id)
+          AND NOT EXISTS (SELECT 1 FROM commitments k WHERE k.deal_id = deal_invitations.deal_id AND k.investor_user_id = deal_invitations.investor_user_id)
+          AND EXISTS (SELECT 1 FROM deal_release_operations WHERE scope_code = ? AND actor_user_id = ? AND action = ? AND target_uid = ? AND op_key = ?)`)
+      .bind(Number(prep.id), recipients, Number(prep.id), ...g.binds),
+    env.DB.prepare(`INSERT INTO deal_invitations (deal_id, investor_user_id, invited_by_user_id, email_opt_in, status, created_at)
+        SELECT p.deal_id, CAST(t.value AS INTEGER), ?, 0, 'invited', ? FROM deal_preparations p, json_each(?) t
+         WHERE p.id = ? AND EXISTS (SELECT 1 FROM deal_release_operations WHERE scope_code = ? AND actor_user_id = ? AND action = ? AND target_uid = ? AND op_key = ?)
+        ON CONFLICT (deal_id, investor_user_id) DO NOTHING`)
+      .bind(actorId, at, recipients, Number(prep.id), ...g.binds),
+  ];
+}
+
 /**
  * Publishes the approved revision. Every guard is evaluated again here, at the final write; the batch is
  * conditional on the preparation exactly as read, so a concurrent publish, review or reopen leaves this one with
@@ -503,6 +538,7 @@ export async function publishRelease(env: Env, actor: User, uid: string, input: 
         currency = ?, updated_at = ?
         WHERE id = (SELECT deal_id FROM deal_preparations WHERE id = ?) AND EXISTS (SELECT 1 FROM deal_release_operations WHERE scope_code = ? AND actor_user_id = ? AND action = ? AND target_uid = ? AND op_key = ?)`)
       .bind(...RELEASE_EDITORIAL_COLUMNS.map((c) => editorial[c]), currency, at, Number(prep.id), ...g.binds),
+    ...invitationStatements(env, prep, id.manifest, actorId, at, g),
   );
   return commit(env, stmts, actorId, 'publish', uid, key, digest, async () => {
     const now = await readPreparation(env, uid);

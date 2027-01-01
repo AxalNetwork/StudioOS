@@ -388,7 +388,8 @@ test('A3: the slug rule is the Worker\'s own, and a create body is refused befor
   assert.equal(LINK_SLUG.source, worker[1].slice(1, -1).replace(/\\\//g, '/'));
   assert.equal(linkBody({ slug: 'Ada/Intro' }).error.startsWith('Use lowercase'), true);
   assert.equal(linkBody({ slug: 'ab' }).error.startsWith('Use lowercase'), true);
-  assert.deepEqual(linkBody({ slug: 'ada/cohort', audience: 'cohort', cohort_ref: ' ' }), { error: 'A cohort link needs the cohort it admits.' });
+  assert.deepEqual(linkBody({ slug: 'ada/cohort', session_type_id: '11', audience: 'cohort', cohort_ref: ' ' }), { error: 'A cohort link needs the cohort it admits.' });
+  assert.deepEqual(linkBody({ slug: 'ada/strategy', session_type_id: '', audience: 'public' }), { error: 'Choose the session type this link sells.' });
   assert.deepEqual(linkBody({ slug: 'ada/strategy', session_type_id: '11', audience: 'public', requires_payout_account: true }).body,
     { slug: 'ada/strategy', session_type_id: 11, audience: 'public', cohort_ref: null, requires_payout_account: true, note: null });
   assert.equal(suggestSlug('Strategy Session — 60 min'), 'strategy-session-60-min');

@@ -16,10 +16,12 @@ import type { Env } from '../types';
 import { requireAuth, requireApprovedKyc, selectJwt } from '../auth';
 import { withFundReportDelivery } from '../services/fundReportNotices';
 import { FundReportRefusal,reportId,readFundPage,readFundPeriod,saveFundPeriod,deleteFundPeriod } from '../services/fundReports';
+import { isRehearsalIssue, REHEARSAL_ISSUE_MESSAGE } from '../util/fundCloseRehearsal';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { requireFundGp, requireFundCreator, fundManageScope } from '../services/fundGpAccess';
 import { assertFundAct, assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
-import { DISTRIBUTION_LPS_SQL, splitDistribution } from '../services/fundDistributionSplit';
+import { splitDistribution } from '../services/fundDistributionSplit';
+import { fundPosition, refuseNewEvent } from '../services/fundCarryRecords';
 import { IDEMPOTENCY_KEY_RE, receiptOf, recordExecution } from '../services/fundDistributionExecutions';
 import { Funds, LPs } from '../models/funds';
 import { Jobs } from '../models/jobs';
@@ -571,6 +573,8 @@ async function fundPageAccess(c:any){
 function fundReportError(c:any,error:any){
  if(error instanceof Response)return error;
  if(error instanceof FundReportRefusal)return refuse(c,error.status,{code:'fund_report_refused',message:error.publicMessage});
+ // D10653: a fund marked as a close rehearsal is issued from its close checklist; the store refuses this path for it.
+ if(isRehearsalIssue(error))return refuse(c,409,{code:'fund_close_rehearsal',message:REHEARSAL_ISSUE_MESSAGE});
  const status=AUTH_ERROR_STATUSES[error?.message];
  if(status)return refuse(c,status,{code:'fund_access_refused',message:'This account cannot access that fund operation.'});
  return refuse(c,503,{code:'fund_report_unreadable',message:'Unreadable: the fund or reporting period could not be read or saved. Try again.',raw:error});
@@ -1781,7 +1785,7 @@ funds.post('/distributions/execute', async (c) => {
   // writes a placeholder event per request, so two keyless requests would be
   // two events and every LP would be paid twice. The key is then required from
   // every caller, admins included; with a named event, the per-LP guard in
-  // `Distributions.insertMany` folds a repeat, and only a GP of record needs it.
+  // `recordDistributionEvent` folds a repeat, and only a GP of record needs it.
   if (!key && (!gp.viaAdmin || eventId === null)) {
     return refuse(c, 400, { code: 'idempotency_key_required', message: 'Confirm the distribution again: the request carried no confirmation key, so nothing was recorded.' });
   }
@@ -1789,7 +1793,9 @@ funds.post('/distributions/execute', async (c) => {
   const outcome = await recordExecution(c.env, {
     fundId, proceedsCents: proceeds, liquidityEventId: eventId, subsidiaryId,
     actorId: Number(user.id), idempotencyKey: key,
-  });
+  }, () => refuseNewEvent(c.env, { fundId, carriedInterest: gp.fund?.carried_interest, liquidityEventId: eventId, proceedsCents: proceeds }));
+  // D10900: what the job would refuse is refused before an execution is recorded.
+  if (outcome.kind === 'refused') return refuse(c, 409, outcome.refusal);
   if (outcome.kind === 'key_reused') {
     return refuse(c, 409, {
       code: 'idempotency_key_reused',
@@ -1830,11 +1836,15 @@ funds.post('/:id/distributions/preview', async (c) => {
   if (!Number.isSafeInteger(proceeds) || proceeds <= 0) {
     return refuse(c, 400, { code: 'invalid_amount', message: 'A distribution needs proceeds above zero, in whole cents.' });
   }
-  const lps = (await c.env.DB.prepare(DISTRIBUTION_LPS_SQL).bind(fundId)
-    .all<{ id: number; lp_name: string | null; commitment_amount: number; invested_amount: number }>()).results || [];
-  const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps);
+  // D10900: the split continues from the fund's running records. When they
+  // cannot answer, the preview says why instead of showing a figure.
+  const { lps, records, rebuilt, refusal } = await fundPosition(c.env, fundId, gp.fund?.carried_interest);
+  if (refusal) return refuse(c, 409, refusal);
+  const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps, records);
   await auditFundAct(c.env, gp.user, 'distribution.preview', { fund_id: fundId, proceeds_cents: proceeds });
   return c.json({ ok: true, fund_id: fundId, ...split,
+    // Earlier events this split continues from that Execute would record, rebuilt from their lines.
+    rebuilt_events: rebuilt.map(({ entries: _entries, ...event }) => event),
     lines: split.lines.map((line) => ({ ...line, lp_name: lps.find((lp) => Number(lp.id) === line.lp_id)?.lp_name ?? null })),
   });
 });

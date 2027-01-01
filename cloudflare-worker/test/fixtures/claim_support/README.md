@@ -35,3 +35,9 @@ Case ids carry the version (`cs1-001`).
 - Synthetic only, written for this fixture: invented organisations ("Synthetic Ledger Ltd"), invented regions
   ("Region Alba"), invented people ("Synthetic Founder A") and invented figures. Never a sentence, name or figure
   copied from a real document, report or customer record.
+
+## Scoring answers against a set
+
+`node scripts/run-claim-support-eval.mjs` scores answers against the newest set; the rules are in
+`cloudflare-worker/src/services/claimSupportEval.ts` (D10396). How a result is reviewed, and how a disputed gold
+label is settled, is in `documentation/operations/CLAIM_SUPPORT_EVAL_REVIEW.md`.
