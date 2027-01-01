@@ -146,7 +146,6 @@ const decide = (f: F, decision: string, ...fields: Array<[string, string]>) => o
 const NEW_TABLES = ['research_source_field_rows', 'research_source_column_rule_versions', 'research_source_rights', 'research_source_restrictions', 'research_source_raw_readers', 'research_source_field_revisions'];
 const stateOf = (f: F) => JSON.stringify([...NEW_TABLES, 'research_source_records', 'admin_audit_log'].map((t) => f.db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()));
 const audits = (f: F, action: string) => (f.db.prepare('SELECT filters_json FROM admin_audit_log WHERE action = ? ORDER BY id').all(`research_source.${action}`) as any[]).map((r) => JSON.parse(r.filters_json));
-const sum = (c: any) => c.accepted + c.held + c.excluded + c.not_reviewed + c.not_parsed + c.removed;
 
 /* ------------------------------------------------------------------ reading a cell */
 
