@@ -43,7 +43,7 @@ counts.get('/brief-notes/open-counts', async (c) => {
               (SELECT COUNT(*) FROM research_brief_notes n
                 WHERE n.owner_user_id = g.advisor_user_id AND n.project_id = g.project_id AND n.open = 1) AS open
          FROM advisor_client_grants g
-         JOIN projects p ON p.id = g.project_id
+         JOIN projects p ON p.id = g.project_id AND p.deleted_at IS NULL
         WHERE g.advisor_user_id = ? AND g.status = 'active'
           AND (g.expires_at IS NULL OR datetime(g.expires_at) > datetime('now'))
         ORDER BY p.uid ASC`

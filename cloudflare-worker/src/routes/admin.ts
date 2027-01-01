@@ -14,7 +14,7 @@ import {
 } from './admin.conversations.helpers';
 import { runTotpRemediation } from '../services/totpRemediation';
 import { resendVerification } from '../services/verificationResend';
-import { noteSaveStatement, notesSavedOf } from '../services/accountNotes';
+import { noteSaveStatement, noteUpdateStatement, notesSavedOf } from '../services/accountNotes';
 import { hasTotpConfigured } from '../services/authTotp';
 import { assignFounderPublicId, assignPartnerPublicId, ensurePublicIdColumns } from '../services/publicIds';
 // Task #9 follow-up — lets the generic role-change endpoint move a user
@@ -1065,6 +1065,9 @@ admin.patch('/users/:user_id/access-level', async (c) => {
 // D1303: the save records who saved them and when (`account_note_saves`), in
 // one batch with the notes, and another administrator's notes are the Super
 // Admin's, as their record is (D133).
+// D11270: `base_notes` is the text the page loaded. Where the stored notes are
+// no longer that text, someone else saved in between: 409 `notes_changed` with
+// the notes as they are now, and nothing is written.
 admin.post('/users/:user_id/notes', async (c) => {
   const adminUser = await requireAdmin(c);
   await ensureProfileColumns(c.env);
@@ -1072,6 +1075,7 @@ admin.post('/users/:user_id/notes', async (c) => {
   if (!Number.isFinite(userId)) return c.json({ error: 'Invalid user_id' }, 400);
   const body: any = await c.req.json().catch(() => ({}));
   const notes = String(body?.admin_notes ?? '').slice(0, 8000);
+  const base = body?.base_notes;
 
   const target = await c.env.DB.prepare('SELECT id, role FROM users WHERE id = ?').bind(userId).first<{ id: number; role: string }>();
   if (!target) return c.json({ error: 'User not found' }, 404);
@@ -1079,11 +1083,24 @@ admin.post('/users/:user_id/notes', async (c) => {
     return c.json({ error: "Only a super admin can open another admin's record.", code: 'super_admin_required' }, 403);
   }
 
+  if (typeof base !== 'string') {
+    return refuse(c, 400, { code: 'base_notes_required', message: 'These notes were not saved: this page is out of date. Copy your text, reload the page and save again.' });
+  }
+
   const [r] = await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE users SET admin_notes = ? WHERE id = ?`).bind(notes, userId),
+    noteUpdateStatement(c.env, userId, notes, base),
     noteSaveStatement(c.env, userId, Number(adminUser.id), notes.length),
   ]);
-  if ((r?.meta?.changes || 0) < 1) return c.json({ error: 'User not found' }, 404);
+  if ((r?.meta?.changes || 0) < 1) {
+    const now = await c.env.DB.prepare('SELECT admin_notes FROM users WHERE id = ?').bind(userId).first<{ admin_notes: string | null }>();
+    if (!now) return c.json({ error: 'User not found' }, 404);
+    const current = String(now.admin_notes ?? '');
+    return refuse(c, 409, {
+      code: 'notes_changed',
+      message: 'Your text was not saved: these notes changed after you opened them.',
+      extra: { admin_notes: current, notes_saved: await notesSavedOf(c.env, userId, current.length > 0) },
+    });
+  }
 
   try {
     const adminHash = await hashEmail(adminUser.email);
@@ -1094,7 +1111,7 @@ admin.post('/users/:user_id/notes', async (c) => {
       adminHash, adminUser.id).run();
   } catch {}
 
-  return c.json({ ok: true, notes_saved: await notesSavedOf(c.env, userId, notes.length > 0) });
+  return c.json({ ok: true, admin_notes: notes, notes_saved: await notesSavedOf(c.env, userId, notes.length > 0) });
 });
 
 // POST /api/admin/users/:user_id/resend-verification — re-send the email
@@ -2095,10 +2112,12 @@ admin.patch('/users/:userId/role', async (c) => {
 admin.patch('/users/:userId/toggle-active', async (c) => {
   const adminUser = await requireAdmin(c);
   const userId = parseInt(c.req.param('userId'));
+  const body: any = await c.req.json().catch(() => ({}));
   const sql = getSQL(c.env);
   const rows = await sql`SELECT * FROM users WHERE id = ${userId}`;
-  if (rows.length === 0) { await sql.end(); return c.json({ error: 'User not found' }, 404); }
-  if (rows[0].id === adminUser.id) { await sql.end(); return c.json({ error: 'Cannot deactivate yourself' }, 400); }
+  await sql.end();
+  if (rows.length === 0) return c.json({ error: 'User not found' }, 404);
+  if (rows[0].id === adminUser.id) return c.json({ error: 'Cannot deactivate yourself' }, 400);
   // D132 — AN ADMIN TARGET IS THE SUPER ADMIN'S ALONE (and, since D247, on
   // demote's bar: see below), and this closes a door
   // the role route already shut. `/users/:userId/role` refuses to demote an
@@ -2124,7 +2143,6 @@ admin.patch('/users/:userId/toggle-active', async (c) => {
   // subsidiary are not the "another admin" the policy is about.
   const adminTarget = rows[0].role === 'admin';
   if (adminTarget && !isSuperAdmin(adminUser as any)) {
-    await sql.end();
     return c.json({
       error: 'Only a super admin can deactivate an admin account.',
       code: 'super_admin_required',
@@ -2143,21 +2161,14 @@ admin.patch('/users/:userId/toggle-active', async (c) => {
   // re-enable a founder in their own territory with one click; that is the
   // everyday act D132 kept, and a reason prompt on it would be friction on
   // the common case to guard the rare one. Both directions are covered for an
-  // admin target, because the route toggles: re-opening an account HQ closed
+  // admin target: re-opening an account HQ closed
   // is the same power as closing it.
   let reason = '';
   if (adminTarget) {
-    try {
-      await requireFactor(c, 'totp');
-      await requireStepUp(c);
-    } catch (e) {
-      await sql.end();
-      throw e;
-    }
-    const body: any = await c.req.json().catch(() => ({}));
+    await requireFactor(c, 'totp');
+    await requireStepUp(c);
     reason = String(body?.reason ?? '').trim().slice(0, 500);
     if (reason.length < 10) {
-      await sql.end();
       return c.json({
         error: 'A reason of at least 10 characters is required — closing or re-opening an administrator account is the line someone reads in the audit later.',
         code: 'reason_too_short',
@@ -2165,16 +2176,32 @@ admin.patch('/users/:userId/toggle-active', async (c) => {
     }
   }
 
-  const newActive = !rows[0].is_active;
+  // D11270 — THE REQUEST NAMES THE STATE IT WANTS. This used to write the
+  // opposite of what it read, so a retry or a second admin's click put back
+  // the account the first had closed. A page from before this sends no state
+  // and is told to reload; its direction is never guessed.
+  if (typeof body?.is_active !== 'boolean') {
+    return refuse(c, 400, { code: 'is_active_required', message: 'Nothing changed: this page is out of date. Reload it and try again.' });
+  }
+  const newActive: boolean = body.is_active;
   const verb = newActive ? 'activated' : 'deactivated';
   const because = reason ? `. Reason: ${reason}` : '';
-  await sql`UPDATE users SET is_active = ${newActive} WHERE id = ${userId}`;
   // Epic 11 — actor on both rows is email_hash, never the plaintext.
   const tgAdminHash = await hashEmail(adminUser.email);
   const tgTargetHash = await hashEmail(rows[0].email);
-  await sql`INSERT INTO activity_logs (action, details, actor, user_id) VALUES ('user_toggled', ${`Admin ${adminUser.name} ${verb} user ${rows[0].name}${because}`}, ${tgAdminHash}, ${adminUser.id})`;
-  await sql`INSERT INTO activity_logs (action, details, actor, user_id) VALUES ('account_status_changed', ${`Your account was ${verb} by an Axal admin${because}`}, ${tgTargetHash}, ${rows[0].id})`;
-  await sql.end();
+  // One batch: the change and both of its rows, or none. Each row is written
+  // only when the statement before it changed something, so a request for the
+  // state the account already has records nothing.
+  const logRow = `INSERT INTO activity_logs (action, details, actor, user_id) SELECT ?, ?, ?, ? WHERE changes() = 1`;
+  const [changed] = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE users SET is_active = ? WHERE id = ? AND COALESCE(is_active, 0) <> ?')
+      .bind(newActive ? 1 : 0, userId, newActive ? 1 : 0),
+    c.env.DB.prepare(logRow).bind('user_toggled', `Admin ${adminUser.name} ${verb} user ${rows[0].name}${because}`, tgAdminHash, adminUser.id),
+    c.env.DB.prepare(logRow).bind('account_status_changed', `Your account was ${verb} by an Axal admin${because}`, tgTargetHash, rows[0].id),
+  ]);
+  if ((changed?.meta?.changes || 0) < 1) {
+    return c.json({ message: `User was already ${verb}`, is_active: newActive, already: true });
+  }
   // D247 — Security's feed names who and why. `user_toggled` above already
   // reaches its Suspensions filter, but as a sentence with no subject column
   // and, until now, no reason. The audit row carries `viewed_user_id`, so the

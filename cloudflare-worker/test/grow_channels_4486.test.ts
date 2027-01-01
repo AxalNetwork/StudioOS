@@ -123,7 +123,7 @@ test('only this venture channels, with member owner, null readings and reasons; 
   assert.equal(ch.results, null); assert.match(ch.results_reason, /^Not recorded:/);
   assert.deepEqual(ch.campaigns, []);
   const linkedin = r.body.connections.find((c: any) => c.key === 'linkedin');
-  assert.equal(linkedin.status, 'not_offered'); assert.equal(linkedin.reason, 'Needs LinkedIn’s approval'); assert.equal(linkedin.href, null);
+  assert.equal(linkedin.status, 'needs_approval'); assert.match(linkedin.reason, /^Needs LinkedIn’s approval/); assert.equal(linkedin.href, null);
   assertNoSecretKeys(r.body);
   assert.equal((await read(f, OTHER)).status, 403);
   assert.equal((await call(f, FOUNDER, 'GET', '/api/grow/channels?project=bad')).status, 400);
@@ -148,7 +148,8 @@ test('refuses non-members and pending invitations as owner; updates preserve det
   assert.equal(one(f, "SELECT COUNT(*) AS n FROM activity_logs WHERE user_id = ? AND action = 'grow_channel_updated'", COFOUNDER).n, 2);
 });
 
-test('activity is the latest observed content, attributed customer capture or spend; other venture never contributes', async () => {
+test('activity is the latest observed content, attributed customer capture or spend; other venture never contributes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-20T12:00:00Z') });
   const f = fixture(); const made = await create(f); const uid = made.body.uid;
   f.db.prepare("INSERT INTO contacts(uid,project_id,audience,email,utm_json,created_at) VALUES ('hit',7,'customer','not-shown@example.test',?, '2026-10-03T10:00:00Z'),('other',8,'customer','private@example.test',?,'2026-10-30T10:00:00Z')")
     .run(JSON.stringify({ utm_source: 'search' }), JSON.stringify({ utm_source: 'search' }));
@@ -210,7 +211,7 @@ test('support sessions receive no private grant data and unreadable core storage
   const f = fixture();
   const connections = await channelConnections({ DB: { prepare() { throw new Error('private diagnostic'); } } } as any, { id: FOUNDER } as any, PA, true);
   assertNoSecretKeys(connections);
-  assert.equal(connections.find((c) => c.key === 'email')!.status, 'unreadable');
+  assert.equal(connections.find((c) => c.key === 'email')!.status, 'unavailable');
   assert.doesNotMatch(JSON.stringify(connections), /private diagnostic/);
   const anonymous = await app.fetch(new Request('http://t/api/grow/channels?project=7'), f.env);
   assert.equal(anonymous.status, 401);

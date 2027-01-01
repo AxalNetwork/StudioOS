@@ -80,6 +80,14 @@ test('HQ: each order offers only its next step, with no default document or date
   const nodocs = row({ ...base, status: 'paid', documents: [] });
   assert.match(nodocs, />No documents</);
   assert.doesNotMatch(nodocs, /Packet ready<\/button>/);
+  assert.match(nodocs, /The project has no documents to attach/);
+  // #11257: an order for a company has no project to name.
+  const forCompany = { ...base, project_id: null, project_name: null, subject_company_id: 40 };
+  const company = row({ ...forCompany, status: 'paid', documents: [] });
+  assert.match(company, />For the company, no project · us_de_ccorp</);
+  assert.match(company, /The company has no documents of its own to attach/);
+  assert.doesNotMatch(company, /Project null|The project has/);
+  assert.match(row({ ...forCompany, status: 'paid' }), /<option value="51">Formation packet — Acme<\/option>/);
 });
 
 test('every refusal the Worker can give has a sentence, keyed by its code', () => {

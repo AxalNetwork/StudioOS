@@ -108,7 +108,7 @@ export const REQUIRED: Record<DraftFlow, readonly Field[]> = {
     { key: 'primary_need', label: 'Primary need', step: 'company' },
   ],
   investor: [
-    { key: 'investor_type', label: 'What best describes you', step: 'profile' },
+    { key: 'investor_type', label: 'How you work with Axal VC', step: 'profile' },
     { key: 'accreditation_status', label: 'Accreditation', step: 'accreditation' },
     { key: 'country', label: 'Country of residence', step: 'accreditation' },
     { key: 'check_size', label: 'Typical check size', step: 'check' },
