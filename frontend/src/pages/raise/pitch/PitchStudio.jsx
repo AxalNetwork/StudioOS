@@ -14,6 +14,7 @@ import {
   EMPTY_DECK, LINE, NOT_RECORDED, NO_VENTURE, READ_ONLY, TABS, TITLE,
   asList, currentVersion, dayLabel, isReadOnly, linkPage, linkRows, ventureQuery,
 } from './pitchStudioModel';
+import { GROUP, HEAD, PHONE_TABLE, ROW, cell } from './phoneTable.js';
 import ShareDialog from './ShareDialog';
 import ShareBoard from './ShareBoard';
 import ButtonsPanel from './ButtonsPanel.jsx';
@@ -266,6 +267,13 @@ function headerPrimary({ tab, q, readOnly, projectId, currentId, noDeck }) {
 
 function StudioHeader({ tab, q, readOnly, projectId, currentId, noDeck }) {
   const primary = headerPrimary({ tab, q, readOnly, projectId, currentId, noDeck });
+  const openTab = useRef(null);
+  // D6063: on a phone the six tabs scroll sideways; the open one is brought into view, and the page itself never moves.
+  useEffect(() => {
+    const on = openTab.current;
+    const row = on?.parentElement;
+    if (row) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [tab]);
   return (
     <header className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -284,11 +292,12 @@ function StudioHeader({ tab, q, readOnly, projectId, currentId, noDeck }) {
           {READ_ONLY}
         </div>
       ) : null}
-      <nav aria-label="Pitch" className="-mx-1 flex gap-1.5 overflow-x-auto border-b border-axal-hairline px-1 dark:border-gray-700">
+      <nav aria-label="Pitch" className="relative -mx-1 flex gap-1.5 overflow-x-auto border-b border-axal-hairline px-1 dark:border-gray-700">
         {TABS.map((t) => (
           <Link
             key={t.id}
             to={`${t.path}${q}`}
+            ref={t.id === tab ? openTab : undefined}
             aria-current={t.id === tab ? 'page' : undefined}
             className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[12.5px] font-bold ${t.id === tab ? 'border-axal-violet text-axal-violet dark:border-violet-400 dark:text-violet-300' : 'border-transparent text-axal-muted hover:text-axal-ink dark:text-gray-400 dark:hover:text-gray-100'}`}
             data-testid={`pitch-studio-tab-${t.id}`}
@@ -408,32 +417,32 @@ export function StudioAnalytics({ reads, readOnly }) {
             <p className={`${MUTED} px-4 pb-4`}>No investor link yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-[12.5px]">
-                <thead>
-                  <tr className="bg-axal-ground font-mono text-[9.5px] font-semibold uppercase tracking-[.07em] text-axal-muted dark:bg-gray-800 dark:text-gray-400">
-                    <th className="px-4 py-2 font-semibold">Investor</th>
-                    <th className="px-4 py-2 font-semibold">Expiry</th>
-                    <th className="px-4 py-2 font-semibold">Views</th>
-                    <th className="px-4 py-2 font-semibold">Time on deck</th>
-                    <th className="px-4 py-2 font-semibold">Most read</th>
-                    <th className="px-4 py-2 font-semibold">NDA</th>
-                    <th className="px-4 py-2 font-semibold">Settings</th>
-                    <th className="px-4 py-2 font-semibold">Last opened</th>
-                    <th className="px-4 py-2"><span className="sr-only">Actions</span></th>
+              <table {...PHONE_TABLE} className="w-full min-w-[640px] border-collapse text-left text-[12.5px]">
+                <thead {...GROUP}>
+                  <tr {...ROW} className="bg-axal-ground font-mono text-[9.5px] font-semibold uppercase tracking-[.07em] text-axal-muted dark:bg-gray-800 dark:text-gray-400">
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Investor</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Expiry</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Views</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Time on deck</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Most read</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">NDA</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Settings</th>
+                    <th {...HEAD} className="px-4 py-2 font-semibold">Last opened</th>
+                    <th {...HEAD} className="px-4 py-2"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody {...GROUP}>
                   {links.map((l) => (
-                    <tr key={l.id} className="border-t border-axal-hairline dark:border-gray-700" data-testid={`pitch-studio-link-${l.id}`}>
-                      <td className={`px-4 py-2.5 font-semibold ${INK}`}>{l.investor}</td>
-                      <td className="px-4 py-2.5"><span className={l.live ? PILL_OK : PILL_MU}>{l.expires}</span></td>
-                      <td className={`px-4 py-2.5 font-mono ${INK}`}>{l.views ?? NOT_RECORDED}</td>
-                      <td className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400">{l.views ? (l.time ?? NOT_RECORDED) : l.views === 0 ? 'Not opened' : NOT_RECORDED}</td>
-                      <td className="px-4 py-2.5 text-axal-muted dark:text-gray-400">{l.mostRead ?? (l.views === 0 ? 'Not opened' : NOT_RECORDED)}</td>
-                      <td className="px-4 py-2.5 text-axal-muted dark:text-gray-400" data-testid={`pitch-studio-link-nda-${l.id}`}>{ndaCell(shares.get(String(l.id)))}</td>
-                      <td className="px-4 py-2.5 text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`pitch-studio-link-settings-${l.id}`}>{settingsLine(shares.get(String(l.id)))}</td>
-                      <td className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400">{shares.get(String(l.id))?.last_viewed_at ? dayLabel(shares.get(String(l.id)).last_viewed_at) : l.views === 0 ? 'Not opened' : NOT_RECORDED}</td>
-                      <td className="px-4 py-2.5 text-right">
+                    <tr {...ROW} key={l.id} className="border-t border-axal-hairline dark:border-gray-700" data-testid={`pitch-studio-link-${l.id}`}>
+                      <td {...cell()} className={`px-4 py-2.5 font-semibold ${INK}`}>{l.investor}</td>
+                      <td {...cell('Expiry')} className="px-4 py-2.5"><span className={l.live ? PILL_OK : PILL_MU}>{l.expires}</span></td>
+                      <td {...cell('Views')} className={`px-4 py-2.5 font-mono ${INK}`}>{l.views ?? NOT_RECORDED}</td>
+                      <td {...cell('Time on deck')} className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400">{l.views ? (l.time ?? NOT_RECORDED) : l.views === 0 ? 'Not opened' : NOT_RECORDED}</td>
+                      <td {...cell('Most read')} className="px-4 py-2.5 text-axal-muted dark:text-gray-400">{l.mostRead ?? (l.views === 0 ? 'Not opened' : NOT_RECORDED)}</td>
+                      <td {...cell('NDA')} className="px-4 py-2.5 text-axal-muted dark:text-gray-400" data-testid={`pitch-studio-link-nda-${l.id}`}>{ndaCell(shares.get(String(l.id)))}</td>
+                      <td {...cell('Settings')} className="px-4 py-2.5 text-[11.5px] text-axal-muted dark:text-gray-400" data-testid={`pitch-studio-link-settings-${l.id}`}>{settingsLine(shares.get(String(l.id)))}</td>
+                      <td {...cell('Last opened')} className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400">{shares.get(String(l.id))?.last_viewed_at ? dayLabel(shares.get(String(l.id)).last_viewed_at) : l.views === 0 ? 'Not opened' : NOT_RECORDED}</td>
+                      <td {...cell()} className="px-4 py-2.5 text-right">
                         <div className="flex items-center justify-end gap-3">
                           {!readOnly && l.live ? <button type="button" className={DANGER_TEXT} onClick={() => { setFailed(false); setWithdraw(l); }} data-testid={`pitch-studio-withdraw-${l.id}`}>Withdraw</button> : null}
                         </div>

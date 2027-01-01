@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, MessageSquare, Inbox, Package, FileText, Handshake, ShieldCheck } from 'lucide-react';
+import { Search, MessageSquare, Inbox, Package, FileText, Handshake } from 'lucide-react';
 import IncomingLeadsStrip from '../components/IncomingLeadsStrip';
 import {
   BrowseTab as ServicesBrowseTab,
   MineTab as OfferingsTab,
-  StripeTab,
 } from './ServiceCatalogPage';
 import {
   BrowseTab as NeedsBrowseTab,
@@ -24,8 +23,8 @@ import {
 // The individual tab bodies are the *exact* components from NeedsBoardPage and
 // ServiceCatalogPage (reused via named exports, not re-implemented), so every
 // action — post a need, submit/accept/reject/withdraw quotes, book a service,
-// manage offerings, Stripe Connect and the engagement state machine — carries
-// over unchanged. D2319 retires /needs and /services; founders link here
+// manage offerings and the engagement state machine — carries over unchanged.
+// D2319 retires /needs and /services; founders link here
 // directly, while the other profiles use Pipeline Leads or Offers Catalog.
 
 export default function FounderMarketplacePage({ user }) {
@@ -44,8 +43,9 @@ export default function FounderMarketplacePage({ user }) {
     ...(isPartner || isAdmin ? [{ key: 'offerings', label: 'My offerings', icon: MessageSquare }] : []),
     ...(isPartner ? [{ key: 'quotes', label: 'My quotes', icon: FileText }] : []),
     { key: 'engagements', label: 'Engagements', icon: Handshake },
-    ...(isPartner ? [{ key: 'stripe', label: 'Stripe Connect', icon: ShieldCheck }] : []),
   ];
+  // A link to a tab this person does not have (or to the removed Stripe one, #11286) opens Services.
+  const shown = tabs.some((t) => t.key === tab) ? tab : 'services';
 
   return (
     <div className="space-y-6">
@@ -74,20 +74,19 @@ export default function FounderMarketplacePage({ user }) {
           const Icon = t.icon;
           return (
             <button key={t.key} onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-1 py-3 text-sm border-b-2 -mb-px whitespace-nowrap ${tab === t.key ? 'border-violet-600 text-violet-700 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-900'}`}>
+              className={`flex items-center gap-2 px-1 py-3 text-sm border-b-2 -mb-px whitespace-nowrap ${shown === t.key ? 'border-violet-600 text-violet-700 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-900'}`}>
               <Icon size={14} /> {t.label}
             </button>
           );
         })}
       </div>
 
-      {tab === 'services' && <ServicesBrowseTab user={user} isFounder={isFounder} />}
-      {tab === 'needs' && <NeedsBrowseTab user={user} />}
-      {tab === 'mine' && isFounder && <MyNeedsTab user={user} />}
-      {tab === 'offerings' && (isPartner || isAdmin) && <OfferingsTab user={user} />}
-      {tab === 'quotes' && isPartner && <MyQuotesTab />}
-      {tab === 'engagements' && <EngagementsTab user={user} />}
-      {tab === 'stripe' && isPartner && <StripeTab />}
+      {shown === 'services' && <ServicesBrowseTab user={user} isFounder={isFounder} />}
+      {shown === 'needs' && <NeedsBrowseTab user={user} />}
+      {shown === 'mine' && isFounder && <MyNeedsTab user={user} />}
+      {shown === 'offerings' && (isPartner || isAdmin) && <OfferingsTab user={user} />}
+      {shown === 'quotes' && isPartner && <MyQuotesTab />}
+      {shown === 'engagements' && <EngagementsTab user={user} />}
     </div>
   );
 }

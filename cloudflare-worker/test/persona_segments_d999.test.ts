@@ -31,7 +31,6 @@ import { Hono } from 'hono';
 
 import personas from '../src/routes/personas.ts';
 import { mondayOf, readPersonaSegments, SEGMENT_WEEKS } from '../src/services/personaSegments.ts';
-import { PRODUCT_TESTERS_REASON } from '../src/services/adminInsights.ts';
 import { PERSONAS } from '../src/personas.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
@@ -70,9 +69,16 @@ function makeD1(db: Db) {
   };
 }
 
+/** The tester pool as migration 576 makes it. */
+const TESTERS = readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/576_product_testers.sql'), 'utf8');
+const tester = (db: Db, userId: number, status: string, appliedAt = '2026-10-16 09:00:00') =>
+  db.prepare('INSERT INTO product_testers (user_id, status, applied_at, decided_at) VALUES (?, ?, ?, ?)')
+    .run(userId, status, appliedAt, status === 'applied' ? null : '2026-10-17 09:00:00');
+
 function emptyDb(): Db {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   for (const t of ['users', 'user_personas', 'activity_logs', 'lp_applications']) db.exec(ddl(t));
+  db.exec(TESTERS);
   db.exec(`CREATE TABLE IF NOT EXISTS super_admins (user_id INTEGER PRIMARY KEY)`);
   return db;
 }
@@ -103,6 +109,7 @@ function fixture(): Db {
   user(db, 12, 'investor');
   tag(db, 12, 12, 'lp_individual', 'router', 0.7, '2026-09-02 09:00:00');
   tag(db, 13, 12, 'gp_external', 'router', 'x', '2026-10-21 09:00:00');
+  for (const [id, status] of [[1, 'active'], [2, 'active'], [3, 'applied'], [6, 'active'], [8, 'active'], [9, 'active'], [12, 'paused']] as const) tester(db, id, status);
   log(db, 'persona_retagged', 5, '2026-10-19 09:00:00');
   log(db, 'persona_retagged', 1, '2026-10-19 09:00:00');
   log(db, 'persona_retagged', 4, '2026-09-01 09:00:00');
@@ -135,13 +142,22 @@ test('per segment: members, new in 30 days, still Explorers, profile differs; on
   assert.equal(seg(r, 'academic').members, 0, 'an empty segment is a real 0: the read succeeded');
 });
 
-test('sub-accounts: LPs from approved applications, not added to the total; Product tester is not recorded', async () => {
+test('sub-accounts: LPs from approved applications, not added to the total; Product testers are those active in the pool', async () => {
   const r: any = await read(fixture());
   assert.equal(r.sub_accounts.available, true);
   assert.equal(r.sub_accounts.lp.total, 2, 'members 4 and 7; the admin and the pending one are not LPs');
   assert.deepEqual(r.sub_accounts.lp.by_segment, { lp_individual: 1 });
   assert.equal(r.sub_accounts.lp.no_segment, 1);
-  assert.deepEqual(r.sub_accounts.product_tester, { recorded: false, reason: PRODUCT_TESTERS_REASON });
+  const { definition, ...testers } = r.sub_accounts.product_tester;
+  assert.deepEqual(testers, { available: true, total: 3, by_segment: { founder_new: 1, operator_advisor: 1 }, no_segment: 1 },
+    'members 2, 6 and 8; not the admin, the applied, the paused or the deactivated one');
+  assert.match(definition, /active in the tester pool/);
+
+  const db = fixture();
+  db.exec('DROP TABLE product_testers');
+  const gone: any = await read(db);
+  assert.deepEqual([gone.sub_accounts.product_tester.available, gone.sub_accounts.product_tester.unreadable, gone.sub_accounts.product_tester.total], [false, true, undefined]);
+  assert.equal(gone.sub_accounts.lp.total, 2, 'the LPs still answer');
 });
 
 test('by profile: each profile\'s segments and its no-segment count; Other is empty while users.role is CHECKed', async () => {

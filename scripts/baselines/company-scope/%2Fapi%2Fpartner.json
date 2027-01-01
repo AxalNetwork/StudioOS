@@ -17,6 +17,15 @@
   "GET /api/partner/delivery/board": {
     "kind": "filter"
   },
+  "GET /api/partner/opportunities": {
+    "kind": "filter"
+  },
+  "GET /api/partner/opportunities/:need": {
+    "kind": "target"
+  },
+  "GET /api/partner/opportunities/deliverables": {
+    "kind": "filter"
+  },
   "GET /api/partner/pipeline/activity": {
     "kind": "filter"
   },
@@ -41,6 +50,15 @@
   "PATCH /api/partner/pipeline/negotiation-terms/:id": {
     "kind": "target"
   },
+  "POST /api/partner/opportunities/:need/handoff": {
+    "kind": "target"
+  },
+  "POST /api/partner/opportunities/deliverables/:id/disputes": {
+    "kind": "target"
+  },
+  "POST /api/partner/opportunities/deliverables/:id/disputes/:dispute/answer": {
+    "kind": "target"
+  },
   "POST /api/partner/pipeline/leads/:needId/pass": {
     "kind": "target"
   },
@@ -57,6 +75,12 @@
     "kind": "target"
   },
   "POST /api/partner/pipeline/proposals/:quoteId/versions": {
+    "kind": "target"
+  },
+  "POST /api/partner/service-comparisons/:uid/sales": {
+    "kind": "target"
+  },
+  "PUT /api/partner/opportunities/:need": {
     "kind": "target"
   },
   "PUT /api/partner/pipeline/leads/:needId/draft": {

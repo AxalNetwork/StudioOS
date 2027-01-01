@@ -111,8 +111,6 @@ async function released(db: DatabaseSync, content: Record<string, unknown> = CON
   const out: any = await publishRelease(env(db), user(SUPER), uid, { revision_uid: working(db, uid), operation_key: key('p') }, deps());
   assert.equal(out.ok, true, JSON.stringify(out));
   const dealId = Number(row(db, 'SELECT deal_id AS n FROM deal_preparations WHERE uid = ?', uid).n);
-  const invite = db.prepare("INSERT INTO deal_invitations (deal_id, investor_user_id, invited_by_user_id, status) VALUES (?, ?, ?, 'invited')");
-  invite.run(dealId, IVY, SUPER); invite.run(dealId, IAN, SUPER);
   db.prepare("INSERT INTO commitments (deal_id, investor_user_id, amount, status) VALUES (?, ?, 50000, 'confirmed')").run(dealId, COM);
   return { uid, dealId };
 }

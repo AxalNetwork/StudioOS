@@ -28,13 +28,16 @@ import { recordSecurityEvent } from '../services/securityEvents';
 import {
   createJWT, requireAuth, setAuthCookies, generateCsrfToken,
   revokeStaleCrossIdentitySession,
+  refuseSupportSession,
 } from '../auth';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
+import { refuseFactorChange } from '../services/factorChange';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
 import { hashEmail } from '../util/hashEmail';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { rpID, rpName, expectedOrigins } from '../util/webauthn';
 import { normalizeEmail } from '../util/accountEmail';
+import { memberCredentialOnly } from '../util/supportSession';
 import { refuse } from '../util/refusal';
 
 const passkey = new Hono<{ Bindings: Env }>();
@@ -85,10 +88,14 @@ async function claimChallenge(env: Env, challenge: string, kind: 'registration' 
 }
 
 // ───────────────────────────────────────────── registration (enrolment) ──
-passkey.get('/register-options', async (c) => {
+passkey.get('/register-options', memberCredentialOnly, async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
+    const refused = await refuseFactorChange(c, user.id);
+    if (refused) return refused;
     const existing = await c.env.DB.prepare(
       `SELECT credential_id, transports FROM passkeys WHERE user_id = ?`,
     ).bind(user.id).all<{ credential_id: string; transports: string | null }>();
@@ -118,10 +125,14 @@ passkey.get('/register-options', async (c) => {
   }
 });
 
-passkey.post('/register-verify', async (c) => {
+passkey.post('/register-verify', memberCredentialOnly, async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
+    const refused = await refuseFactorChange(c, user.id);
+    if (refused) return refused;
     const body = await readJson(c);
     const response = body?.response;
     const label = String(body?.label || '').trim().slice(0, 60) || 'Passkey';
@@ -348,10 +359,14 @@ passkey.get('/list', async (c) => {
   }
 });
 
-passkey.delete('/:id', async (c) => {
+passkey.delete('/:id', memberCredentialOnly, async (c) => {
   try {
     await ensureAuthBlockersSchema(c.env);
     const user = await requireAuth(c);
+    const support = await refuseSupportSession(c, user.id);
+    if (support) return support;
+    const refused = await refuseFactorChange(c, user.id);
+    if (refused) return refused;
     const id = Number(c.req.param('id'));
     if (!Number.isFinite(id)) return c.json({ error: 'Invalid passkey id' }, 400);
     const res = await c.env.DB.prepare(

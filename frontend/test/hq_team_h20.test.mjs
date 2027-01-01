@@ -334,7 +334,9 @@ test('D249: the role override takes demote\'s bar, tells the person, and the car
   assert.match(h, /if \(isOverride\) \{\s*if \(!isSuperAdmin\(adminUser as any\)\) \{/);
   const factor = h.indexOf("await requireFactor(c, 'totp');");
   const stepUp = h.indexOf('await requireStepUp(c);');
-  const write = h.indexOf('UPDATE users SET role');
+  // D11267 moved the write into changePrimaryRole, with the licence; a write of its own here would skip that.
+  const write = h.indexOf('await changePrimaryRole(');
+  assert.doesNotMatch(h, /UPDATE users SET role/, 'the route writes the role beside changePrimaryRole');
   assert.ok(factor > 0 && factor < stepUp && stepUp < write, 'the override\'s authenticator and step-up are not checked before the write');
   assert.match(h, /without a completed binding agreement: a Super Admin override\. Reason: \$\{reason\}/,
     'the person\'s own row no longer says it was an override');
@@ -385,7 +387,7 @@ test('D247: deactivating an administrator takes demote\'s bar, and the card says
   assert.ok(refusal < factor && factor < stepUp && stepUp < short && short < write,
     'the authenticator, the step-up and the reason are not all checked between the D132 refusal and the write');
   assert.ok(write < audit, 'the audit row is written before the act it records');
-  assert.match(handler, /if \(adminTarget\) \{\s*try \{\s*await requireFactor\(c, 'totp'\);/,
+  assert.match(handler, /if \(adminTarget\) \{\s*await requireFactor\(c, 'totp'\);/,
     'the bar is no longer scoped to an administrator target');
 
   // The page asks for the reason on an administrator's row, and forwards what
@@ -394,10 +396,10 @@ test('D247: deactivating an administrator takes demote\'s bar, and the card says
   assert.equal(admin.reason?.required, true, 'the directory no longer asks for a reason before deactivating an administrator');
   assert.equal(admin.reason?.min, 10, 'the reason floor is not the route\'s ten characters');
   assert.equal(accountDialog('deactivate', { role: 'founder' }).reason?.required, false, 'a member\'s deactivation now demands a reason');
-  assert.match(ADMIN, /deactivate: \(c, reason\) => api\.adminToggleActive\(c\.user\.id, reason \|\| undefined\)/, 'the typed reason is not sent');
+  assert.match(ADMIN, /deactivate: \(c, reason\) => api\.adminToggleActive\(c\.user\.id, false, reason \|\| undefined\)/, 'the typed reason is not sent');
   const method = API.slice(API.indexOf('adminToggleActive:'), API.indexOf('adminSetAccessLevel:'));
-  assert.match(method, /adminToggleActive: \(userId, reason\) =>/, 'adminToggleActive takes no reason');
-  assert.match(method, /\.\.\.\(reason \? \{ body: JSON\.stringify\(\{ reason \}\) \} : \{\}\)/,
+  assert.match(method, /adminToggleActive: \(userId, isActive, reason\) =>/, 'adminToggleActive takes no reason');
+  assert.match(method, /is_active: isActive, \.\.\.\(reason \? \{ reason \} : \{\}\)/,
     'the api method does not forward the reason as typed');
 });
 

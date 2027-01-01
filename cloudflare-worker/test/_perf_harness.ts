@@ -136,6 +136,8 @@ export async function harness() {
   const sessionTokenOf = async (id: number) => {
     if (!sessionTokens.has(id)) {
       const jti = `synthetic-session-${id}`;
+      // D11319: a sign-in needs a confirmed email, so a member who holds this session has one.
+      db.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(id);
       db.prepare("INSERT INTO user_sessions (user_id, jti, factor) VALUES (?, ?, 'totp')").run(id, jti);
       sessionTokens.set(id, await new SignJWT({ user_id: id, jti }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET)));
     }

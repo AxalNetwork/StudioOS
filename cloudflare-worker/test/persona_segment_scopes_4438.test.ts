@@ -49,6 +49,21 @@ test('one studio reads its database once; all studios sum each summary and inclu
   assert.equal(all.coverage.recorded,false,'per-studio needs cannot be invented as a single combined definition');
 });
 
+test('#11269: product testers are summed by segment over every studio; one studio not read is unreadable, not a short total',async()=>{
+  const f=fixture(undefined,2);const fr=fixture('fr',3);f.registry('fr');
+  const add=(db:any,id:number,status:string)=>db.prepare("INSERT INTO product_testers (user_id,status,applied_at,decided_at) VALUES (?,?,'2026-11-01 09:00:00','2026-11-02 09:00:00')").run(id,status);
+  add(f.db,10,'active');add(f.db,3,'active');add(f.db,11,'paused');add(fr.db,10,'active');add(fr.db,11,'active');
+  let old=false;
+  f.env.BRANCH_FR={personaSegmentOverview:async(now:number)=>{const r:any=await branchSegmentOverview(fr.env,now);if(old)r.overview.summary.sub_accounts.product_tester={recorded:false,reason:'synthetic older build'};return r;}};
+  const testers=async(scope:string)=>{const {definition,...t}=(await scopedSegmentOverview(f.env,scope)).summary.sub_accounts.product_tester;return t;};
+  assert.deepEqual(await testers('hq'),{available:true,total:2,no_segment:1,by_segment:{founder_new:1}});
+  assert.deepEqual(await testers('fr'),{available:true,total:2,no_segment:0,by_segment:{founder_new:2}});
+  assert.deepEqual(await testers('*'),{available:true,total:4,no_segment:1,by_segment:{founder_new:3}});
+  old=true;const short=await scopedSegmentOverview(f.env,'*');
+  assert.equal(short.summary.sub_accounts.product_tester.available,false);assert.equal(short.summary.sub_accounts.product_tester.total,undefined);
+  assert.equal(short.summary.sub_accounts.lp.total,0,'the LPs still answer');
+});
+
 test('unbound, failed, old and wrong-tier replies remain unreadable, never a shrinking all-studio total',async()=>{
   const f=fixture();f.registry('fr');f.registry('es');f.env.BRANCH_FR={personaSegmentOverview:async()=>{throw new Error('synthetic failure');}};
   const all=await f.call('/overview?scope=*');assert.equal(all.status,200);assert.equal(all.body.summary.members.available,false);assert.deepEqual(all.body.sources,{total:2,answered:0,complete:false});

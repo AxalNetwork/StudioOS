@@ -150,7 +150,10 @@ export async function timeline(env: Env, scope: Project, t: WorkTask) {
         else if (d.from === 'done') entries.push({ type: 'reopened', to: d.to ?? null, ...base });
         else entries.push({ type: 'moved', from: d.from ?? null, to: d.to ?? null, ...base });
         break;
-      case 'updated': entries.push({ type: 'edited', fields: Array.isArray(d.fields) ? d.fields : [], ...base }); break;
+      case 'updated':
+        if (d.handoff) entries.push({ type: 'handed_off', to: d.handoff.to_role ?? null, ...base }); // #11206
+        else entries.push({ type: 'edited', fields: Array.isArray(d.fields) ? d.fields : [], ...base });
+        break;
       case 'labelled': entries.push({ type: 'labelled', added: d.added ?? [], removed: d.removed ?? [], ...base }); break;
       case 'milestone': entries.push({ type: 'milestone', milestone: d.milestone ?? null, ...base }); break;
       case 'reviewed': entries.push({ type: 'reviewed', decision: d.decision ?? null, ...base }); break;
