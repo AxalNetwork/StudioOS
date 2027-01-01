@@ -12,6 +12,7 @@ import { adminAiAgentsApi } from '../../../lib/api/adminAiAgents';
 import { AgentRadar } from '../../team/SkillParts';
 import { radarVector } from '../../team/skillsModel';
 import { DefinitionEditor } from './DefinitionEditor.jsx';
+import SkillEvalMatrix from './SkillEvalMatrix.jsx';
 import SkillPins from './SkillPins.jsx';
 import SkillRestore from './SkillRestore.jsx';
 import WorkflowRuns from './WorkflowRuns.jsx';
@@ -553,7 +554,8 @@ export function Editor({ view, viewerUid }) {
   const data = result.data;
   const row = data ? skillRow(data.skill) : null;
   const show = value => value == null ? 'Not recorded' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
-  return <div className="space-y-3" data-testid="ai-agents-skill-editor">
+  // D4537 part 5: on a phone every button of the page, and of the forms it borrows from Team, is a 44px target.
+  return <div className="space-y-3 max-sm:[&_button]:min-h-[44px] max-sm:[&_button]:min-w-[44px]" data-testid="ai-agents-skill-editor">
     <Link to="/hq/ai-agents/skills" className="text-[12.5px] font-semibold text-axal-violet dark:text-violet-300">‹ {FROM_AXAL_VC}</Link>
     {result.loading && <p role="status">Reading skill details…</p>}
     {result.error && !result.refused && <p role="alert">The skill details could not be read. This is not a claim that it has no versions. <button className={BTN} onClick={() => setAttempt(n => n + 1)}>Try again</button></p>}
@@ -574,7 +576,9 @@ export function Editor({ view, viewerUid }) {
         <h3 className={H2}>Output kind</h3><p className={MUTED}>{show(data.skill.output_kind)}</p>
       </Card>
       {definitionEditable(data.skill.status) ? <DefinitionEditor skill={data.skill} onSaved={() => setAttempt(n => n + 1)} /> : null}
-      {[['Golden cases', data.cases], ['Evaluation results', data.evals], ['Review', data.review], ...(data.retired ? [['Retirement', data.retired]] : [])].map(([title, value]) => <Card key={title} className="space-y-2 px-4 py-4">
+      {/* D4537 part 4 (SK-03, SK-14 B): each golden case on each required model (replaces the raw evaluation record). */}
+      <SkillEvalMatrix evals={data.evals} />
+      {[['Golden cases', data.cases], ['Review', data.review], ...(data.retired ? [['Retirement', data.retired]] : [])].map(([title, value]) => <Card key={title} className="space-y-2 px-4 py-4">
         <h3 className={H2}>{title}</h3>
         <div className={MUTED}><SkillRecord value={value} /></div>
       </Card>)}

@@ -9,6 +9,7 @@ import { readAllPages } from './pagedRead.js';
 import { sessionEndedRedirectAfter401 } from './pendingNext.js';
 import { reportSessionOutcome } from './sessionEnd.js';
 import { advisorAnswerBody } from './api/advisor.js';
+import { shellRead } from './shellRead.js';
 
 // D527 — API domain modules. A new API domain goes in its own file,
 // lib/api/<domain>.js, so unrelated features stop colliding in this file.
@@ -618,6 +619,22 @@ export function sharedRead(name, run) {
   return read;
 }
 
+/**
+ * D10505: STOP A SECOND SEND THAT NOW BELONGS TO SOMEONE ELSE.
+ *
+ * `request()` builds its headers once. Before it sends again (after a 429, or
+ * after a step-up) the member may have signed out, or moved to another company.
+ * The second send would still name the earlier one, so it is not made. The
+ * caller gets the `AbortError` a cancelled read gets.
+ */
+function identityChanged() {
+  return new DOMException('Request identity changed', 'AbortError');
+}
+function companyChanged() {
+  return Object.assign(new DOMException('Active company changed', 'AbortError'), { companyChanged: true });
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 // Only replay GETs with a usable Retry-After. Bound the wait so a long rate
 // window cannot keep the page loading indefinitely.
 function rateLimitDelay(response, method) {
@@ -657,6 +674,7 @@ export async function request(path, options = {}, rateLimitRetried = false) {
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const authHeaders = getAuthHeaders();
     const csrfHeader = getCsrfHeader(options.method);
+    const memberHeader = getIdentityHeader();
     const companyHeader = getActiveCompanyHeader();
     // D765: the rail's page (and option), so the Worker records and switches each run by it.
     const railHeader = railPageHeaders();
@@ -691,9 +709,8 @@ export async function request(path, options = {}, rateLimitRetried = false) {
       // entire retry, including the wait.
       void res.body?.cancel().catch(() => {});
       await waitForRateLimit(delay, deadline.signal);
-      if (JSON.stringify(authHeaders) !== JSON.stringify(getAuthHeaders())) {
-        throw new DOMException('Request identity changed', 'AbortError');
-      }
+      if (!same(authHeaders, getAuthHeaders())) throw identityChanged();
+      if (!same(companyHeader, getActiveCompanyHeader())) throw companyChanged();
       rateLimitRetried = true;
       res = await send();
     }
@@ -855,6 +872,10 @@ export async function request(path, options = {}, rateLimitRetried = false) {
         } catch {
           throw e; // user cancelled — surface the original 403
         }
+        // D10505: a write confirmed for one member or company is never sent for another. The member
+        // is compared without the token, which a support session may renew while the prompt is open.
+        if (!same(memberHeader, getIdentityHeader())) throw identityChanged();
+        if (!same(companyHeader, getActiveCompanyHeader())) throw companyChanged();
         // The modal wait happens above, so this attempt is armed fresh by the
         // recursive call rather than inheriting a clock already part-spent.
         deadline.cleanup();
@@ -1079,8 +1100,6 @@ export const api = {
   updateProfileDetails: (patch) => request('/settings/profile/details', { method: 'PUT', body: JSON.stringify(patch) }),
   getLegalEntity: () => request('/settings/profile/legal-entity'),
   updateLegalEntity: (patch) => request('/settings/profile/legal-entity', { method: 'PUT', body: JSON.stringify(patch) }),
-
-  stats: () => request('/dashboard/stats'),
 
   listProjects: (status) => request(`/projects${status ? `?status=${status}` : ''}`),
   getProject: (id) => request(`/projects/${id}`),
@@ -1317,7 +1336,6 @@ export const api = {
     fd.append('file', file);
     return request(`/legal/83b/trackers/${id}/receipt`, { method: 'POST', body: fd });
   },
-  spinoutProject: (projectId) => request(`/legal/spinout/${projectId}`, { method: 'POST' }),
   listEntities: () => request('/legal/entities'),
 
   // Task #9 (X-2) — Partner deal engine: admin invitations + deals.
@@ -2020,22 +2038,6 @@ export const api = {
   // offering is owned by a user, not by a partner org row.
   engageServiceOffering: (id, data) => request(`/services/offerings/${id}/engage`, { method: 'POST', body: JSON.stringify(data) }),
 
-  // Task #51 — Stripe Connect onboarding (partner-only)
-  // Stripe Connect for service providers. These lived under /marketplace/*,
-  // which the worker has never mounted, so the Stripe tab failed hard for
-  // every partner. needs.ts:575 and :588 serve exactly these two operations —
-  // deliberately as typed stubs ("Stripe Connect onboarding is owned by AO;
-  // return a typed empty status so the SPA's check renders without crashing"),
-  // returning {connected:false, detail:'stripe_connect_not_configured'} and a
-  // 503 respectively. Pointing at them turns a "Request failed" into the
-  // not-configured state the tab was designed to render.
-  //
-  // There is no /refresh anywhere; refreshing a status means re-reading it, and
-  // the caller assigns the response straight to `status` either way.
-  getMyStripeStatus: () => request('/needs/providers/me/stripe'),
-  startStripeOnboarding: () => request('/needs/providers/me/stripe/onboard', { method: 'POST' }),
-  refreshStripeStatus: () => request('/needs/providers/me/stripe'),
-
   // Task #52 — Demand heatmap + insight feed
   insightsHeatmap: (windowDays = 180) => request(`/insights/heatmap?window_days=${windowDays}`),
   insightsTrends: (months = 6) => request(`/insights/trends?months=${months}`),
@@ -2535,11 +2537,12 @@ export const api = {
   // D247 — an ADMIN target needs a reason of at least 10 characters (and the
   // route asks for an authenticator-minted, freshly stepped-up session, which
   // request() already handles by prompting for a step-up and retrying). A
-  // non-admin target needs none, so no reason means NO BODY, the shape
-  // adminUpdateRole above uses for the same reason.
-  adminToggleActive: (userId, reason) => request(`/admin/users/${userId}/toggle-active`, {
+  // non-admin target needs none, so an empty one is not sent.
+  // D11270 — `isActive` is the state wanted, so sending it twice changes the
+  // account once.
+  adminToggleActive: (userId, isActive, reason) => request(`/admin/users/${userId}/toggle-active`, {
     method: 'PATCH',
-    ...(reason ? { body: JSON.stringify({ reason }) } : {}),
+    body: JSON.stringify({ is_active: isActive, ...(reason ? { reason } : {}) }),
   }),
   // Set per-user access level. `level` is 'limited' (browse-only, no signing
   // until KYC) or null (revoke). Full access is granted via kycAdminApprove.
@@ -2721,7 +2724,8 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
-  adminUpdateNotes: (userId, admin_notes) => request(`/admin/users/${userId}/notes`, { method: 'POST', body: JSON.stringify({ admin_notes }) }),
+  // D11270 — `base_notes` is the text the page loaded; 409 `notes_changed` when it is no longer what is stored.
+  adminUpdateNotes: (userId, admin_notes, base_notes) => request(`/admin/users/${userId}/notes`, { method: 'POST', body: JSON.stringify({ admin_notes, base_notes }) }),
   adminResendVerification: (userId) => request(`/admin/users/${userId}/resend-verification`, { method: 'POST' }),
   // D945 — Users' door to admit without an application: { cycle_id, reason,
   // company_name?, confirm_over_places? }, into an open cohort. A free-text
@@ -2826,7 +2830,8 @@ export const api = {
   searchBackfill: (types) => request('/search/backfill', { method: 'POST', body: JSON.stringify({ types }) }),
 
   // Phase 0.2 / Task #23 — onboarding wizard progress.
-  onboardingGetProgress: () => request('/onboarding/progress'),
+  // With a flow, that role's own draft and its revision (#10629); without one, the wizard the member is on.
+  onboardingGetProgress: (flow) => request(flow ? `/onboarding/progress?flow=${encodeURIComponent(flow)}` : '/onboarding/progress'),
   onboardingSaveProgress: (payload) => request('/onboarding/progress', { method: 'PUT', body: JSON.stringify(payload) }),
   onboardingComplete: (flow, data) => request('/onboarding/complete', { method: 'POST', body: JSON.stringify({ flow, data }) }),
   // `accepted_terms` is required by the route, not decorative: this gate is where
@@ -3144,7 +3149,6 @@ export const api = {
     request(`/pipeline/votes/${dealId}${includeComments ? '?include_comments=true' : ''}`),
   castVote: (dealId, body) =>
     request(`/pipeline/vote/${dealId}`, { method: 'POST', body: JSON.stringify(body) }),
-  voteLeaderboard: (limit = 10) => request(`/pipeline/votes/leaderboard?limit=${limit}`),
   // D370: no `.catch(() => [])`. That turned a failed read into "no capital
   // calls", which is a claim; a caller that wants a fallback writes its own.
   capitalCalls: () => request('/capital/calls'),
@@ -5578,6 +5582,13 @@ export const api = {
       request(`/research/diligence/${encodeURIComponent(grantUid)}/files/${encodeURIComponent(fileUid)}`),
   },
 };
+
+// D10505: the reads the shell makes. See `shellRead`.
+for (const name of ['getMe', 'listMyCompanies', 'notificationsUnreadCount', 'listNotifications', 'myLicence',
+  'getAppearanceSettings', 'getExplainersDismissed', 'getMyPersonas', 'onboardingGetProgress']) {
+  const read = api[name];
+  api[name] = (...args) => shellRead(() => read(...args));
+}
 
 // Task #3 — Due Diligence module. Admin/partner/investor/advisor only;
 // founders are blocked at the worker level (any 403 surfaces directly).

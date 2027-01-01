@@ -156,11 +156,14 @@ promotion needs its own written go (#7760).
    list name (`no_list_name`), its list has no review (`no_review`) or a forbidding one (`verdict_not_allowed`), the
    review has no published address (`no_published_address`), or a current version has not been read by the current flag
    rules (`flags_stale`: recompute first).
+   `changed_since_review` names each record the source changed after it was decided. Read those again before promoting:
+   nothing stops them, and they are written at their new values. To clear one, decide it again with a new note; the same
+   decision with the same note counts as no change.
 2. **Promote** (`POST /promotions` with `source_key`, `provider_record_ids`, 1 to 20 of them, and an
    `idempotency_key`). All in one step or not at all. A refused record writes nothing and does not stop the others.
    `state_changed` means something moved since the plan and nothing was written: preview again. `outcome_unknown` means
    the store did not answer: **send the same request with the same key**, which either writes it or answers with what
-   was written. A 413 on 20 or fewer records means they carry too many statements for one step: send fewer. Check
+   was written. Records it lists in `not_in_this_write` were not written then: preview them, and promote them with a new key. A 413 on 20 or fewer records means they carry too many statements for one step: send fewer. Check
    `read_back.complete`.
    - `held_for_review`: a catalogue entry already has this name or website. Decide the record again as a link, or
      reject it. It is never merged by itself.
@@ -175,6 +178,8 @@ promotion needs its own written go (#7760).
    answers 410 `source_withdrawn`, and nothing is deleted. Undoing a withdrawal is a new terms review, not a route here.
    `rows_outside_promotion` means the list also holds rows that did not come through here; it is then withdrawn by
    migration, as before.
+   If the source's list name changed after a promotion, the earlier lists are withdrawn with it, all or none, and the
+   answer names them in `other_lists`.
 5. **History** (`GET /promotions/history?source=<key>&record=<id>`): who promoted, undid or withdrew, and when.
 
 The preview also lists records the source has restated since they were promoted (`restated_since_promotion`) and links

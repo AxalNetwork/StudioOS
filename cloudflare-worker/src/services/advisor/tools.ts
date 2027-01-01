@@ -29,6 +29,7 @@
  * ghost button beneath it.
  */
 import type { Env, User } from '../../types';
+import { myOpenComplianceTasks } from '../agents/teamRoster';
 import { searchSemantic, type SearchHit, type EntityType } from '../vectorize';
 
 // ---------------------------------------------------------------------------
@@ -379,35 +380,26 @@ async function scheduleMeeting(_ctx: ToolContext, args: ToolArgs): Promise<ToolE
 
 async function listMyTasks(ctx: ToolContext, args: ToolArgs): Promise<ToolEnvelope> {
   const limit = Math.max(1, Math.min(20, asPositiveInt(args?.limit) || 5));
-  let tasks: Array<{ id: number; title: string; due_at: string | null; status: string }> = [];
+  // #11244: the member's assigned tasks on the company compliance store, by the same rules as My tasks.
+  let open: Awaited<ReturnType<typeof myOpenComplianceTasks>> | null = null;
   try {
-    const rows = await ctx.env.DB.prepare(
-      `SELECT id, title, due_at, status
-         FROM compliance_tasks
-        WHERE user_id = ? AND status IN ('pending','in_progress','overdue')
-        ORDER BY (due_at IS NULL), due_at ASC, id ASC
-        LIMIT ?`,
-    ).bind(ctx.user.id, limit).all<{ id: number; title: string; due_at: string | null; status: string }>();
-    tasks = (rows.results || []).map((r) => ({
-      id: Number(r.id),
-      title: String(r.title || ''),
-      due_at: r.due_at || null,
-      status: String(r.status || 'pending'),
-    }));
+    open = await myOpenComplianceTasks(ctx.env, ctx.user);
   } catch (e) {
-    // Table may not exist on a dev DB — degrade gracefully.
+    // A failed read is not an empty list: the answer says so.
     console.warn('[advisor.tools] listMyTasks:', (e as Error).message);
   }
-  const top = tasks[0];
-  // D1384: /compliance is a Calendar layer now. `?task=` was never read, so it is not carried.
-  const route = '/calendar?layer=compliance';
+  const tasks = open?.slice(0, limit).map((t) => ({ uid: t.uid, title: t.title, due_at: t.due_at, status: t.state, company: t.company })) ?? null;
+  const top = open?.[0];
+  // D1384: /compliance is a Calendar layer now.
+  const all = '/calendar?layer=compliance';
   const label = top ? `Open “${top.title}”` : 'Open compliance';
+  const route = top?.link ?? all;
   return {
-    result: { count: tasks.length, tasks },
+    result: open ? { count: open.length, tasks } : { count: null, tasks: null, unreadable: true },
     cta: {
       label, route,
       primary: { label, route },
-      secondary: tasks.length ? { label: 'See all tasks', route } : undefined,
+      secondary: top ? { label: 'See all tasks', route: all } : undefined,
     },
   };
 }
@@ -526,7 +518,7 @@ export const TOOL_SCHEMAS: Array<{ name: ToolName; description: string; paramete
   },
   {
     name: 'listMyTasks',
-    description: "List the user's open compliance tasks.",
+    description: "List the open compliance tasks assigned to the user.",
     parameters: { type: 'object', properties: { limit: { type: 'number' } } },
   },
   {

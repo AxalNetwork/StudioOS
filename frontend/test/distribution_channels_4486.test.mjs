@@ -19,7 +19,7 @@ const h = React.createElement;
 const html = (element) => renderToStaticMarkup(h(MemoryRouter, null, element));
 
 test('columns and rendered channel/connection pills keep channel state distinct from connectivity', () => {
-  assert.deepEqual(CHANNEL_COLUMNS, ['Channel', 'Status', 'Owner', 'What it’s for', 'Last activity', 'Results']);
+  assert.deepEqual(CHANNEL_COLUMNS, ['Channel', 'State', 'Owner', 'What it’s for', 'Last activity', 'Results this month']);
   assert.deepEqual(CHANNEL_PILLS.active, { label: 'Active', tone: 'lavender' });
   assert.deepEqual(CONNECTION_PILLS.connected, { label: 'Connected', tone: 'positive' });
   assert.deepEqual(CONNECTION_PILLS.expired, { label: 'Reconnect', tone: 'amber' });
@@ -28,15 +28,15 @@ test('columns and rendered channel/connection pills keep channel state distinct 
   assert.doesNotMatch(html(h(ChannelPill, { value: 'active' })), /Connected/);
 });
 
-test('LinkedIn action is disabled, its approval reason visible, and every unsupported provider stays unavailable', () => {
-  const connection = { key: 'linkedin', name: 'LinkedIn', status: 'not_offered', reason: 'Needs LinkedIn’s approval', href: null };
+test('LinkedIn action is disabled and its approval reason visible; an outside address opens nothing', () => {
+  const connection = { key: 'linkedin', name: 'LinkedIn', status: 'needs_approval', reason: 'Needs LinkedIn’s approval', href: null };
   const out = html(h(ChannelConnectionCard, { connection, onAction() { throw new Error('disabled'); } }));
   assert.match(out, /<button[^>]*disabled/); assert.match(renderedText(out), /Needs LinkedIn’s approval/);
   assert.equal(connectionAction(connection).disabled, true);
   assert.equal(connectionAction({ ...connection, href: '/account/connectors' }).disabled, true);
   assert.equal(connectionAction({ status: 'connected', href: 'https://example.test' }).disabled, true);
   assert.equal(connectionAction({ status: 'connected', href: '/email' }).label, 'Disconnect');
-  assert.equal(connectionAction({ status: 'error', href: '/email' }).label, 'Try again');
+  assert.equal(connectionAction({ status: 'error', href: '/email' }).label, 'Reconnect');
   assert.equal(connectionAction({ status: 'not_connected', href: '/account/connectors/telegram' }).disabled, false);
 });
 

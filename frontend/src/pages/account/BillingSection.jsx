@@ -13,6 +13,7 @@ import { api } from '../../lib/api';
 import { CheckCircle2 } from 'lucide-react';
 import { Orders, PlanHeader, useBillingStatus } from './AccountBilling';
 import AutoReloadCard from './AutoReloadCard';
+import { AccessCard, HeldTokensCard } from './AccessReasons';
 import { BuyTokensCard, PaymentDetailsCard, PlanAllowanceCard, TokenBalanceCard, useBillingReads } from './BillingCards';
 import ColleagueSeatsPanel from '../ColleagueSeatsPanel';
 import AxalCheckout from '../../components/AxalCheckout';
@@ -80,6 +81,8 @@ function BillingConsole({ role, billing, reads }) {
         </div>
         <AutoReloadCard />
       </div>
+      <AccessCard />
+      <HeldTokensCard />
       <Orders />
     </div>
   );

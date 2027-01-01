@@ -150,13 +150,16 @@ export function overviewTiles(seg, profile = 'all') {
   return { tagged, untagged, differ, moved };
 }
 
-/** The sub-account chips: LPs counted from approved applications; product testers are not recorded yet. */
+/** The sub-account chips: LPs from approved applications, product testers active in the tester pool (D11269). */
 export function subAccountChips(seg) {
   const s = seg?.sub_accounts;
   if (failed(s)) return { failed: true };
+  const counts = (b) => ({ total: b?.total ?? null, noSegment: b?.no_segment ?? null, bySegment: b?.by_segment || {}, definition: b?.definition || '' });
+  const t = s.product_tester;
   return {
-    lp: { total: s.lp?.total ?? null, noSegment: s.lp?.no_segment ?? null, bySegment: s.lp?.by_segment || {}, definition: s.lp?.definition || '' },
-    productTester: s.product_tester?.recorded === false ? { recorded: false, reason: s.product_tester.reason } : { recorded: true },
+    lp: counts(s.lp),
+    productTester: t?.available === true ? { recorded: true, ...counts(t) }
+      : t?.recorded === false ? { recorded: false, reason: t.reason } : { failed: true, reason: t?.reason || BLOCK_FAILED },
   };
 }
 
@@ -225,7 +228,9 @@ export function segmentCardsRead({ seg, profiles, coverage }, profile = 'all') {
   if (!profiles || profiles.failed) return { failed: true, groups: [] };
   const rows = failed(seg?.segments) ? null : new Map((seg.segments.rows || []).map((r) => [r.id, r]));
   const cov = coverage && !coverage.failed ? new Map((coverage.segments || []).map((s) => [s.key, s])) : null;
-  const lp = subAccountChips(seg);
+  const sub = subAccountChips(seg);
+  // How many of a sub-account are in a segment; null when it was not counted, never 0.
+  const inSegment = (b, key) => (!b || b.total === null || b.total === undefined ? null : Object.prototype.hasOwnProperty.call(b.bySegment, key) ? b.bySegment[key] : 0);
   const cards = (profiles.segments || []).map((p) => {
     const r = rows ? rows.get(p.key) : undefined;
     const c = cov ? cov.get(p.key) : undefined;
@@ -236,7 +241,8 @@ export function segmentCardsRead({ seg, profiles, coverage }, profile = 'all') {
       key: p.key, name: p.name, profile: p.profile, status: p.status, who: p.who || null,
       members: rows ? (r ? r.members : 0) : null,
       new30: rows && r ? r.new_30d : null,
-      lp: lp.failed || lp.lp.total === null ? null : Object.prototype.hasOwnProperty.call(lp.lp.bySegment, p.key) ? lp.lp.bySegment[p.key] : 0,
+      lp: inSegment(sub.lp, p.key),
+      testers: inSegment(sub.productTester, p.key),
       needs,
     };
   });

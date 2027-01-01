@@ -199,3 +199,99 @@ test('a failed read is not an empty list, and Try again reads once more', async 
   await picker.getByRole('button', { name: 'Clear search' }).click();
   await expect(picker.getByTestId('region-row-SAMPLE-NORTH')).toBeVisible();
 });
+
+// D10092 part 3: four faults found in review.
+test('after an edit is closed, searching keeps the focus in the search box', async ({ page }) => {
+  await install(page);
+  const picker = await openPicker(page);
+  await picker.getByRole('button', { name: 'Edit… SAMPLE-NORTH Sample North' }).click();
+  await page.keyboard.press('Escape');
+  const box = picker.getByRole('searchbox');
+  await box.click();
+  await page.keyboard.type('Metro');
+  await expect(picker.getByTestId('region-row-SAMPLE-NORTH')).toHaveCount(0);
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('Backspace');
+  await expect(picker.getByTestId('region-row-SAMPLE-NORTH')).toBeVisible();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('');
+});
+
+test('a region chosen but not on the recorded exclusivity leaves the choice when it is retired, even if the picker is cancelled', async ({ page }) => {
+  await install(page);
+  const picker = await openPicker(page);
+  await picker.getByRole('checkbox', { name: 'Choose SAMPLE-METRO Sample Metro' }).check();
+  await picker.getByRole('button', { name: 'Use 3 regions' }).click();
+  await expect(page.getByRole('button', { name: 'Remove region SAMPLE-METRO' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose regions…' }).click();
+  for (const [id, name] of [['SAMPLE-METRO', 'Sample Metro'], ['SAMPLE-NORTH', 'Sample North']]) {
+    await picker.getByRole('button', { name: `Retire… ${id} ${name}` }).click();
+    const retire = page.getByRole('alertdialog');
+    await retire.getByRole('textbox', { name: /Reason/ }).fill('No longer offered');
+    await retire.getByRole('button', { name: 'Retire region' }).click();
+    await expect(picker.getByTestId('territory-region-result')).toContainText(`${id} ${name} is retired.`);
+  }
+  await expect(picker.getByTestId('region-row-SAMPLE-METRO')).toHaveCount(0);
+  // The recorded exclusivity names this one, so it stays chosen.
+  await expect(picker.getByTestId('region-row-SAMPLE-NORTH').getByRole('checkbox')).toBeChecked();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Remove region SAMPLE-METRO' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove region SAMPLE-NORTH' })).toBeVisible();
+});
+
+test('closing on an unknown result reads again and says which it was; the doubt stays while the read fails', async ({ page }) => {
+  const state = await install(page);
+  const picker = await openPicker(page);
+  const leave = async (write, reads = []) => {
+    await picker.getByRole('button', { name: /^Edit… SAMPLE-NORTH/ }).click();
+    await editor(page).getByLabel('Name (required)').fill('Renamed');
+    await editor(page).getByRole('textbox', { name: /Reason/ }).fill('Match the proposal');
+    state.write = () => { write(); return [{ error: 'x', message: 'Down.' }, 503]; };
+    await editor(page).getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor(page).getByTestId('region-problem')).toContainText('Result unknown');
+    state.reads.push(...reads);
+    await editor(page).getByRole('button', { name: 'Cancel' }).click();
+  };
+  const result = picker.getByTestId('territory-region-result');
+  const doubt = picker.getByTestId('territory-region-doubt');
+  await leave(() => {});
+  await expect(result).toContainText('SAMPLE-NORTH Sample North is as you opened it. Your change was not saved.');
+  await expect(doubt).toHaveCount(0);
+
+  await leave(() => { state.regions[0] = { ...state.regions[0], kind: 'metro', fingerprint: 'other' }; });
+  await expect(result).toContainText('does not hold your change');
+
+  await leave(() => { state.regions[0] = { ...state.regions[0], name: 'Renamed', fingerprint: 'mine' }; }, [500]);
+  await expect(doubt).toContainText('Nobody can say yet whether your change to SAMPLE-NORTH Sample North was saved.');
+  await expect(result).toHaveCount(0);
+  await axe(page, 'territory-region-picker');
+  await picker.getByRole('button', { name: /Try again|Retry/ }).click();
+  await expect(result).toContainText('SAMPLE-NORTH Renamed is recorded with your change.');
+  await expect(doubt).toHaveCount(0);
+  await expect(picker.getByTestId('region-row-SAMPLE-NORTH')).toContainText('Renamed');
+});
+
+test('a parent retired while the sheet is open is named, marked and not sent again', async ({ page }) => {
+  const state = await install(page);
+  state.regions.push(reg('SAMPLE-WEST', 'Sample West'), reg('SAMPLE-EAST', 'Sample East'));
+  const picker = await openPicker(page);
+  await picker.getByRole('button', { name: 'Edit… SAMPLE-METRO Sample Metro' }).click();
+  const parent = editor(page).getByLabel('Parent region (optional)');
+  await parent.selectOption('SAMPLE-WEST');
+  await editor(page).getByRole('textbox', { name: /Reason/ }).fill('Move it west');
+  state.regions = state.regions.map((r) => (r.id === 'SAMPLE-WEST' ? { ...r, retired_at: '2026-12-23', fingerprint: 'w2' } : r));
+  state.write = () => { state.write = null; return [{ error: 'region_retired', message: 'Choose an active parent region.' }, 409]; };
+  const save = editor(page).getByRole('button', { name: 'Save changes' });
+  await save.click();
+  const problem = editor(page).getByTestId('region-problem');
+  await problem.getByRole('button', { name: 'Read the region again' }).click();
+  await expect(problem).toContainText('Nothing was saved. SAMPLE-WEST is now retired. Choose an active parent region.');
+  await expect(parent).toHaveValue('SAMPLE-WEST');
+  await expect(parent.locator('option:checked')).toHaveText('Sample West · SAMPLE-WEST · retired');
+  await save.click();
+  await expect(parent).toBeFocused();
+  expect(state.sent).toHaveLength(1);
+  await parent.selectOption('SAMPLE-EAST');
+  await save.click();
+  await expect(picker.getByTestId('region-row-SAMPLE-METRO')).toContainText('SAMPLE-EAST');
+  expect(state.sent).toHaveLength(2);
+});

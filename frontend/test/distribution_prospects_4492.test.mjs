@@ -23,12 +23,12 @@ test('seven contact statuses and source chips follow MK7 in order',()=>{
   const view=html(h(ProspectsView,{state:{status:'ready',data:pipeline('')},canWrite:true}));
   const labels=[...view.matchAll(/<section[^>]*aria-label="([^"]+)"/g)].map(x=>x[1]);
   assert.deepEqual(labels,['New','Invited','Contacted','Replied','Qualified','Active','Passed']);
-  assert.match(flat(view),/1 prospects/);
+  assert.match(flat(view),/1 prospect /);
 });
 
 test('cards contain names, source and recorded attribution, but never the email property',()=>{
   const view=html(h(ProspectCard,{row}));
-  assert.match(flat(view),/Synthetic prospect/);assert.match(flat(view),/Title not recorded/);assert.match(flat(view),/Import campaign-a/);
+  assert.match(flat(view),/Synthetic prospect/);assert.doesNotMatch(flat(view),/Title/);assert.match(flat(view),/Import campaign-a/);
   assert.doesNotMatch(view,/@|private|"email"/);
   assert.match(view,/min-h-11/);assert.match(view,/dark:/);
 });
@@ -37,7 +37,7 @@ test('empty/loading/unreadable pipeline states are distinct and keep both manual
   const empty=html(h(ProspectsView,{state:{status:'ready',data:pipeline('website')},canWrite:true}));
   assert.match(flat(empty),/No prospects yet\./);assert.match(flat(empty),/Import contacts/);assert.match(flat(empty),/Add a prospect/);
   const loading=html(h(ProspectsView,{state:{status:'loading'}}));assert.match(loading,/Loading prospects/);
-  const failed=html(h(ProspectsView,{state:{status:'unreadable'}}));assert.match(flat(failed),/pipeline could not be read/);assert.doesNotMatch(flat(failed),/0 prospects|No prospects yet/);
+  const failed=html(h(ProspectsView,{state:{status:'unreadable'}}));assert.match(flat(failed),/pipeline could not be read/);assert.match(flat(failed),/Unreadable/);assert.doesNotMatch(flat(failed),/Not recorded/);assert.doesNotMatch(flat(failed),/0 prospects|No prospects yet/);
 });
 
 test('consent radios keep their exact proof/blocked copy and have no Ask trigger',()=>{

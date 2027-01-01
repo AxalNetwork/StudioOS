@@ -20,7 +20,7 @@ import { installDocument } from './_contracts_dom.mjs';
 import AccountsOverview from '../src/pages/admin/accounts/AccountsOverview.jsx';
 import {
   attentionRows, attentionWord, initials, isEmptyStudio, kpiTiles, lpByProfileLine, lpProfilesWord, mixParts, newestRows,
-  profileWidgets, readinessRows, sparkline, stateOf,
+  profileWidgets, readinessRows, sparkline, stateOf, testersByProfileLine,
 } from '../src/pages/admin/accounts/overviewModel.js';
 import { readRouteMap } from '../../scripts/lib/routeMap.mjs';
 
@@ -43,7 +43,7 @@ const OV = () => ({
     accounts: { available: true, total: 120, new_30d: 18, deactivated: 4 },
     active_30d: { available: true, count: 84, of: 120, never_seen: 6, dormant: 30 },
     unverified: { available: true, count: 9, overdue: 3, overdue_days: 7 },
-    waiting: { available: true, total: 7, explorers_ready: 5, lp_applications: 2, tester_applications: { available: false, recorded: false, reason: 'Applications to become a Product tester are D1302’s store.' } },
+    waiting: { available: true, total: 10, explorers_ready: 5, lp_applications: 2, tester_applications: 3 },
   },
   profiles: {
     available: true, other: 3, admins: 3,
@@ -56,7 +56,7 @@ const OV = () => ({
     ],
   },
   lps: { available: true, count: 6, by_profile: [{ profile: 'investor', count: 5 }, { profile: 'founder', count: 1 }], open_applications: 2 },
-  product_testers: { available: false, recorded: false, reason: 'A Product tester is a sub-account D1302 adds; until its store lands nothing on this database marks one, so no figure is shown.' },
+  product_testers: { available: true, count: 4, by_profile: [{ profile: 'founder', count: 3 }, { profile: 'investor', count: 1 }], applications: 3 },
   readiness: {
     available: true,
     all: steps(120, 111, 100, 40, 30, 84),
@@ -81,7 +81,7 @@ const OV = () => ({
       { id: 14, name: 'Gus Demo', profile: 'exploring', country: null, kind: 'explorer_signed', since: null },
     ],
     by_kind: { email_unverified: { available: true, count: 3 }, identity_waiting: { available: true, count: 1 }, explorer_signed: { available: true, count: 5 }, lp_application: { available: true, count: 0 } },
-    not_recorded: { tester_application: 'Applications to become a Product tester are D1302’s store.', limited_access: 'How long an account has had limited access is not recorded.' },
+    not_recorded: { limited_access: 'How long an account has had limited access is not recorded.' },
     partial: false,
   },
   definitions: { accounts: 'Accounts that are not deactivated.' },
@@ -115,12 +115,16 @@ test('a block is ok, unreadable (Try again) or not recorded (why); a missing blo
 
 test('the four figures, each from its block; a failed block says why and draws no number', () => {
   const t = Object.fromEntries(kpiTiles(OV()).map((x) => [x.key, x]));
-  assert.deepEqual([t.accounts.value, t.active.value, t.unverified.value, t.waiting.value], ['120', '84', '9', '7']);
+  assert.deepEqual([t.accounts.value, t.active.value, t.unverified.value, t.waiting.value], ['120', '84', '9', '10']);
   assert.deepEqual([t.accounts.delta, t.accounts.sub], ['+18 in 30 days', '4 deactivated, not counted']);
   assert.equal(t.active.sub, '70% of accounts · 6 never seen');
   assert.equal(t.unverified.sub, '3 for more than 7 days');
-  assert.equal(t.waiting.sub, '5 explorers ready for a profile · 2 LP applications');
-  assert.match(t.waiting.note, /Product tester applications are not counted here yet/);
+  assert.equal(t.waiting.sub, '5 explorers ready for a profile · 2 LP applications · 3 Product tester applications');
+  assert.equal(t.waiting.note, null);
+  const older = OV();
+  older.kpis.waiting.tester_applications = { available: false, recorded: false, reason: 'an older read' };
+  const w = kpiTiles(older).find((x) => x.key === 'waiting');
+  assert.deepEqual([w.sub, w.note], ['5 explorers ready for a profile · 2 LP applications', 'Product tester applications are not counted in this figure.']);
   const o = OV();
   o.kpis.active_30d = UNREAD('Last activity');
   o.kpis.waiting = UNREAD('The Exploring board');
@@ -155,8 +159,14 @@ test('a widget per profile: count, new in 30 days, eight weeks with the last to 
   assert.deepEqual(w.exploring.facts.map((f) => [f.label, f.value]), [['Agreement not sent', '18'], ['Sent, not signed', '7'], ['Signed, ready for a profile', '5']]);
   assert.equal(w.exploring.facts[2].link.to, '/admin/exploring');
   assert.deepEqual([w.lp.value, w.lp.facts[0].label, w.lp.facts[1].value], ['6', '5 investors · 1 other profile', '2']);
-  assert.equal(w.tester.state.kind, 'not_recorded');
-  assert.equal(w.tester.value, undefined, 'never a figure for a store that does not exist');
+  assert.deepEqual([w.tester.value, w.tester.none, w.tester.facts[0].value, w.tester.facts[0].link.to], ['4', null, '3', '/admin/approvals/product-testers']);
+  const o = OV();
+  o.product_testers = { available: true, count: 0, by_profile: [], applications: 0 };
+  assert.deepEqual([profileWidgets(o).at(-1).value, profileWidgets(o).at(-1).none], ['0', 'No active testers yet'], 'a counted 0 is a 0');
+  o.product_testers = UNREAD('The tester pool');
+  assert.deepEqual([profileWidgets(o).at(-1).state.kind, profileWidgets(o).at(-1).value], ['unreadable', undefined], 'never a figure for a pool that was not read');
+  assert.equal(testersByProfileLine(OV().product_testers.by_profile), 'Active testers: Founders 3 · Investors 1.');
+  assert.equal(testersByProfileLine([]), 'No active testers yet.');
 });
 
 test('ACC11a: the Explorers split failing keeps the widget and every other one', () => {
@@ -210,7 +220,8 @@ test('newest and needs attention: each row opens its record; a missing name, cou
   assert.equal(attentionWord({ kind: 'lp_application', since: '2026-10-26 12:00:00' }, NOW), 'LP application waiting 1 day');
   assert.equal(attentionWord({ kind: 'explorer_signed', since: '2026-10-27 08:00:00' }, NOW), 'Explorer, agreement signed today');
   assert.equal(a.partial, null);
-  assert.equal(a.notCounted.length, 2);
+  assert.equal(attentionWord({ kind: 'tester_application', since: '2026-10-25 12:00:00' }, NOW), 'Product tester application waiting 2 days');
+  assert.equal(a.notCounted.length, 1);
   const o = OV();
   o.attention.partial = true;
   o.attention.by_kind.identity_waiting = UNREAD('Identity checks');
@@ -271,13 +282,13 @@ test('mounted ACC1: one read, the four figures, the mix, seven widgets, readines
   try {
     assert.deepEqual(r.requests, ['/api/admin/accounts/overview']);
     assert.equal(r.textOf('accounts-kpi-accounts-value'), '120');
-    assert.equal(r.textOf('accounts-kpi-waiting-sub'), '5 explorers ready for a profile · 2 LP applications');
+    assert.equal(r.textOf('accounts-kpi-waiting-sub'), '5 explorers ready for a profile · 2 LP applications · 3 Product tester applications');
     assert.ok(r.has('accounts-mix-chart'));
     assert.equal(r.count('accounts-profile-widgets') && ['founder', 'investor', 'advisor', 'partner', 'exploring', 'lp', 'tester'].filter((k) => r.has(`accounts-widget-${k}`)).length, 7);
     assert.equal(r.textOf('accounts-widget-founder-count'), '50');
     assert.ok(r.has('accounts-widget-founder-spark'));
-    assert.match(r.textOf('accounts-widget-tester-absent'), /^Not recorded\. A Product tester is a sub-account D1302 adds/);
-    assert.ok(!r.has('accounts-widget-tester-count'), 'no figure for the testers');
+    assert.equal(r.textOf('accounts-widget-tester-count'), '4');
+    assert.equal(r.textOf('accounts-testers-by-profile'), 'Active testers: Founders 3 · Investors 1.');
     assert.equal(r.textOf('accounts-admins-line'), 'Admins: 3. HQ opens administrator accounts on a licence.');
     assert.equal(r.textOf('accounts-lps-by-profile'), 'LPs by profile: Investors 5 · Founders 1.');
     assert.equal(r.count('accounts-newest-row'), 2);

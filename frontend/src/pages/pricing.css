@@ -187,6 +187,14 @@
 .axp-band-p { margin: 8px 0 0; max-width: 700px; font-size: 15px; line-height: 1.6; color: var(--p-ink-2); }
 .axp .axp-btn-band { flex: none; width: auto; margin: 0; color: var(--p-violet); border-color: var(--p-violet-line); padding: 11px 16px; }
 
+/* D4652 part 2: What pays for your first AI run? One row per plan; wraps to two lines on a phone. */
+.axp-firstrun-list { margin: 14px 0 10px; border: 1px solid var(--p-line); border-radius: 15px; overflow: hidden; }
+.axp-firstrun-row { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 6px 16px; padding: 12px 18px; border-top: 1px solid var(--p-line); }
+.axp-firstrun-row:first-child { border-top: 0; }
+.axp-firstrun-row dt { font-weight: 800; color: var(--p-ink); }
+.axp-firstrun-row dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--p-ink-2); }
+@media (max-width: 640px) { .axp-firstrun-row { grid-template-columns: 1fr; } }
+
 /* ── tables ── */
 .axp-table { border: 1px solid var(--p-line); border-radius: 15px; overflow: hidden; }
 .axp-thead, .axp-mhead {
@@ -343,6 +351,9 @@
   .axp-h1 { font-size: 42px; }
   .axp-tabwrap { justify-content: flex-start; }
   .axp-tabs { flex-wrap: wrap; overflow: visible; }
+  /* #11311: the audience tabs, the billing buttons and every pricing button are at least 44px tall. */
+  .axp-tab, .axp-bill-sw button { min-height: 44px; }
+  .axp .axp-btn { min-height: 44px; }
   .axp-grid-2, .axp-grid-3, .axp-grid-4, .axp-lp, .axp-lp-feats { grid-template-columns: minmax(0, 1fr); }
   .axp-band, .axp-closing { flex-direction: column; align-items: flex-start; padding: 28px; }
   .axp-desk { display: none; }

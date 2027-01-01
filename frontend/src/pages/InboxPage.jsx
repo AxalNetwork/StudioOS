@@ -1,11 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCheck, Settings as SettingsIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import NotificationList from '../components/NotificationList';
 import { useInboxTesting } from './testing/member/InboxTesting';
 import { noticeTarget } from './testing/member/testerModel.js';
 import { CleanupProposal, RemoveReviewSheet, useInboxRemove } from './inbox/InboxRemove.jsx';
+import CaseList from './inbox/cases/CaseList.jsx';
+import CasePage from './inbox/cases/CasePage.jsx';
+import { ViewSwitch } from './inbox/cases/CaseParts.jsx';
+import { revOf } from './inbox/cases/caseRead.js';
 import { inboxSubtitle, markAllEnabled, markReadFailure, markRowsRead } from './inbox/inboxReadModel.js';
 
 /**
@@ -33,7 +37,7 @@ import { inboxSubtitle, markAllEnabled, markReadFailure, markRowsRead } from './
  * reviewed batch from Eadwyn's proposal, on this page only
  * (`inbox/InboxRemove.jsx`). The bell passes no `actionFor` and is unchanged.
  */
-export default function InboxPage() {
+function NotificationsInbox() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unreadable, setUnreadable] = useState(false);
@@ -192,5 +196,25 @@ export default function InboxPage() {
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * D10633 (#10633, NRD-01 to NRD-07): the same address, picked by its query. With
+ * none it is the notifications above, as every mailed link expects; `view` is a
+ * list of review cases, and `case` is one of them.
+ */
+export default function InboxPage() {
+  const [params] = useSearchParams();
+  // Reasons typed for a Return, by case. They last while the inbox is open, across revisions.
+  const drafts = useRef({});
+  const uid = params.get('case'), rev = revOf(params.get('rev')), view = params.get('view');
+  if (uid) return <CasePage key={`${uid}:${rev ?? ''}`} uid={uid} rev={rev} drafts={drafts} />;
+  if (view === 'mine' || view === 'others') return <CaseList key={view} view={view} />;
+  return (
+    <>
+      <div className="mx-auto -mb-4 w-full max-w-3xl px-4 pt-6"><ViewSwitch view="all" /></div>
+      <NotificationsInbox />
+    </>
   );
 }

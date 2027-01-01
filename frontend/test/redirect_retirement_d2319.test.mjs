@@ -176,3 +176,14 @@ test('D2319: the founder engagement mail destination opens the mounted Needs tab
   const markup = renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [target] }, React.createElement(FounderMarketplacePage, { user })));
   assert.ok(markup.includes('Search title / description'), 'the actual NeedsBrowseTab renders from the mail destination query');
 });
+
+test('#11286: the marketplace has no Stripe Connect tab, and an old link to it opens Services', () => {
+  const draw = (role, target) => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [target] },
+    React.createElement(FounderMarketplacePage, { user: { id: 1, role } })));
+  for (const role of ['partner', 'founder', 'admin']) {
+    assert.doesNotMatch(draw(role, '/build/marketplace'), /Stripe/, role);
+    assert.equal(draw(role, '/build/marketplace?tab=stripe'), draw(role, '/build/marketplace?tab=services'), role);
+  }
+  assert.notEqual(draw('partner', '/build/marketplace?tab=quotes'), draw('partner', '/build/marketplace'), 'a tab the partner has still opens');
+  assert.equal(draw('founder', '/build/marketplace?tab=quotes'), draw('founder', '/build/marketplace'), 'a tab they do not have opens Services');
+});

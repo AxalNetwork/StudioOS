@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-# D6653: encrypted independent snapshots, private run heartbeats and synthetic-only outside-preview restore proof.
-"""D6653: encrypted independent file copies, metadata heartbeats and synthetic-only outside-store drills.
+# D6653: encrypted independent snapshots, private run heartbeats, a suppression-checked operator restore from the
+# outside copy and a synthetic-only outside-preview restore proof.
+"""D6653: encrypted independent file copies, metadata heartbeats, synthetic-only outside-store drills and the restore.
+
+`restore` is run by an operator, never by a workflow, when the production account's own copy is gone. It applies the
+D6654 suppression ledger exactly as `file-recovery.py restore` does and writes to a fresh private directory.
 
 Credentials are role-scoped to child processes. No key, member content, bucket,
 endpoint, manifest or provider error body is printed. No delete operation exists.
@@ -12,7 +16,9 @@ import importlib.util
 import json
 import os
 import re
+import sqlite3
 import subprocess
+import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -125,7 +131,9 @@ def age(data, recipient=None, identity=None):
                                 stderr=subprocess.PIPE, check=False, env={'PATH': os.environ.get('PATH', '/usr/bin:/bin')})
         if result.returncode:
             raise RuntimeError('File recovery encryption or decryption failed.')
-        return target.read_bytes()
+        # age opens its output on the first byte, so an empty file decrypts to success and no output file. The caller
+        # checks the size and the digest, so this stands only for an object recorded as empty.
+        return target.read_bytes() if target.exists() else b''
 
 
 def copy_bundle(bundle, writer, encrypt):
@@ -155,10 +163,21 @@ def copy_bundle(bundle, writer, encrypt):
     return receipt
 
 
-def restore_one(reader, run_id, target, decrypt):
-    """Synthetic drill only. This is not a live restore or a suppression-ledger bypass."""
-    if not UUID.fullmatch(run_id):
-        raise ValueError('Invalid synthetic snapshot identity.')
+class OutsideArchive:
+    """The outside copy, read through the primary archive's interface so both restores are one code path."""
+    def __init__(self, reader, decrypt):
+        self.reader, self.decrypt = reader, decrypt
+
+    def get(self, key, archive=False):
+        if archive is not True:
+            raise ValueError('Only archive objects are read from the outside copy.')
+        return self.decrypt(self.reader.get(key + '.age'))
+
+
+def outside_manifest(reader, run_id, decrypt):
+    """The snapshot's manifest, only from a finished copy (`copy.json` is written last) whose bytes both match."""
+    if not UUID.fullmatch(run_id or ''):
+        raise ValueError('Invalid snapshot identity.')
     prefix = 'files-recovery/' + run_id + '/'
     descriptor = json.loads(reader.get(prefix + 'copy.json'))
     cipher = reader.get(prefix + 'manifest.json.age')
@@ -168,6 +187,67 @@ def restore_one(reader, run_id, target, decrypt):
     if recovery.sha(raw) != descriptor['manifest_sha256']:
         raise ValueError('The independent plaintext manifest was corrupted.')
     manifest = json.loads(raw)
+    if len(manifest.get('entries', [])) != descriptor.get('object_count'):
+        raise ValueError('The independent manifest does not hold the copied objects.')
+    return manifest
+
+
+def restore_copy(reader, run_id, target, decrypt, ledger):
+    """Restore a whole snapshot from the outside copy. The complete suppression ledger is read before this call (D6654).
+
+    The receipt says how many erased keys the ledger names and when the last one was erased. A ledger that came from a
+    database backup knows nothing of a later erasure, so the operator compares that time with the erasures on record.
+    """
+    if not isinstance(ledger, recovery.SuppressionLedger):
+        raise ValueError('The complete suppression ledger is required (#6654).')
+    manifest = outside_manifest(reader, run_id, decrypt)
+    result = recovery.restore(OutsideArchive(reader, decrypt), manifest, target, ledger, requested_run_id=run_id)
+    newest = max(ledger.erased.values(), default=None)
+    return {'outcome': 'restored', 'source': 'independent', **result, 'failed': 0, 'not_attempted': 0,
+            'ledger_keys': len(ledger), 'ledger_newest_erasure_at': newest.isoformat() if newest else None}
+
+
+def sqlite_ledger(path):
+    """The ledger from a local SQLite copy of D1, opened read-only: a missing file or table refuses the restore."""
+    connection = sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
+    try:
+        return recovery.load_ledger(recovery.sqlite_query(connection))
+    finally:
+        connection.close()
+
+
+def restore_main(argv, env):
+    """Restore one snapshot from the outside copy into a fresh private directory. Run by an operator, not a workflow."""
+    parser = argparse.ArgumentParser(prog='file-recovery-independent.py restore', description=restore_main.__doc__)
+    parser.add_argument('--run-id', required=True, help='The snapshot to restore')
+    parser.add_argument('--target', required=True, help='A fresh private directory; files are named by key hash')
+    parser.add_argument('--identity', required=True, help='The age key file, on this machine only for the run')
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--ledger-sqlite', help='A local SQLite file built from the recovered D1 backup')
+    source.add_argument('--d1-database-id', help='The recovered D1 database, when Cloudflare can be reached')
+    args = parser.parse_args(argv)
+    if env.get('GITHUB_ACTIONS') == 'true':
+        raise ValueError('A live restore is never run in a workflow.')
+    # The ledger first, as in file-recovery.py: nothing is read from the outside copy until it is complete.
+    if args.ledger_sqlite:
+        ledger = sqlite_ledger(args.ledger_sqlite)
+    else:
+        ledger = recovery.load_ledger(recovery.d1_query(env.get('CLOUDFLARE_ACCOUNT_ID', ''), args.d1_database_id,
+                                                        env.get('CLOUDFLARE_API_TOKEN', '')))
+    endpoint, bucket, region = independent_config(env)
+    try:
+        result = restore_copy(Store(endpoint, bucket, region, 'restore', env), args.run_id, args.target,
+                              lambda data: age(data, identity=args.identity), ledger)
+    except recovery.RestoreIncomplete as stopped:
+        print(json.dumps({'outcome': 'incomplete', 'source': 'independent', **stopped.receipt}))
+        raise
+    print(json.dumps(result))
+
+
+def restore_one(reader, run_id, target, decrypt):
+    """Synthetic drill only. This is not a live restore or a suppression-ledger bypass."""
+    manifest = outside_manifest(reader, run_id, decrypt)
+    prefix = 'files-recovery/' + run_id + '/'
     if manifest.get('run_id') != run_id or len(manifest.get('entries', [])) != 1:
         raise ValueError('Only the one-record synthetic fixture can be drilled here.')
     entry = manifest['entries'][0]
@@ -209,6 +289,9 @@ def load_receipt(path):
 
 
 def main():
+    if sys.argv[1:2] == ['restore']:
+        restore_main(sys.argv[2:], os.environ)
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['copy', 'heartbeat', 'read-heartbeat', 'drill'])
     parser.add_argument('--bundle-dir')

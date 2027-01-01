@@ -1,4 +1,4 @@
-/** D4486 (#4486) — Distribution Channels: existing forms/Ask, observed readings, and read-only connection cards. */
+/** D4486 (#4486), D10818 (#10818) — Distribution Channels to DS2 and MK10: existing forms/Ask, observed readings, and read-only connection cards. */
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { growChannelsApi } from '../../../lib/api/growChannels';
@@ -8,8 +8,9 @@ import Lightbox from '../../../ui/Lightbox';
 import { formFor, editFor } from '../forms';
 import ChannelSources from './ChannelSources.jsx';
 import { CHANNEL_COLUMNS, CHANNEL_DOORS, CHANNEL_PILLS, CONNECTION_PILLS, activityLabel, channelOptions, connectionAction, recorded } from './channelsModel';
+import { initials } from './prospectsModel';
 
-const BUTTON = 'rounded-lg border border-axal-hairline px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700';
+const BUTTON = 'min-h-11 rounded-lg border border-axal-hairline px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700';
 const CARD = 'rounded-xl border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900';
 const TONES = {
   positive: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
@@ -24,6 +25,12 @@ export function ChannelPill({ value, connection = false }) {
 }
 const Reading = ({ value, reason, mono = false }) => <span title={reason || undefined} className={value == null ? 'text-sm italic text-gray-500 dark:text-gray-400' : mono ? 'font-mono text-sm' : 'text-sm'}>{recorded(value, reason)}</span>;
 
+/** DS2: the owner's photo, or their initials. An owner with no name on record gets neither. */
+function OwnerMark({ owner }) {
+  if (owner?.avatar) return <img className="h-6 w-6 shrink-0 rounded-full" src={owner.avatar} alt="" />;
+  return owner?.name ? <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-axal-lavender text-[10px] font-bold text-axal-violet-deep dark:bg-violet-900/40 dark:text-violet-300">{initials(owner.name)}</span> : null;
+}
+
 export function ChannelConnectionCard({ connection, onAction }) {
   const action = connectionAction(connection);
   return <article className={`${CARD} flex flex-col gap-3`}>
@@ -32,7 +39,7 @@ export function ChannelConnectionCard({ connection, onAction }) {
     {connection.permission && <p className="text-sm">{connection.permission}</p>}
     {connection.identity && <p className="break-words text-sm">{connection.identity}</p>}
     {connection.reason && <p className="text-sm text-gray-600 dark:text-gray-300">{connection.reason}</p>}
-    {connection.key !== 'lovable' && <button type="button" className={`${BUTTON} mt-auto ${action.label === 'Disconnect' ? 'text-red-700 dark:text-red-300' : ''}`} disabled={action.disabled}
+    {action && connection.key !== 'lovable' && <button type="button" className={`${BUTTON} mt-auto ${action.label === 'Disconnect' ? 'text-red-700 dark:text-red-300' : ''}`} disabled={action.disabled}
       onClick={() => onAction(connection, action)}>{action.label}</button>}
     {connection.href === '/email' && <Link className="text-sm text-violet-700 dark:text-violet-300" to="/email">Email settings ›</Link>}
     {connection.key === 'lovable' && <Link className="text-sm text-violet-700 dark:text-violet-300" to="/build/prototype-mvp">Prototype links ›</Link>}
@@ -67,9 +74,9 @@ function ChannelsTable({ projectId, refresh, onChanged, fillFor = () => null }) 
   const close = () => setEditing(null);
   return <section className="space-y-5" aria-label="Distribution channels">
     <div className="flex items-center justify-between gap-3"><h2 className="font-bold">Channels</h2>{data.can_write && <button type="button" className={BUTTON} onClick={() => setEditing({})}>Add channel</button>}</div>
-    <div className={`${CARD} overflow-x-auto`}>
+    <div className={`${CARD} overflow-x-auto`} role="region" aria-label="Channels table" tabIndex={0}>
       <table className="w-full min-w-[800px] text-left text-sm">
-        <colgroup>{['150px', '120px', '130px', undefined, '100px', '110px'].map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
+        <colgroup>{['150px', '120px', '130px', undefined, '110px', '130px'].map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
         <thead className="bg-gray-50 text-[10.5px] uppercase dark:bg-gray-800"><tr>{CHANNEL_COLUMNS.map((column) => <th key={column} scope="col" className="p-3">{column}</th>)}</tr></thead>
         <tbody>{data.channels.map((ch) => <tr key={ch.uid} className="border-t border-axal-hairline align-top dark:border-gray-700">
           <th scope="row" className="p-3"><span className="font-bold">{ch.name}</span>{ch.kind && <span className="block text-xs font-normal text-gray-500">{ch.kind}</span>}
@@ -78,17 +85,17 @@ function ChannelsTable({ projectId, refresh, onChanged, fillFor = () => null }) 
             {ch.campaigns == null && ch.campaigns_reason && <span role="status" className="mt-1 block text-xs font-normal text-gray-500">{ch.campaigns_reason}</span>}
           </th>
           <td className="p-3"><ChannelPill value={ch.status} /><span className="sr-only">Channel state; connection state appears in Connections below.</span></td>
-          <td className="p-3">{ch.owner?.avatar && <img className="mr-1 inline h-6 w-6 rounded-full" src={ch.owner.avatar} alt="" />}<Reading value={ch.owner?.name} /></td>
+          <td className="p-3"><span className="flex items-center gap-1.5"><OwnerMark owner={ch.owner} /><Reading value={ch.owner?.name} /></span></td>
           <td className="p-3"><Reading value={ch.purpose} /></td>
           <td className="p-3">{ch.last_activity ? <time dateTime={ch.last_activity} title={ch.last_activity} className="font-mono text-sm">{activityLabel(ch.last_activity)}</time>
             : <Reading value={null} reason={ch.last_activity_reason} mono />}</td>
-          <td className="p-3"><Reading value={ch.results} reason={ch.results_reason} mono />{ch.results != null && <span> {ch.results === 1 ? 'lead' : 'leads'}</span>}</td>
+          <td className="p-3">{ch.results == null && ch.results_reason ? <span className="text-sm italic text-gray-500 dark:text-gray-400">{ch.results_reason}</span> : <Reading value={ch.results} mono />}{ch.results != null && <span> {ch.results === 1 ? 'lead' : 'leads'}</span>}</td>
         </tr>)}</tbody>
       </table>
       {!data.channels.length && <p className="p-3 text-sm text-gray-500">No channels recorded yet.</p>}
     </div>
     <div><h2 className="mb-2 text-xs font-bold uppercase tracking-wide">Connections</h2><p className="mb-4 text-sm">Each card says what Axal VC may do with that account. Connecting and disconnecting ask first, in a dialog.</p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{data.connections.map((c) => <ChannelConnectionCard key={c.key} connection={c} onAction={(connection, action) => setConfirm({ connection, action })} />)}</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{data.connections.map((c) => <ChannelConnectionCard key={c.key} connection={c} onAction={(connection, action) => (action.retry ? setRetry((n) => n + 1) : setConfirm({ connection, action }))} />)}</div>
     </div>
     <nav className="flex flex-wrap gap-3" aria-label="Related tools">{CHANNEL_DOORS.map((d) => <Link key={d.href} className={BUTTON} to={`${d.href}?project_id=${encodeURIComponent(projectId)}`}>{d.label} ›</Link>)}</nav>
     {editing && <FormLightbox key={editing.uid || 'new'} form={edit} current={current} cycle="grow" slug="distribution" moduleName="Distribution"

@@ -51,7 +51,7 @@ import { simulate, type Inputs, type SimulateResult } from '../captable';
 import { readCapTable } from '../capTableToday';
 import { ensureCapTableVariantColumn } from '../captableSchema';
 import { ensureCompetitorSchema } from '../competitorSchema';
-import { bindingKey } from '../../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../../util/schemaBootstrap';
 import { deckMentorNames, deckProfiles } from './deckRoster';
 
 /**
@@ -174,18 +174,14 @@ const fmtMonths = (n: unknown): string => {
  * completed_at, advisor_answers question_id + raw_value — already
  * exist in their original CREATE TABLE statements.
  *
- * D1 has no `ADD COLUMN IF NOT EXISTS`, so wrap in try/catch and
- * swallow the "duplicate column name" error.
+ * `runSchemaBootstrap` reads the columns first and skips the ALTER when it
+ * is there; a failure is logged and tried again on the next build.
  */
 const SCHEMA_READY = new WeakMap<object, boolean>();
 export async function ensureSpinoutDeckSchema(env: Env): Promise<void> {
   if (SCHEMA_READY.get(bindingKey(env))) return;
-  try {
-    await env.DB.exec(`ALTER TABLE cap_table_holders ADD COLUMN kind TEXT`);
-  } catch {
-    /* already exists — fine */
-  }
-  SCHEMA_READY.set(bindingKey(env), true);
+  const ok = await runSchemaGroups(env, 'spinoutDeck', [['ALTER TABLE cap_table_holders ADD COLUMN kind TEXT']]);
+  if (ok) SCHEMA_READY.set(bindingKey(env), true);
 }
 
 // Mirrors services/spinoutLabCatalog.ts MILESTONES. Duplicated here so
