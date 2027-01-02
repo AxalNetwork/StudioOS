@@ -70,6 +70,7 @@ import { companyEnabled, enabledCompanyIds, projectEnabled, writesProjectData } 
 import { extraScopes, hasScopeOverreach, validateConnectorSettings } from '../integrations/connectorRules';
 import { stripTrailingSlashes } from '../util/url';
 import { fedCounts } from '../integrations/fed';
+import { reconnectConfig } from '../integrations/reconnectConfig';
 import { accessToken, accessibleRepositories, checkChoice, grantedPermissions, githubInstallUrl, readProgress } from '../integrations/providers/github';
 import { syncedWithOf } from '../integrations/providers/github/lovableMark';
 import { markProviderKeyUsed } from '../services/providerOauthKeys';
@@ -750,8 +751,10 @@ integrations.post('/connect', async (c) => {
   // the existing uid so AAD remains valid.
   const sql = getSQL(c.env);
   const existing = await c.env.DB.prepare(
-    'SELECT uid FROM integrations WHERE user_id = ? AND provider_key = ?',
-  ).bind(user.id, key).first<{ uid: string }>();
+    'SELECT uid, config_json, external_account_id FROM integrations WHERE user_id = ? AND provider_key = ?',
+  ).bind(user.id, key).first<Pick<IntegrationRow, 'uid' | 'config_json' | 'external_account_id'>>();
+  // D11226: connecting again keeps what the member chose.
+  const settings = existing ? await reconnectConfig(key, existing, result) : { config: result.config ?? {}, note: null };
 
   const uid = existing?.uid || newUid();
   const credsEnc = await encryptCredentials(c.env, uid, result.credentials);
@@ -774,7 +777,7 @@ integrations.post('/connect', async (c) => {
         ? [
             body.display_name || desc.display_name, desc.auth_type,
             credsEnc, webhookEnc,
-            JSON.stringify(result.config ?? {}),
+            JSON.stringify(settings.config),
             JSON.stringify(result.capabilities ?? desc.capabilities),
             JSON.stringify(result.scopes ?? []),
             result.external_account_id ?? null, result.external_account_name ?? null,
@@ -783,7 +786,7 @@ integrations.post('/connect', async (c) => {
         : [
             body.display_name || desc.display_name, desc.auth_type,
             credsEnc,
-            JSON.stringify(result.config ?? {}),
+            JSON.stringify(settings.config),
             JSON.stringify(result.capabilities ?? desc.capabilities),
             JSON.stringify(result.scopes ?? []),
             result.external_account_id ?? null, result.external_account_name ?? null,
@@ -797,7 +800,7 @@ integrations.post('/connect', async (c) => {
     ).bind(
       uid, user.id, key, body.display_name || desc.display_name, desc.auth_type,
       credsEnc, webhookEnc,
-      JSON.stringify(result.config ?? {}),
+      JSON.stringify(settings.config),
       JSON.stringify(result.capabilities ?? desc.capabilities),
       JSON.stringify(result.scopes ?? []),
       result.external_account_id ?? null, result.external_account_name ?? null,
@@ -815,7 +818,7 @@ integrations.post('/connect', async (c) => {
     await logEvent(c.env, {
       integration_id: row.id, user_id: user.id, provider_key: key,
       direction: 'outbound', event_type: existing ? 'reconnect' : 'connect', status: 'ok',
-      response_summary: existing ? 'Credentials updated.' : 'Connection established.',
+      response_summary: existing ? ['Credentials updated.', settings.note].filter(Boolean).join(' ') : 'Connection established.',
       external_id: result.external_account_id ?? null,
     });
     // Hash actor when writing to the global activity_logs (T22.1 convention).
@@ -1718,8 +1721,10 @@ integrations.get('/oauth/:provider/callback', async (c) => {
     const sql = getSQL(c.env);
     try {
       const existing = await c.env.DB.prepare(
-        'SELECT uid FROM integrations WHERE user_id = ? AND provider_key = ?',
-      ).bind(user.id, provider).first<{ uid: string }>();
+        'SELECT uid, config_json, external_account_id FROM integrations WHERE user_id = ? AND provider_key = ?',
+      ).bind(user.id, provider).first<Pick<IntegrationRow, 'uid' | 'config_json' | 'external_account_id'>>();
+      // D11226: signing in again keeps what the member chose.
+      const settings = existing ? await reconnectConfig(provider, existing, result) : { config: result.config ?? {}, note: null };
       const uid = existing?.uid || newUid();
       const credsEnc = await encryptCredentials(c.env, uid, result.credentials);
       if (existing) {
@@ -1730,7 +1735,7 @@ integrations.get('/oauth/:provider/callback', async (c) => {
           'updated_at = CURRENT_TIMESTAMP WHERE uid = ?',
         ).bind(
           credsEnc,
-          JSON.stringify(result.config ?? {}),
+          JSON.stringify(settings.config),
           JSON.stringify(result.capabilities ?? desc.capabilities),
           JSON.stringify(result.scopes ?? []),
           result.external_account_id ?? null, result.external_account_name ?? null,
@@ -1742,7 +1747,7 @@ integrations.get('/oauth/:provider/callback', async (c) => {
           "VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)",
         ).bind(
           uid, user.id, provider, desc.display_name, desc.auth_type, credsEnc,
-          JSON.stringify(result.config ?? {}),
+          JSON.stringify(settings.config),
           JSON.stringify(result.capabilities ?? desc.capabilities),
           JSON.stringify(result.scopes ?? []),
           result.external_account_id ?? null, result.external_account_name ?? null,
@@ -1759,7 +1764,7 @@ integrations.get('/oauth/:provider/callback', async (c) => {
         await logEvent(c.env, {
           integration_id: row.id, user_id: user.id, provider_key: provider,
           direction: 'inbound', event_type: 'oauth_callback', status: 'ok',
-          response_summary: existing ? 'OAuth re-consent succeeded.' : 'OAuth consent granted; connection established.',
+          response_summary: existing ? ['OAuth re-consent succeeded.', settings.note].filter(Boolean).join(' ') : 'OAuth consent granted; connection established.',
           external_id: result.external_account_id ?? null,
         });
         try {

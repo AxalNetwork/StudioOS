@@ -172,6 +172,10 @@ test('1. sign in: discovery, one registration per redirect URI, PKCE, the callba
   assert.equal(fake.calls.filter((c: any) => c.path === '/register').length, 1);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM integrations WHERE user_id = 10 AND provider_key = ?').get(KEY) as any).n, 1);
   assert.equal(row(db, 10).uid, r.uid);
+  // #11226: and signing in again keeps what the member set.
+  db.prepare('UPDATE integrations SET config_json = ? WHERE uid = ?').run(JSON.stringify({ via: 'old', resource: 'old', sync_frequency: 'daily' }), r.uid);
+  await signIn(app, env, fake, 10);
+  assert.deepEqual(JSON.parse(row(db, 10).config_json), { via: 'oauth_mcp', resource: NOTES_MCP, sync_frequency: 'daily' });
   // Another host is another redirect URI, so another registration.
   const other = await app.request(`https://app.axal.vc${BASE}/start`, { headers: { Authorization: (await authHeader(env, 10)) } }, env);
   assert.equal(other.status, 200);

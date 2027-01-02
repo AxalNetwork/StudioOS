@@ -117,11 +117,15 @@ test('1. sign in: discovery, one registration, PKCE, the callback, an oauth_mcp 
     const creds = await decryptCredentials(env, r.uid, r.credentials_enc) as any;
     assert.ok(fake.state.access.has(creds.access_token));
     assert.ok(fake.state.refresh.has(creds.refresh_token));
+    // #11226: signing in again keeps what the member set.
+    db.prepare('UPDATE integrations SET config_json = ? WHERE uid = ?').run(JSON.stringify({ via: 'old', sync_frequency: 'daily' }), r.uid);
+    await signIn(env, fake, 10);
+    assert.deepEqual(JSON.parse(row(db, 10).config_json), { read_only: 'reported', via: 'oauth_mcp', sync_frequency: 'daily' });
     // A second sign-in reuses this environment's client.
     await signIn(env, fake, 20);
     assert.equal(fake.calls.filter((c: any) => c.path === '/register').length, 1);
     assert.equal(count(db, "SELECT COUNT(*) AS n FROM platform_settings WHERE key LIKE 'mercury_mcp_client:%'"), 1);
-    assert.deepEqual(fake.toolCalls().sort(), ['getAccounts', 'getAccounts', 'getOrganization', 'getOrganization']);
+    assert.deepEqual(fake.toolCalls().sort(), ['getAccounts', 'getAccounts', 'getAccounts', 'getOrganization', 'getOrganization', 'getOrganization']);
   } finally { off(); }
 });
 
