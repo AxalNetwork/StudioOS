@@ -29,7 +29,7 @@ const TABLES = ['users', 'super_admins', 'user_sessions', 'activity_logs', 'admi
   'capital_calls', 'fund_distributions', 'legal_templates', 'legal_template_versions', 'lp_applications'];
 const SCHEMA = TABLES.map((t) => stripForeignKeys(tableFromBaseline(baseline, t))).join('\n')
   + '\n' + ['312_fund_call_ledger.sql', '472_entity_bank_accounts.sql', '473_fund_management_fees.sql', '474_mercury_entity_connections.sql',
-    '478_fund_notices_booklets.sql', '483_mercury_not_ours.sql'].map(mig).join('\n');
+    '478_fund_notices_booklets.sql', '483_mercury_not_ours.sql', '202611152336_6238_capital_call_amendments.sql'].map(mig).join('\n');
 const SECRET = ['d716', 'notices', 'fixture', 'signing', 'secret'].join('-');
 
 const ADMIN = 1, SUPER = 2, LP_A = 5, LP_B = 6, PLAIN_TOTP = 8;
@@ -520,4 +520,18 @@ test('D758 each type\'s specimen prints what its builder prints, in brackets, an
     const text = JSON.stringify(spec);
     assert.doesNotMatch(text, /\$\d|ending \d|4400556677|6677|121145433|L101/, `${type}: no figure, no account`);
   }
+});
+
+test('#11211: a notice previewed after a purpose correction prints the latest corrected purpose', async () => {
+  const f = fixture();
+  await account(f);
+  const read = async () => (await preview(f, { type: 'capital_call_notice', source: { line_id: 11 } })).text;
+  assert.match(await read(), /Investment in Acme/);
+  f.db.exec(`INSERT INTO fund_capital_call_amendments (uid, fund_call_id, fund_id, kind, old_value, new_value, recorded_by) VALUES
+    ('p1', 1, 10, 'purpose', 'Investment in Acme', 'First correction', ${SUPER}),
+    ('p2', 1, 10, 'purpose', 'First correction', 'Investment in Borealis', ${SUPER}),
+    ('p3', 3, 10, 'purpose', 'Follow-on', 'Another call entirely', ${SUPER})`);
+  const after = await read();
+  assert.match(after, /Investment in Borealis/);
+  assert.doesNotMatch(after, /Investment in Acme|First correction|Another call entirely/);
 });

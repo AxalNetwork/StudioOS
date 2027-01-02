@@ -318,7 +318,12 @@ async function capitalCall(env: Env, req: NoticeRequest, today: string): Promise
     if (line.status === 'paid' || line.outstanding_cents <= 0) {
       throw new NoticeRefusal(409, 'line_already_paid', 'This line is paid, so no capital call notice issues for it.');
     }
-    const head = await env.DB.prepare('SELECT call_number, purpose, due_date FROM fund_capital_calls WHERE id = ?')
+    // D11211: the purpose as last corrected. A due-date correction is already on the line.
+    const head = await env.DB.prepare(
+      `SELECT fc.call_number, fc.due_date,
+              COALESCE((SELECT a.new_value FROM fund_capital_call_amendments a
+                         WHERE a.fund_call_id = fc.id AND a.kind = 'purpose' ORDER BY a.id DESC LIMIT 1), fc.purpose) AS purpose
+         FROM fund_capital_calls fc WHERE fc.id = ?`)
       .bind(line.fund_call_id).first<{ call_number: number; purpose: string | null; due_date: string | null }>();
     lp = await lpRow(env, Number(line.limited_partner_id));
     callNumber = Number(head?.call_number ?? 0);

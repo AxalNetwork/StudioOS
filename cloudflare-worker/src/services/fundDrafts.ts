@@ -74,12 +74,25 @@ export function briefMaterial(page: any): DraftMaterial | null {
 /**
  * The period's recorded capital calls and paid distributions, the rows `letterMaterial` reads. D6242 (#6242) reads
  * the same rows for the whole letter's draft on the `funds/reporting` surface, so both drafts speak of one set.
+ *
+ * D11211 (#11211): a call withdrawn on or before the period's end is left out, as `readFundPerformance` leaves it
+ * out of capital called at that date. One withdrawn later stays and carries `withdrawn_on`. Purpose and due date
+ * are the latest correction's.
  */
 export async function periodMovements(env: Env, fundId: number, start: string, end: string) {
   const calls = await env.DB.prepare(
-    `SELECT id, call_number, amount_cents, purpose, due_date, created_at FROM fund_capital_calls
-      WHERE fund_id = ? AND date(created_at) BETWEEN date(?) AND date(?) ORDER BY created_at, id LIMIT 50`,
-  ).bind(fundId, start, end).all<any>();
+    `SELECT fc.id, fc.call_number, fc.amount_cents, fc.created_at,
+            COALESCE((SELECT a.new_value FROM fund_capital_call_amendments a
+                       WHERE a.fund_call_id = fc.id AND a.kind = 'purpose' ORDER BY a.id DESC LIMIT 1), fc.purpose) AS purpose,
+            COALESCE((SELECT a.new_value FROM fund_capital_call_amendments a
+                       WHERE a.fund_call_id = fc.id AND a.kind = 'due_date' ORDER BY a.id DESC LIMIT 1), fc.due_date) AS due_date,
+            date(w.created_at) AS withdrawn_on
+       FROM fund_capital_calls fc
+       LEFT JOIN fund_capital_call_amendments w ON w.fund_call_id = fc.id AND w.kind = 'withdrawn'
+      WHERE fc.fund_id = ? AND date(fc.created_at) BETWEEN date(?) AND date(?)
+        AND (w.id IS NULL OR date(w.created_at) > date(?))
+      ORDER BY fc.created_at, fc.id LIMIT 50`,
+  ).bind(fundId, start, end, end).all<any>();
   const dists = await env.DB.prepare(
     `SELECT id, amount_cents, distribution_type, distributed_at, created_at FROM fund_distributions
       WHERE fund_id = ? AND status = 'paid' AND date(COALESCE(distributed_at, created_at)) BETWEEN date(?) AND date(?)
@@ -94,7 +107,7 @@ export async function periodMovements(env: Env, fundId: number, start: string, e
  */
 export function letterMaterial(
   period: { period: string; period_start: string | null; period_end: string | null },
-  calls: Array<{ id: number; call_number: number; amount_cents: number; purpose: string | null; due_date: string | null; created_at: string }>,
+  calls: Array<{ id: number; call_number: number; amount_cents: number; purpose: string | null; due_date: string | null; created_at: string; withdrawn_on?: string | null }>,
   distributions: Array<{ id: number; amount_cents: number; distribution_type: string; distributed_at: string | null; created_at: string }>,
 ): DraftMaterial | null {
   const start = day(period?.period_start); const end = day(period?.period_end);
@@ -105,7 +118,7 @@ export function letterMaterial(
     const d = day(c.created_at);
     if (!inside(d) || !money(c.amount_cents)) continue;
     movements.push({ kind: 'capital_call', ref: `capital_call:${c.id}`, label: `Capital call ${c.call_number}`, date: d,
-      line: `Capital call ${c.call_number}, recorded ${d}: ${money(c.amount_cents)}${c.due_date ? `, due ${day(c.due_date) ?? 'Not recorded'}` : ', due date Not recorded'}${c.purpose ? `, for ${String(c.purpose).slice(0, 200)}` : ''}` });
+      line: `Capital call ${c.call_number}, recorded ${d}: ${money(c.amount_cents)}${c.due_date ? `, due ${day(c.due_date) ?? 'Not recorded'}` : ', due date Not recorded'}${c.purpose ? `, for ${String(c.purpose).slice(0, 200)}` : ''}${c.withdrawn_on ? `, withdrawn ${c.withdrawn_on}` : ''}` });
   }
   // Distributions are one row per LP; the letter speaks of them by date and type, so they are summed per both.
   const groups = new Map<string, { date: string; type: string; cents: number; ids: number[] }>();

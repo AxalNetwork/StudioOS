@@ -465,12 +465,18 @@ export async function readFundLedger(env: Env, fundId: number, lpId: number | nu
       LIMIT ?`,
   ).bind(fundId, lpId, lpId, ENTRIES_LIMIT + 1).all<any>()).results || [];
 
+  // D11211: the headers as corrected, by the same rule as `readFundCalls`.
+  const calls = callRows.length
+    ? applyAmendments(callRows.slice(0, ENTRIES_LIMIT) as Array<{ id: number; purpose: string | null; due_date: string | null; [k: string]: any }>, await readCallAmendments(env, fundId))
+    : [];
+
   const truncated = receipts.length > ENTRIES_LIMIT || callRows.length > ENTRIES_LIMIT || lineRows.length > ENTRIES_LIMIT;
   const entries = [
-    ...callRows.slice(0, ENTRIES_LIMIT).map((c: any) => ({
+    ...calls.map((c: any) => ({
+      // A withdrawn call keeps the amount it was issued for; `withdrawn` says it asks for none of it.
       kind: 'call', id: c.id, at: c.created_at, call_number: c.call_number,
       amount_cents: Number(c.amount_cents), due_date: c.due_date ?? null, purpose: c.purpose ?? null,
-      line_count: Number(c.line_count),
+      line_count: Number(c.line_count), withdrawn: c.withdrawn, withdrawn_at: c.withdrawal?.at ?? null,
     })),
     ...lineRows.slice(0, ENTRIES_LIMIT).map((l: any) => ({
       // For the fund: a line issued before calls were numbered. For one LP:

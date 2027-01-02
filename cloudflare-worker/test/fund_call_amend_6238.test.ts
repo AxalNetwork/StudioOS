@@ -24,6 +24,7 @@ import { SignJWT } from 'jose';
 import funds from '../src/routes/funds.ts';
 import { previewCallNotices } from '../src/services/fundNoticeStore.ts';
 import { callReminderMaterial } from '../src/services/fundLpComms.ts';
+import { letterMaterial, periodMovements } from '../src/services/fundDrafts.ts';
 import { makeD1 } from './_d1_sqlite.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,9 @@ CREATE TABLE legal_notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, notice_type TEXT NOT NULL, source_ref TEXT NOT NULL,
   fund_id INTEGER, limited_partner_id INTEGER, reference TEXT, amount_cents INTEGER, figures_json TEXT NOT NULL,
   supersedes_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE fund_distributions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, fund_id INTEGER NOT NULL, lp_id INTEGER, amount_cents INTEGER NOT NULL,
+  distribution_type TEXT, status TEXT, distributed_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 ${mig('312_fund_call_ledger.sql')}
 ${mig('387_fund_lp_type_and_comms.sql')}
 ${mig('473_fund_management_fees.sql')}
@@ -333,4 +337,53 @@ test('the amendments are sealed by the database', async () => {
   await call(env, GP, `/1/capital-calls/${id}/correct`, { method: 'POST', body: { field: 'purpose', value: 'Z' } });
   assert.throws(() => env.__db.exec("UPDATE fund_capital_call_amendments SET new_value = 'W'"), /append-only/);
   assert.throws(() => env.__db.exec('DELETE FROM fund_capital_call_amendments'), /append-only/);
+});
+
+// ── #11211: the ledger and the letter read a call as corrected ───────────
+
+const withdraw = (env: any, id: number) => call(env, GP, `/1/capital-calls/${id}/withdraw`, { method: 'POST', body: { reason: 'Issued in error' } });
+
+test('#11211: the ledger marks a withdrawn call and gives a corrected call its latest purpose and due date', async () => {
+  const env = makeEnv();
+  const gone = await issued(env);
+  const fixed = await issued(env, { amount_cents: 40_000 });
+  const plain = await issued(env, { amount_cents: 20_000 });
+  assert.equal((await withdraw(env, gone)).status, 201);
+  for (const [field, value] of [['purpose', 'First correction'], ['purpose', 'Bridge round'], ['due_date', '2099-03-15']]) {
+    assert.equal((await call(env, GP, `/1/capital-calls/${fixed}/correct`, { method: 'POST', body: { field, value } })).status, 201);
+  }
+  const r = await call(env, GP, '/1/ledger');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const entry = (id: number) => r.body.entries.find((e: any) => e.kind === 'call' && e.id === id);
+  const shown = (id: number) => { const e = entry(id); return [e.amount_cents, e.withdrawn, e.purpose, e.due_date]; };
+  assert.deepEqual(shown(gone), [100_000, true, 'Seed reserve', '2099-01-31']);
+  assert.ok(entry(gone).withdrawn_at);
+  assert.deepEqual(shown(fixed), [40_000, false, 'Bridge round', '2099-03-15']);
+  assert.deepEqual(shown(plain), [20_000, false, 'Seed reserve', '2099-01-31']);
+  assert.equal(entry(plain).withdrawn_at, null);
+});
+
+test('#11211: the letter reads no call withdrawn by the period end, and reads a corrected one as corrected', async () => {
+  const env = makeEnv();
+  const gone = await issued(env);
+  const fixed = await issued(env, { amount_cents: 40_000 });
+  assert.equal((await call(env, GP, `/1/capital-calls/${fixed}/correct`, { method: 'POST', body: { field: 'purpose', value: 'Bridge round' } })).status, 201);
+  assert.equal((await call(env, GP, `/1/capital-calls/${fixed}/correct`, { method: 'POST', body: { field: 'due_date', value: '2099-03-15' } })).status, 201);
+  assert.equal((await withdraw(env, gone)).status, 201);
+  const { calls } = await periodMovements(env, 1, '2000-01-01', '2999-12-31');
+  assert.deepEqual(calls.map((c: any) => [c.id, c.purpose, c.due_date]), [[fixed, 'Bridge round', '2099-03-15']]);
+});
+
+test('#11211: a call withdrawn after the period end stays in that period\'s letter and says when it was withdrawn', async () => {
+  const env = makeEnv();
+  // Issued in the quarter, withdrawn the month after it. The header is sealed, so both rows are written as dated.
+  env.__db.exec(`INSERT INTO fund_capital_calls (id, uid, fund_id, call_number, amount_cents, purpose, line_count, issued_by, created_at)
+      VALUES (900, 'q3', 1, 9, 50000, 'Q3 reserve', 1, ${GP}, '2026-09-10 10:00:00');
+    INSERT INTO fund_capital_call_amendments (uid, fund_call_id, fund_id, kind, lines_json, recorded_by, created_at)
+      VALUES ('w3', 900, 1, 'withdrawn', '[]', ${GP}, '2026-10-05 10:00:00')`);
+  const q3 = { period: '2026Q3', period_start: '2026-07-01', period_end: '2026-09-30' };
+  const { calls } = await periodMovements(env, 1, q3.period_start, q3.period_end);
+  assert.match(letterMaterial(q3, calls, [])!.lines.join('\n'), /Capital call 9, recorded 2026-09-10: .*withdrawn 2026-10-05/);
+  const q4 = await periodMovements(env, 1, '2026-09-01', '2026-10-31');
+  assert.deepEqual(q4.calls, []);
 });
