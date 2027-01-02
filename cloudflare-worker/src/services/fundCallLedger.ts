@@ -46,6 +46,11 @@ export interface IssueInput {
   dueDate: string | null;
   purpose: string | null;
   issuedBy: number | null;
+  /**
+   * #11209: bill this LP alone, for the whole amount (an Add LP first call).
+   * Absent means every billed LP of the fund, by commitment.
+   */
+  onlyLpId?: number;
 }
 
 export interface IssueResult {
@@ -84,13 +89,13 @@ function dollars(cents: number): string {
  * against a call its LPs were already told about.
  */
 export async function issueFundCall(env: Env, input: IssueInput): Promise<IssueResult> {
-  const { fundId, amountCents, callUid } = input;
+  const { fundId, amountCents, callUid, onlyLpId } = input;
   const lps = (await env.DB.prepare(
     `SELECT lp.id, lp.user_id, lp.commitment_amount
        FROM limited_partners lp
-      WHERE lp.fund_id = ? AND ${BILLED}
+      WHERE lp.fund_id = ? AND ${BILLED} AND (? IS NULL OR lp.id = ?)
       ORDER BY lp.id`,
-  ).bind(fundId).all<{ id: number; user_id: number | null; commitment_amount: number }>()).results || [];
+  ).bind(fundId, onlyLpId ?? null, onlyLpId ?? null).all<{ id: number; user_id: number | null; commitment_amount: number }>()).results || [];
   const split = splitCall(amountCents, lps);
   if (!split.lines.length) return { call: null, split, written: [] };
 
@@ -152,8 +157,8 @@ export async function issueFundCall(env: Env, input: IssueInput): Promise<IssueR
     `INSERT INTO activity_logs (action, details, actor, user_id)
      VALUES ('capital_call_notice', ?, 'system', ?)`,
   ).bind(
-    `Capital call ${call?.call_number ?? ''} from fund #${fundId}: $${(l.shareCents / 100).toFixed(2)} due `
-      + `(pro-rata of $${dollars(amountCents)}).`,
+    `Capital call ${call?.call_number ?? ''} from fund #${fundId}: $${(l.shareCents / 100).toFixed(2)} due`
+      + (onlyLpId === undefined ? ` (pro-rata of $${dollars(amountCents)}).` : '.'),
     userOf.get(l.lpId) ?? null,
   ));
   if (notices.length) await env.DB.batch(notices);

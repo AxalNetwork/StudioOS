@@ -315,7 +315,15 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       // line this run wrote — `issueFundCall`, the same function `POST
       // /api/funds/:id/capital-call` runs. Every write is keyed on `callUid`,
       // so a re-run writes nothing it already has.
+      // #11209: an Add LP first call names its LP and bills that LP alone. A
+      // job that names one it cannot read fails; it never bills the whole fund.
+      let onlyLpId: number | undefined;
+      if (payload.lp_id != null) {
+        onlyLpId = Number(payload.lp_id);
+        if (!Number.isSafeInteger(onlyLpId) || onlyLpId <= 0) throw new Error('lp_id must be an LP id');
+      }
       const issued = await issueFundCall(env, {
+        onlyLpId,
         fundId: Number(fundId),
         amountCents,
         callUid,

@@ -1155,6 +1155,8 @@ funds.post('/:id/lps', async (c) => {
   if (body?.first_call_cents && body.first_call_cents > 0) {
     await Jobs.enqueue(c.env, 'capital_call_notice', {
       fund_id: fundId,
+      // #11209: the call is this LP's alone, not a split across the fund.
+      lp_id: Number((lp as any).id),
       amount_cents: body.first_call_cents,
       call_uid: crypto.randomUUID(),
       due_date: body?.first_call_due_date || null,
