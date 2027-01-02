@@ -110,9 +110,9 @@ INSERT INTO vc_funds (id, name, gp_user_id, slug) VALUES
   (4, 'Fund IV', ${GP_ID}, ${fundISlug === 4 ? "'spinout-fund-i'" : "'fund-iv'"});
 INSERT INTO projects (id, name, sector) VALUES (77, 'Startup', 'AI');
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, status) VALUES
-  (100, 1, ${LP_A}, 'LP A', 'u${LP_A}@example.test', 300, 'active'),
-  (200, 1, ${LP_B}, 'LP B', 'u${LP_B}@example.test', 300, 'active'),
-  (600, 4, ${LP_A}, 'LP A in IV', 'u${LP_A}@example.test', 500, 'active');
+  (100, 1, ${LP_A}, 'LP A', 'u${LP_A}@example.test', 30000, 'active'),
+  (200, 1, ${LP_B}, 'LP B', 'u${LP_B}@example.test', 30000, 'active'),
+  (600, 4, ${LP_A}, 'LP A in IV', 'u${LP_A}@example.test', 50000, 'active');
 INSERT INTO capital_calls (id, limited_partner_id, amount, status, due_date, paid_date) VALUES
   (900, 100, 50, 'paid', NULL, '2026-01-10'),
   (902, 100, 40, 'pending', '2026-12-01', NULL),
@@ -408,4 +408,65 @@ test('/lp-portal without the Fund account says why, on the same lines', async ()
   const r = await call(funds, env, LP_A, '/lp-portal');
   const open = r.body.capital_calls.find((c: any) => Number(c.id) === 902);
   assert.deepEqual([open.pay_instructions.available, open.pay_instructions.code], [false, 'fund_account_missing']);
+});
+
+// ── #11209: a first call bills the LP it was entered for ─────────────────
+
+/** Add an LP with a first call to Fund I, which already has LP A and LP B, and return the job it enqueued. */
+async function addLpWithFirstCall(env: any) {
+  await addFundAccount(env);
+  const added = await call(funds, env, GP_ID, '/1/lps', { method: 'POST', body: {
+    name: 'Third LP', email: 'third@lp.example', commitment_amount: 5000, first_call_cents: 100_000, first_call_due_date: '2027-03-01',
+  } });
+  assert.equal(added.status, 201, added.text);
+  const queued = q(env, "SELECT * FROM queue_jobs WHERE job_type = 'capital_call_notice'");
+  assert.equal(queued.length, 1);
+  return { lpId: Number(added.body.lp.id), payload: JSON.parse(queued[0].payload) };
+}
+const callNotices = (env: any) => q(env, "SELECT * FROM activity_logs WHERE action = 'capital_call_notice'");
+
+test('#11209: a first call writes one line, for the new LP, for the amount typed; a retry writes nothing', async () => {
+  const env = makeEnv();
+  const before = lines(env).length;
+  const { lpId, payload } = await addLpWithFirstCall(env);
+
+  await handleJob(env, job(payload));
+  const written = lines(env).slice(before);
+  assert.deepEqual(written.map((l) => [l.limited_partner_id, l.amount_cents, l.due_date]), [[lpId, 100_000, '2027-03-01']]);
+  assert.deepEqual(headers(env).map((h) => [h.amount_cents, h.line_count, h.residual_cents]), [[100_000, 1, 0]]);
+  const told = callNotices(env);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].user_id, null, 'an LP with an account was told about a call that is not theirs');
+  assert.match(told[0].details, /\$1000\.00 due\.$/, 'a call on one LP was described as a share');
+
+  await handleJob(env, job(payload));
+  assert.equal(lines(env).length, before + 1);
+  assert.equal(headers(env).length, 1);
+  assert.equal(callNotices(env).length, 1);
+});
+
+test('#11209: a job naming an LP never falls back to billing the whole fund', async () => {
+  const env = makeEnv();
+  await addFundAccount(env);
+  const before = lines(env).length;
+  // LP 600 is on Fund IV.
+  await handleJob(env, job({ fund_id: 1, lp_id: 600, amount_cents: 100_000, call_uid: 'other-fund' }));
+  for (const lp_id of ['abc', 0, -1]) {
+    await assert.rejects(handleJob(env, job({ fund_id: 1, lp_id, amount_cents: 100_000, call_uid: 'bad-lp' })), /lp_id/);
+  }
+  assert.equal(lines(env).length, before);
+  assert.equal(headers(env).length, 0);
+});
+
+test('#11210: a first call above the new LP\'s commitment is refused before the LP is saved', async () => {
+  const env = makeEnv();
+  await addFundAccount(env);
+  const count = () => [q(env, 'SELECT id FROM limited_partners').length, q(env, 'SELECT id FROM queue_jobs').length];
+  const before = count();
+  for (const body of [{ commitment_amount: 999.99, first_call_cents: 100_000 }, { first_call_cents: 1 }]) {
+    const r = await call(funds, env, GP_ID, '/1/lps', { method: 'POST', body: { name: 'Over', email: 'over@lp.example', ...body } });
+    assert.equal(r.status, 409, r.text);
+    assert.equal(r.body.error, 'call_exceeds_commitment');
+  }
+  assert.deepEqual(count(), before);
 });

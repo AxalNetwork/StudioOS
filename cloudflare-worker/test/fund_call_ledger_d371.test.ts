@@ -124,11 +124,11 @@ INSERT INTO user_sessions (user_id, jti, factor) VALUES (${SUPER_ID}, 'totp-supe
 INSERT INTO vc_funds (id, name, gp_user_id) VALUES
   (1, 'Fund I', ${GP_ID}), (2, 'Fund II', ${OTHER_GP_ID}), (3, 'Fund III', ${LAPSED_GP_ID}), (4, 'Fund IV', ${GP_ID});
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, status) VALUES
-  (100, 1, ${LP_A}, 'LP A', 'u${LP_A}@example.test', 300, 'committed'),
-  (200, 1, ${LP_B}, 'LP B', 'u${LP_B}@example.test', 300, 'active'),
-  (300, 1, NULL,    'Institution', 'inst@lp.example', 300, 'committed'),
+  (100, 1, ${LP_A}, 'LP A', 'u${LP_A}@example.test', 30000, 'committed'),
+  (200, 1, ${LP_B}, 'LP B', 'u${LP_B}@example.test', 30000, 'active'),
+  (300, 1, NULL,    'Institution', 'inst@lp.example', 30000, 'committed'),
   (400, 1, NULL,    'Redeemed', 'gone@lp.example', 999, 'redeemed'),
-  (500, 2, NULL,    'Fund II LP', 'two@lp.example', 1000, 'active');
+  (500, 2, NULL,    'Fund II LP', 'two@lp.example', 100000, 'active');
 INSERT INTO capital_calls (id, limited_partner_id, amount, status, due_date, paid_date, created_at) VALUES
   (900, 100, 50, 'paid', NULL, '2026-01-10', '2026-01-05 00:00:00'),
   (901, 200, 25.5, 'pending', '2026-01-01', NULL, '2026-01-06 00:00:00'),
@@ -536,7 +536,7 @@ test('the call ledger: each call with its lines, states, KYC and the named resid
   // Fund II's line is not on Fund I's ledger.
   assert.ok(!r.body.unnumbered.some((l: any) => l.id === 950));
   assert.deepEqual(r.body.summary, {
-    committed_cents: 90_000, committed_lps: 3,
+    committed_cents: 9_000_000, committed_lps: 3,
     called_cents: 100_000 + 5_000 + 2_550,
     received_cents: 1_000,
     paid_before_receipts_cents: 5_000,
@@ -663,7 +663,67 @@ test('a retry that finds lines missing and a changed register fails loudly inste
   const h = headers(env)[0];
   // A hand edit removes one line, and an LP joins before the retry.
   env.__db.exec(`DELETE FROM capital_calls WHERE fund_call_id = ${h.id} AND limited_partner_id = 300`);
-  env.__db.exec(`INSERT INTO limited_partners (id, fund_id, name, commitment_amount, status) VALUES (600, 1, 'Late', 300, 'committed')`);
+  env.__db.exec(`INSERT INTO limited_partners (id, fund_id, name, commitment_amount, status) VALUES (600, 1, 'Late', 30000, 'committed')`);
   await assert.rejects(() => handleJob(env, job(payload)), /no longer splits it as issued/);
   assert.equal(fundLines(env, h.id).length, 2, 'the retry wrote lines against a changed register');
+});
+
+// ── #11210: a call stays within what each LP has left to call ────────────
+
+/** Fund 1 with two LPs of $10,000 each and $7,500 already called on each. */
+function calledFund() {
+  const env = makeEnv();
+  env.__db.exec(`DELETE FROM capital_calls; DELETE FROM limited_partners WHERE fund_id = 1 AND id NOT IN (100, 200);
+    UPDATE limited_partners SET commitment_amount = 10000 WHERE id IN (100, 200);
+    INSERT INTO capital_calls (limited_partner_id, amount, amount_cents, status) VALUES (100, 7500, 750000, 'paid'), (200, 7500, NULL, 'pending')`);
+  return env;
+}
+const rowCounts = (env: any) => ['fund_capital_calls', 'capital_calls', 'activity_logs'].map((t) =>
+  Number(env.__db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE 1=1${t === 'activity_logs' ? " AND action = 'capital_call_notice'" : ''}`).get().n));
+
+test('#11210: a call past the uncalled commitment is refused whole; one that uses exactly what is left issues', async () => {
+  const env = calledFund();
+  const before = rowCounts(env);
+  const over = await issue(env, { amount_cents: 500_002 });
+  assert.equal(over.status, 409, over.text);
+  assert.equal(over.body.error, 'call_exceeds_commitment');
+  assert.deepEqual(over.body.lines.map((l: any) => [l.lp_id, l.share_cents, l.uncalled_cents]), [[100, 250_001, 250_000], [200, 250_001, 250_000]]);
+  assert.deepEqual(rowCounts(env), before, 'a refused call left rows');
+
+  const fits = await issue(env, { amount_cents: 500_000 });
+  assert.equal(fits.status, 201, fits.text);
+  const again = await issue(env, { amount_cents: 2 });
+  assert.equal(again.status, 409, 'the commitment was called twice');
+});
+
+test('#11210: two calls issued at once cannot both use the same uncalled commitment', async () => {
+  const env = calledFund();
+  const both = await Promise.all([issue(env, { amount_cents: 400_000 }), issue(env, { amount_cents: 400_000 })]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  const called = env.__db.prepare('SELECT SUM(COALESCE(amount_cents, amount * 100)) AS c FROM capital_calls').get().c;
+  assert.equal(Number(called), 1_900_000);
+  assert.equal(Number(env.__db.prepare('SELECT COUNT(*) AS n FROM capital_calls WHERE fund_call_id IS NULL').get().n), 2, 'a refused call left lines with no header');
+});
+
+test('#11210: the preview returns each LP\'s uncalled cents and the same refusal; a withdrawn line is not counted', async () => {
+  const env = calledFund();
+  env.__db.exec("INSERT INTO capital_calls (limited_partner_id, amount, amount_cents, status) VALUES (100, 900, 90000, 'withdrawn')");
+  const preview = (amount_cents: number) => call(funds, env, GP_ID, '/1/capital-calls/preview', { method: 'POST', body: { amount_cents } });
+  const over = await preview(600_000);
+  assert.equal(over.status, 200, over.text);
+  assert.deepEqual(over.body.lines.map((l: any) => l.uncalled_cents), [250_000, 250_000]);
+  assert.deepEqual([over.body.exceeds_commitment.code, over.body.exceeds_commitment.lp_ids], ['call_exceeds_commitment', [100, 200]]);
+  assert.equal((await preview(500_000)).body.exceeds_commitment, null);
+});
+
+test('#11210: the job refuses too, tells the issuer once, and does not throw', async () => {
+  const env = calledFund();
+  const before = rowCounts(env);
+  await handleJob(env, job({ fund_id: 1, amount_cents: 600_000, call_uid: 'over', issued_by: GP_ID }));
+  assert.deepEqual(rowCounts(env), before);
+  const held = env.__db.prepare("SELECT user_id, details FROM activity_logs WHERE action = 'capital_call_held'").all();
+  assert.equal(held.length, 1);
+  assert.equal(held[0].user_id, GP_ID);
+  assert.match(held[0].details, /call_exceeds_commitment/);
+  assert.doesNotMatch(held[0].details, /Fund's account/);
 });

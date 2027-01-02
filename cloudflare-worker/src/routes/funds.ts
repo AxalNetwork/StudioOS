@@ -37,7 +37,7 @@ import { claimLpRowsByEmail, claimLpRowsForAddress } from '../services/lpClaim';
 import { userMeetsInvestorTier, investorUpsell } from '../middleware/requireInvestorTier';
 import { splitCall } from '../services/fundCallSplit';
 import {
-  issueFundCall, recordReceipt, readLine, readFundCalls, readFundLedger,
+  issueFundCall, overCommitment, uncalledByLp, recordReceipt, readLine, readFundCalls, readFundLedger,
   applyAmendments, readCallAmendments, readFundCall, correctFundCall, withdrawFundCall, type AmendOutcome,
 } from '../services/fundCallLedger';
 import { callNoticeSummaries } from '../services/fundNoticeStore';
@@ -1139,6 +1139,10 @@ funds.post('/:id/lps', async (c) => {
   if (firstCall) {
     const held = await assertFundCallPayable(c.env, [fundId]);
     if (held) return refuse(c, 409, { code: held.code, message: held.message });
+    // #11210: nor one past the new LP's own commitment.
+    if (body.first_call_cents > Math.round(Number(body.commitment_amount ?? 0) * 100)) {
+      return refuse(c, 409, { code: 'call_exceeds_commitment', message: 'The first call cannot be more than the commitment. Nothing was saved.' });
+    }
   }
   // The fields an LP record takes from the form, one by one. An account is
   // linked by its verified address (below), never by an id in the body.
@@ -1155,6 +1159,8 @@ funds.post('/:id/lps', async (c) => {
   if (body?.first_call_cents && body.first_call_cents > 0) {
     await Jobs.enqueue(c.env, 'capital_call_notice', {
       fund_id: fundId,
+      // #11209: the call is this LP's alone, not a split across the fund.
+      lp_id: Number((lp as any).id),
       amount_cents: body.first_call_cents,
       call_uid: crypto.randomUUID(),
       due_date: body?.first_call_due_date || null,
@@ -1312,6 +1318,11 @@ funds.post('/:id/capital-call', async (c) => {
   });
   // D708 decision 9: Fund I with no payable account. Nothing was written.
   if (issued.held) return refuse(c, 409, issued.held);
+  // #11210: a line would pass what its LP has left to call. Nothing was written.
+  if (issued.overCommitment) {
+    const { code, message, lines } = issued.overCommitment;
+    return refuse(c, 409, { code, message, extra: { lines } });
+  }
   if (!issued.call) {
     return refuse(c, 409, {
       code: 'no_billable_lps',
@@ -1350,6 +1361,9 @@ funds.post('/:id/capital-calls/preview', async (c) => {
       ORDER BY lp.id`,
   ).bind(fundId).all<any>()).results || [];
   const split = splitCall(amountCents, lps);
+  // #11210: what each LP has left to call, and whether this amount passes it.
+  const uncalled = await uncalledByLp(c.env, fundId);
+  const over = overCommitment(split, uncalled);
   const byId = new Map(lps.map((lp: any) => [Number(lp.id), lp]));
   const next = await c.env.DB.prepare(
     `SELECT COALESCE(MAX(call_number), 0) + 1 AS n FROM fund_capital_calls WHERE fund_id = ?`,
@@ -1371,7 +1385,9 @@ funds.post('/:id/capital-calls/preview', async (c) => {
     residual_lp_id: split.residualLpId,
     lines: split.lines.map((l) => ({
       ...who(l.lpId), commitment_cents: l.commitmentCents, share_cents: l.shareCents, residual: l.residual,
+      uncalled_cents: uncalled.get(l.lpId) ?? 0,
     })),
+    exceeds_commitment: over ? { code: over.code, message: over.message, lp_ids: over.lines.map((l) => l.lp_id) } : null,
     excluded: split.excluded.map((x) => ({ ...who(x.lpId), reason: x.reason })),
     payment_instructions: await previewInstructions(c.env, fundId),
   });

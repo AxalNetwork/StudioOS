@@ -46,6 +46,11 @@ export interface IssueInput {
   dueDate: string | null;
   purpose: string | null;
   issuedBy: number | null;
+  /**
+   * #11209: bill this LP alone, for the whole amount (an Add LP first call).
+   * Absent means every billed LP of the fund, by commitment.
+   */
+  onlyLpId?: number;
 }
 
 export interface IssueResult {
@@ -60,6 +65,37 @@ export interface IssueResult {
    * Nothing was written; `call` is null.
    */
   held?: { code: string; message: string };
+  /** #11210: set when a line would pass what its LP has left to call. Nothing was written; `call` is null. */
+  overCommitment?: { code: string; message: string; lines: Array<{ lp_id: number; share_cents: number; uncalled_cents: number }> };
+}
+
+/**
+ * #11210: what each LP of a fund has left to call, in cents, never below zero.
+ * The preview shows it and the issue refuses past it. The header insert in
+ * `issueFundCall` holds the same sum; change both together.
+ */
+export async function uncalledByLp(env: Env, fundId: number): Promise<Map<number, number>> {
+  const rows = (await env.DB.prepare(
+    `SELECT lp.id, CAST(ROUND(lp.commitment_amount * 100) AS INTEGER) - COALESCE((
+              SELECT SUM(COALESCE(cc.amount_cents, CAST(ROUND(cc.amount * 100) AS INTEGER)))
+                FROM capital_calls cc WHERE cc.limited_partner_id = lp.id AND cc.status <> 'withdrawn'), 0) AS uncalled
+       FROM limited_partners lp WHERE lp.fund_id = ?`,
+  ).bind(fundId).all<{ id: number; uncalled: number }>()).results || [];
+  return new Map(rows.map((r) => [Number(r.id), Math.max(0, Number(r.uncalled))]));
+}
+
+/** The refusal for shares past what is left to call, or null when every share fits. */
+export function overCommitment(split: CallSplit, uncalled: Map<number, number>): NonNullable<IssueResult['overCommitment']> | null {
+  const lines = split.lines
+    .map((l) => ({ lp_id: l.lpId, share_cents: l.shareCents, uncalled_cents: uncalled.get(l.lpId) ?? 0 }))
+    .filter((l) => l.share_cents > l.uncalled_cents);
+  if (!lines.length) return null;
+  return {
+    code: 'call_exceeds_commitment',
+    message: `This call would bill ${lines.length === 1 ? 'one LP' : `${lines.length} LPs`} more than the commitment left to call. `
+      + 'Nothing was issued. Preview a smaller amount.',
+    lines,
+  };
 }
 
 /** Whole dollars print bare; anything else prints its cents. */
@@ -74,6 +110,11 @@ function dollars(cents: number): string {
  * HELD ON FUND I (D708). A call on Fund I writes nothing while the Fund has
  * no payable account; the result carries `held` and the caller says why.
  *
+ * WITHIN COMMITMENTS (#11210). A call writes nothing when any line would take
+ * its LP past its commitment; the result carries `overCommitment`. The check is
+ * part of the header's own insert, so two calls issued at once cannot both use
+ * the same uncalled commitment, and a line without its header is not written.
+ *
  * RE-RUN SAFE. The header and every line are `INSERT OR IGNORE` on uids
  * derived from `callUid`, and they are one batch, so a run either writes the
  * whole call or none of it. A retry of a call already written finds its
@@ -84,13 +125,13 @@ function dollars(cents: number): string {
  * against a call its LPs were already told about.
  */
 export async function issueFundCall(env: Env, input: IssueInput): Promise<IssueResult> {
-  const { fundId, amountCents, callUid } = input;
+  const { fundId, amountCents, callUid, onlyLpId } = input;
   const lps = (await env.DB.prepare(
     `SELECT lp.id, lp.user_id, lp.commitment_amount
        FROM limited_partners lp
-      WHERE lp.fund_id = ? AND ${BILLED}
+      WHERE lp.fund_id = ? AND ${BILLED} AND (? IS NULL OR lp.id = ?)
       ORDER BY lp.id`,
-  ).bind(fundId).all<{ id: number; user_id: number | null; commitment_amount: number }>()).results || [];
+  ).bind(fundId, onlyLpId ?? null, onlyLpId ?? null).all<{ id: number; user_id: number | null; commitment_amount: number }>()).results || [];
   const split = splitCall(amountCents, lps);
   if (!split.lines.length) return { call: null, split, written: [] };
 
@@ -125,11 +166,17 @@ export async function issueFundCall(env: Env, input: IssueInput): Promise<IssueR
     `INSERT OR IGNORE INTO fund_capital_calls
        (uid, fund_id, call_number, amount_cents, purpose, due_date,
         residual_cents, residual_lp_id, line_count, issued_by)
-     VALUES (?, ?, (SELECT COALESCE(MAX(call_number), 0) + 1 FROM fund_capital_calls WHERE fund_id = ?),
-             ?, ?, ?, ?, ?, ?, ?)`,
+     SELECT ?, ?, (SELECT COALESCE(MAX(call_number), 0) + 1 FROM fund_capital_calls WHERE fund_id = ?),
+            ?, ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM json_each(?) share JOIN limited_partners lp ON lp.id = json_extract(share.value, '$[0]')
+         WHERE json_extract(share.value, '$[1]') > CAST(ROUND(lp.commitment_amount * 100) AS INTEGER) - COALESCE((
+           SELECT SUM(COALESCE(cc.amount_cents, CAST(ROUND(cc.amount * 100) AS INTEGER)))
+             FROM capital_calls cc WHERE cc.limited_partner_id = lp.id AND cc.status <> 'withdrawn'), 0))`,
   ).bind(
     callUid, fundId, fundId, amountCents, input.purpose, input.dueDate,
     split.residualCents, split.residualLpId, split.lines.length, input.issuedBy,
+    JSON.stringify(split.lines.map((l) => [l.lpId, l.shareCents])),
   );
   const lines = split.lines.map((l) => capitalCallStatement(env, {
     limitedPartnerId: l.lpId,
@@ -143,6 +190,12 @@ export async function issueFundCall(env: Env, input: IssueInput): Promise<IssueR
   const writtenLines = split.lines.filter((_, i) => Number((results[i + 1] as any)?.meta?.changes ?? 0) > 0);
 
   const call = await env.DB.prepare(`SELECT * FROM fund_capital_calls WHERE uid = ?`).bind(callUid).first<any>();
+  if (!call) {
+    const over = overCommitment(split, await uncalledByLp(env, fundId));
+    // The header refused the call, and the figures moved before this read.
+    if (!over) throw new Error(`call on fund ${fundId} was not issued: the commitments changed while it was being written`);
+    return { call: null, split, written: [], overCommitment: over };
+  }
 
   // Notices go ONLY to the LPs whose line this run wrote, so a retry that
   // fills a gap does not tell everyone again. An LP with no platform account
@@ -152,8 +205,8 @@ export async function issueFundCall(env: Env, input: IssueInput): Promise<IssueR
     `INSERT INTO activity_logs (action, details, actor, user_id)
      VALUES ('capital_call_notice', ?, 'system', ?)`,
   ).bind(
-    `Capital call ${call?.call_number ?? ''} from fund #${fundId}: $${(l.shareCents / 100).toFixed(2)} due `
-      + `(pro-rata of $${dollars(amountCents)}).`,
+    `Capital call ${call?.call_number ?? ''} from fund #${fundId}: $${(l.shareCents / 100).toFixed(2)} due`
+      + (onlyLpId === undefined ? ` (pro-rata of $${dollars(amountCents)}).` : '.'),
     userOf.get(l.lpId) ?? null,
   ));
   if (notices.length) await env.DB.batch(notices);

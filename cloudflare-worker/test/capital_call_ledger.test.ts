@@ -107,8 +107,8 @@ INSERT INTO users (id, email, name) VALUES (10, 'a@lp.test', 'LP A'), (20, 'b@lp
 INSERT INTO vc_funds (id, name, status, total_commitment, deployed_capital, lp_count)
   VALUES (${FUND}, 'Fund I', 'active', 1000, 0, 3);
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, invested_amount, status)
-  VALUES (100, ${FUND}, 10, 'LP A', 'a@lp.test', 400, 0, 'committed'),
-         (200, ${FUND}, 20, 'LP B', 'b@lp.test', 600, 0, 'active'),
+  VALUES (100, ${FUND}, 10, 'LP A', 'a@lp.test', 40000, 0, 'committed'),
+         (200, ${FUND}, 20, 'LP B', 'b@lp.test', 60000, 0, 'active'),
          (300, ${FUND}, 30, 'LP C', 'c@lp.test', 999, 0, 'redeemed');
 `;
 
@@ -314,7 +314,7 @@ test('a zero share writes no row even when other LPs are billable', async () => 
     INSERT INTO vc_funds (id, name, status, total_commitment, deployed_capital)
       VALUES (${FUND}, 'Mixed', 'active', 400, 0);
     INSERT INTO limited_partners (id, fund_id, user_id, commitment_amount, invested_amount, status)
-      VALUES (100, ${FUND}, 10, 400, 0, 'active'),
+      VALUES (100, ${FUND}, 10, 40000, 0, 'active'),
              (200, ${FUND}, 20, 0,   0, 'active');
   `);
   await handleJob(e, job({ fund_id: FUND, amount_cents: 100_000, call_uid: 'z' }));
