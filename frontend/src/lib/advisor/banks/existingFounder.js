@@ -65,7 +65,7 @@ export const EXISTING_FOUNDER_BANK = [
   // --- Cap table -------------------------------------------------------
   {
     id: 'founder.captable.entity',
-    label: 'Are you incorporated? If yes, what entity (e.g. Delaware C-Corp)?',
+    label: 'Are you incorporated? If yes, what kind of company, and where?',
     type: 'short',
     explainer: 'If not, we’ll point you at the Legal → Incorporation flow.',
     doc_anchor: 'legal/incorporation',

@@ -160,7 +160,7 @@ export const PERSONAS: Persona[] = [
     follow_up_questions: [
       { key: 'venture_idea', prompt: 'One-line description of the venture?', type: 'text' },
       { key: 'sector', prompt: 'Sector / industry?', type: 'text' },
-      { key: 'jurisdiction', prompt: 'Preferred incorporation jurisdiction? (Delaware / UK / Singapore)', type: 'choice', choices: ['Delaware', 'UK', 'Singapore'] },
+      { key: 'jurisdiction', prompt: 'Where do you plan to incorporate, if you know yet?', type: 'text' },
       { key: 'cofounders', prompt: 'Co-founders (names + roles), or solo?', type: 'text' },
     ],
     nav_extras: [],
