@@ -220,6 +220,7 @@ function fakeEnv() {
           async run() { calls.push({ sql, binds: [] }); return { meta: { changes: 1 } }; },
         };
       },
+      async batch(statements: Array<{ run(): Promise<unknown> }>) { return Promise.all(statements.map((s) => s.run())); },
     },
   };
   return { env: env as never, calls };

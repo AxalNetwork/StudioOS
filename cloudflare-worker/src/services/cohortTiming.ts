@@ -8,6 +8,8 @@
  *   • week_unlock  — at each window's unlock_at
  *   • week_deadline — snapshot deliverables + pass/fail at each deadline_at
  *   • grace expiry — finalize 'grace' rows once grace_until passes
+ *   • week_catch_up — decide the weeks whose deadline went by while an earlier
+ *     week was failed or in grace, once that week passes (D11237)
  *   • reminders    — 48h/24h/3h before the current deadline (ledger-deduped)
  *
  * Idempotency: every job run is claimed via INSERT OR IGNORE on
@@ -233,7 +235,7 @@ export async function materializeCurrentCycles(env: Env, nowMs: number): Promise
 
 type ParticipantRow = { id: number; spinout_lab_week: number | null; email: string; name: string | null };
 
-async function cycleParticipants(env: Env, cycle: CycleRow): Promise<ParticipantRow[]> {
+async function cycleParticipants(env: Env, cycle: CycleRow, onlyUserId: number | null = null): Promise<ParticipantRow[]> {
   // D4657: a cycle's participants are the founders enrolled in it (the
   // newest enrollment per founder), not whoever's start instant falls in its
   // dates. A founder with no enrollment row keeps the old date rule.
@@ -241,12 +243,13 @@ async function cycleParticipants(env: Env, cycle: CycleRow): Promise<Participant
     `SELECT u.id, u.spinout_lab_week, u.email, u.name FROM users u
       WHERE u.spinout_lab_active = 1
         AND (
-          (SELECT e.cohort_cycle_id FROM spinout_lab_enrollments e WHERE e.user_id = u.id ORDER BY e.id DESC LIMIT 1) = ?
+          (SELECT e.cohort_cycle_id FROM spinout_lab_enrollments e WHERE e.user_id = u.id ORDER BY e.id DESC LIMIT 1) = ?1
           OR (NOT EXISTS (SELECT 1 FROM spinout_lab_enrollments e WHERE e.user_id = u.id)
               AND u.spinout_lab_started_at IS NOT NULL
-              AND u.spinout_lab_started_at >= ? AND u.spinout_lab_started_at < ?)
-        )`,
-  ).bind(cycle.id, cycle.start_at, cycle.end_at).all<ParticipantRow>();
+              AND u.spinout_lab_started_at >= ?2 AND u.spinout_lab_started_at < ?3)
+        )
+        AND (?4 IS NULL OR u.id = ?4)`,
+  ).bind(cycle.id, cycle.start_at, cycle.end_at, onlyUserId).all<ParticipantRow>();
   return r.results || [];
 }
 
@@ -302,6 +305,24 @@ export async function completeJobRun(env: Env, key: string, notes?: string): Pro
   ).bind(notes ?? null, key).run();
 }
 
+/**
+ * D11237 (#11237): ask the next tick to decide this founder's weeks after
+ * `afterWeek`. A week's deadline job runs once, for the whole cohort, and skips
+ * a founder whose earlier week is failed or in grace; nothing else would ever
+ * decide that week. It writes nothing unless a later deadline has passed. The
+ * job keeps status 'started' until every week it owes is decided, so a tick
+ * that dies runs it again; a week passed a second time reopens it.
+ */
+function weekCatchUpJob(env: Env, userId: number, cycleId: number, afterWeek: number, nowMs: number): D1PreparedStatement {
+  return env.DB.prepare(
+    `INSERT INTO scheduled_jobs_audit (job_type, cohort_cycle_id, week_number, idempotency_key, status, notes)
+     SELECT 'week_catch_up', ?1, ?2, ?3, 'started', ?5
+      WHERE EXISTS (SELECT 1 FROM week_windows w
+                     WHERE w.cohort_cycle_id = ?1 AND w.week_number > ?2 AND w.deadline_at <= ?4)
+     ON CONFLICT(idempotency_key) DO UPDATE SET status = 'started'`,
+  ).bind(cycleId, afterWeek, `week_catch_up:${cycleId}:${afterWeek}:${userId}`, iso(nowMs), String(userId));
+}
+
 // ---------------------------------------------------------------------------
 // Decision application — shared by the scheduler and admin overrides.
 // ---------------------------------------------------------------------------
@@ -334,10 +355,16 @@ export async function recordWeekReached(env: Env, userId: number, cycleId: numbe
   } catch { console.warn('[cohort] reached-week ledger write failed', { week }); }
 }
 
-/** Upsert company_week_status + append stage_transition_log. */
-export async function applyWeekDecision(env: Env, d: DecisionInput): Promise<void> {
+/**
+ * Upsert company_week_status + append stage_transition_log, in one batch with
+ * `also` and, for a pass, the catch-up of later weeks (D11237). A batch that
+ * fails leaves the week undecided, so the caller's retry does all of it again.
+ */
+export async function applyWeekDecision(
+  env: Env, d: DecisionInput, also: D1PreparedStatement[] = [], nowMs = Date.now(),
+): Promise<void> {
   const decidedBy = d.triggeredBy === 'admin' ? `admin:${d.adminUserId ?? 0}` : 'system';
-  await env.DB.prepare(
+  const status = env.DB.prepare(
     `INSERT INTO company_week_status
        (user_id, cohort_cycle_id, week_number, status, deliverables_done, deliverables_required,
         grace_until, grace_reason, decided_at, decided_by, decision_reason)
@@ -356,26 +383,27 @@ export async function applyWeekDecision(env: Env, d: DecisionInput): Promise<voi
     d.doneCount ?? 0, d.requiredCount ?? 0,
     d.graceUntil ?? null, d.graceReason ?? null,
     decidedBy, d.reason ?? null,
-  ).run();
-  await env.DB.prepare(
+  );
+  const log = env.DB.prepare(
     `INSERT INTO stage_transition_log (user_id, cohort_cycle_id, week_number, from_status, to_status, reason, triggered_by, admin_user_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     d.userId, d.cycleId, d.week, d.fromStatus ?? null, d.toStatus,
     d.reason ?? null, d.triggeredBy, d.adminUserId ?? null,
-  ).run();  // A decided week was reached, whoever decided it (D1123).
+  );
+  const catchUp = d.toStatus === 'passed' ? [weekCatchUpJob(env, d.userId, d.cycleId, d.week, nowMs)] : [];
+  await env.DB.batch([status, log, ...catchUp, ...also]);
+  // A decided week was reached, whoever decided it (D1123).
   await recordWeekReached(env, d.userId, d.cycleId, d.week, d.triggeredBy);
 }
 
-async function snapshotDeliverables(env: Env, userId: number, cycleId: number, week: number, outcome: WeekOutcome): Promise<void> {
+function snapshotDeliverables(env: Env, userId: number, cycleId: number, week: number, outcome: WeekOutcome): D1PreparedStatement[] {
   // Re-snapshot on re-decision is intentional (grace finalize, override) —
   // rows are append-only history keyed by snapshotted_at.
-  for (const s of outcome.snapshot) {
-    await env.DB.prepare(
-      `INSERT INTO deliverable_snapshots (user_id, cohort_cycle_id, week_number, deliverable_key, completed, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(userId, cycleId, week, s.key, s.completed ? 1 : 0, s.completed_at_ms ? iso(s.completed_at_ms) : null).run();
-  }
+  return outcome.snapshot.map((s) => env.DB.prepare(
+    `INSERT INTO deliverable_snapshots (user_id, cohort_cycle_id, week_number, deliverable_key, completed, completed_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).bind(userId, cycleId, week, s.key, s.completed ? 1 : 0, s.completed_at_ms ? iso(s.completed_at_ms) : null));
 }
 
 async function notifyFounder(env: Env, userId: number, type: string, title: string, body: string, instant = false): Promise<void> {
@@ -430,7 +458,7 @@ async function notifyAdmins(env: Env, type: string, title: string, body: string)
 // ---------------------------------------------------------------------------
 
 async function decideUserWeek(
-  env: Env, user: ParticipantRow, cycle: CycleRow, week: number, cutoffMs: number,
+  env: Env, user: ParticipantRow, cycle: CycleRow, week: number, cutoffMs: number, nowMs: number,
 ): Promise<'passed' | 'failed' | 'grace' | 'skipped'> {
   // Freeze halts the pipeline: never evaluate week N while an earlier
   // week is failed or in grace (see blockedByPriorWeek).
@@ -447,14 +475,13 @@ async function decideUserWeek(
 
   // Active grace extension: defer the decision until grace_until.
   const graceMs = sqliteUtcToMs(existing?.grace_until);
-  const nowMs = Date.now();
   if (graceMs !== null && graceMs > nowMs) {
     if (existing?.status !== 'grace') {
       await applyWeekDecision(env, {
         userId: user.id, cycleId: cycle.id, week, toStatus: 'grace',
         fromStatus: existing?.status ?? 'pending',
         reason: 'grace period active at deadline', triggeredBy: 'scheduler',
-      });
+      }, [], nowMs);
     }
     return 'grace';
   }
@@ -462,7 +489,14 @@ async function decideUserWeek(
 
   const completed = await completedMilestones(env, user.id);
   const outcome = evaluateWeekOutcome(week, completed, effectiveCutoff);
-  await snapshotDeliverables(env, user.id, cycle.id, week, outcome);
+  const also = snapshotDeliverables(env, user.id, cycle.id, week, outcome);
+  if (outcome.passed && week < 4) {
+    // Advance the founder into the next week (cap 4) if the milestone
+    // auto-advance hasn't already done it.
+    also.push(env.DB.prepare(
+      `UPDATE users SET spinout_lab_week = MAX(COALESCE(spinout_lab_week, 1), ?) WHERE id = ?`,
+    ).bind(week + 1, user.id));
+  }
   await applyWeekDecision(env, {
     userId: user.id, cycleId: cycle.id, week,
     toStatus: outcome.passed ? 'passed' : 'failed',
@@ -470,13 +504,8 @@ async function decideUserWeek(
     doneCount: outcome.doneCount, requiredCount: outcome.requiredCount,
     reason: outcome.passed ? 'all deliverables complete at deadline' : `missing: ${outcome.missing.join(', ')}`,
     triggeredBy: 'scheduler',
-  });
+  }, also, nowMs);
   if (outcome.passed) {
-    // Advance the founder into the next week (cap 4) if the milestone
-    // auto-advance hasn't already done it.
-    if (week < 4 && Number(user.spinout_lab_week ?? 1) <= week) {
-      await env.DB.prepare(`UPDATE users SET spinout_lab_week = ? WHERE id = ?`).bind(week + 1, user.id).run();
-    }
     await notifyFounder(env, user.id, 'cohort_week_passed',
       `Week ${week} complete — Week ${Math.min(4, week + 1)} is open`,
       `You completed all Week ${week} deliverables on time. ${week < 4 ? `Week ${week + 1} of your Spin-Out Lab sprint is now unlocked.` : 'You finished the final week of the sprint.'}`, true);
@@ -559,11 +588,15 @@ export async function runCohortTimingTick(env: Env, now: Date): Promise<void> {
     let passed = 0, failed = 0, grace = 0;
     for (const p of parts) {
       try {
-        const r = await decideUserWeek(env, p, cycle, w.week_number, cutoffMs);
+        const r = await decideUserWeek(env, p, cycle, w.week_number, cutoffMs, nowMs);
         if (r === 'passed') passed++;
         else if (r === 'failed') failed++;
         else if (r === 'grace') grace++;
-      } catch (e) { console.error('[cohort] decide failed', { user: p.id, week: w.week_number }, e); }
+      } catch (e) {
+        console.error('[cohort] decide failed', { user: p.id, week: w.week_number }, e);
+        // This job will not visit the founder again: the catch-up does (D11237).
+        await weekCatchUpJob(env, p.id, cycle.id, w.week_number - 1, nowMs).run();
+      }
     }
     console.info(`[cron] cohort week_deadline cycle=${cycle.id} week=${w.week_number} passed=${passed} failed=${failed} grace=${grace}`);
     if (parts.length > 0) {
@@ -582,7 +615,8 @@ export async function runCohortTimingTick(env: Env, now: Date): Promise<void> {
     `SELECT s.user_id, s.cohort_cycle_id, s.week_number, s.grace_until,
             c.year, c.month, c.start_at, c.end_at, c.status AS cycle_status
        FROM company_week_status s JOIN cohort_cycles c ON c.id = s.cohort_cycle_id
-      WHERE s.status = 'grace' AND s.grace_until IS NOT NULL AND s.grace_until <= ?`,
+      WHERE s.status = 'grace' AND s.grace_until IS NOT NULL AND s.grace_until <= ?
+        AND NOT EXISTS (SELECT 1 FROM scheduled_jobs_audit a WHERE a.idempotency_key = 'grace_final:' || s.cohort_cycle_id || ':' || s.week_number || ':' || s.user_id || ':' || s.grace_until AND a.status = 'completed')`,
   ).bind(nowIso).all<{ user_id: number; cohort_cycle_id: number; week_number: number; grace_until: string; year: number; month: number; start_at: string; end_at: string; cycle_status: string }>();
   for (const s of lapsed.results || []) {
     const key = `grace_final:${s.cohort_cycle_id}:${s.week_number}:${s.user_id}:${s.grace_until}`;
@@ -591,19 +625,44 @@ export async function runCohortTimingTick(env: Env, now: Date): Promise<void> {
     const u = await env.DB.prepare(`SELECT id, spinout_lab_week, email, name FROM users WHERE id = ?`).bind(s.user_id).first<ParticipantRow>();
     if (!u) continue;
     const cycle: CycleRow = { id: s.cohort_cycle_id, year: s.year, month: s.month, start_at: s.start_at, end_at: s.end_at, status: s.cycle_status };
-    // Force re-decision: flip status back to pending so decideUserWeek runs.
-    await env.DB.prepare(
-      `UPDATE company_week_status SET status = 'pending' WHERE user_id = ? AND cohort_cycle_id = ? AND week_number = ? AND status = 'grace'`,
-    ).bind(s.user_id, s.cohort_cycle_id, s.week_number).run();
+    // The row stays 'grace' until the decision replaces it, so a decision that
+    // throws is found again on the next tick (D11237).
     try {
-      await decideUserWeek(env, u, cycle, s.week_number, sqliteUtcToMs(s.grace_until) ?? nowMs);
+      await decideUserWeek(env, u, cycle, s.week_number, sqliteUtcToMs(s.grace_until) ?? nowMs, nowMs);
       await completeJobRun(env, key);
     } catch (e) { console.error('[cohort] grace finalize failed', e); }
   }
 
-  // 5. Deadline reminders — 48h/24h/3h, only to founders with incomplete weeks.
+  // 5. Catch-up — after 3 and 4, so a week they passed this tick is included.
+  await runWeekCatchUps(env, nowMs);
+
+  // 6. Deadline reminders — 48h/24h/3h, only to founders with incomplete weeks.
   if (now.getUTCMinutes() % 5 === 0) {
     await sendDeadlineReminders(env, nowMs);
+  }
+}
+
+/** D11237: decide the weeks each open catch-up job owes, in order, to the first fail. */
+async function runWeekCatchUps(env: Env, nowMs: number): Promise<void> {
+  const jobs = await env.DB.prepare(
+    `SELECT a.idempotency_key, a.week_number AS after_week, CAST(a.notes AS INTEGER) AS user_id, c.*
+       FROM scheduled_jobs_audit a JOIN cohort_cycles c ON c.id = a.cohort_cycle_id
+      WHERE a.job_type = 'week_catch_up' AND a.status = 'started' ORDER BY a.id`,
+  ).all<CycleRow & { idempotency_key: string; after_week: number; user_id: number }>();
+  for (const job of jobs.results || []) {
+    try {
+      // The deadline job's own rule: a founder who has left this cycle is not decided in it.
+      const [founder] = await cycleParticipants(env, job, job.user_id);
+      const due = founder ? await env.DB.prepare(
+        `SELECT week_number, deadline_at FROM week_windows
+          WHERE cohort_cycle_id = ? AND week_number > ? AND deadline_at <= ? ORDER BY week_number`,
+      ).bind(job.id, job.after_week, iso(nowMs)).all<{ week_number: number; deadline_at: string }>() : null;
+      // A failed week blocks the ones after it in decideUserWeek, as at a deadline.
+      for (const w of due?.results || []) {
+        await decideUserWeek(env, founder, job, w.week_number, sqliteUtcToMs(w.deadline_at) ?? nowMs, nowMs);
+      }
+      await completeJobRun(env, job.idempotency_key);
+    } catch (e) { console.error('[cohort] week catch-up failed', { user: job.user_id, after: job.after_week }, e); }
   }
 }
 
