@@ -98,7 +98,10 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 type Ctx = { env: Env; deps: Required<Omit<SearchConsoleDeps, 'limits'>>; limits: Limits; token: string | null; userId: number; requests: number; retries: number };
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
-/** One provider call with bounded retries: 429 and 5xx back off (Retry-After honoured, capped); 401, 403 and 404 never retry. */
+/**
+ * One provider call with bounded retries: 429 and 5xx back off (Retry-After honoured, capped); 401, 403 and 404 never retry.
+ * `manual` because the runtime refuses `redirect: 'error'` (D5202 part 2); a redirect is neither followed nor retried.
+ */
 async function call(ctx: Ctx, method: 'GET' | 'POST', url: string, body?: unknown): Promise<any> {
   let last: ErrorCode = 'google_unavailable';
   for (let attempt = 1; attempt <= ctx.limits.maxAttempts; attempt++) {
@@ -112,7 +115,7 @@ async function call(ctx: Ctx, method: 'GET' | 'POST', url: string, body?: unknow
     let res: Response | null = null;
     try {
       res = await ctx.deps.fetcher(url, {
-        method, redirect: 'error', signal: AbortSignal.timeout(15000),
+        method, redirect: 'manual', signal: AbortSignal.timeout(15000),
         headers: { Authorization: `Bearer ${ctx.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
