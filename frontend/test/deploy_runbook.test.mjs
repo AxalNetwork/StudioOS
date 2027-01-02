@@ -182,7 +182,10 @@ test('D1364: CI stamps successful deployment before caching its assets, then run
   const stamp = steps.findIndex(step => /^      - name: Record successful asset deployment$/m.test(step));
   const save = steps.findIndex(step => /uses: actions\/cache\/save@/.test(step));
   assert.ok(publish >= 0 && stamp >= 0 && save >= 0, 'deploy, successful-deploy stamp and cache save must all exist');
-  assert.equal(stamp, publish + 1, 'the stamp must run immediately after successful publication');
+  // D10486: only the critical probe may come between them, and only while it cannot stop the stamp.
+  const between = steps.slice(publish + 1, stamp);
+  assert.ok(between.length === 0 || (between.length === 1 && /^        run: node scripts\/release-critical-probe\.mjs /m.test(between[0]) && /^        continue-on-error: true$/m.test(between[0])),
+    'the stamp must run immediately after successful publication, or after a critical probe that cannot fail the job');
   assert.ok(save > stamp, 'the saved ledger must already contain the successful deployment time');
   assert.match(steps[stamp], /^        run: node scripts\/record-asset-deploy\.mjs$/m);
   assert.doesNotMatch(steps[stamp], /^\s*(?:if|continue-on-error|working-directory):/m, 'use the default success gate, fail on stamping errors, and run from the repository root');
