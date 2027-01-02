@@ -102,8 +102,9 @@ import { proposeRail, railByRunKey, type RailProposal } from '../railProposals';
 import { moduleOf, optionRowIn, type ModuleDef, type Rules } from './catalogue';
 import { agentDisclaimerText, disclaimerKeyForRole } from './disclaimers';
 import { personaOf } from './personas';
-import { effectiveBook, logEvent, maySponsor, monthSpend, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
-import { cleanReads, grantsOf, readTools, type ToolDeps } from './agentTools';
+import { maySponsor, effectiveBook, logEvent, monthSpend, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
+import { policyRevision, recordReceipt } from './actionReceipts';
+import { cleanReads, grantsOf, readTools, sponsorLine, workHeld, type ToolDeps } from './agentTools';
 import { skillForRun, tagUsage } from './skillEval';
 import { skillEngineOf, skillTextForRun, type RunSkillDeps, type RunSkillText } from './skillRuntime';
 import { isDeployed, manifestRunTokens } from './registryDeploy';
@@ -141,7 +142,8 @@ export type AgentRunInput = {
   readiness?: Pick<RunEvidence, 'slug' | 'limits'> | null;
 };
 
-export type AgentRefusal = { ok: false; status: number; code: string; message: string; extra?: Record<string, unknown> };
+/** `usageLogId`: the model answered and its answer was not kept, so the caller still counts what it used against the agent's budget. */
+export type AgentRefusal = { ok: false; status: number; code: string; message: string; extra?: Record<string, unknown>; usageLogId?: number | null };
 /** #3846: a retried step whose hold was taken but whose proposal never landed. Nothing more was charged. */
 export type AgentStepLost = AgentRefusal & { code: 'step_lost'; holdStatus: string; runKey: string };
 export type AgentRunResult =
@@ -434,7 +436,15 @@ export async function agentRun(env: Env, input: AgentRunInput): Promise<AgentRun
   if (held) return refused(env, a, held, input);
   // Part 5: the named reads, through granted tools only, before the model sees anything.
   const shaped = cleanReads(input.toolReads, grantsOf(a.tool_grants_json));
-  if (!shaped.ok) return refused(env, a, shaped, input);
+  if (!shaped.ok) {
+    // D10616: a read this agent was never given, or one that is not a read, is an attempt too.
+    await recordReceipt(env, await sponsorLine(env, a.sponsor_user_id), {
+      decision: 'refuse', code: shaped.code, stage: shaped.code === 'tool_not_granted' ? 'authority' : shaped.code === 'too_many_tool_reads' ? 'limit' : 'input',
+      surface: 'agent', tool: null, tool_revision: null, policy_revision: await policyRevision({ agent: a.uid, grants: grantsOf(a.tool_grants_json) }),
+      correlation_id: runUid, step: null, agent_uid: a.uid,
+    });
+    return refused(env, a, shaped, input);
+  }
   // D1612 part D (#3954): a named skill runs at the agent's pinned version; its tools are checked again now.
   const skill = input.skill != null ? await skillForRun(env, a, input.skill, shaped.reads.map((t) => t.tool), input.skillVersion ?? null) : null;
   if (skill && !skill.ok) return refused(env, a, skill, input);
@@ -530,6 +540,9 @@ export async function agentRun(env: Env, input: AgentRunInput): Promise<AgentRun
   }
   const usageLogId = r.usageLogId ?? null;
   if (skill) await tagUsage(env, usageLogId, skill.skill.id, skill.version.version);
+  // D10616: the model took its time; what the agent may do is read again before anything is saved.
+  const late = await workHeld(env, a, shaped.reads, runUid);
+  if (late) return { ...await refused(env, a, late, input, skill?.ok ? skill.version.version : null), usageLogId };
   let proposal: RailProposal;
   try {
     proposal = await proposeRail(env, {
@@ -608,6 +621,9 @@ async function accountRun(env: Env, a: AgentRow, input: AgentRunInput, c: Extrac
     return no(ACCOUNT_REFUSAL_STATUS[r.code] ?? 424, r.code, r.message);
   }
   if (ctx.skill?.ok) await tagUsage(env, r.usageLogId, ctx.skill.skill.id, ctx.skill.version.version);
+  // D10616: read again before anything is saved, as on the router's path.
+  const late = await workHeld(env, a, ctx.shaped.reads, ctx.runUid);
+  if (late) return { ...await refused(env, a, late, input, ctx.skill?.ok ? ctx.skill.version.version : null), usageLogId: r.usageLogId };
   let proposal: RailProposal;
   try {
     proposal = await proposeRail(env, {

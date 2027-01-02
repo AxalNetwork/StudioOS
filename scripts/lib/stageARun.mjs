@@ -476,7 +476,8 @@ export const EXPECTED_WRITES = Object.freeze({
   scope_task_events: { insert: [3, 3] },
   agent_memory_notes: { insert: [1, 1] },
   notifications_inbox: { insert: [1, 1] },
-  activity_logs: { insert: [1, 1] },
+  // The accepted task, and one action receipt for each of the five proposals (D10616).
+  activity_logs: { insert: [6, 6] },
   agent_budget_usage: { insert: [1, 1] },
   agent_budget_settlements: { insert: [1, 1] },
   // The day's and the month's row; a run that crosses midnight UTC writes the next ones too.

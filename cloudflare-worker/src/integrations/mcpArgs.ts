@@ -150,3 +150,13 @@ export function checkMcpArguments(schema: unknown, args: unknown): McpArgsCheck 
   if (!rootTypes.includes('object')) return fail('schema_unsupported', '$');
   return check(args ?? {}, root, '$', 0);
 }
+
+/**
+ * D10616: whether a tool's answer fits the output schema approved with it. True when there is no schema, or when it uses
+ * a keyword this check does not read: such an answer stays untyped data, as it was. The size of an answer is capped by
+ * the MCP client and by the caller, not here.
+ */
+export function mcpOutputFits(schema: unknown, data: unknown): boolean {
+  if (schema === null || schema === undefined || !supported(schema, 0)) return true;
+  return check(data, schema as Record<string, unknown>, '$', 0).ok;
+}

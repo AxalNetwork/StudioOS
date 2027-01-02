@@ -67,28 +67,51 @@ export async function saveAllowlists(env: Env, s: Scope, actor: number, lists: A
 }
 
 const refusal = (status: number, code: string, message: string) => ({ ok: false as const, status, code, message });
-export async function allowlistRefusal(env: Env, s: Scope, model: string | null, tools: ToolGrant[]) {
-  const parent = await effectiveAllowlistScope(env, s);
-  const lists = parent ? await readAllowlists(env, parent) : null;
+type Refusal = ReturnType<typeof refusal>;
+function listsRefusal(lists: Allowlists | null, model: string | null, tools: ToolGrant[]): Refusal | null {
   if (!lists) return refusal(503, 'allowlists_unreadable', 'The team’s allowed models and tools could not be read, so the agent was not run.');
   if (model !== null && lists.model_ids !== null && !lists.model_ids.includes(model)) return refusal(403, 'model_not_allowed', 'This model is no longer allowed by the company or project. An editor must allow it before this agent can run.');
   if (lists.tool_grants !== null && tools.some((g) => !lists.tool_grants!.some((v) => key(v) === key(g)))) return refusal(403, 'tool_not_allowed', 'A tool this agent was given is no longer allowed by the company or project. An editor must allow it before this agent can run.');
   return null;
 }
+async function effectiveLists(env: Env, s: Scope): Promise<Allowlists | null> {
+  const parent = await effectiveAllowlistScope(env, s);
+  return parent ? readAllowlists(env, parent) : null;
+}
+export async function allowlistRefusal(env: Env, s: Scope, model: string | null, tools: ToolGrant[]) {
+  return listsRefusal(await effectiveLists(env, s), model, tools);
+}
 
 export type AgentMcpContext = { agent_uid: string; integration_uid: string };
 /** Restrictive execution context only: it grants no OAuth scope, connection or project access. */
 export async function agentMcpRefusal(env: Env, sponsor: number, context: AgentMcpContext, tool: string) {
-  if (env.TEAM_AGENTS_ENABLED !== 'true') return refusal(403, 'team_agents_off', 'AI agents are switched off.');
+  return (await agentMcpAuthority(env, sponsor, context, tool)).refusal;
+}
+
+/**
+ * D10616: the same check, with what it read as `policy`, which a receipt's revision is a digest of. Every call reads the
+ * records again; nothing is kept between calls.
+ */
+export async function agentMcpAuthority(env: Env, sponsor: number, context: AgentMcpContext, tool: string): Promise<{ refusal: Refusal | null; policy: Record<string, unknown> }> {
+  const policy: Record<string, unknown> = { agent: context.agent_uid, connection: context.integration_uid, tool, engine: env.TEAM_AGENTS_ENABLED === 'true' };
+  const stop = (r: Refusal | null) => ({ refusal: r, policy });
+  if (env.TEAM_AGENTS_ENABLED !== 'true') return stop(refusal(403, 'team_agents_off', 'AI agents are switched off.'));
   const a = await agentByUid(env, context.agent_uid);
-  if (!a || a.status !== 'active' || a.sponsor_user_id !== sponsor) return refusal(403, 'agent_context_invalid', 'This MCP call does not belong to an active agent sponsored by this account.');
+  Object.assign(policy, { status: a?.status ?? null, sponsored: a?.sponsor_user_id === sponsor, grants: a?.tool_grants_json ?? null, model: a?.model_id ?? null });
+  if (!a || a.status !== 'active' || a.sponsor_user_id !== sponsor) return stop(refusal(403, 'agent_context_invalid', 'This MCP call does not belong to an active agent sponsored by this account.'));
   const s = await scopeOfAgent(env, a);
-  if (!s) return refusal(403, 'agent_context_invalid', 'This agent’s team is no longer available.');
+  policy.scope = s ? `${s.kind}:${s.id}` : null;
+  if (!s) return stop(refusal(403, 'agent_context_invalid', 'This agent’s team is no longer available.'));
   const sponsorUser = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(sponsor).first<User>();
-  if (!sponsorUser || !(await canManage(env, s, sponsorUser))) return refusal(403, 'sponsor_lost_access', 'This agent’s sponsor can no longer manage its team.');
-  if (!planOk(sponsorUser)) return refusal(403, 'plan_required', 'Agents come with a paid Founder plan.');
+  const manages = !!sponsorUser && await canManage(env, s, sponsorUser);
+  policy.manages = manages;
+  if (!sponsorUser || !manages) return stop(refusal(403, 'sponsor_lost_access', 'This agent’s sponsor can no longer manage its team.'));
+  policy.plan = planOk(sponsorUser);
+  if (!policy.plan) return stop(refusal(403, 'plan_required', 'Agents come with a paid Founder plan.'));
   let grants: ToolGrant[];
   try { grants = JSON.parse(a.tool_grants_json); } catch { grants = []; }
-  if (!Array.isArray(grants) || !grants.some((g) => g && typeof g === 'object' && g.integration_uid === context.integration_uid && g.tool === tool)) return refusal(403, 'tool_not_granted', 'This agent was not given that tool.');
-  return allowlistRefusal(env, s, a.model_id, [{ integration_uid: context.integration_uid, tool }]);
+  if (!Array.isArray(grants) || !grants.some((g) => g && typeof g === 'object' && g.integration_uid === context.integration_uid && g.tool === tool)) return stop(refusal(403, 'tool_not_granted', 'This agent was not given that tool.'));
+  const lists = await effectiveLists(env, s);
+  policy.allowed = lists;
+  return stop(listsRefusal(lists, a.model_id, [{ integration_uid: context.integration_uid, tool }]));
 }

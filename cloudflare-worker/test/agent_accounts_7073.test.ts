@@ -289,6 +289,29 @@ test('agentRun: an engine run uses the accounts, proposes once, and its event na
   } finally { w.close(); }
 });
 
+test('agentRun: a sponsor removed while an account answers gets no proposal, and the paid call is named for the budget (D10616)', async () => {
+  // Mutation checked: `usageLogId` dropped from the held answer, or the `workHeld` call removed.
+  const w = lifecycleWorld();
+  try {
+    Object.assign(w.env, CONFIG);
+    w.agent(AGENT); w.task(200, AGENT);
+    const agentRow = w.db.prepare('SELECT * FROM team_agents WHERE id = ?').get(AGENT) as any;
+    const t = w.db.prepare('SELECT module, option FROM scope_tasks WHERE id = 200').get() as any;
+    const gw = gateway({ 'claude-primary': claudeOk() });
+    const losing: typeof fetch = async (...args) => {
+      const answer = await gw.fetchImpl(...args);
+      w.db.prepare("UPDATE team_agents SET status = 'removed' WHERE id = ?").run(AGENT);
+      return answer;
+    };
+    const r: any = await withFetch(losing, () => agentRun(w.env, { agent: agentRow, module: t.module, option: t.option, prompt: PROMPT, taskId: 200, runUid: 'run-7073-held-01', engine: true }));
+    assert.deepEqual([r.ok, r.status, r.code, r.extra?.reason], [false, 409, 'authority_changed', 'agent_removed']);
+    const used = w.db.prepare('SELECT id FROM ai_usage_logs WHERE charged_microusd > 0').all() as any[];
+    assert.equal(used.length, 1);
+    assert.equal(r.usageLogId, used[0].id);
+    assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM ai_rail_proposals').get() as any).n, 0);
+  } finally { w.close(); }
+});
+
 test('Stage A: with the deterministic stub, an engine run reaches no account and no live inference', async () => {
   const w = lifecycleWorld();
   try {
