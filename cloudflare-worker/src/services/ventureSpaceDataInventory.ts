@@ -125,6 +125,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['beehiiv_grow_facts', 'p', 'cascade'],
   ['beehiiv_post_stats', 'p', 'cascade'],
   ['beehiiv_publication_links', 'p', 'cascade'],
+  ['board_packs', 'p', 'cascade'],
   ['brand_sites', 'p', 'left'],
   ['build_evidence_links', 'p', 'cascade'],
   ['build_handoffs', 'p', 'cascade'],
