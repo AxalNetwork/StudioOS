@@ -4,6 +4,7 @@ import type { Env, User } from '../types';
 import { getCurrentUser } from '../auth';
 import { userMayReadDeal } from './deals';
 import { hasActiveDealNda, isDealStaff, ndaExempt } from '../services/dealAccess';
+import { dealHiddenFrom } from '../services/dealPreparation';
 import { dealTeamEvidence } from '../services/raiseEvidence';
 import { effectiveFlags } from './public';
 import { effectiveVisibility } from '../services/userSettings';
@@ -205,6 +206,8 @@ function handler(section: 'team' | 'market' | 'traction') {
     if (!/^[1-9][0-9]{0,14}$/.test(raw)) return c.json({ error: 'invalid_deal' }, 400);
     try {
       const id = Number(raw);
+      // D5454: this router is mounted ahead of `deals`, whose guard therefore never runs for it.
+      if (await dealHiddenFrom(c.env, id, 'transactional')) return c.json({ error: 'deal_not_found' }, 404);
       if (!await userMayReadDeal(c.env, user, id)) return c.json({ error: 'deal_not_found' }, 404);
       const project = await c.env.DB.prepare(`SELECT p.id, p.founder_id, p.name, p.sector, p.stage, p.tagline AS headline
         FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.deleted_at IS NULL`).bind(id).first<any>();

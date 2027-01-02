@@ -24,6 +24,7 @@ import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { investorHasDealRelationship, ventureNdaStatus } from '../services/dealAccess';
+import { dealHiddenFrom } from '../services/dealPreparation';
 import { termsWithheldFrom } from '../services/dealDiscovery';
 import { dealPageRequestStatement, REQUEST_MESSAGE_MAX } from '../services/dataRoomRequests';
 
@@ -47,8 +48,8 @@ async function investorDeal(c: Context<{ Bindings: Env }>, action?: 'withdraw'):
     `SELECT d.id, d.project_id, p.founder_id, COALESCE(d.currency, 'USD') AS currency FROM deals d
        JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL WHERE d.id = ?`,
   ).bind(dealId).first<{ id: number; project_id: number; founder_id: number | null; currency: string }>();
-  // A deal that does not exist and one the investor cannot open answer the same way.
-  if (!deal || !(await investorHasDealRelationship(c.env, user.id, dealId))) return { error: c.json({ error: 'deal_not_found' }, 404) };
+  // A deal that does not exist, one the investor cannot open and a private preparation (D5454) answer the same way.
+  if (!deal || await dealHiddenFrom(c.env, dealId, 'transactional') || !(await investorHasDealRelationship(c.env, user.id, dealId))) return { error: c.json({ error: 'deal_not_found' }, 404) };
   return { user, dealId, projectId: Number(deal.project_id), founderId: deal.founder_id, currency: deal.currency };
 }
 
