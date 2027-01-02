@@ -213,7 +213,8 @@ export interface AmountReading {
   review_flags: ReviewFlag[] | null;
 }
 
-const UNIT = '(?:million|billion|mm|mn|bn|k|m|b)';
+export const AMOUNT_UNIT = '(?:million|billion|mm|mn|bn|k|m|b)';
+const UNIT = AMOUNT_UNIT;
 /**
  * The `*_cents` columns hold hundredths of the amount whatever its currency, or of none when the source names
  * none (D7743): the currency is recorded beside the amount, never assumed, so the scale is fixed, as

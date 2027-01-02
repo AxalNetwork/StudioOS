@@ -24,6 +24,7 @@
  */
 import type { Env } from '../types';
 import { adminAuditStatement } from './adminAudit';
+import { columnUseStatements, keepRestriction, termsStatements } from './researchSourceFieldAccess';
 import { OBSERVATION_FACTS, MONEY_FACTS, readAmount, type MoneyFact } from './researchFundObservations';
 import { KINDS, KIND_DECISIONS, bareHost, type Kind } from './researchSourceMapping';
 
@@ -104,7 +105,8 @@ export class RuleRefusal extends Error {
 // version it replaced (S08's finding on #10143; D10218).
 const STATED = (a: string) => `(SELECT MAX(rr.rowid) FROM research_source_run_records rr WHERE rr.source_key = ${a}.source_key
       AND rr.provider_record_id = ${a}.provider_record_id AND rr.stated_row_hash = ${a}.stated_row_hash AND rr.outcome <> 'refused')`;
-const CURRENT_ID = `(SELECT r2.id FROM research_source_records r2 WHERE r2.source_key = r.source_key
+/** The current version's id for a query that reads `research_source_records r`. */
+export const CURRENT_ID = `(SELECT r2.id FROM research_source_records r2 WHERE r2.source_key = r.source_key
       AND r2.provider_record_id = r.provider_record_id ORDER BY ${STATED('r2')} DESC, r2.id DESC LIMIT 1)`;
 const CURRENT_ONLY = `AND r.id = ${CURRENT_ID}`;
 
@@ -238,6 +240,8 @@ export async function setColumn(env: Env, actorId: number, body: Record<string, 
     db.prepare(SQL.setColumn).bind(sourceKey, column, role, destination, serve, rule.class, JSON.stringify(verdicts)),
     adminAuditStatement(env, actorId, AUDIT_ACTIONS.column,
       { source: sourceKey, column, role, destination, serve: Boolean(serve) }, { onlyIfChanged: true }),
+    // D10622: a field read under the column's old role or destination is held and read again.
+    ...columnUseStatements(db, sourceKey, column, new Date().toISOString()),
   ]);
   const wrote = Number(changed?.meta?.changes ?? 0) === 1;
   if (!wrote) {
@@ -288,9 +292,12 @@ export async function setPublication(env: Env, actorId: number, body: Record<str
   const widened = kinds.filter((k) => !DEFAULT_KINDS.includes(k));
   const audit: Record<string, unknown> = { source: sourceKey, source_name: sourceName, allowed_kinds: kinds };
   if (widened.length) audit.cites = '#7740';
+  // D10622: a source that has been under a 'not allowed' list stays restricted, and under one it keeps no field reading.
   await db.batch([
+    keepRestriction(db, sourceKey, now.toISOString()),
     db.prepare(SQL.setPublication).bind(sourceKey, sourceName, JSON.stringify(kinds), actorId, now.toISOString()),
     adminAuditStatement(env, actorId, AUDIT_ACTIONS.publication, audit, { onlyIfChanged: true }),
+    ...termsStatements(db, sourceKey, now.toISOString()),
   ]);
   return { ok: true, source_key: sourceKey, source_name: sourceName, verdict, allowed_kinds: kinds };
 }

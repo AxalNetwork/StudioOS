@@ -8,7 +8,8 @@
  *
  * Private data: ids, notes and lists travel in request bodies, never in a path or a query; the list's query carries
  * codes and a source key only, and there is no free-text search parameter. Only `POST /mappings/record` returns field
- * values, and each such read writes one audit row naming the stored record id. Refusals carry codes and ids, never a
+ * values, and each such read writes one audit row naming the stored record id; a restricted source's values and labels are
+ * withheld from a reader with no grant (D10622). Refusals carry codes and ids, never a
  * value or a note, and are built without `raw`; a failure is logged by its error name only. Logic is
  * `services/researchSourceMapping.ts`.
  */
@@ -94,7 +95,7 @@ r.get('/mappings', async (c) => {
   if (user instanceof Response) return user;
   try {
     const q = c.req.query();
-    return c.json(await listRecords(c.env.DB, filtersFrom({ source: q.source, kind: q.kind, decision: q.decision, outcome: q.outcome, flag: q.flag, offset: q.offset })));
+    return c.json(await listRecords(c.env.DB, filtersFrom({ source: q.source, kind: q.kind, decision: q.decision, outcome: q.outcome, flag: q.flag, offset: q.offset }), actorOf(user)));
   } catch (e) { return refused(c, e); }
 });
 

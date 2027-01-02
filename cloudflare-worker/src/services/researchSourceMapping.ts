@@ -22,10 +22,14 @@
  * Nothing here writes a catalogue, statement or company table. No log line, refusal or audit row carries a field
  * value or a note: refusals name codes, source keys, record ids and uids; the history holds ids, codes, the actor and
  * the time; the one audit row a full read writes holds the stored record id.
+ *
+ * A restricted source's raw values (D10622): a reader with no live grant gets no label, no cell and no flag detail from
+ * any read here. Matching still uses them inside the Worker.
  */
 import type { Env } from '../types';
 import { adminAuditStatement } from './adminAudit';
 import { SERVED_FUNDS } from './researchFundDirectory';
+import { HIDDEN_SOURCES } from './researchSourceFieldAccess';
 import { SQL as STORE_SQL, sha256Hex, type Manifest } from './researchSourceRecords';
 
 /* ------------------------------------------------------------------ the lists (exported, checked here) */
@@ -205,7 +209,9 @@ export const SQL = Object.freeze({
   served: `SELECT f.uid, f.name, f.fund_number, f.website FROM ${SERVED_FUNDS} AS f`,
   moves: `SELECT old_uid, new_uid FROM research_fund_directory_uid_moves`,
   // The whole state this request read: any decision, promotion or stored record since makes the fence fail.
-  fence: `SELECT (SELECT COALESCE(MAX(id), 0) FROM research_source_link_history) AS history,
+  // `hidden`: the restricted sources ?1 holds no raw-value grant for (D10622).
+  fence: `SELECT (SELECT json_group_array(source_key) FROM (${HIDDEN_SOURCES})) AS hidden,
+      (SELECT COALESCE(MAX(id), 0) FROM research_source_link_history) AS history,
       (SELECT COUNT(*) || ':' || COALESCE(MAX(id), 0) FROM research_source_records) AS records`,
   // One history row per changed entry, only while the state is the one read (?3 history, ?4 records).
   insertHistory: `INSERT INTO research_source_link_history (batch_uid, event, source_key, provider_record_id, revision, kind,
@@ -283,13 +289,15 @@ export interface State {
   servedByManagerKey: Map<string, string[]>;
   servedByHost: Map<string, string[]>;
   fence: { history: number; records: string };
+  /** Sources whose raw values this reader may not see: all restricted ones when no reader is named. */
+  hidden: ReadonlySet<string>;
 }
 
 const push = (m: Map<string, string[]>, k: string | null, v: string) => { if (k) { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); } };
 
 /** Everything a decision or a report needs, in six reads, whatever the store holds. Served rows are read once. */
-export async function loadState(db: D1Database): Promise<State> {
-  const fence = await db.prepare(SQL.fence).first<{ history: number; records: string }>();
+export async function loadState(db: D1Database, readerId: number | null = null): Promise<State> {
+  const fence = await db.prepare(SQL.fence).bind(readerId).first<{ hidden: string; history: number; records: string }>();
   const [stagedRows, linkRows, flagRows, servedRows, moveRows] = await Promise.all([
     db.prepare(SQL.staged).all<StagedRow>(),
     db.prepare(SQL.links).all<LinkRow>(),
@@ -307,6 +315,7 @@ export async function loadState(db: D1Database): Promise<State> {
     staged: new Map(), links: new Map(), served: new Map(), moves: new Map(), sharedHosts: new Set(),
     byNameKey: new Map(), byHost: new Map(), servedByNameKey: new Map(), servedByManagerKey: new Map(), servedByHost: new Map(),
     fence: { history: Number(fence?.history ?? 0), records: String(fence?.records ?? '0:0') },
+    hidden: new Set(JSON.parse(fence!.hidden) as string[]),
   };
   for (const r of stagedRows.results ?? []) {
     const key = keyOf(r.source_key, r.provider_record_id);
@@ -596,10 +605,10 @@ async function writeChanges(db: D1Database, env: Env, state: State, changed: Che
 /** Decide one record. A shared-website record may be decided here, on a ground other than its host. */
 export async function decideOne(db: D1Database, env: Env, actorId: number, input: DecisionInput, now: Date) {
   const c = shapeOf(input);
-  const state = await loadState(db);
+  const state = await loadState(db, actorId);
   const { changed } = checkAgainstState(state, [c], await notesFor(db, [c]));
   const out = await writeChanges(db, env, state, changed, actorId, now, { mode: 'one' });
-  const after = await loadState(db);
+  const after = await loadState(db, actorId);
   return { ...out, unchanged: changed.length === 0, record: rowFor(after, after.staged.get(c.key)!) };
 }
 
@@ -679,12 +688,17 @@ export async function markPromoted(db: D1Database, input: { sourceKey: string; p
 
 /* ------------------------------------------------------------------ reads */
 
-/** One list row: ids, kind, decision, outcome, flag codes, candidate count and the name-role label. No other value. */
+/** Said in place of a raw value its reader has no grant for. */
+export const NO_SOURCE_RIGHTS = 'no_source_rights';
+
+/** One list row: ids, kind, decision, outcome, flag codes, candidate count and the name-role label, unless the reader may not see it. No other value. */
 export function rowFor(state: State, s: Staged) {
   const link = state.links.get(s.key);
   const d = outcomeOf(state, s.key);
+  const hidden = state.hidden.has(s.source_key);
   return {
-    source_key: s.source_key, provider_record_id: s.provider_record_id, record_id: s.record_id, label: s.label,
+    source_key: s.source_key, provider_record_id: s.provider_record_id, record_id: s.record_id, label: hidden ? null : s.label,
+    ...(hidden ? { label_withheld: NO_SOURCE_RIGHTS } : {}),
     kind: link?.kind ?? null, decision: link?.decision ?? null, reason: link?.reason_code ?? null, outcome: d.outcome, unresolved: d.unresolved,
     resolved_uid: d.resolved_uid, flags: s.flags, candidates: candidateCount(state, s), revision: link?.revision ?? 0,
   };
@@ -711,8 +725,8 @@ export function filtersFrom(q: Record<string, string | undefined>): ListFilters 
   return out;
 }
 
-export async function listRecords(db: D1Database, f: ListFilters) {
-  const state = await loadState(db);
+export async function listRecords(db: D1Database, f: ListFilters, readerId: number | null = null) {
+  const state = await loadState(db, readerId);
   const rows = [...state.staged.values()].map((s) => rowFor(state, s)).filter((r) =>
     (!f.source || r.source_key === f.source) &&
     (!f.kind || (r.kind ?? 'unclassified') === f.kind) &&
@@ -730,20 +744,22 @@ export async function listRecords(db: D1Database, f: ListFilters) {
 /**
  * The one read that returns field values (#7739 Q2 A: Super Admins only): the current version's stored cells, the
  * versions by id and hash, the supplied flags, the decision with its note, the candidates and the history. Writes one
- * audit row naming the stored record id, in the same call.
+ * audit row naming the stored record id, in the same call. For a restricted source the reader has no grant for, the body
+ * is not read: `cells` is null with `raw_withheld` (D10622).
  */
 export async function readRecord(db: D1Database, env: Env, actorId: number, body: { source_key?: unknown; provider_record_id?: unknown }) {
   if (!str(body?.source_key, 100) || !SOURCE_KEY.test(body.source_key as string)) throw new MappingRefusal(400, 'source_key_invalid');
   if (!str(body?.provider_record_id, 200)) throw new MappingRefusal(400, 'provider_record_id_required');
   const sourceKey = body.source_key as string; const id = body.provider_record_id as string;
-  const state = await loadState(db);
+  const state = await loadState(db, actorId);
   const s = state.staged.get(keyOf(sourceKey, id));
   if (!s) throw new MappingRefusal(404, 'unknown_record', { source: sourceKey, provider_record_id: id });
-  await adminAuditStatement(env, actorId, AUDIT_ACTIONS.read, { record_id: s.record_id }).run();
+  const hidden = state.hidden.has(sourceKey);
+  await adminAuditStatement(env, actorId, AUDIT_ACTIONS.read, { record_id: s.record_id, ...(hidden ? { raw_withheld: true } : {}) }).run();
   const [versions, body_, flags, note, history] = await Promise.all([
     db.prepare(SQL.recordVersions).bind(sourceKey, id).all(),
-    db.prepare(SQL.recordBody).bind(s.record_id).first<{ body_json: string }>(),
-    db.prepare(SQL.recordFlags).bind(s.record_id).all(),
+    hidden ? null : db.prepare(SQL.recordBody).bind(s.record_id).first<{ body_json: string }>(),
+    db.prepare(SQL.recordFlags).bind(s.record_id).all<{ detail: string | null }>(),
     db.prepare(SQL.linkWithNote).bind(sourceKey, id).first<{ note: string | null }>(),
     db.prepare(SQL.history).bind(sourceKey, id, MAPPING_LIMITS.HISTORY).all(),
   ]);
@@ -755,8 +771,9 @@ export async function readRecord(db: D1Database, env: Env, actorId: number, body
     record: { ...rowFor(state, s), shared_website: isSharedWebsite(state, s) },
     columns: rules.map((r) => ({ column: r.column_name, class: r.class, role: r.role })),
     cells,
+    ...(hidden ? { raw_withheld: NO_SOURCE_RIGHTS } : {}),
     versions: versions.results ?? [],
-    supplied_flags: flags.results ?? [],
+    supplied_flags: (flags.results ?? []).map((f) => (hidden ? { ...f, detail: null } : f)),
     decision: link ? { ...link, note: note?.note ?? null } : null,
     candidates: candidatesFor(state, s).slice(0, MAPPING_LIMITS.CANDIDATES),
     history: history.results ?? [],
