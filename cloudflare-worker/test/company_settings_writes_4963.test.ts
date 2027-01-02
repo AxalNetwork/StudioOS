@@ -320,6 +320,8 @@ test('a venture neither joins nor leaves an archived company; after restore ever
   // Ada owns the venture: her account is its founder (isProjectManager's rule).
   db.prepare('UPDATE users SET founder_id = 90 WHERE id = ?').run(ADA);
   db.prepare("INSERT INTO projects (id, name, founder_id, company_id) VALUES (?, 'Made-up venture', 90, ?)").run(VENTURE, NORTH);
+  // D5454 part 7: a company keeps one project, so Northwind holds another beside the one that moves.
+  db.prepare("INSERT INTO projects (id, name, founder_id, company_id) VALUES (9090, 'Stays', 90, ?)").run(NORTH);
   await call(env, ADA, 'POST', '/api/company/co-north/archive', {});
   const out = await call(env, ADA, 'POST', `/api/projects/${VENTURE}/move`, { company_id: null });
   assert.deepEqual([out.status, out.body.code], [409, 'archived'], JSON.stringify(out.body));

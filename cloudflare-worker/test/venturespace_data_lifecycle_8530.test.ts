@@ -104,7 +104,7 @@ test('hard_delete: each store marked "refuses" makes the delete fail, and nothin
       held.seed(table);
       const [a] = held.rows.get(table)!;
       const res = await runEvent(held, 'hard_delete');
-      assert.equal(res.status, 409, `${table}: ${JSON.stringify(res.body)}`);
+      assert.deepEqual([res.status, res.body.error], [409, 'hard_delete_failed'], `${table}: ${JSON.stringify(res.body)}`);
       assert.ok(venture(held), `${table}: the venture is still there`);
       assert.ok(rowOf(held, table, a), `${table}: its row is still there`);
       assert.ok(held.objects.has('deck-images/1/s26-object.bin'), `${table}: no object was purged`);

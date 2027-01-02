@@ -207,14 +207,18 @@ export function keyFor(template: string, which: 'A' | 'B'): string {
 export function buildWorld(stores: readonly Store[], withhold: ReadonlySet<string> = new Set()): World {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   loadSchema(db);
+  // The inventory tests lifecycle side effects, not plan admission. Keep another live venture in Home
+  // for move, archive and hard delete, and give the synthetic owner plan space to restore.
   db.exec(`INSERT INTO founders (id, name, email) VALUES (${FOUNDER}, 'Synthetic founder', 'founder-8530@example.invalid'), (${CONTROL_FOUNDER}, 'Control founder', 'control-8530@example.invalid');
     INSERT INTO users (id, role, name, email, founder_id, is_active) VALUES
       (${OWNER}, 'founder', 'Synthetic owner', 'owner-8530@example.invalid', ${FOUNDER}, 1),
       (${ADMIN}, 'admin', 'Synthetic admin', 'admin-8530@example.invalid', NULL, 1),
       (${CONTROL_OWNER}, 'founder', 'Control owner', 'control-owner-8530@example.invalid', ${CONTROL_FOUNDER}, 1);
+    UPDATE users SET subscription_tier = 'growth' WHERE id = ${OWNER};
     INSERT INTO company_profiles (id, uid, company_name) VALUES (${HOME}, 'co-home', 'Home'), (${CONTROL_COMPANY}, 'co-control', 'Control'), (${DESTINATION}, 'co-destination', 'Destination');
     INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin) VALUES ('l-8530-destination', ${DESTINATION}, ${OWNER}, 'Admin', 1);
-    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${VENTURE}, 'p-venture', 'Synthetic venture', ${FOUNDER}, ${HOME}), (${CONTROL}, 'p-control', 'Control venture', ${CONTROL_FOUNDER}, ${CONTROL_COMPANY});`);
+    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${VENTURE}, 'p-venture', 'Synthetic venture', ${FOUNDER}, ${HOME}), (${CONTROL}, 'p-control', 'Control venture', ${CONTROL_FOUNDER}, ${CONTROL_COMPANY});
+    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (11, 'p-stays-home', 'Venture that stays', ${FOUNDER}, ${HOME});`);
   const rows: World['rows'] = new Map();
   const keys: World['keys'] = new Map();
   const objects = new Map<string, string>();

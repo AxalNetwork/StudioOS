@@ -55,6 +55,8 @@ const retired = (db: any) => db.prepare("SELECT scope_company_id AS scope, slug 
 function world2() {
   const db = fixture();
   db.exec("INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin, created_at) VALUES ('l-ada-west', 4, 1, 'Member', 0, '2026-01-06')");
+  // D5454 part 7: a company keeps one project, so Northwind holds another beside the venture that moves.
+  db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id, slug) VALUES (90, 'p-stays', 'Stays', 101, ?, 'stays')").run(NORTH);
   return db;
 }
 
@@ -151,6 +153,7 @@ test('the after-move step fails once and the tick retries it: runs end exactly o
   const w = world();
   try {
     w.db.exec("INSERT INTO company_profiles (id, uid, company_name) VALUES (2, 'co-2', 'Borealis')");
+    w.db.exec(`INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (901, 'p-stays', 'Stays', 100, ${COMPANY})`); // D5454 part 7
     w.agent(AGENT);
     w.task(300, AGENT);
     const a = await w.runtime.admit({ kind: 'project', id: PROJECT }, { agentId: AGENT, taskId: 300, by: SPONSOR, source: 'person' });
@@ -186,6 +189,7 @@ test('the tick leaves a step younger than a minute to the move\'s own attempt', 
   const w = world();
   try {
     w.db.exec("INSERT INTO company_profiles (id, uid, company_name) VALUES (2, 'co-2', 'Borealis')");
+    w.db.exec(`INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (901, 'p-stays', 'Stays', 100, ${COMPANY})`); // D5454 part 7
     await w.DB.batch(projectMoveStatements(w.env, { projectId: PROJECT, from: COMPANY, to: 2, actorUserId: SPONSOR }));
     const deps: MovedDeps = { tell: async () => {}, notify: async () => {} };
     const created = (w.db.prepare('SELECT created_at FROM project_move_followups').get() as any).created_at as string;

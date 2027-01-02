@@ -1,3 +1,4 @@
+import FirstProjectField from '../ui/FirstProject.jsx';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useActiveCompany, useUpdateCompanyDetails } from '../contexts/ActiveCompanyContext';
 import { useAuth } from '../hooks/useAuthSync';
@@ -309,14 +310,16 @@ function CompanyHeader({ company }) {
 function CompanyOnRamp({ flash, toast }) {
   const { setCompany } = useActiveCompany();
   const [name, setName] = useState('');
+  const [first, setFirst] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const create = async () => {
     const company_name = name.trim();
     if (!company_name) { flash('Enter a company name', 'error'); return; }
+    if (!first) { flash('Name its first project', 'error'); return; }
     setBusy(true);
     try {
-      const created = await api.createCompany({ company_name });
+      const created = await api.createCompany({ company_name, first_project: first });
       setCompany(created);
       flash('Company created');
     } catch (e) {
@@ -341,8 +344,9 @@ function CompanyOnRamp({ flash, toast }) {
         title="Create your company"
         description="Sets up the workspace your cap table, raise and metrics hang off."
       >
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col gap-3">
           <input
+            aria-label="Company name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') create(); }}
@@ -350,10 +354,11 @@ function CompanyOnRamp({ flash, toast }) {
             disabled={busy}
             className={inputCls}
           />
+          <FirstProjectField onChange={setFirst} id="onramp-first-project" className={inputCls} disabled={busy} />
           <button
             onClick={create}
             disabled={busy}
-            className="px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50 whitespace-nowrap"
+            className="self-start px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50 whitespace-nowrap"
           >
             {busy ? 'Creating…' : 'Create company'}
           </button>
@@ -703,6 +708,7 @@ function WorkspaceCard({ row, flash }) {
   const { companies, setCompanies, setCompany } = useActiveCompany();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
+  const [first, setFirst] = useState(null);
   const [busy, setBusy] = useState(false);
   const short = row?.company_name || 'this company';
   const count = Array.isArray(companies) ? companies.length : 0;
@@ -710,9 +716,10 @@ function WorkspaceCard({ row, flash }) {
   const create = async () => {
     const company_name = name.trim();
     if (!company_name) { flash('Enter a company name', 'error'); return; }
+    if (!first) { flash('Name its first project', 'error'); return; }
     setBusy(true);
     try {
-      const created = await api.createCompany({ company_name });
+      const created = await api.createCompany({ company_name, first_project: first });
       setCompanies([...(companies || []), created]);
       setActiveCompanyId(created.id);
       setCompany(created);
@@ -744,12 +751,13 @@ function WorkspaceCard({ row, flash }) {
         </span>
       </div>
       {creating && (
-        <div className="mt-3 flex flex-col sm:flex-row gap-2" data-testid="workspace-create">
-          <input value={name} onChange={(e) => setName(e.target.value)}
+        <div className="mt-3 flex flex-col gap-3" data-testid="workspace-create">
+          <input aria-label="Company name" value={name} onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') create(); }}
             placeholder="Company name" disabled={busy} className={inputCls} />
+          <FirstProjectField onChange={setFirst} id="workspace-first-project" className={inputCls} disabled={busy} />
           <button type="button" onClick={create} disabled={busy}
-            className="px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50 whitespace-nowrap">
+            className="self-start px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50 whitespace-nowrap">
             {busy ? 'Creating…' : 'Create and switch'}
           </button>
         </div>

@@ -56,7 +56,7 @@ async function mintToken(userId: number, role: string): Promise<string> {
  *                   be shown to have written nothing rather than merely 409'd
  */
 function makeEnv(links: Link[], inserts: string[] = []): any {
-  const user = { id: USER_ID, role: 'founder', name: 'F', email: 'f@example.com', is_active: 1 };
+  const user = { id: USER_ID, role: 'founder', name: 'F', email: 'f@example.com', is_active: 1, founder_id: 71 };
   // A store, not a constant. A successful create reads the row back through
   // `SELECT * FROM company_profiles WHERE id = ?` before building its DTO, so
   // a stub that only knows the seed rows makes the success path throw and the
@@ -70,6 +70,9 @@ function makeEnv(links: Link[], inserts: string[] = []): any {
       async first() {
         if (s.includes('from company_profiles') && s.includes('where id = ?')) {
           return companies.find((c) => c.id === bound[0]) || null;
+        }
+        if (s.includes('from company_profiles') && s.includes('where uid = ?')) {
+          return companies.find((c) => c.uid === bound[0]) || null;
         }
         // The create guard: does this caller already hold this name?
         if (s.includes('from company_profiles') && s.includes('join user_company_links')) {
@@ -111,7 +114,7 @@ function makeEnv(links: Link[], inserts: string[] = []): any {
           });
         }
         if (s.startsWith('insert into user_company_links')) {
-          links.push(link(NEW_ID, Number(bound[1]), 1, '2026-02-01T00:00:00Z'));
+          links.push(link(NEW_ID, NEW_ID, 1, '2026-02-01T00:00:00Z'));
         }
         return { meta: { changes: 1, last_row_id: NEW_ID } };
       },
@@ -142,7 +145,7 @@ const create = (env: any, token: string, name: string) =>
   company.request('/company/create', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ company_name: name }),
+    body: JSON.stringify({ company_name: name, first_project: { name: 'One' } }),
   }, env);
 
 test('memberships: two links to one company render once', async () => {
@@ -196,7 +199,8 @@ test('create: a genuinely new name still works', async () => {
   const inserts: string[] = [];
   const res = await create(makeEnv([link(1, 1, 1)], inserts), token, 'Northwind');
   assert.equal(res.status, 200);
-  assert.equal(inserts.length, 3, 'the company row, its membership link and the join event (D1137)');
+  assert.equal(inserts.length, 6, 'the company row, its link and join event (D1137); its first project, with its deal and log line (D5454 part 7)');
+  assert.ok(inserts.some((q) => q.startsWith('insert into projects')));
   assert.ok(inserts.some((q) => q.includes('insert into company_profiles')));
   assert.ok(inserts.some((q) => q.includes('insert into user_company_links')));
   assert.ok(inserts.some((q) => q.includes('insert into company_membership_events')));
@@ -211,7 +215,7 @@ test('create: the name is only taken for the caller, not globally', async () => 
   // COMPANIES holds "DeFi Scoring" (id 1), but this caller belongs to id 2 only.
   const res = await create(makeEnv([link(1, 2, 1)], inserts), token, 'DeFi Scoring');
   assert.equal(res.status, 200, 'someone else owning the name must not block it');
-  assert.equal(inserts.length, 3);
+  assert.equal(inserts.length, 6);
 });
 
 test('create: an empty or blank name is still rejected before the clash check', async () => {

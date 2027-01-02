@@ -12,12 +12,13 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     const m = await prepare(page, request), run = `${tag} ${Date.now().toString(36)}`, headers = { Authorization: `Bearer ${m.token}` };
     const send = async (method, path, data) => { const r = await request[method](`/api${path}`, { headers, data }); expect(r.ok(), `${path}: ${await r.text()}`).toBe(true); return r.json(); };
     await send('put', '/settings/appearance', { theme });
-    const made = await send('post', '/company/create', { company_name: `Harbour Works ${run}` });
+    // Create one standalone venture, then adopt it as the company's required first project.
+    const venture = await send('post', '/projects', { name: `Harbour ${run}`, company_id: null });
+    const project = (venture.project || venture).id;
+    const made = await send('post', '/company/create', { company_name: `Harbour Works ${run}`, first_project: { id: project } });
     const company = made.company || made;
     // The page lists the active company's ventures.
     await page.addInitScript((id) => localStorage.setItem('active_company_id', String(id)), company.id);
-    const venture = await send('post', '/projects', { name: `Harbour ${run}`, company_id: company.id });
-    const project = (venture.project || venture).id;
     const coverage = (rows) => send('put', `/company/${company.uid}/team/coverage`, { rows });
     await page.setViewportSize({ width, height: 1000 });
     const card = page.getByTestId('talent-gaps'), api = /\/api\/grow\/talent-gaps\?/;

@@ -18,17 +18,19 @@ const slugOf = (db: any, id: number) => (db.prepare('SELECT slug FROM projects W
 test('company create: a slug from the name, -2 on a clash, a given slug checked, and the legal fields stored', async () => {
   // Mutation checked: generateSlug returning the base without checking it is free (the second "Northwind Labs" clashes).
   const db = fixture(); const env = envOf(db);
-  const a = await call(env, DEE, 'POST', '/api/company/create', { company_name: 'Northwind Labs', legal_form: 'llc', jurisdiction: 'us-de' });
+  db.exec("UPDATE users SET subscription_tier = 'growth'"); // each create brings a project, and Free holds one
+  const first_project = { name: 'One' };
+  const a = await call(env, DEE, 'POST', '/api/company/create', { company_name: 'Northwind Labs', first_project, legal_form: 'llc', jurisdiction: 'us-de' });
   assert.equal(a.status, 200, a.text);
   const row = db.prepare("SELECT slug, legal_form, jurisdiction FROM company_profiles WHERE company_name = 'Northwind Labs'").get() as any;
   assert.deepEqual({ ...row }, { slug: 'northwind-labs', legal_form: 'llc', jurisdiction: 'US-DE' });
-  const b = await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Northwind Labs' });
+  const b = await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Northwind Labs', first_project });
   assert.equal(b.status, 200, b.text);
   assert.equal((db.prepare("SELECT slug FROM company_profiles WHERE uid = ?").get(b.body.uid) as any).slug, 'northwind-labs-2');
-  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Other', slug: 'northwind' })).body.error, 'slug_taken');
-  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Other', slug: 'settings' })).body.error, 'slug_reserved');
-  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Other', legal_form: 'corp' })).body.error, 'legal_form_invalid');
-  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'New' })).status, 200, 'a reserved name gets a suffixed slug');
+  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Other', first_project, slug: 'northwind' })).body.error, 'slug_taken');
+  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Other', first_project, slug: 'settings' })).body.error, 'slug_reserved');
+  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'Other', first_project, legal_form: 'corp' })).body.error, 'legal_form_invalid');
+  assert.equal((await call(env, BEN, 'POST', '/api/company/create', { company_name: 'New', first_project })).status, 200, 'a reserved name gets a suffixed slug');
   assert.equal((db.prepare("SELECT slug FROM company_profiles WHERE company_name = 'New'").get() as any).slug, 'new-2');
 });
 
@@ -91,6 +93,7 @@ test('move: into a scope that holds the slug is 409 with nothing changed; a move
   // out of the move batch (the old path stops resolving).
   const db = fixture(); const env = envOf(db);
   db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id, slug) VALUES (22, 'p-clash', 'Clash', 101, NULL, 'venture')").run();
+  db.prepare("INSERT INTO projects (id, uid, name, founder_id, company_id, slug) VALUES (90, 'p-stays', 'Stays', 101, ?, 'stays')").run(NORTH); // D5454 part 7: a company keeps one project
   const clash = await call(env, ADA, 'POST', '/api/projects/22/move', { company_id: NORTH });
   assert.equal(clash.status, 409);
   assert.equal(clash.body.error, 'slug_taken');

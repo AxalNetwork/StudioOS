@@ -6,6 +6,7 @@ import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 import { makeD1 } from './_d1_sqlite.mjs';
 import { tableFromBaseline, stripForeignKeys, addComplianceStore } from './_baseline.mjs';
+import { addAgentEngineTables } from './_agent_engine_tables.ts';
 import company from '../src/routes/company.ts';
 import projects from '../src/routes/projects.ts';
 
@@ -25,6 +26,9 @@ function fixture() {
   db.exec(readFileSync(new URL('../sql/migrations/685_company_legal_record_and_slugs.sql', import.meta.url), 'utf8'));
   // #4963: a rename is a compare-and-swap write on profile_version.
   db.exec(readFileSync(new URL('../sql/migrations/202611072255_company_profile_version.sql', import.meta.url), 'utf8'));
+  // D5454 part 7: a company made around a standalone project moves it in, in the same batch.
+  addAgentEngineTables(db);
+  db.exec(stripForeignKeys(tableFromBaseline(baseline, 'data_room_grants')));
   for (const [id, role, fid] of [[1, 'founder', 10], [2, 'founder', 20], [3, 'exploring', null], [4, 'admin', null]] as const) {
     db.prepare('INSERT INTO users(id,email,name,role,founder_id) VALUES(?,?,?,?,?)').run(id, `synthetic${id}@example.test`, `Synthetic ${id}`, role, fid);
   }
@@ -78,7 +82,9 @@ test('create and rename validate trimmed bounded names and caller-local clashes;
   const refused = await call(f, 3, 'POST', '/company/create', { company_name: 'Explorer company' });
   assert.equal(refused.status, 403); assert.equal(refused.body.code, 'explorer_company_create_refused');
   assert.equal(f.db.prepare('SELECT count(*) n FROM company_profiles').get().n, 3);
-  assert.equal((await call(f, 1, 'POST', '/company/create', { company_name: '  New  ' })).status, 200);
+  assert.equal((await call(f, 1, 'POST', '/company/create', { company_name: '  New  ', first_project: { name: 'Second' } })).status, 402, 'a second project is past the free plan, and no company is left behind');
+  assert.equal(f.db.prepare('SELECT count(*) n FROM company_profiles').get().n, 3);
+  assert.equal((await call(f, 1, 'POST', '/company/create', { company_name: '  New  ', first_project: { id: 1 } })).status, 200, 'the project already held can be the first');
   assert.equal(f.db.prepare("SELECT company_name FROM company_profiles WHERE company_name='New'").get().company_name, 'New');
 });
 

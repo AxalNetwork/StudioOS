@@ -306,6 +306,7 @@ test('mounted New company: the dialog says what happens, then one create', async
     assert.match(v.of('new-company-sheet'), /primary admin.*active company on this device/s);
     assert.equal(v.prop('new-company-confirm', 'disabled'), true, 'an empty name could be created');
     await v.change('new-company-name', '  Newco  ');
+    await v.change('new-company-first-project-name', 'Tidewater'); // #5454: a company always has a project
     await v.click('new-company-confirm');
     assert.deepEqual(v.writes(), ['POST /api/company/create']);
     assert.match(v.of('companies-done'), /Newco is created and active on this device/);

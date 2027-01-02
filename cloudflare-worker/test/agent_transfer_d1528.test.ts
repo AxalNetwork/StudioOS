@@ -35,6 +35,8 @@ function moving() {
   const w = world();
   w.db.exec(`
     INSERT INTO company_profiles (id, uid, company_name) VALUES (${OTHER}, 'co-2', 'Borealis');
+    -- D5454 part 7: each company keeps a project of its own while the one under test moves.
+    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (901, 'p-stays-1', 'Stays', 100, ${COMPANY}), (902, 'p-stays-2', 'Stays too', 100, ${OTHER});
     INSERT INTO user_company_links (uid, user_id, company_id, role_in_company) VALUES ('l1', ${SPONSOR}, ${COMPANY}, 'Founder');
     INSERT INTO scope_goals (id, uid, scope_kind, company_id, project_id, title, parent_goal_id, created_by) VALUES
       (1, 'g-co', 'company', ${COMPANY}, NULL, 'Ship the fleet', NULL, ${SPONSOR}),
@@ -119,7 +121,8 @@ test('the transfer statements: none when the project left no company or stayed; 
 
 test('the filing\'s move (into a new company) carries the transfer statements in its batch too', () => {
   const src = readFileSync(new URL('../src/services/projectMove.ts', import.meta.url), 'utf8');
-  // Both branches of projectMoveStatements end with the transfer statements, inside the returned array.
+  // Both branches a project can leave a company by, or be filed in, end with the transfer statements. The third
+  // (D5454 part 7) takes only a standalone project, which has no company's goals or tasks to leave.
   assert.equal((src.match(/\.\.\.transferStatements\(env, /g) ?? []).length, 2);
 });
 

@@ -68,7 +68,8 @@ async function openRoom() {
       (${NORTH},'co-north','North Holdings','2026-01-01','2026-01-01'), (${SOUTH},'co-south','South Holdings','2026-01-01','2026-01-01');
     INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin, created_at) VALUES
       ('l-north',${NORTH},${OWNER},'Owner',1,'2026-01-01'), ('l-south',${SOUTH},${OWNER},'Owner',1,'2026-01-01');
-    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${PROJECT},'${ROOM}','Kestrel Robotics',40,${NORTH});
+    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${PROJECT},'${ROOM}','Kestrel Robotics',40,${NORTH}),
+      (9090,'p-stays','Stays',40,${NORTH}); -- D5454 part 7: a company keeps one project
     INSERT INTO data_room_folders (id, uid, project_id, parent_id, name, visibility) VALUES
       (71,'fold-granted',${PROJECT},NULL,'Financials','open'), (72,'fold-withheld',${PROJECT},NULL,'Legal','open');
     INSERT INTO data_room_files (id, uid, project_id, folder_id, name, r2_key, content_type, size_bytes, visibility) VALUES

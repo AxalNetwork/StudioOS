@@ -29,6 +29,7 @@ import { isProjectManager, ensureProjectMembershipSchema } from '../services/pro
 import { membershipEvent } from '../services/companyMembershipEvents';
 import { runDecision, decisionGuard, clearGuard } from '../services/decisionBatch';
 import { runFollowup, sponsorsLeft } from '../services/agents/transfer';
+import { isLastProject, LAST_PROJECT } from '../services/companyProjectRule';
 import { isStale, ownerUserId, projectMoveStatements, renameGuard } from '../services/projectMove';
 import { checkSlug, slugHolder, retireSlug, projectPath } from '../services/slugs';
 import { refuse } from '../util/refusal';
@@ -81,6 +82,8 @@ r.post('/:id/move', async (c) => {
   }
   // #4963: a venture leaves an archived company only once the company is restored, as every write to it waits.
   if (from !== null && (await archivedById(c.env, from))) return archivedRefusal(c);
+  // D5454 part 7: a company keeps at least one project. `moveGuard` checks it again inside the write.
+  if (from !== null && (await isLastProject(c.env, g.project.id))) return refuse(c, 409, LAST_PROJECT);
   // D1415: a project slug is unique within its scope. A move into a scope that
   // already holds it (current or retired) is refused, changing nothing; else
   // the old address is retired in the same batch, so it still resolves.
