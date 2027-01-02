@@ -51,7 +51,13 @@ import {
   weekAxis, weeklyKpi,
 } from '../services/activeAccounts';
 import { loadActiveAccountsByBranchWeek } from '../services/analyticsReports';
+import { logAdminAction } from '../services/adminAudit';
+import { readJsonObject } from '../util/jsonBody';
 import { acceptedWork, parseCutoff } from '../services/acceptedWork';
+import { isAnswer, recordFollowUp } from '../services/acceptedWorkRecords';
+import { draftQuestion, followUpAccount, followUpCohorts, nextSnapshot, toAnswer } from '../services/followUpAnswers';
+import { refuse } from '../util/refusal';
+import { railFor, refuseRun } from '../util/railContext';
 import {
   APPROVAL_AGE_NOT_RECORDED, DECISION_WINDOW_DAYS, hqEscalationSpans, medianHours, medianOfHours,
   referralAges, type ReferralAges,
@@ -873,9 +879,10 @@ r.get('/analytics', async (c) => {
     if (cutoff === null) return c.json({ error: 'bad_cutoff', message: 'cutoff must be a UTC day (YYYY-MM-DD), today or earlier.' }, 400);
     const cohorts = [...new Set((c.req.query('cohorts') || '').split(',').filter(Boolean))];
     if (cohorts.length > 2) return c.json({ error: 'bad_cohorts', message: 'Compare one or two cohorts.' }, 400);
-    const read = await acceptedWork(env, cutoff, nowMs, cohorts);
+    // The number still to answer is read apart: when it cannot be, the tab's own counts still show.
+    const [read, to_answer] = await Promise.all([acceptedWork(env, cutoff, nowMs, cohorts), followUpCohorts(env, nowMs, 0).then(toAnswer, () => null)]);
     if (!read) return c.json({ error: 'bad_cohorts', message: 'This snapshot holds no such cohort. Choose one from its list.' }, 400);
-    return c.json({ view: 'accepted-work', accepted_work: read });
+    return c.json({ view: 'accepted-work', accepted_work: read, follow_ups: { to_answer } });
   }
   const range = parseAnalyticsRange(c.req.query('range'));
   if (!range) {
@@ -989,6 +996,69 @@ r.get('/analytics', async (c) => {
     not_recorded: HQ_ANALYTICS_NOT_RECORDED,
     foot: 'Aggregates, never records.',
   });
+});
+
+const FOLLOW_UPS_UNREADABLE = { code: 'follow_ups_unreadable', message: 'The accounts could not be read from the database.' };
+const accountIdOf = (raw: string) => (/^[1-9]\d{0,14}$/.test(raw) ? Number(raw) : null);
+
+/**
+ * D10615 part 5 (HQA-12 to HQA-18). Super Admin only, and these three name founders and ventures.
+ *   GET  /api/admin/hq/analytics/follow-ups            every founder account by cohort, with its latest answer
+ *   GET  /api/admin/hq/analytics/follow-ups/:id        one account and every answer about it
+ *   POST /api/admin/hq/analytics/follow-ups/:id/draft  Eadwyn's question: `estimate: true` quotes it and runs nothing
+ */
+r.get('/analytics/follow-ups', async (c) => {
+  const user = await requireSuperAdmin(c);
+  const nowMs = Date.now();
+  try {
+    const cohorts = await followUpCohorts(c.env, nowMs, user.id);
+    return c.json({ as_of: new Date(nowMs).toISOString(), next_snapshot: new Date(nextSnapshot(nowMs)).toISOString().slice(0, 10), can_record: !user.support_session, to_answer: toAnswer(cohorts), cohorts });
+  } catch (e) { return refuse(c, 503, { ...FOLLOW_UPS_UNREADABLE, raw: e }); }
+});
+
+r.get('/analytics/follow-ups/:id', async (c) => {
+  const user = await requireSuperAdmin(c);
+  const nowMs = Date.now();
+  const id = accountIdOf(c.req.param('id'));
+  try {
+    const one = id === null ? null : await followUpAccount(c.env, id, nowMs, user.id);
+    if (!one) return c.json({ error: 'follow_up_account_not_found', message: 'No founder account with a request for review has that id.' }, 404);
+    return c.json({ as_of: new Date(nowMs).toISOString(), next_snapshot: new Date(nextSnapshot(nowMs)).toISOString().slice(0, 10), can_record: !user.support_session, ...one });
+  } catch (e) { return refuse(c, 503, { ...FOLLOW_UPS_UNREADABLE, raw: e }); }
+});
+
+r.post('/analytics/follow-ups/:id/draft', async (c) => {
+  const user = await requireSuperAdmin(c);
+  if (user.support_session) return c.json({ error: 'support_read_only', message: 'Support sessions cannot ask for a draft.' }, 403);
+  const body = await readJsonObject<{ estimate?: unknown }>(c);
+  if (body instanceof Response) return body;
+  const id = accountIdOf(c.req.param('id'));
+  const one = id === null ? null : await followUpAccount(c.env, id, Date.now(), user.id);
+  if (!one) return c.json({ error: 'follow_up_account_not_found', message: 'No founder account with a request for review has that id.' }, 404);
+  if (!one.account.reached) return c.json({ error: 'follow_up_too_early', message: 'Follow-up starts 14 days after the account\'s first request.' }, 409);
+  const out = await draftQuestion(c.env, user, one, railFor(c, { page: 'Super Admin · Analytics', option: null }), body.estimate === true);
+  if (out.ok) return c.json('estimate' in out ? { estimate: out.estimate } : { draft: out.draft });
+  return refuseRun(c, out) ?? refuse(c, 503, { code: 'draft_unreadable', message: 'Eadwyn could not draft this. Try again; the run may still be charged.' });
+});
+
+/**
+ * D10615 part 3: POST /api/admin/hq/analytics/follow-ups `{ account_user_id, answer: yes | no | unknown }`. Did this
+ * founder's account come back? Super Admin only. The answer is appended; the read shows counts and never the account.
+ */
+r.post('/analytics/follow-ups', async (c) => {
+  const user = await requireSuperAdmin(c);
+  if (user.support_session) return c.json({ error: 'support_read_only', message: 'Support sessions cannot record a follow-up answer.' }, 403);
+  const body = await readJsonObject<{ account_user_id?: unknown; answer?: unknown }>(c);
+  if (body instanceof Response) return body;
+  const account = body.account_user_id;
+  if (!Number.isSafeInteger(account) || Number(account) < 1 || !isAnswer(body.answer)) {
+    return c.json({ error: 'follow_up_invalid', message: 'Send the account id and an answer: yes, no or unknown.' }, 400);
+  }
+  const result = await recordFollowUp(c.env, Number(account), body.answer, user.id, Date.now());
+  if (result === 'missing') return c.json({ error: 'follow_up_account_not_found', message: 'No founder account with a request for review has that id.' }, 404);
+  if (result === 'early') return c.json({ error: 'follow_up_too_early', message: 'Follow-up starts 14 days after the account\'s first request.' }, 409);
+  if (result === 'recorded') await logAdminAction(c.env, user.id, user.email || '', 'hq_account_follow_up_recorded', { account_user_id: Number(account), answer: body.answer });
+  return c.json({ recorded: result === 'recorded', answer: body.answer }, result === 'recorded' ? 201 : 200);
 });
 
 // GET /api/admin/hq/funds

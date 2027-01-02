@@ -23,6 +23,12 @@ export const day = (value) => takenDate(value) ?? 'date not recorded';
 /** A receipt as a person can read it out. The whole id is on the element's title. */
 export const receiptCode = (uid) => `RCPT-${String(uid ?? '').slice(0, 8).toUpperCase()}`;
 
+/** The reviewer's minutes as the decision sends them: nothing when blank, and the words themselves when they are no whole number, so the Worker refuses them. */
+export function timeOf(written) {
+  const t = String(written).trim();
+  return t === '' ? {} : { review_minutes: /^\d{1,6}$/.test(t) ? Number(t) : t };
+}
+
 export function workWords(work) {
   if (!Number.isFinite(work?.minutes)) return null;
   const h = Math.floor(work.minutes / 60), m = work.minutes % 60;

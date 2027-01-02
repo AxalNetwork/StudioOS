@@ -10,7 +10,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
-import { acceptedWork, continuationOf, foldAcceptedWork, medianOf, parseCutoff, revisionsOf } from '../src/services/acceptedWork.ts';
+import { acceptedWork, continuationOf, foldAcceptedWork, medianOf, parseCutoff } from '../src/services/acceptedWork.ts';
 import type { PacketFact } from '../src/services/researchPackets.ts';
 import adminHq from '../src/routes/admin_hq.ts';
 import { accepted } from '../../frontend/test/_acceptedWork_10615.mjs';
@@ -33,8 +33,8 @@ function sent(account: number, versions: [number, ...Said[]][], role = 'founder'
   packet += 1;
   return versions.flatMap(([frozen, ...said], i) => {
     const base = { packet_id: packet, account_id: account, account_role: role, version: i + 1, frozen_at: sql(T0 + frozen * DAY) };
-    if (!said.length) return [{ ...base, decision_kind: null, decided_at: null, reopened_at: null }];
-    return said.map(([kind, at, reopened]) => ({ ...base, decision_kind: kind, decided_at: sql(T0 + at * DAY), reopened_at: reopened === undefined ? null : sql(T0 + reopened * DAY) }));
+    if (!said.length) return [{ ...base, decision_kind: null, decided_at: null, reopened_at: null, review_minutes: null }];
+    return said.map(([kind, at, reopened]) => ({ ...base, decision_kind: kind, decided_at: sql(T0 + at * DAY), reopened_at: reopened === undefined ? null : sql(T0 + reopened * DAY), review_minutes: null }));
   });
 }
 const only = (facts: PacketFact[], cutoff = CUTOFF, known = cutoff) => {
@@ -120,18 +120,48 @@ test('continuation shows all three counts and withholds the rate until every ans
   assert.deepEqual(continuationOf(null).recorded, false);
 });
 
-test('a verdict reopened later leaves the earlier snapshot as it was and is listed against it', () => {
+test('a verdict reopened later is not known to the earlier cutoff', () => {
   const facts = [...sent(1, [[0, ['accept', 2, 10]]]), ...sent(2, [[0, ['accept', 2]]])];
-  const snap = Date.parse('2026-12-04T00:00:00Z');
-  assert.equal(only(facts, snap).first_acceptance.numerator, 2, 'the earlier cutoff still counts it');
+  assert.equal(only(facts, Date.parse('2026-12-04T00:00:00Z')).first_acceptance.numerator, 2, 'the earlier cutoff still counts it');
   assert.equal(only(facts).first_acceptance.numerator, 1);
-  const lines = revisionsOf(facts, CUTOFF);
-  assert.deepEqual(lines.map((l) => [l.recorded_on, l.cohort, l.measure, l.snapshot, l.was, l.now]), [
-    ['2026-12-04', WEEK, 'Accepted packets', 'AW1-2026-12-04', { value: 2, of: null }, { value: 1, of: null }],
-    ['2026-12-04', WEEK, 'First acceptance', 'AW1-2026-12-04', { value: 2, of: 2 }, { value: 1, of: 2 }],
+});
+
+test('review minutes: the median is per packet over all its verdicts, and one blank leaves the packet out', () => {
+  const timed = (facts: PacketFact[], ...minutes: (number | null)[]) => facts.map((f, i) => ({ ...f, review_minutes: minutes[i] ?? null }));
+  const c = only([
+    ...timed(sent(1, [[0, ['return', 1]], [2, ['accept', 3]]]), 20, 14), // 34
+    ...timed(sent(2, [[0, ['accept', 1]]]), 10),
+    ...timed(sent(3, [[0, ['decline', 1]]]), 50),
+    ...timed(sent(4, [[0, ['return', 1]], [2, ['accept', 3]]]), 90, null),
+    ...timed(sent(5, [[0, ['accept', 1]]]), 0), // a written zero is a zero
+    ...sent(6, [[0]]),
   ]);
-  assert.deepEqual(revisionsOf(facts, snap), [], 'a cutoff before the correction does not know it');
-  assert.deepEqual(revisionsOf(sent(1, [[0, ['accept', 2, 2 + second]]]), CUTOFF), [], 'no snapshot ever counted it');
+  assert.deepEqual([c.review.reviews, c.review.human_missing, c.review.median_human_min, c.review.median_machine_min], [5, 1, 22, null]);
+});
+
+test('continuation: only accounts past day 14, the newest answer known at the time, and everyone else unknown', () => {
+  const facts = [1, 2, 3].flatMap((id) => sent(id, [[0, ['accept', 1]]])).concat(sent(4, [[5]]));
+  const said = (account_id: number, answer: 'yes' | 'no' | 'unknown', at: number) => ({ account_id, answer, recorded_at: sql(T0 + at * DAY) });
+  const at = (days: number, answers: ReturnType<typeof said>[], known?: number) => foldAcceptedWork(facts, T0 + days * DAY, T0 + (known ?? days) * DAY, answers)[0].continuation;
+  const answers = [said(1, 'no', 15), said(1, 'yes', 16), said(2, 'no', 17), said(4, 'yes', 6)];
+  const c = at(18, answers);
+  assert.ok(c.recorded);
+  assert.deepEqual([c.asked, c.yes, c.no, c.unknown, c.rate], [3, 1, 1, 1, null]);
+  assert.equal(c.window_closes_utc, '2027-01-06T00:00:00.000Z', 'day 42 ends at 10:00 on 5 January');
+  const early = at(15.5, answers);
+  assert.ok(early.recorded);
+  assert.deepEqual([early.yes, early.no], [0, 1]);
+  const late = at(15.5, answers, 18);
+  assert.ok(late.recorded);
+  assert.deepEqual([late.yes, late.no], [1, 1], 'counted again with what was recorded later');
+  assert.equal(at(18, [said(2, 'unknown', 15)]).recorded, true, 'asked with no answer yet is a record');
+  const none = at(18, []);
+  assert.ok(!none.recorded);
+  assert.match(none.reason, /No follow-up answer is recorded/);
+  const young = at(13, answers);
+  assert.ok(!young.recorded);
+  assert.match(young.reason, /has reached day 14/);
+  assert.equal(at(14, [said(1, 'yes', 13)]).recorded, true, 'day 14 ends at the cutoff');
 });
 
 test('the cutoff is a real UTC day, today or earlier', () => {
@@ -182,7 +212,7 @@ test('the read over the migrated tables: counts, the default pair, the revision,
   const [newer, older] = read.compared;
   assert.deepEqual([newer.first_acceptance.denominator, newer.first_acceptance.immature], [0, 1]);
   assert.deepEqual([older.accepted_packets, older.first_acceptance.numerator, older.first_acceptance.denominator, older.different_packet.numerator, older.excluded], [2, 1, 2, 1, 1]);
-  assert.equal(read.revisions.length, 2);
+  assert.deepEqual([read.revisions, read.snapshot.stored_at, read.snapshot.latest_stored], [[], null, null], 'nothing is stored until the daily step runs');
   assert.equal(read.purchases.recorded, false);
   assert.equal(older.review.median_human_min, null, 'the sender\'s 55 minutes are not the reviewer\'s');
   assert.doesNotMatch(JSON.stringify(read), /SECRET|Invented|example\.test|90[1-4]|invented/);
@@ -213,7 +243,9 @@ const shape = (v: unknown, at = ''): string[] => (v === null || typeof v !== 'ob
     : Object.entries(v).flatMap(([k, x]) => shape(x, `${at}.${k}`)));
 
 test('the read the page tests render has exactly the shape this one answers', async () => {
-  const { env } = seeded();
+  const { db, env } = seeded();
+  db.exec(`UPDATE users SET role = 'founder' WHERE id = 904; INSERT INTO hq_accepted_work_snapshots (id, cutoff, rules_version, cohorts_json, sha256) VALUES (1, '2026-12-07', 1, '[]', '${'a'.repeat(64)}');
+    INSERT INTO hq_accepted_work_corrections (snapshot_id, cohort, measure, was_value, was_of, now_value, now_of, why, recorded_on) VALUES (1, '${WEEK}', 'First acceptance', 5, 8, 4, 8, 'reopened', '2026-12-10')`);
   assert.deepEqual(shape(accepted()).sort(), shape(await acceptedWork(env, CUTOFF, CUTOFF, [WEEK])).sort());
 });
 

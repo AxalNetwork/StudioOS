@@ -98,6 +98,20 @@ test('two identical sends at the same moment make one receipt and both read it',
   assert.equal(f.count('research_packet_decisions'), 1);
 });
 
+test('the reviewer may write their minutes with the decision: stored as written, blank stays null (D10615)', async (t) => {
+  const f = fixture(t);
+  const uid = await f.frozen();
+  for (const review_minutes of ['30', -1, 1.5, 100001]) assert.deepEqual(code(await f.decide(uid, { review_minutes })), [400, 'review_minutes_invalid'], String(review_minutes));
+  assert.equal(f.count('research_packet_decisions'), 0);
+  const r = await f.decide(uid, { review_minutes: 25 });
+  assert.equal(r.status, 201);
+  assert.equal('review_minutes' in r.body.decision, false, 'the receipt the producer also reads does not carry it');
+  assert.deepEqual(code(await f.decide(uid, { review_minutes: 26 })), [409, 'request_id_reused']);
+  const other = await f.frozen();
+  await f.decide(other, { request_id: 'request-0003' });
+  assert.deepEqual(f.db.prepare('SELECT review_minutes AS m FROM research_packet_decisions ORDER BY id').all().map((x: any) => x.m), [25, null]);
+});
+
 test('a decision never lands on a version or a reviewer that changed while the packet was open', async (t) => {
   const f = fixture(t);
   const uid = await f.frozen();

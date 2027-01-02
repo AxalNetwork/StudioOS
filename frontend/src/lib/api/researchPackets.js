@@ -15,7 +15,8 @@
 //   GET  /research/packets/:packet              the latest version, or the recipient's part
 //   GET  /research/packets/:packet/compare      ?with=n (reviewer)
 //   GET  /research/packets/:packet/recipient    the summary the recipient receives
-//   POST /research/packets/:packet/decision     one decision; the same `request_id` always answers with the same receipt
+//   POST /research/packets/:packet/decision     one decision, with the reviewer's own `review_minutes` when they
+//                                               wrote them; the same `request_id` always answers with the same receipt
 import { request } from '../api.js';
 
 const listPath = (uid) => `/research/projects/${encodeURIComponent(uid)}/study/packets`;

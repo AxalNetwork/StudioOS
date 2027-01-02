@@ -34,7 +34,7 @@ export function maturityLine(c) {
 }
 
 export const resubmitted = (n) => (n === 0 ? 'no resubmissions' : `${count(n, 'resubmission')} counted once`);
-export const figure = (f) => (f.of === null ? String(f.value) : `${f.value} of ${f.of}`);
+export const figure = (f) => (f.value === null ? 'Not recorded' : f.of === null ? String(f.value) : `${f.value} of ${f.of}`);
 export const excludedTotal = (cohorts) => cohorts.reduce((n, c) => n + c.excluded, 0);
 
 /** The live region's words once a read lands. */
