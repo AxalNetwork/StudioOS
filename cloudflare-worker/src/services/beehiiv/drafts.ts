@@ -40,6 +40,7 @@ import { PublishError, type IntegrationRow, type PublishInput, type PublishPrevi
 import type { Env } from '../../types';
 import { BEEHIIV_DRAFT_TOOLS } from './mcp';
 import { ID_RE } from './reads';
+import { ProviderPausedError } from '../providerPause';
 
 const BEEHIIV = MCP_PROVIDERS.beehiiv;
 /** The one draft tool: the record's `write_tools[0]`, never a literal here. */
@@ -139,7 +140,7 @@ async function openSession(env: Env, row: IntegrationRow, fetcher?: McpFetch): P
     if (!creds) throw before('not_connected');
     access = await mcpAccessFor(env, BEEHIIV, row, creds, { fetcher, preregistered: mcpPreregisteredFor(env, BEEHIIV) });
   } catch (e) {
-    if (e instanceof PublishError) throw e;
+    if (e instanceof PublishError || e instanceof ProviderPausedError) throw e; // D11104: paused is not a lost sign-in
     throw before('unauthorized');
   }
   const open = (token: string) => openMcpSession(BEEHIIV, { accessToken: token, fetcher: access.fetcher, resource: access.resource });

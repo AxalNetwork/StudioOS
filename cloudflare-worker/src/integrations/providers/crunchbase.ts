@@ -11,6 +11,7 @@ import {
   type SyncResult,
 } from '../registry';
 import { decryptCredentials, type CredentialBlob } from '../secrets';
+import { ProviderPausedError } from '../../services/providerPause';
 
 const PROVIDER_KEY = 'crunchbase';
 const CB_BASE = 'https://api.crunchbase.com/api/v4';
@@ -346,7 +347,10 @@ export async function loadCrunchbaseKeyForUser(env: Env, userId: number): Promis
   try {
     const apiKey = await getApiKey(env, row);
     return { apiKey, row };
-  } catch { return null; }
+  } catch (e) {
+    if (e instanceof ProviderPausedError) throw e; // D11104: paused is not "not connected"
+    return null;
+  }
 }
 
 export { markRateLimited as markCrunchbaseRateLimited, computeResetEpoch as crunchbaseResetEpoch };

@@ -46,6 +46,7 @@ import type { MercuryBankReader } from './mercury/reads';
 import { INTERNAL_KINDS, POSTED_STATUSES, VOID_STATUSES, toCents, type ParsedAccount, type ParsedTransaction } from './mercury/parse';
 import { branchOf, HQ_ONLY } from '../util/branch';
 import { refuse } from '../util/refusal';
+import { pausedSentence, providerPaused } from './providerPause';
 import { commitmentColumns, commitmentMajor, inOtherCurrency, type CommitmentColumns } from './prospectCommitment';
 
 type C = Context<{ Bindings: Env }>;
@@ -171,6 +172,7 @@ export async function personalConnection(c: C, user: User, use: PersonalUse): Pr
   if (!row) return refused(c, 409, 'mercury_not_connected', 'Connect your own Mercury account first.');
   const again = row.auth_type === 'oauth_mcp' ? 'Sign in with Mercury again.' : 'Reconnect it with a Read Only token.';
   if (row.status !== 'active') return refused(c, 409, 'mercury_reconnect_required', `Your Mercury connection needs attention. ${again}`);
+  if (await providerPaused(c.env, 'mercury')) return refused(c, 503, 'provider_paused', pausedSentence('Mercury')); // D11104
   const reader = await bankReaderFor(c.env, row);
   if (!reader) return refused(c, 503, 'credentials_unreadable', `Your Mercury connection could not be read. ${again}`);
   let read;

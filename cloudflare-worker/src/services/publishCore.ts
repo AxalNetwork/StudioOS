@@ -29,6 +29,7 @@ import { publishTarget, PUBLISH_DAILY_CAP } from '../integrations/publishTargets
 import { projectEnabled } from '../integrations/companyScope';
 import { publishLint, type PublishLintResult } from './publishLint';
 import { isVentureFounder } from './ventureFounder';
+import { ProviderPausedError, providerPaused } from './providerPause';
 
 export const STRANDED_MINUTES = 10;
 
@@ -58,6 +59,7 @@ export const REFUSALS = Object.freeze({
   rate_limited: [429, 'The service asked us to wait before posting again.'],
   not_retractable: [409, 'This post cannot be deleted from Axal VC. Delete it on the service, then mark it as removed.'],
   outcome_unknown: [409, 'It is not known whether this arrived. Check the service before sending again.'],
+  provider_paused: [503, 'Axal has paused this service for every customer. Nothing was sent, and nothing is wrong with your connection. Try again when it is back on.'],
   not_found: [404, 'That is not here, or not yours to see.'],
   invalid: [400, 'That request is not one publishing understands.'],
   wrong_state: [409, 'That is not something this post can do now.'],
@@ -249,6 +251,11 @@ async function logOutbound(env: Env, integration: IntegrationRow, userId: number
  */
 export const SENDS_TODAY_WHERE = `(s.status = 'sending' OR (s.sent_at IS NOT NULL AND s.sent_at >= datetime('now', 'start of day')))`;
 
+/** D11104: refused before anything is stored or claimed while HQ has the place's service switched off. */
+async function serviceRunning(env: Env, provider: string): Promise<void> {
+  if (await providerPaused(env, provider)) throw refused('provider_paused');
+}
+
 async function claimAndSend(env: Env, row: SendRow, from: 'ready' | 'failed', dest: DestinationRow, integration: IntegrationRow, userId: number): Promise<SendRow> {
   const cap = Math.min(PUBLISH_DAILY_CAP, dest.daily_cap ?? PUBLISH_DAILY_CAP);
   const claim = await env.DB.prepare(
@@ -282,9 +289,12 @@ async function claimAndSend(env: Env, row: SendRow, from: 'ready' | 'failed', de
     await logOutbound(env, integration, userId, 'ok', 'sent', String(result.external_post_id), null);
     await audit(env, row, userId, 'publish_sent');
   } catch (e) {
-    const known = e instanceof PublishError && e.kind === 'not_created';
-    const code = known ? (e.httpStatus === 429 || e.code === 'rate_limited' ? 'rate_limited' : e.code) : 'outcome_unknown';
-    const retryAfter = known ? (e as PublishError).retryAfter : null;
+    // D11104: thrown where the credentials would have been opened, so no request was made and no post can exist.
+    const paused = e instanceof ProviderPausedError;
+    const refusedBefore = e instanceof PublishError && e.kind === 'not_created';
+    const known = paused || refusedBefore;
+    const code = paused ? 'provider_paused' : refusedBefore ? (e.httpStatus === 429 || e.code === 'rate_limited' ? 'rate_limited' : e.code) : 'outcome_unknown';
+    const retryAfter = refusedBefore ? e.retryAfter : null;
     await env.DB.prepare(
       `UPDATE publish_sends SET status = ?, error_code = ?, retry_after = ?, updated_at = datetime('now') WHERE id = ? AND status = 'sending'`,
     ).bind(known ? 'failed' : 'unknown', String(code).slice(0, 60), retryAfter, row.id).run();
@@ -312,6 +322,7 @@ export async function confirmSend(env: Env, ctx: { user: User; support: boolean 
   if (!p.envelope || p.problems.length) throw refused('not_publishable');
   if (!p.lint.ok) throw refused('lint_blocked');
   if (p.envelope_hash !== input.envelope_hash) throw refused('content_changed');
+  await serviceRunning(env, dest.provider_key);
   await env.DB.prepare(
     `INSERT INTO publish_sends (uid, draft_id, destination_id, project_id, module, provider_key, destination_label, audience_label, idempotency_key,
                                 envelope_json, envelope_hash, lint_kinds_json, confirmed_by)
@@ -339,6 +350,7 @@ export async function retrySend(env: Env, ctx: { user: User; support: boolean },
   if (!p.envelope || p.problems.length) throw refused('not_publishable');
   if (!p.lint.ok) throw refused('lint_blocked');
   if (p.envelope_hash !== row.envelope_hash) throw refused('content_changed');
+  await serviceRunning(env, dest.provider_key);
   await audit(env, row, ctx.user.id, 'publish_retried');
   return claimAndSend(env, row, row.status as 'ready' | 'failed', dest, integration, ctx.user.id);
 }
@@ -348,6 +360,7 @@ export async function checkSend(env: Env, row: SendRow, integration: Integration
   if (row.status !== 'unknown') throw refused('wrong_state');
   const impl = getProviderImpl(row.provider_key);
   if (!impl?.findPublished) throw refused('check_not_supported');
+  await serviceRunning(env, row.provider_key);
   const found = await impl.findPublished(env, integration, parse(row.envelope_json, null as never));
   if (!found) return { row, found: false };
   await env.DB.prepare(
@@ -373,6 +386,7 @@ export async function retractSend(env: Env, row: SendRow, integration: Integrati
   const impl = getProviderImpl(row.provider_key);
   if (target?.retract !== 'delete' || !impl?.retract) throw refused('not_retractable');
   if (!integration || !row.external_post_id) throw refused('reconnect_to_retract');
+  await serviceRunning(env, row.provider_key);
   const why = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
   try {
     await impl.retract(env, integration, row.external_post_id);

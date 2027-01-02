@@ -16,6 +16,7 @@ import { QuickBooksFailure } from '../services/financialStatements/quickbooksCli
 import { syncQuickBooks } from '../services/financialStatements/quickbooksSync';
 import { QUICKBOOKS_KEY, quickbooksAccessToken } from '../integrations/providers/quickbooks';
 import { QuickBooksAuthError } from '../integrations/quickbooksOAuth';
+import { ProviderPausedError } from '../services/providerPause';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -111,8 +112,8 @@ r.post('/connection/:id/sync', async (c) => {
       fetch: providerFetch,
       accessToken: async (id) => {
         try { return await quickbooksAccessToken(c.env, { id, uid: uid.uid }); }
-        // The sync records a failure's code alone; a token failure keeps its own code.
-        catch (e) { throw new QuickBooksFailure(e instanceof QuickBooksAuthError ? e.code : 'quickbooks_token_failed'); }
+        // The sync records a failure's code alone; a token failure keeps its own code. D11104: a pause is neither.
+        catch (e) { throw e instanceof ProviderPausedError ? e : new QuickBooksFailure(e instanceof QuickBooksAuthError ? e.code : 'quickbooks_token_failed'); }
       },
     });
     c.header('Cache-Control', 'no-store');

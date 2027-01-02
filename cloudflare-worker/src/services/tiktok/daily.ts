@@ -21,6 +21,7 @@ import type { IntegrationRow } from '../../integrations/registry';
 import { projectEnabled, scheduledConnectorEnabled } from '../../integrations/companyScope';
 import { TikTokReadError, grantedScopes, tiktokReadsFor, type TikTokReads } from './client';
 import { syncTikTok } from './grow';
+import { ProviderPausedError } from '../providerPause';
 
 export interface TikTokDailyTotals {
   /** Connections read this pass. */
@@ -75,6 +76,7 @@ export async function syncAllTiktokIntegrations(env: Env, now: number,
         .bind(stamp, row.id).run();
       t.ok += 1; t.snapshots += counts.snapshots; t.videos += counts.videos; t.kept_deleted += counts.kept_deleted;
     } catch (e) {
+      if (e instanceof ProviderPausedError) { t.scanned -= 1; t.skipped += 1; continue; } // D11104: thrown after the check above
       t.failed += 1;
       const code = e instanceof TikTokReadError ? e.message : 'tiktok_sync_failed';
       try {

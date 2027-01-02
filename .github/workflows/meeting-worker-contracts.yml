@@ -17,7 +17,9 @@ on:
       - 'cloudflare-worker/src/services/calendar.ts'
       - 'cloudflare-worker/src/services/channels/jobs.ts'
       - 'cloudflare-worker/src/services/cryptoBox.ts'
+      - 'cloudflare-worker/src/services/emergencySwitches.ts'
       - 'cloudflare-worker/src/services/interviewIntake.ts'
+      - 'cloudflare-worker/src/services/providerPause.ts'
       - '.github/workflows/meeting-worker-contracts.yml'
 permissions:
   contents: read

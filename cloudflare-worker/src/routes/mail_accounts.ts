@@ -41,7 +41,7 @@ import { authorizeUrl, configured, exchangeCode, gmailEnabled, OUTLOOK_READ_SCOP
 import { AdapterError, type Attachment, type MailAdapter } from '../services/mail/adapters/types';
 import { SequenceRefused, sequenceAdvance, sequenceSendGate, VOICE_MIME } from '../services/distribution/sequences';
 import {
-  accountOf, accountView, ConnectionSuperseded, forget, issueNonce, listAccounts, markError, markExpired, markUsed, openCreds, persisted,
+  accountOf, accountView, ConnectionSuperseded, forget, issueNonce, listAccounts, markError, markExpired, mailboxPaused, markUsed, openCreds, persisted,
   saveAccount, spendOauthState, spendSendNonce, type AccountRow,
 } from '../services/mail/accounts';
 import { MailError, personRecord } from '../services/mail/contextPack';
@@ -113,6 +113,8 @@ mailAccounts.post('/accounts/start/:provider', async (c) => {
   const p = c.req.param('provider');
   if (p !== 'outlook' && p !== 'gmail') return refuse(c, 404, { code: 'provider_unknown', message: 'That mailbox provider is not offered.' });
   if (p === 'gmail' && !gmailEnabled(c.env)) return refuse(c, 409, { code: 'gmail_not_offered', message: 'Gmail mailboxes are not offered yet. Connect Outlook, or any mailbox by IMAP and SMTP.' });
+  const paused = await mailboxPaused(c.env, p);
+  if (paused) return refuse(c, 503, { code: 'provider_paused', message: paused });
   const b = await body(c);
   try {
     const { nonce } = await issueNonce(c.env, user, 'oauth', b.read === true && p === 'outlook' ? 'outlook+read' : p);
@@ -193,6 +195,9 @@ mailAccounts.post('/accounts/:uid/verify', async (c) => {
   if (user instanceof Response) return user;
   const row = await accountOf(c.env, user, c.req.param('uid'));
   if (!row) return refuse(c, 404, { code: 'not_found', message: NOT_FOUND });
+  // D11104: HQ has the provider switched off. Nothing is checked, and nothing is stored as the mailbox's error.
+  const paused = await mailboxPaused(c.env, row.provider);
+  if (paused) return refuse(c, 503, { code: 'provider_paused', message: paused });
   const adapter = ADAPTERS[row.provider];
   const creds = await openCreds(c.env, row);
   if (!adapter || !creds) {
@@ -213,7 +218,9 @@ mailAccounts.delete('/accounts/:uid', async (c) => {
   if (user instanceof Response) return user;
   const row = await accountOf(c.env, user, c.req.param('uid'));
   if (!row) return refuse(c, 404, { code: 'not_found', message: NOT_FOUND });
-  const creds = await openCreds(c.env, row);
+  // D11104: while HQ has the provider switched off the access is not opened and nothing is sent: it is only forgotten.
+  const paused = !!await mailboxPaused(c.env, row.provider);
+  const creds = paused ? null : await openCreds(c.env, row);
   // Revoked at the provider where it can be; forgotten here either way.
   if (creds) { try { await ADAPTERS[row.provider]?.revoke(c.env, creds); } catch { /* forgotten below */ } }
   await forget(c.env, row);
@@ -223,7 +230,7 @@ mailAccounts.delete('/accounts/:uid', async (c) => {
     // A newer connection was saved while this disconnect was in flight, and it stays (#4654): say what is true.
     return refuse(c, 409, { code: 'connection_changed', message: 'This mailbox was connected again while you were disconnecting it, so it is still connected.' });
   }
-  return c.json({ ok: after.credentials === null, account: accountView(after) });
+  return c.json({ ok: after.credentials === null, account: accountView(after), ...(paused ? { provider_told: false } : {}) });
 });
 
 mailAccounts.post('/send/confirm', async (c) => {
@@ -258,6 +265,9 @@ mailAccounts.post('/send', async (c) => {
   if (!subject || subject.length > 200 || !headerSafe(subject)) return refuse(c, 400, { code: 'subject_invalid', message: 'Give a subject on one line, under 200 characters.' });
   if (!text.trim() || text.length > 20000) return refuse(c, 400, { code: 'body_invalid', message: 'Write the email before sending it.' });
   if (row.status !== 'active') return refuse(c, 409, { code: 'mailbox_expired', message: row.last_error || 'Reconnect this mailbox before sending from it.' });
+  // D11104: refused before the send is admitted, so no nonce, hourly place or intro is spent.
+  const paused = await mailboxPaused(c.env, row.provider);
+  if (paused) return refuse(c, 503, { code: 'provider_paused', message: paused });
   let refs: string[] = [];
   let person: string | null = null;
   // D4662: validate the explicit context through the record's own access gate, before any provider I/O.

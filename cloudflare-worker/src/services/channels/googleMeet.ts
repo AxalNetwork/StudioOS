@@ -60,6 +60,7 @@
  *     would need a Drive scope, which is the owner's call (#2518 question 1B).
  *     conferenceRecords/{r}/recordings     state FILE_GENERATED; driveDestination.exportUri (a drive.google.com view link)
  */
+import { ProviderPausedError } from '../providerPause';
 import { fetchWithTimeout } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import {
@@ -113,7 +114,9 @@ export function transcriptAccess(conn: GoogleConnection | null): 'granted' | 'mi
  * (`invalid_grant`) or 401 means the grant is gone; anything else may pass later.
  */
 export async function accessToken(env: Env, userId: number): Promise<string> {
-  const tok = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId);
+  let tok: Awaited<ReturnType<typeof loadRefreshTokenExport>>;
+  try { tok = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId); }
+  catch (e) { throw e instanceof ProviderPausedError ? new MeetingProviderError('meet_paused', true) : e; } // D11104
   if (!tok) throw new MeetingProviderError('meet_not_connected', false);
   let token: string;
   try {

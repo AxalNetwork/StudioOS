@@ -22,6 +22,7 @@
  * domains; no address, title or description is stored, returned or logged.
  * Logs hold counts and codes only.
  */
+import { ProviderPausedError } from '../providerPause';
 import { providerFetch } from '../../util/fetchWithTimeout';
 import { liveFiles, purgeFile, trashFile, trashReady, PurgeIncomplete } from '../dataRoomTrash';
 import type { Env, User } from '../../types';
@@ -100,7 +101,8 @@ export function calendarEventDays(env: Env, userId: number, fetcher: typeof fetc
     if (!row) throw new WorkspaceError('google_not_connected', 409);
     const granted = String(row.scope || '').split(/[\s,]+/);
     if (!CALENDAR_SCOPES.some((s) => granted.includes(s))) throw new WorkspaceError('calendar_not_allowed', 409);
-    const stored = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId);
+    const stored = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId)
+      .catch((e) => { throw e instanceof ProviderPausedError ? new WorkspaceError('google_unreadable') : e; }); // D11104
     if (!stored?.raw) throw new WorkspaceError('google_not_connected', 409);
     let token: string;
     try { token = await refreshGoogleAccessToken(env, stored.raw); } catch { throw new WorkspaceError('google_unreadable'); }

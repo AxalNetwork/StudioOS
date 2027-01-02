@@ -27,6 +27,7 @@
  * Axal item with an overlapping title is flagged `possible_duplicate`, never
  * merged.
  */
+import { ProviderPausedError } from '../providerPause';
 import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import type { CalendarEvent } from '../calendar';
@@ -58,7 +59,8 @@ export class NoSource extends Error { constructor() { super('no_source'); } }
  *   bad_body         the answer was not the JSON object and list the reader expects
  */
 export type ExternalReadReason =
-  | 'scope_missing' | 'refresh_refused' | 'http_4xx' | 'http_5xx' | 'rate_limited' | 'timeout' | 'network' | 'redirected' | 'bad_body';
+  | 'scope_missing' | 'refresh_refused' | 'http_4xx' | 'http_5xx' | 'rate_limited' | 'timeout' | 'network' | 'redirected' | 'bad_body'
+  | 'provider_paused';
 
 /** A source that failed, with the code the page shows and the reason support reads. */
 export class ExternalReadError extends Error {
@@ -91,7 +93,9 @@ async function storedToken(env: Env, provider: ExternalProvider, userId: number)
     : await env.DB.prepare('SELECT scope, microsoft_email AS address FROM microsoft_oauth_tokens WHERE user_id = ?').bind(userId).first<{ scope: string | null; address: string | null }>();
   if (!row) return null;
   if (provider === 'google' && !String(row.scope || '').split(/[\s,]+/).some((s) => READONLY.includes(s))) throw new ExternalReadError('reconnect', 'scope_missing');
-  const stored = await loadRefreshTokenExport(env, table, userId);
+  let stored: Awaited<ReturnType<typeof loadRefreshTokenExport>>;
+  try { stored = await loadRefreshTokenExport(env, table, userId); }
+  catch (e) { throw e instanceof ProviderPausedError ? new ExternalReadError('unreadable', 'provider_paused') : e; } // D11104
   if (!stored?.raw) return null;
   let access: string;
   try {

@@ -12,6 +12,7 @@
  */
 import type { Env } from '../types';
 import { encryptColumn, decryptColumn } from '../services/columnCipher';
+import { assertConnectionRunning } from '../services/providerPause';
 
 export type CredentialBlob = Record<string, unknown> & {
   api_key?: string;
@@ -34,11 +35,17 @@ export async function encryptCredentials(
   return encryptColumn(env, TABLE, 'credentials_enc', uid, JSON.stringify(credentials));
 }
 
+/**
+ * A connection's credentials. D11104: throws `ProviderPausedError` while HQ has switched its provider off, so no caller
+ * can send them. Every connector must read its token here (`provider_pause_11104.test.ts` holds that).
+ */
 export async function decryptCredentials(
   env: Env,
   uid: string,
   blob: string | null | undefined,
 ): Promise<CredentialBlob | null> {
+  if (!blob) return null;
+  await assertConnectionRunning(env, uid);
   const pt = await decryptColumn(env, TABLE, 'credentials_enc', uid, blob);
   if (!pt) return null;
   try { return JSON.parse(pt) as CredentialBlob; }

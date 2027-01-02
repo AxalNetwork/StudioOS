@@ -171,7 +171,7 @@ function Section({ title, children, testId }) {
 // a call Eadwyn AI can join: Start sends the bot to it instead of refusing. A
 // timeout is not among these: the attach may have been saved, and a second
 // session would send a second bot.
-const BOT_INSTEAD = new Set(['meeting_not_in_calendar', 'meeting_not_hosted', 'meeting_no_time', 'meet_unreachable']);
+const BOT_INSTEAD = new Set(['meeting_not_in_calendar', 'meeting_not_hosted', 'meeting_no_time', 'meet_unreachable', 'meet_paused']);
 
 export default function RecordLightbox({
   projectId, interview = null, onClose, onStarted, initialModels, initialBoard, channels: initialChannels, fields = SETUP_FIELDS,

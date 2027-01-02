@@ -25,6 +25,7 @@ import { REPORTS, StatementRefusal, type Basis, type Period, type Report } from 
 import { fromQuickBooks } from './quickbooks';
 import { fetchReport, isRealmId, QuickBooksFailure, type QuickBooksEnvironment } from './quickbooksClient';
 import { writeSnapshot } from './store';
+import { ProviderPausedError } from '../providerPause';
 
 type Scope = { user: Pick<User, 'id' | 'role' | 'founder_id'> & Partial<User>; projectId: number };
 export type SyncRequest = { statements: { report: Report; period: Period }[]; basis: Basis };
@@ -75,6 +76,7 @@ export async function syncQuickBooks(env: Env, s: Scope, integrationId: number, 
       const out = await writeSnapshot(env, s, b.id, input);
       written.push({ report: st.report, uid: out.uid, revision: out.revision, state: out.state });
     } catch (e) {
+      if (e instanceof ProviderPausedError) throw e; // D11104: not stored on the member's connection
       const code = e instanceof QuickBooksFailure || e instanceof StatementRefusal ? e.code : 'sync_failed';
       await recordOutcome(env, b.id, code);
       return { state: 'incomplete' as const, written, failed: { report: st.report, code, retry_after_s: e instanceof QuickBooksFailure ? e.retry_after_s : null } };

@@ -40,6 +40,7 @@ import { branchOf } from '../util/branch';
 import { hashEmail } from '../util/hashEmail';
 import { userMeetsTier, tierUpsell } from '../middleware/requireTier';
 import { activeCompanyFor } from '../middleware/activeCompany';
+import { pausedSentence, providerPaused } from '../services/providerPause';
 import { refuse } from '../util/refusal';
 import { buildPkce, consumeOauthState, issueOauthState } from '../integrations/oauth';
 import { audienceFor, ensureIntegrationsSchema, getDescriptor, personalHqOnlyOffHq, personalHqOnlySentence, personalMercuryFor, type IntegrationRow } from '../integrations/registry';
@@ -59,7 +60,7 @@ export const CALLBACK_PATH = '/api/integrations/mercury/oauth/callback';
 /** The words a failed sign-in returns with; nothing else reaches the query string. */
 export const CALLBACK_REASONS = [
   'access_denied', 'invalid_state', 'csrf_mismatch', 'missing_code', 'not_allowed', 'token_exchange_failed',
-  'scope_refused', 'mercury_entity_account', 'bank_registry_unavailable', 'mercury_unreadable', 'discovery_failed', 'callback_failed',
+  'scope_refused', 'mercury_entity_account', 'bank_registry_unavailable', 'mercury_unreadable', 'discovery_failed', 'callback_failed', 'provider_paused',
 ] as const;
 type Reason = typeof CALLBACK_REASONS[number];
 
@@ -100,6 +101,7 @@ router.get('/start', async (c) => {
   const user = await requireAuth(c);
   const refusal = await signInRefusal(c, user);
   if (refusal) return refusal;
+  if (await providerPaused(c.env, 'mercury')) return refuse(c, 503, { code: 'provider_paused', message: pausedSentence('Mercury') }); // D11104
   let url: string;
   let state: string;
   const csrf = crypto.randomUUID() + crypto.randomUUID();
@@ -155,6 +157,7 @@ router.get('/callback', async (c) => {
   if (c.req.query('error')) return back(c, 'access_denied');
   if (!code || !consumed.pkce_verifier) return back(c, 'missing_code');
   if (await signInRefusal(c, user)) return back(c, 'not_allowed');
+  if (await providerPaused(c.env, 'mercury')) return back(c, 'provider_paused'); // D11104
 
   let creds: McpCredentials;
   try {

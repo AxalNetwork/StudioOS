@@ -12,7 +12,7 @@ for (const isDemo of [true, false]) {
   test(`Carta ${isDemo ? 'playground' : 'production'}: authorize, exchange, refresh and revoke stay in the chosen environment`, async () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`CREATE TABLE oauth_state_tokens(state TEXT, extra_json TEXT);
-      CREATE TABLE integrations(id INTEGER PRIMARY KEY, credentials_enc TEXT, last_error TEXT, last_error_at TEXT, updated_at TEXT);`);
+      CREATE TABLE integrations(id INTEGER PRIMARY KEY, uid TEXT, provider_key TEXT, credentials_enc TEXT, last_error TEXT, last_error_at TEXT, updated_at TEXT);`);
     const env: any = { DB: d1Over(db), RATE_LIMITS: memKV(), ENVIRONMENT: 'development',
       JWT_SECRET: 'test'.repeat(10), CARTA_CLIENT_ID: 'test-client', CARTA_CLIENT_SECRET: 'test-secret' };
     const auth = isDemo ? 'https://login.playground.carta.team' : 'https://login.app.carta.com';

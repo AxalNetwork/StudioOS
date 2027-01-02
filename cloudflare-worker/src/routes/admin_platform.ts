@@ -105,11 +105,12 @@ import {
   DEFAULT_TAKE_RATE_BPS, MAX_TAKE_RATE_BPS, TAKE_RATE_KEY, settlementMode, takeRate,
 } from '../services/advisorMoney';
 import {
-  PLATFORM_SWITCH_KEYS, readOperatorSwitchEntries,
+  PLATFORM_SWITCH_KEYS, readOperatorSwitchEntries, readProviderSwitchEntries, switchableProviders,
 } from '../services/platformSwitches';
 import {
-  OPERATOR_SWITCH_REACH, OPERATOR_SWITCH_TTL_MS, SWITCH_REASON_MIN, isOperatorSwitchKey, readOperatorSwitches, setOperatorSwitch,
+  OPERATOR_SWITCH_REACH, OPERATOR_SWITCH_TTL_MS, PROVIDER_SWITCH_REACH, SWITCH_REASON_MIN, isOperatorSwitchKey, readOperatorSwitches, setOperatorSwitch,
 } from '../services/operatorSwitches';
+import { PROVIDER_SWITCH_PREFIX, providerSwitchKey } from '../services/providerPause';
 import { adminAuditStatement, logAdminAction } from '../services/adminAudit';
 import { describeTopology } from '../services/topology';
 import { readPlatformStorage } from '../services/storageHq';
@@ -189,14 +190,18 @@ r.get('/scopes/:code', async (c) => {
 r.get('/switches', async (c) => {
   await requireSuperAdmin(c);
   let items: unknown;
+  let providers: unknown;
   try {
     items = await readOperatorSwitchEntries(c.env);
+    providers = await readProviderSwitchEntries(c.env); // D11104: one per connected provider
   } catch {
     return c.json({ available: false, reason: 'The operator switches could not be read.' });
   }
   return c.json({
     available: true,
     items,
+    providers,
+    providers_reach: PROVIDER_SWITCH_REACH,
     reason_min: SWITCH_REASON_MIN,
     // Stated, not implied: the writing isolate sees a change at once, every
     // other isolate within this many seconds.
@@ -223,7 +228,11 @@ r.post('/switches/:key', async (c) => {
   const actor = await requireSuperAdminWriteBar(c);
 
   const key = String(c.req.param('key') || '');
-  if (!isOperatorSwitchKey(key)) {
+  // D11104: a provider's switch, `provider_off:<key>`, for a provider that exists.
+  const providerKey = key.startsWith(PROVIDER_SWITCH_PREFIX) ? key.slice(PROVIDER_SWITCH_PREFIX.length) : null;
+  const provider = providerKey ? switchableProviders().find((p) => p.key === providerKey) ?? null : null;
+  const switchKey = isOperatorSwitchKey(key) ? key : provider ? providerSwitchKey(provider.key) : null;
+  if (!switchKey) {
     if ((PLATFORM_SWITCH_KEYS as readonly string[]).includes(key)) {
       return c.json({
         error: 'That switch is not one an operator throws. It is set by the deployment, or by the '
@@ -249,6 +258,7 @@ r.post('/switches/:key', async (c) => {
   }
 
   const thrown = action === 'throw';
+  const what = provider ? provider.name : 'Eadwyn';
   // D4703 (#4703): a release names the activation it ends. Without it an old
   // tab could clear a newer throw; a release that does not say which is refused.
   const revision = body.revision;
@@ -267,7 +277,7 @@ r.post('/switches/:key', async (c) => {
     // D4860 part 3: a throw is mirrored to KV first; a D1 outage then still
     // stops Eadwyn, answered 202 below with no audit row yet.
     await ensureAdminAuditLogTable(c.env);
-    ({ changed, recorded, mirrored } = await setOperatorSwitch(c.env, key, thrown, reason, actor.id, {
+    ({ changed, recorded, mirrored } = await setOperatorSwitch(c.env, switchKey, thrown, reason, actor.id, {
       revision: thrown ? undefined : (revision as number),
       audit: adminAuditStatement(c.env, actor.id, auditAction, { reason, switch_key: key, ...(thrown ? {} : { revision }) }, { onlyIfChanged: true }),
       auditMirrorOnly: thrown ? undefined : adminAuditStatement(c.env, actor.id, auditAction, { reason, switch_key: key, revision, store: 'emergency' }),
@@ -283,7 +293,7 @@ r.post('/switches/:key', async (c) => {
       ok: true,
       recorded: false,
       code: 'thrown_unrecorded',
-      message: 'Thrown in the emergency store, so Eadwyn stops within about a minute everywhere. The database did not '
+      message: `Thrown in the emergency store, so ${what} stops within about a minute everywhere. The database did not `
         + 'answer, so there is no audit row yet: throw it again once the database answers to record it.',
     }, 202);
   }
@@ -291,7 +301,7 @@ r.post('/switches/:key', async (c) => {
     return c.json({
       ok: true,
       code: 'release_incomplete',
-      message: 'Released in the database, but the emergency store still holds the switch, so Eadwyn stays off. '
+      message: `Released in the database, but the emergency store still holds the switch, so ${what} stays off. `
         + 'Release it again to clear the emergency store.',
     }, 202);
   }
@@ -322,14 +332,14 @@ r.post('/switches/:key', async (c) => {
   // change and the operator needs told.
   let entry: unknown = null;
   try {
-    entry = (await readOperatorSwitchEntries(c.env)).find((sw) => sw.key === key) ?? null;
+    entry = (provider ? await readProviderSwitchEntries(c.env, provider.key) : await readOperatorSwitchEntries(c.env)).find((sw) => sw.key === key) ?? null;
   } catch { entry = null; }
   return c.json({
     ok: true,
     switch: entry,
     message: thrown
       ? `Thrown. This deployment refuses at once; every instance follows within ${OPERATOR_SWITCH_TTL_MS / 1000} seconds${mirrored === false ? ', but the emergency store did not take it, so a database outage could release it: throw it again to mirror it' : ''}.`
-      : `Released. Every instance follows within ${OPERATOR_SWITCH_TTL_MS / 1000} seconds${mirrored ? ', and within about a minute where the emergency store is read' : ''}, unless the deployment still holds it on.`,
+      : `Released. Every instance follows within ${OPERATOR_SWITCH_TTL_MS / 1000} seconds${mirrored ? ', and within about a minute where the emergency store is read' : ''}${provider ? '' : ', unless the deployment still holds it on'}.`,
   });
 });
 

@@ -171,6 +171,7 @@ export const SIGN_IN_REASONS = Object.freeze({
   bank_registry_unavailable: 'Axal\'s account registry could not be read, so the sign-in could not be checked. Nothing was saved; try again later.',
   mercury_unreadable: 'Your Mercury account could not be read after you signed in. Nothing was saved; try again.',
   discovery_failed: 'Mercury\'s sign-in could not be reached. Nothing was connected. Try again.',
+  provider_paused: 'Axal has paused Mercury for every customer, so nothing was connected or sent. Try again once Axal turns it back on.',
   callback_failed: 'The sign-in did not complete. Nothing was connected. Try again.',
 });
 

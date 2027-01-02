@@ -62,6 +62,7 @@ import { PDFDocument } from 'pdf-lib';
 import { bindingKey } from '../util/schemaBootstrap';
 import { clientIp } from '../util/clientIp';
 import { refuse } from '../util/refusal';
+import { ProviderPausedError } from '../services/providerPause';
 import { librarySlugFor, sentAsBundledFile } from '../services/legalDocTypes';
 import { putRecordOrThrow } from '../services/recordStore';
 import { normalizeEmail } from '../util/accountEmail';
@@ -753,6 +754,7 @@ export async function createAndSendEnvelope(
           `DELETE FROM esign_envelopes WHERE id = ? AND status = 'sent' AND provider = 'native'`,
         ).bind(envelopeId).run();
       } catch {}
+      if (e instanceof ProviderPausedError) throw e; // D11104: HQ paused DocuSign; the integration is not at fault
       const raw = (e as Error).message || 'unknown';
       const cls = raw.split(':')[0]?.slice(0, 80) || 'docusign_failed';
       console.warn('[esign] docusign send failed (explicit provider, no fallback):', cls);

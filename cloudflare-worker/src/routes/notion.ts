@@ -34,6 +34,7 @@ import { requireAuth, selectJwt } from '../auth';
 import { canAccessProject } from '../services/projectAccess';
 import { projectEnabled } from '../integrations/companyScope';
 import type { IntegrationRow } from '../integrations/registry';
+import { ProviderPausedError, pausedSentence } from '../services/providerPause';
 import { NotionReadError, notionId, notionReadsFor, type NotionReads } from '../services/notion/reads';
 import {
   FieldMapError, NOTION_MODULES, SECTIONS, checkAgainstSchema, cleanFieldMap, mapRow, modulesOf, type FieldMap, type Section, type SourceKind,
@@ -84,6 +85,7 @@ const SENTENCES: Record<string, string> = {
   proposal_decided: 'That proposal was already decided.',
   not_ready: 'This kind of item cannot be accepted yet. Its module’s part adds it.',
   fact_not_found: 'That row is not on this venture.',
+  provider_paused: pausedSentence('Notion'), // D11104
   notion_failed: 'Notion could not be read or saved. Try again.',
 };
 
@@ -92,6 +94,7 @@ function fail(c: C, e: unknown) {
   let r: Refused;
   if (e instanceof AcceptRefused) return c.json({ error: e.code, detail: e.detail }, e.status as any);
   if (e instanceof Refused) r = e;
+  else if (e instanceof ProviderPausedError) r = new Refused(503, 'provider_paused');
   else if (e instanceof FieldMapError) r = new Refused(400, e.code, e.field);
   else if (e instanceof NotionReadError) {
     r = e.code === 'not_connected' ? new Refused(409, 'notion_not_connected')

@@ -119,10 +119,11 @@ export default {
       // being true when HQ · Platform → Switches shipped. It moves with the
       // store, in the same change, rather than a PR later.
       overview:
-        "There is no feature-flag console that stages a module to one cohort, one role or one territory. What the platform has is switches: a handful set when it is deployed — question reranking off, session charging, Stripe Tax, the Cloudflare queue, live market sources and live diligence connectors — one the AI router throws by itself when the monthly AI budget runs out, and one the Super Admin can also throw from the product: Eadwyn off. Your own settings are yours alone and switch nothing for anyone else.",
+        "There is no feature-flag console that stages a module to one cohort, one role or one territory. What the platform has is switches: a handful set when it is deployed — question reranking off, session charging, Stripe Tax, the Cloudflare queue, live market sources and live diligence connectors — one the AI router throws by itself when the monthly AI budget runs out, and the ones the Super Admin can also throw from the product: Eadwyn off, and one for each provider customers connect. Your own settings are yours alone and switch nothing for anyone else.",
       howto: [
         'The Super Admin sees every switch, read-only, under HQ → Platform → Feature flags: whether it is on, what set it, and what is true while it is on.',
         'To switch Eadwyn off without a deployment, open HQ → Platform → Switches, give a reason, confirm, and throw it. Releasing it works the same way. Both are recorded in the audit log with who did it and why.',
+        'To stop one connected provider for every customer, for example after it reports a breach, choose it under Connected providers on the same page, give a reason, confirm, and throw it. Connections are kept and show as Paused by Axal, and customers can still disconnect.',
         'A throw takes effect at once on the instance that recorded it and on every other instance within 30 seconds. From then on, every conversation with Eadwyn on HQ answers with a notice that it is unavailable.',
         'Changing any other switch is an engineering change — a Worker variable, then a deployment. Nothing in the product changes one.',
         'The AI budget trip clears when its key expires. Nothing in the product clears it sooner.',
@@ -134,7 +135,8 @@ export default {
       ],
       pitfalls: [
         'Every switch is deployment-wide. There is no per-cohort, per-role or per-territory setting, so there is nothing to canary — plan a risky change as its own deployment.',
-        'A switch thrown from Switches reaches HQ\'s own deployment only. A branch runs on its own database, so its Eadwyn keeps answering; pushing a switch to the branches is not built.',
+        'A switch thrown from Switches reaches HQ\'s own deployment only. A branch runs on its own database, so its Eadwyn keeps answering and its connections keep working; pushing a switch to the branches is not built.',
+        'Switching a provider off revokes nothing at the provider. Google Calendar and Google Workspace share one sign-in, so either switch stops both, and Gmail mailboxes with them.',
         'A market source is live only when its setting is exactly "live". "1" or "on" leaves it serving sample data.',
       ],
       related: [

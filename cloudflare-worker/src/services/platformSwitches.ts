@@ -47,7 +47,10 @@
  */
 import type { Env } from '../types';
 import { advisorKillState, type AdvisorKillState } from './advisor/rollout';
-import { operatorSwitchActorName } from './operatorSwitches';
+import { operatorSwitchActorName, readOperatorSwitches, type OperatorSwitchRead } from './operatorSwitches';
+import { readEmergencySwitch, type EmergencyRead } from './emergencySwitches';
+import { GOOGLE_GRANT_KEYS, providerSwitchKey } from './providerPause';
+import { REGISTRY, registeredProviderKeys } from '../integrations/registry';
 import { rerankDisabled } from './advisor/rerank';
 import { aiOrgKillSwitchState } from './aiRouter';
 import { settlementMode } from './advisorMoney';
@@ -157,18 +160,10 @@ function names(list: string[], max = 6): string {
   return `${list.slice(0, max).join(', ')} and ${list.length - max} more`;
 }
 
-/**
- * Eadwyn's kill as the console reports it — the verdict `advisorKillState`
- * reaches, which is the verdict every advisor route refuses by, plus both
- * halves so an operator can see what holds it.
- *
- * THE STATE IS THE GATE'S, never recomputed here: `on` when the gate refuses,
- * `unreadable` when the store could not be read and nothing else decided —
- * the gate fails open on exactly that, so Eadwyn is answering while the
- * console cannot say whether an operator meant it to stop.
- */
-async function eadwynSwitch(env: Env, kill: AdvisorKillState): Promise<PlatformSwitch> {
-  const read = kill.operator;
+/** One switch's two stored halves, as the console draws them. */
+async function storedHalves(
+  env: Env, key: string, read: OperatorSwitchRead | null, em: EmergencyRead | null,
+): Promise<{ operator: OperatorHalf; emergency: EmergencyHalf }> {
   let operator: OperatorHalf;
   if (!read) {
     // Only the gate's own mode leaves the store unread; the console asks in
@@ -177,7 +172,7 @@ async function eadwynSwitch(env: Env, kill: AdvisorKillState): Promise<PlatformS
   } else if (!read.readable) {
     operator = { available: false, reason: read.reason };
   } else {
-    const row = read.rows.get('eadwyn_off') || null;
+    const row = read.rows.get(key) || null;
     operator = {
       available: true,
       thrown: row?.thrown === true,
@@ -191,10 +186,24 @@ async function eadwynSwitch(env: Env, kill: AdvisorKillState): Promise<PlatformS
     };
   }
 
-  const em = kill.emergency;
   const emergency: EmergencyHalf = !em || !em.bound ? { bound: false }
     : !em.readable ? { bound: true, readable: false, reason: em.reason }
       : { bound: true, readable: true, thrown: em.record?.thrown === true, recorded: em.record ? em.record.revision != null || !em.record.thrown : true, set_at: em.record?.set_at || null };
+  return { operator, emergency };
+}
+
+/**
+ * Eadwyn's kill as the console reports it — the verdict `advisorKillState`
+ * reaches, which is the verdict every advisor route refuses by, plus both
+ * halves so an operator can see what holds it.
+ *
+ * THE STATE IS THE GATE'S, never recomputed here: `on` when the gate refuses,
+ * `unreadable` when the store could not be read and nothing else decided —
+ * the gate fails open on exactly that, so Eadwyn is answering while the
+ * console cannot say whether an operator meant it to stop.
+ */
+async function eadwynSwitch(env: Env, kill: AdvisorKillState): Promise<PlatformSwitch> {
+  const { operator, emergency } = await storedHalves(env, 'eadwyn_off', kill.operator, kill.emergency);
   const mirrorThrown = emergency.bound && emergency.readable && emergency.thrown;
   const dbThrown = operator.available && operator.thrown;
 
@@ -238,6 +247,43 @@ async function eadwynSwitch(env: Env, kill: AdvisorKillState): Promise<PlatformS
  */
 export async function readOperatorSwitchEntries(env: Env): Promise<PlatformSwitch[]> {
   return [await eadwynSwitch(env, await advisorKillState(env, { inspect: true }))];
+}
+
+/**
+ * D11104: one entry per provider a customer can connect, in the registry's order. Kept apart from
+ * `readOperatorSwitchEntries`: they are a list of one kind, and the summary counts switches, not providers.
+ */
+export async function readProviderSwitchEntries(env: Env, only?: string): Promise<PlatformSwitch[]> {
+  const read = await readOperatorSwitches(env, { fresh: true });
+  const providers = switchableProviders().filter((p) => !only || p.key === only);
+  return Promise.all(providers.map(async ({ key: provider, name }): Promise<PlatformSwitch> => {
+    const key = providerSwitchKey(provider);
+    const { operator, emergency } = await storedHalves(env, key, read, await readEmergencySwitch(env, key, { fresh: true }));
+    const mirrorThrown = emergency.bound && emergency.readable && emergency.thrown;
+    const dbThrown = operator.available && operator.thrown;
+    const state: SwitchState = mirrorThrown || dbThrown ? 'on' : operator.available ? 'off' : 'unreadable';
+    const reason = mirrorThrown && !dbThrown ? MIRROR_ONLY_REASON
+      : dbThrown && emergency.bound && emergency.readable && !emergency.thrown ? UNMIRRORED_REASON
+        : state === 'unreadable' ? `The operator switch store could not be read, so whether ${name} is switched off is unknown. It keeps working until a throw can be read.`
+          : undefined;
+    return {
+      key, label: `${name} off`, state, set_by: 'operator',
+      effect: `No customer's ${name} connection is used, and nobody can connect it. Connections are kept.`
+        + (GOOGLE_GRANT_KEYS.includes(provider) ? ' Google Calendar and Google Workspace share one sign-in, so either switch stops both, and Gmail mailboxes and fund sheets with them.' : '')
+        + (provider === 'microsoft_365' ? ' Outlook mailboxes stop too.' : ''),
+      ...(reason ? { reason } : {}), writable: true, operator, emergency,
+    };
+  }));
+}
+
+/**
+ * Every provider a switch can name: the registry's rows, and a connector registered in code without a row yet. A row
+ * nobody signs in to (`none`) has no credentials, so a switch on it would stop nothing and is not offered.
+ */
+export function switchableProviders(): { key: string; name: string }[] {
+  const listed = new Set(REGISTRY.map((p) => p.key));
+  const rows = REGISTRY.filter((p) => p.auth_type !== 'none').map((p) => ({ key: p.key, name: p.display_name }));
+  return [...rows, ...registeredProviderKeys().filter((k) => !listed.has(k)).map((k) => ({ key: k, name: k }))];
 }
 
 export async function readPlatformSwitches(env: Env): Promise<PlatformSwitch[]> {

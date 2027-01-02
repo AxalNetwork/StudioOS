@@ -19,6 +19,7 @@
 import type { Env } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
 import { tiktokAccessToken } from '../../integrations/providers/tiktok';
+import { ProviderPausedError } from '../providerPause';
 
 export const API = 'https://open.tiktokapis.com';
 export const USER_FIELDS = Object.freeze(['follower_count', 'following_count', 'likes_count', 'video_count'] as const);
@@ -154,6 +155,9 @@ export function grantedScopes(row: Pick<IntegrationRow, 'scopes_json'>): string[
 /** The reads for a connection row, through the provider's refresh lease. */
 export async function tiktokReadsFor(env: Env, row: IntegrationRow): Promise<TikTokReads> {
   let token: string;
-  try { token = await tiktokAccessToken(env, row); } catch { throw new TikTokReadError('unauthorized'); }
+  try { token = await tiktokAccessToken(env, row); } catch (e) {
+    if (e instanceof ProviderPausedError) throw e; // D11104: nothing for the member to sign in to again
+    throw new TikTokReadError('unauthorized');
+  }
   return tiktokReads(token);
 }

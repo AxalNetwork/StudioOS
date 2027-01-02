@@ -12,6 +12,7 @@ import type { IntegrationRow } from '../integrations/registry';
 import { cartaFetch } from '../integrations/providers/carta';
 import { CARTA_INVESTOR_SCOPES, cartaExtraScopes } from '../integrations/cartaScopes';
 import { cartaIdValid, cartaPageValid, readCartaInvestor, type CartaResource } from '../integrations/cartaInvestor';
+import { ProviderPausedError } from '../services/providerPause';
 
 const app = new Hono<{ Bindings: Env }>();
 const resources: Array<{ path: string; kind: CartaResource; ids: string[] }> = [
@@ -48,6 +49,7 @@ for (const resource of resources) app.get(resource.path, async c => {
   try {
     data = await readCartaInvestor(path => cartaFetch(c.env, row, path), path, resource.kind, pageToken);
   } catch (error) {
+    if (error instanceof ProviderPausedError) throw error; // D11104
     if (error instanceof Error && error.message === 'carta_scope_overreach') {
       return refuse(c, 409, { code: 'carta_reconnect_required', message: 'Carta returned different permissions. Connect again with investor read permissions.' });
     }

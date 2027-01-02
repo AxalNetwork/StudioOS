@@ -20,6 +20,7 @@
  * connect creates or updates it in one statement's worth of state, never a
  * read-then-write.
  */
+import { pausedSentence, ProviderPausedError, providerPaused } from '../providerPause';
 import type { Env, User } from '../../types';
 import { decryptColumn, encryptColumn } from '../columnCipher';
 import type { Provider } from './adapters';
@@ -61,7 +62,17 @@ export async function accountOf(env: Env, user: User, uid: unknown): Promise<Acc
     .bind(uid, user.id).first<AccountRow>();
 }
 
+/** D11104: the HQ switch over a mailbox's provider. IMAP and a member's own MCP server have none. */
+const SWITCH_OF: Record<string, [string, string]> = { gmail: ['google_calendar', 'Google'], outlook: ['microsoft_365', 'Microsoft 365'] };
+/** What the member reads while HQ has this mailbox's provider switched off, or null. */
+export async function mailboxPaused(env: Env, provider: string): Promise<string | null> {
+  const s = SWITCH_OF[provider];
+  return s && await providerPaused(env, s[0]) ? pausedSentence(s[1]) : null;
+}
+
+/** Throws `ProviderPausedError` before anything is decrypted while the provider is switched off. */
 export async function openCreds(env: Env, row: AccountRow): Promise<Creds | null> {
+  if (await mailboxPaused(env, row.provider)) throw new ProviderPausedError(SWITCH_OF[row.provider][0]);
   const plain = await decryptColumn(env, TABLE, COLUMN, row.uid, row.credentials);
   if (!plain) return null;
   try { return JSON.parse(plain) as Creds; } catch { return null; }

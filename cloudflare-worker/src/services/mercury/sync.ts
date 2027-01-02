@@ -25,6 +25,7 @@ import {
   connectionById, decryptToken, liveConnections, markConnection, registryRows, upsertAccounts, upsertTransaction,
   type AccountRow, type ConnectionRow,
 } from './store';
+import { providerPaused } from '../providerPause';
 import { proposeMatches, type MatchDeps } from './match';
 
 export const RUN_CAP = 2000;
@@ -82,6 +83,8 @@ async function finishRun(env: Env, runId: number, status: 'ok' | 'partial' | 'er
 export async function syncConnection(env: Env, connectionId: number, trigger: SyncTrigger, deps: SyncDeps = {}): Promise<SyncOutcome> {
   const conn = await connectionById(env, connectionId);
   if (!conn || conn.status === 'disconnected') return { status: 'error', run_id: null, code: 'not_connected' };
+  // D11104: HQ has Mercury switched off. No run is recorded and the connection keeps its status and last error.
+  if (await providerPaused(env, 'mercury')) return { status: 'error', run_id: null, code: 'provider_paused' };
   const runId = await startRun(env, conn, trigger);
   if (runId == null) return { status: 'sync_in_progress' };
   const counts = { accounts: 0, seen: 0, stored: 0, refused: 0 };
@@ -138,7 +141,7 @@ export async function syncConnection(env: Env, connectionId: number, trigger: Sy
 /** The hourly sweep. HQ only: on a branch it does nothing. */
 export async function syncAllMercuryEntityConnections(env: Env, deps: SyncDeps = {}): Promise<{ scanned: number; ok: number; failed: number }> {
   const out = { scanned: 0, ok: 0, failed: 0 };
-  if (branchOf(env)) return out;
+  if (branchOf(env) || await providerPaused(env, 'mercury')) return out;
   for (const conn of await liveConnections(env)) {
     if (conn.status !== 'active') continue;
     out.scanned += 1;

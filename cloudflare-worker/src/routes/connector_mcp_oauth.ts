@@ -49,6 +49,7 @@ import { branchOf } from '../util/branch';
 import { hashEmail } from '../util/hashEmail';
 import { userMeetsTier, tierUpsell } from '../middleware/requireTier';
 import { activeCompanyFor } from '../middleware/activeCompany';
+import { pausedSentence, providerPaused } from '../services/providerPause';
 import { refuse } from '../util/refusal';
 import { buildPkce, consumeOauthState, issueOauthState } from '../integrations/oauth';
 import { audienceFor, ensureIntegrationsSchema, getDescriptor, type IntegrationRow, type ProviderDescriptor } from '../integrations/registry';
@@ -69,7 +70,7 @@ export const CSRF_COOKIE = '__Host-axal_mcp_oauth';
 /** The words a failed sign-in returns with; nothing else reaches the query string. */
 export const CALLBACK_REASONS = [
   'invalid_state', 'csrf_mismatch', 'issuer_mismatch', 'access_denied', 'missing_code', 'not_allowed',
-  'discovery_failed', 'token_exchange_failed', 'scope_refused', 'sign_in_refused', 'callback_failed',
+  'discovery_failed', 'token_exchange_failed', 'scope_refused', 'sign_in_refused', 'callback_failed', 'provider_paused',
 ] as const;
 type Reason = typeof CALLBACK_REASONS[number];
 
@@ -159,6 +160,8 @@ export function createMcpOauthRouter(deps: McpOauthDeps = {}) {
     const { record, desc } = found;
     const refusal = await signInRefusal(c, user, record, desc, true);
     if (refusal) return refusal;
+    // D11104: refused before discovery, which already calls the provider.
+    if (await providerPaused(c.env, record.key)) return refuse(c, 503, { code: 'provider_paused', message: pausedSentence(desc.display_name), extra: { provider: record.key } });
     const ready = await mcpReadiness(c.env, record, deps.preregistered ? deps.preregistered(record) : undefined);
     if (ready !== true) {
       c.header('Retry-After', '60');
@@ -228,6 +231,9 @@ export function createMcpOauthRouter(deps: McpOauthDeps = {}) {
     const cookie = readCookie(c, CSRF_COOKIE);
     if (!cookie || typeof extra.csrf !== 'string' || (await sha256(cookie)) !== extra.csrf) return back(c, record.key, returnTo, 'csrf_mismatch');
     if (typeof extra.issuer !== 'string' || typeof extra.resource !== 'string' || typeof extra.client_key !== 'string') return back(c, record.key, returnTo, 'invalid_state');
+
+    // D11104: switched off between the start and here. Nothing is sent, and the state above is spent.
+    if (await providerPaused(c.env, record.key)) return back(c, record.key, returnTo, 'provider_paused');
 
     // 3. RFC 9207, against the issuer recorded at start.
     let server;

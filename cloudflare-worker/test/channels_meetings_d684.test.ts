@@ -60,6 +60,9 @@ import { openSession, writableInterview } from '../src/services/interviewIntake.
 import { CONNECTOR_METADATA, getDescriptor, getProviderImpl } from '../src/integrations/registry.ts';
 import { decryptCredentials, encryptCredentials } from '../src/integrations/secrets.ts';
 import { encryptString } from '../src/services/cryptoBox.ts';
+import { d1Over } from './_d1_sqlite.mjs';
+import { emergencyKey } from '../src/services/emergencySwitches.ts';
+import { providerSwitchKey } from '../src/services/providerPause.ts';
 import { applySessionTranslationColumns } from './_session_translation_columns.mjs';
 
 /** How the interviewee agreed: a call is scheduled only with consent recorded (#1470's rule). */
@@ -1331,4 +1334,81 @@ test('B7 scheduling queues a bot by default, persists opt-out, and cancelling st
   const listed=await call(f.env,ME,'GET',`/interviews/${INTERVIEW}/meetings`);assert.equal(listed.body.meetings[0].bot.status,'queued');
   const second=await call(f.env,ME,'POST',`/interviews/${INTERVIEW}/meetings`,{...args,auto_send_bot:false});assert.equal(second.status,201);assert.equal(second.body.bot,null);assert.deepEqual(commands,['/init']);
   await call(f.env,ME,'DELETE',`/interviews/${INTERVIEW}/meetings/${first.body.meeting.uid}`);assert.deepEqual(commands,['/init','/stop']);
+});
+
+// ── HQ switches the provider off (D11104) ──
+
+/** The switch in its KV copy, on a fresh handle: a reading is kept per handle for thirty seconds. */
+function hqSwitch(f: World, provider: string, off: boolean) {
+  f.env.TOKENS ??= memKV();
+  if (off) f.env.TOKENS._map.set(emergencyKey(providerSwitchKey(provider)), { v: JSON.stringify({ thrown: true, revision: 1, set_at: '' }) });
+  else f.env.TOKENS._map.clear();
+  f.env.DB = d1Over(f.db);
+}
+
+test('D11104: with Zoom off, creating a call says Axal paused it, and nothing is stored or sent', async (t) => {
+  const f = world(); await connectZoom(f);
+  const calls = mockFetch(t, {});
+  hqSwitch(f, 'zoom', true);
+  const r = await call(f.env, ME, 'POST', `/interviews/${INTERVIEW}/meetings`, { provider: 'zoom', starts_at: iso(HOUR), duration_min: 30, consent: CONSENT });
+  assert.deepEqual([r.status, r.body.error], [503, 'zoom_paused']);
+  assert.match(r.body.message, /^Axal has paused Zoom .*Nothing is wrong with your connection/);
+  assert.equal(count(f.db, 'SELECT COUNT(*) AS n FROM interview_channel_refs'), 0);
+  assert.deepEqual(calls, []);
+});
+
+test('D11104: an import due while the provider is off keeps waiting, and runs once it is back on', async (t) => {
+  // Mutations checked: the pause stored as `failed`; the job retried; a failed call left failed; the route answering as if it had looked.
+  const recordings = `GET https://api.zoom.us/v2/meetings/${MEETING_ID}/recordings`;
+  for (const status of ['scheduled', 'ended', 'transcript_ready', 'failed']) {
+    const f = world(); await connectZoom(f);
+    const { uid } = await seedRef(f, { status });
+    const calls = mockFetch(t, { [recordings]: () => json({ code: 3301 }, 404) });
+    const waits = status === 'failed' ? 'ended' : status;
+    hqSwitch(f, 'zoom', true);
+    await runChannelJob(f.env, 'meeting_import', { provider: 'zoom', refUid: uid });
+    assert.deepEqual([refRow(f, uid).status, refRow(f, uid).last_error], [waits, null], status);
+    const r = await call(f.env, ME, 'POST', `/interviews/${INTERVIEW}/meetings/${uid}/import`);
+    assert.deepEqual([r.status, r.body.error, refRow(f, uid).status], [503, 'zoom_paused', waits]);
+    assert.deepEqual(calls, []);
+
+    hqSwitch(f, 'zoom', false);
+    f.db.prepare("UPDATE interview_channel_refs SET updated_at = '2026-01-01 00:00:00'").run();
+    assert.equal(await sweepZoom(f.env, new Date(Date.parse(refRow(f, uid).ends_at) + 48 * HOUR)), 1, `${status}: the sweep still finds it`);
+    await runChannelJob(f.env, 'meeting_import', { provider: 'zoom', refUid: uid });
+    assert.ok(calls.some((c) => c.key === recordings), 'and Zoom is asked');
+    f.db.close();
+  }
+});
+
+test('D11104: an imported Zoom call keeps its transcript and shows no error while Zoom is off', async (t) => {
+  const f = world(); await connectZoom(f);
+  const { uid } = await seedRef(f, { status: 'imported' });
+  mockFetch(t, {});
+  hqSwitch(f, 'zoom', true);
+  const before = { ...refRow(f, uid) };
+  await runChannelJob(f.env, 'meeting_import', { provider: 'zoom', refUid: uid });
+  assert.deepEqual({ ...refRow(f, uid) }, before);
+});
+
+test('D11104: a Meet import keeps waiting too while Google is off', async (t) => {
+  const f = world(); await connectGoogle(f, GRANTED);
+  const { uid } = await seedRef(f, { provider: 'google_meet', status: 'transcript_ready' });
+  const calls = mockFetch(t, {});
+  hqSwitch(f, 'google_calendar', true);
+  await runChannelJob(f.env, 'meeting_import', { provider: 'google_meet', refUid: uid });
+  const r = await call(f.env, ME, 'POST', `/interviews/${INTERVIEW}/meetings/${uid}/import`);
+  assert.deepEqual([r.status, r.body.error, refRow(f, uid).status, refRow(f, uid).last_error, calls.length], [503, 'meet_paused', 'transcript_ready', null, 0]);
+});
+
+test('D11104: a signed Zoom event is refused while Zoom is off, unclaimed, and accepted when Zoom sends it again', async () => {
+  const f = world(); await connectZoom(f);
+  const { uid } = await seedRef(f, { status: 'ended' });
+  const event = transcriptEvent();
+  hqSwitch(f, 'zoom', true);
+  const off = await zoomPost(f.env, event);
+  assert.deepEqual([off.status, off.body.error, f.jobs.length, refRow(f, uid).status], [503, 'provider_paused', 0, 'ended']);
+  hqSwitch(f, 'zoom', false);
+  assert.equal((await zoomPost(f.env, event)).status, 200);
+  assert.deepEqual([f.jobs.length, refRow(f, uid).status], [1, 'transcript_ready']);
 });

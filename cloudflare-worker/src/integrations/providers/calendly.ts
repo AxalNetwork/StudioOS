@@ -575,8 +575,7 @@ async function webhook(
 
 async function disconnect(c: Context<{ Bindings: Env }>, _user: User, row: IntegrationRow): Promise<void> {
   const creds = await decryptCredentials(c.env, row.uid, row.credentials_enc);
-  if (!creds) return;
-  const webhookUri = typeof creds.webhook_uri === 'string' ? creds.webhook_uri as string : '';
+  const webhookUri = typeof creds?.webhook_uri === 'string' ? creds.webhook_uri as string : '';
   // Best-effort: revoke webhook subscription. We don't revoke OAuth tokens
   // because Calendly doesn't expose a revoke endpoint; the user can revoke
   // from their Calendly account settings.

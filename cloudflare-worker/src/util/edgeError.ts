@@ -14,6 +14,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { PRIVATE_ERROR_DETAIL, reportPrivateError } from './errorPrivacy';
 import { refuse } from './refusal';
+import { ProviderPausedError } from '../services/providerPause';
 
 /** Fixed D1/SQLite failure classes, read off the message and logged in its place. */
 const D1_CLASSES: Array<[RegExp, string]> = [
@@ -39,6 +40,8 @@ function routePattern(c: Context<any>): string | undefined {
 
 export function edgeFallback(c: Context<any>, err: unknown): Response {
   if (err instanceof HTTPException) return err.getResponse();
+  // D11104: HQ has this provider switched off. The credentials were never opened, so nothing was sent.
+  if (err instanceof ProviderPausedError) return refuse(c, 503, { code: err.code, message: err.message, extra: { provider_key: err.provider } });
   const code = d1ErrorClass(err);
   reportPrivateError('edge_unhandled', err, code, { method: c.req.method, route: routePattern(c) });
   if (code === 'sqlite_constraint_unique') {

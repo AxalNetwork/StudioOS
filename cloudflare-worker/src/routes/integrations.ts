@@ -63,6 +63,7 @@ import {
 } from '../integrations/secrets';
 import { buildPkce, issueOauthState, consumeOauthState } from '../integrations/oauth';
 import { refuse } from '../util/refusal';
+import { pausedSentence, providerPaused } from '../services/providerPause';
 import { mcpDisconnect } from '../integrations/mcpSignIn';
 import { MANAGED_PROVIDERS, PROVIDER_ENV_VARS, type ManagedProviderKey } from '../services/providerOauthKeys';
 import { activeCompanyFor } from '../middleware/activeCompany';
@@ -250,7 +251,13 @@ function firstPartyCard(key: 'linkedin' | 'teams', viewer: Viewer) {
   return { ...FIRST_PARTY_CARDS[key], ...(page ? pageFields(page) : {}) };
 }
 
-function rowToPublic(row: IntegrationRow, credPreview: string | null, companyIds: number[] = []) {
+/** D11104: the refusal while HQ has this provider switched off, or null. Nothing has been sent or stored yet. */
+async function pausedRefusal(c: Context<{ Bindings: Env }>, key: string): Promise<Response | null> {
+  if (!(await providerPaused(c.env, key))) return null;
+  return refuse(c, 503, { code: 'provider_paused', message: pausedSentence(getDescriptor(key)?.display_name ?? key), extra: { provider_key: key } });
+}
+
+function rowToPublic(row: IntegrationRow, credPreview: string | null, companyIds: number[] = [], paused = false) {
   const desc = getDescriptor(row.provider_key);
   return {
     uid: row.uid,
@@ -272,6 +279,9 @@ function rowToPublic(row: IntegrationRow, credPreview: string | null, companyIds
     created_at: row.created_at,
     updated_at: row.updated_at,
     company_ids: companyIds,
+    // D11104: HQ switched this provider off for everyone. The connection itself is unchanged.
+    paused_by_axal: paused,
+    paused_message: paused ? pausedSentence(desc?.display_name ?? row.provider_key) : null,
   };
 }
 
@@ -410,7 +420,7 @@ const listMine = async (c: Context<{ Bindings: Env }>) => {
       console.warn('[integrations] decrypt preview failed for', r.uid, (e as Error).message);
     }
     const companyIds = await enabledCompanyIds(c.env, r.id);
-    return rowToPublic(r, preview, companyIds);
+    return rowToPublic(r, preview, companyIds, await providerPaused(c.env, r.provider_key));
   }));
   return c.json({ ok: true, items });
 };
@@ -717,6 +727,8 @@ integrations.post('/connect', async (c) => {
     }, 503, { 'Retry-After': '86400' });
   }
 
+  const paused = await pausedRefusal(c, key);
+  if (paused) return paused;
   let result;
   try {
     result = await impl.connect(c, user, {
@@ -855,18 +867,27 @@ integrations.delete('/:uid', async (c) => {
   const row = await loadRow(c.env, uid, user.id);
   if (!row) return c.json({ error: 'not_found' }, 404);
 
+  // D11104: a member can always leave. While HQ has the provider off, its disconnect runs with no credentials: it
+  // clears what Axal holds and sends nothing, and the answer says the provider was not told.
+  const paused = await providerPaused(c.env, row.provider_key);
+  const name = getDescriptor(row.provider_key)?.display_name ?? row.provider_key;
+  const done = () => c.json(paused
+    ? { ok: true, provider_told: false, message: `Disconnected from Axal. Axal has paused ${name}, so ${name} was not told: remove Axal in your ${name} settings too.` }
+    : { ok: true });
+
   if (row.provider_key === 'google_workspace') {
     try { await revokeAndDisconnectGoogle(c.env, user.id); }
     catch { return c.json({ error: 'google_revocation_failed' }, 503); }
-    return c.json({ ok: true });
+    return done();
   }
   if (row.provider_key === 'facebook' && (await selectJwt(c))?.payload.impersonated_by) {
     return c.json({ error: 'support_session_refused' }, 403);
   }
 
+  const leaving: IntegrationRow = paused ? { ...row, credentials_enc: null } : row;
   const impl = getProviderImpl(row.provider_key);
   if (impl?.disconnect) {
-    try { await impl.disconnect(c, user, row); }
+    try { await impl.disconnect(c, user, leaving); }
     catch (e) {
       if (row.provider_key === 'tiktok') return c.json({ error: 'tiktok_revocation_failed' }, 503);
       if (row.provider_key === 'google_search_console') return c.json({ error: 'search_console_revocation_failed' }, 503);
@@ -876,7 +897,7 @@ integrations.delete('/:uid', async (c) => {
     }
   } else {
     // D1080: a member's MCP sign-in is revoked at the provider before its row is deleted.
-    try { await mcpDisconnect(c.env, row); }
+    try { await mcpDisconnect(c.env, leaving); }
     catch { console.warn('[integrations] mcp revoke failed'); }
   }
 
@@ -885,9 +906,9 @@ integrations.delete('/:uid', async (c) => {
   await logEvent(c.env, {
     integration_id: row.id, user_id: user.id, provider_key: row.provider_key,
     direction: 'internal', event_type: 'disconnect', status: 'ok',
-    response_summary: 'Connection removed.',
+    response_summary: paused ? 'Connection removed. The provider was not told, because Axal has it paused.' : 'Connection removed.',
   });
-  return c.json({ ok: true });
+  return done();
 });
 
 // ───────────────────────────────────────────────────────────────────── sync
@@ -913,6 +934,8 @@ integrations.post('/:uid/sync', async (c) => {
   if (!impl?.sync) {
     return c.json({ error: 'sync_not_supported', message: 'This provider has no sync action.' }, 422);
   }
+  const paused = await pausedRefusal(c, row.provider_key);
+  if (paused) return paused;
   try {
     const out = await impl.sync(c, user, row);
     await c.env.DB.prepare('UPDATE integrations SET last_synced_at = CURRENT_TIMESTAMP, last_error = NULL, last_error_at = NULL, status = \'active\' WHERE id = ?').bind(row.id).run();
@@ -998,6 +1021,8 @@ async function githubScope(c: Context<{ Bindings: Env }>) {
   const row = await loadRow(c.env, c.req.param('uid') || '', user.id);
   if (!row) return { refusal: c.json({ error: 'not_found' }, 404) };
   if (row.provider_key !== 'github') return { refusal: c.json({ error: 'repositories_not_supported' }, 422) };
+  const paused = await pausedRefusal(c, 'github');
+  if (paused) return { refusal: paused };
   const selectedCompany = await activeCompanyFor(c, user);
   if (!selectedCompany || !(await companyEnabled(c.env, row.id, selectedCompany))) {
     return { refusal: c.json({ error: 'company_not_enabled' }, 403) };
@@ -1127,6 +1152,8 @@ integrations.post('/:uid/push', async (c) => {
   if (!impl?.push) {
     return c.json({ error: 'push_not_supported', message: 'This provider has no push action.' }, 422);
   }
+  const paused = await pausedRefusal(c, row.provider_key);
+  if (paused) return paused;
 
   try {
     const out = await impl.push(c, user, row, payload);
@@ -1170,6 +1197,8 @@ async function actionHandler(c: Context<{ Bindings: Env }>) {
   if (!impl?.action) {
     return c.json({ error: 'action_not_supported' }, 422);
   }
+  const paused = await pausedRefusal(c, row.provider_key);
+  if (paused) return paused;
   let body: unknown = null;
   if (c.req.method === 'POST') body = await c.req.json().catch(() => ({}));
   try {
@@ -1315,6 +1344,9 @@ integrations.post('/webhook/:provider/:uid', async (c) => {
       (!row.webhook_secret_enc && !VERIFIED_IN_HANDLER.has(provider))) {
     return c.json({ error: 'not_found' }, 404);
   }
+  // D11104: a provider HQ has switched off is not listened to either. A 503 lets it send the delivery again later.
+  const paused = await pausedRefusal(c, provider);
+  if (paused) return paused;
 
   const body = await c.req.text();
   // Generic signature header — providers with non-standard formats
@@ -1571,6 +1603,8 @@ integrations.get('/oauth/:provider/start', async (c) => {
     });
   }
   if (provider === 'carta' && (await selectJwt(c))?.payload.impersonated_by) return refuse(c, 403, { code: 'support_session_refused', message: 'A support session cannot connect a member’s Carta account.' });
+  const paused = await pausedRefusal(c, provider);
+  if (paused) return paused;
   // PKCE + signed state. The state token is bound to (user, provider) and
   // single-use; we hand it to the provider as the OAuth `state` param so
   // the callback can replay both userId and PKCE verifier.
@@ -1696,6 +1730,9 @@ integrations.get('/oauth/:provider/callback', async (c) => {
   const impl = getProviderImpl(provider);
   if (!impl) {
     return c.redirect(returnQuery(consumed?.extra, `oauth=rolling_out&provider=${encodeURIComponent(provider)}`));
+  }
+  if (await providerPaused(c.env, provider)) {
+    return c.redirect(returnQuery(consumed?.extra, `oauth=error&provider=${encodeURIComponent(provider)}&reason=provider_paused`));
   }
   const { return_to: _returnTo, project_id: _projectId, ...providerExtra } = consumed.extra;
   try {
