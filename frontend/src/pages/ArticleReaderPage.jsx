@@ -8,6 +8,8 @@ import { useAuth } from '../hooks/useAuthSync';
 import PublicNav from '../components/PublicNav';
 import PublicFooter from '../components/PublicFooter';
 import AuthorCard from '../components/AuthorCard';
+import { moreFromAuthor, nextLinkFor } from '../lib/articleReading';
+import { dateParts } from '../lib/siteResources';
 
 // ── Brand glyphs ──────────────────────────────────────────────────
 // D687: each mark is BrandIcon's one copy (ui/BrandIcon.jsx), in the surrounding text's colour.
@@ -114,40 +116,54 @@ function ShareBar({ title, compact = false }) {
   );
 }
 
-// ── Recommended card ──────────────────────────────────────────────
-function RecommendedCard({ a }) {
+// ── The end of an essay (D7012, board WS-05) ─────────────────────────
+const END_BTN = 'inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:border-violet-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950';
+
+function EndShare({ title }) {
+  const [said, setSaid] = useState('');
+  const url = typeof window !== 'undefined' ? window.location.href : '';
+  const u = encodeURIComponent(url);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); setSaid('Link copied.'); } catch { setSaid('The link could not be copied. Copy it from the address bar.'); }
+  };
   return (
-    <Link
-      to={`/articles/${a.slug}`}
-      className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition flex flex-col hover:border-violet-400 dark:hover:border-violet-600"
-    >
-      {a.cover_url ? (
-        <img
-          src={a.cover_url}
-          alt=""
-          className="w-full aspect-[16/9] object-cover bg-slate-100 dark:bg-slate-800"
-          loading="lazy"
-          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-        />
-      ) : (
-        <div className="w-full aspect-[16/9] bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-          <FileText className="w-8 h-8 text-slate-300 dark:text-slate-600" />
-        </div>
+    <div className="mt-10 flex flex-wrap items-center gap-2.5 border-y border-slate-200 dark:border-slate-800 py-4" data-testid="article-share">
+      <span className="mr-1.5 text-sm font-bold">Share</span>
+      <a className={END_BTN} href={`https://www.linkedin.com/sharing/share-offsite/?url=${u}`} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      <a className={END_BTN} href={`https://twitter.com/intent/tweet?url=${u}&text=${encodeURIComponent(title || 'Axal VC article')}`} target="_blank" rel="noopener noreferrer">X</a>
+      <button type="button" className={END_BTN} onClick={copy}>Copy link</button>
+      <span role="status" className="text-sm text-slate-600 dark:text-slate-400">{said}</span>
+    </div>
+  );
+}
+
+/** Share, the one Next link its tags choose, and the author's other essays when there are any. */
+export function ArticleEnd({ article, more = [] }) {
+  const next = nextLinkFor(article.tags);
+  return (
+    <>
+      <EndShare title={article.title} />
+      <section aria-labelledby="article-next" className="mt-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-6 py-5" data-testid="article-next">
+        <h2 id="article-next" className="text-xs font-bold uppercase tracking-[0.14em] text-violet-700 dark:text-violet-300">Next</h2>
+        <Link to={next.to} className="mt-1 inline-flex min-h-[44px] items-center text-lg font-bold text-violet-700 dark:text-violet-300 hover:underline">{next.label}</Link>
+      </section>
+      {more.length > 0 && (
+        <section aria-labelledby="article-more" className="mt-10" data-testid="article-more">
+          <h2 id="article-more" className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">More from {article.author || 'this author'}</h2>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {more.map((m) => {
+              const date = dateParts(m.published_at, 'UTC')?.long;
+              return (
+                <Link key={m.slug} to={`/articles/${m.slug}`} className="flex flex-col gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 px-5 py-4 hover:border-violet-400">
+                  <b className="text-slate-900 dark:text-slate-100">{m.title}</b>
+                  {date && <span className="font-mono text-[13px] text-slate-600 dark:text-slate-400">{date}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        </section>
       )}
-      <div className="p-4 flex-1 flex flex-col">
-        <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">
-          {a.sector && <span>{a.sector.replace(/_/g, ' ')}</span>}
-          {a.sector && a.read_minutes ? <span>·</span> : null}
-          {a.read_minutes ? <span>{a.read_minutes} min read</span> : null}
-        </div>
-        <h3 className="font-semibold text-base text-slate-900 dark:text-slate-100 group-hover:text-violet-700 dark:group-hover:text-violet-300 line-clamp-2">
-          {a.title}
-        </h3>
-        {a.subtitle && (
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 line-clamp-2">{a.subtitle}</p>
-        )}
-      </div>
-    </Link>
+    </>
   );
 }
 
@@ -222,7 +238,7 @@ export default function ArticleReaderPage() {
   const [a, setA] = useState(null);
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [recs, setRecs] = useState([]);
+  const [more, setMore] = useState([]);
   const bodyRef = useRef(null);
   const progress = useReadingProgress();
   const { items, activeId } = useTOC(bodyRef, a?.body_html);
@@ -230,7 +246,7 @@ export default function ArticleReaderPage() {
   const canEdit = !!(user && a && (user.id === a.author_user_id || user.role === 'admin'));
 
   useEffect(() => {
-    setLoading(true); setErr(null); setRecs([]);
+    setLoading(true); setErr(null); setMore([]);
     api.read(slug)
       .then(setA)
       .catch((e) => {
@@ -255,35 +271,14 @@ export default function ArticleReaderPage() {
     };
   }, [a]);
 
+  // A failed read draws no "More from": the section claims nothing when it is absent.
   useEffect(() => {
-    if (!a) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const seen = new Set([a.slug]);
-        const out = [];
-        const push = (items) => {
-          for (const it of (items || [])) {
-            if (out.length >= 3) break;
-            if (seen.has(it.slug)) continue;
-            seen.add(it.slug);
-            out.push(it);
-          }
-        };
-        if (a.sector) {
-          const r = await api.list({ sector: a.sector, limit: 6 });
-          push(r.items);
-        }
-        if (out.length < 3) {
-          const r2 = await api.list({ limit: 8 });
-          push(r2.items);
-        }
-        if (!cancelled) setRecs(out);
-      } catch (e) {
-        reportError('ArticleReader:recs', e);
-      }
-    })();
-    return () => { cancelled = true; };
+    if (!a?.author_user_id) return undefined;
+    let alive = true;
+    api.byAuthor(a.author_user_id, { limit: 3 })
+      .then((r) => { if (alive) setMore(moreFromAuthor(r.items, a.slug)); })
+      .catch((e) => reportError('ArticleReader:more', e));
+    return () => { alive = false; };
   }, [a]);
 
   return (
@@ -353,7 +348,6 @@ export default function ArticleReaderPage() {
                           compact
                           author={{
                             name: a.author,
-                            headline: a.author_headline || null,
                             headshot_url: a.author_photo_url || null,
                             role: a.author_role || null,
                             socials: a.author_socials || {},
@@ -422,22 +416,8 @@ export default function ArticleReaderPage() {
                     </div>
                   )}
 
-                  {/* Bottom share bar */}
-                  <div className="mt-10 pt-8 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <span className="text-sm text-slate-500 dark:text-slate-400">Enjoyed this? Pass it on.</span>
-                    <ShareBar title={a.title} />
-                  </div>
                 </article>
-
-                {/* Recommended reading */}
-                {recs.length > 0 && (
-                  <section className="mt-16 pt-10 border-t border-slate-200 dark:border-slate-800">
-                    <h2 className="text-lg font-semibold mb-6 text-slate-900 dark:text-slate-100">Recommended reading</h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                      {recs.map((r) => <RecommendedCard key={r.id} a={r} />)}
-                    </div>
-                  </section>
-                )}
+                <ArticleEnd article={a} more={more} />
               </div>
 
               {/* Desktop sticky TOC */}

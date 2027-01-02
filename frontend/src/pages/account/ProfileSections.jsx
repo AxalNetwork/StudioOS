@@ -179,7 +179,7 @@ function ProfileSection({ data, onSaved, flash, patch }) {
 
       <Card title="Public author profile" description="How you appear on article pages and your shareable author page.">
         <div className="mb-4">
-          <Field label="Headline" hint="A short tagline shown next to your name on article pages and your author page — e.g. your title or publication.">
+          <Field label="Headline" hint="A short tagline, e.g. your title or publication. Your articles and your author page show your name without it.">
             <input value={headline} onChange={e => setHeadline(e.target.value)} maxLength={120}
               onBlur={() => headline !== (data.profile?.headline || '') && patch({ headline })}
               placeholder="e.g. Founder, VJs Mag" className={inputCls} />
