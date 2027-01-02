@@ -17,7 +17,8 @@ import { TILE } from '../studio/studioLayoutModel';
 import { listNames } from './advisorToday';
 import { returnOf, rowState, todayView, unavailableLine } from './advisorTodayView';
 
-const scrollY = () => (typeof window !== 'undefined' && Number.isFinite(window.scrollY) ? window.scrollY : null);
+/** What scrolls the page around a node: the app's own container (`data-app-scroll`, App.jsx), never the window inside the shell. */
+const scrollerOf = (node) => node?.closest?.('[data-app-scroll]') || (typeof document !== 'undefined' ? document.scrollingElement : null) || null;
 
 function Chip({ glyph, word, tone, testId }) {
   return <span className={`att-chip att-chip--${tone}`} data-testid={testId}><span aria-hidden="true">{glyph}</span>{word}</span>;
@@ -43,6 +44,7 @@ function StaleLine({ view, onRefresh }) {
   );
 }
 
+// A row is named by its own visible words (D8732 part 5): time, person, topic, status and action, so what is read out is what is seen.
 function BookedRow({ row, from }) {
   const navigate = useNavigate();
   const body = (
@@ -50,7 +52,7 @@ function BookedRow({ row, from }) {
       <span className="att-when"><b>{row.time}</b>{row.minutes != null && <span>{row.minutes} min</span>}</span>
       <span className="att-what"><b>{row.who}</b><span>{row.detail}</span></span>
       <Chip glyph={row.status.glyph} word={row.status.word} tone={row.status.tone} testId={`status-today-row-${row.id || 'unknown'}`} />
-      <span className="att-act" aria-hidden="true">{row.action} ›</span>
+      <span className="att-act">{row.action} <span aria-hidden="true">›</span></span>
     </>
   );
   if (!row.href) return <li className="att-row" data-state={row.state} data-testid="row-advisor-today-unlinked">{body}</li>;
@@ -58,12 +60,12 @@ function BookedRow({ row, from }) {
   const open = (e) => {
     if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    navigate(row.href, { state: rowState(row, from, scrollY()) });
+    navigate(row.href, { state: rowState(row, from, scrollerOf(e.currentTarget)?.scrollTop ?? null) });
   };
   return (
     <li>
       <Link to={row.href} state={rowState(row, from)} onClick={open} className="att-row" data-state={row.state}
-        aria-label={row.label} data-today-focus={row.focus} data-testid={`link-${row.focus}`}>
+        data-today-focus={row.focus} data-testid={`link-${row.focus}`}>
         {body}
       </Link>
     </li>
@@ -72,11 +74,13 @@ function BookedRow({ row, from }) {
 
 function SlotRow({ slot }) {
   return (
-    <li className="att-row att-row--slot" role="group" aria-label={slot.label} data-testid={`group-advisor-today-${slot.key}`}>
-      <span className="att-when"><b>{slot.time}</b>{slot.minutes != null && <span>{slot.minutes} min</span>}</span>
-      <span className="att-what"><b>Open slot</b><span>{slot.detail}</span></span>
-      <Chip glyph="◌" word="Not booked" tone="slot" />
-      <Link to={slot.href} className="att-slot-act" data-testid="link-advisor-today-manage-availability">Manage availability</Link>
+    <li>
+      <div className="att-row att-row--slot" role="group" aria-label={slot.label} data-testid={`group-advisor-today-${slot.key}`}>
+        <span className="att-when"><b>{slot.time}</b>{slot.minutes != null && <span>{slot.minutes} min</span>}</span>
+        <span className="att-what"><b>Open slot</b><span>{slot.detail}</span></span>
+        <Chip glyph="◌" word="Not booked" tone="slot" />
+        <Link to={slot.href} className="att-slot-act" data-testid="link-advisor-today-manage-availability">Manage availability</Link>
+      </div>
     </li>
   );
 }
@@ -166,7 +170,7 @@ export function todayTile(today, kind, { now = new Date(), readAt = null, zone, 
 
 /**
  * SAV03: back from the drawer, Studio puts the scroll where it was and focus
- * on the row that opened it, once Today has settled; on the Today heading if
+ * on the row that opened it, once Today has settled and is drawn; on the Today heading if
  * that row has gone. Once per mount.
  */
 export function useTodayReturn(state, settled) {
@@ -174,13 +178,17 @@ export function useTodayReturn(state, settled) {
   const { focus, scroll } = returnOf(state);
   useEffect(() => {
     if (done.current || !focus || !settled || typeof document === 'undefined') return;
-    done.current = true;
-    if (scroll !== null && typeof window !== 'undefined') window.scrollTo?.(0, scroll);
     const row = document.querySelector(`[data-today-focus="${focus}"]`);
     const heading = document.querySelector('[data-testid="studio-tile-today"] h3');
     const target = row || heading;
+    // Nothing is drawn yet (or the advisor hid Today): the return is not spent.
     if (!target) return;
+    done.current = true;
+    const scroller = scrollerOf(target);
+    if (scroll !== null && scroller) scroller.scrollTop = scroll;
     if (!row) target.setAttribute('tabindex', '-1');
     target.focus?.({ preventScroll: true });
+    // The page may be laid out differently now: what has focus is on screen either way.
+    target.scrollIntoView?.({ block: 'nearest' });
   }, [focus, scroll, settled]);
 }
