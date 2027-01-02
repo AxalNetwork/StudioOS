@@ -35,6 +35,7 @@ export function rowActionLabel(kind, who, code) {
     case 'move': return `Move ${who} from ${code}`;
     case 'unbind': return `Unbind ${who} from ${code}`;
     case 'retry': return `Retry invitation for ${who} on ${code}`;
+    case 'check': return `Check the move for ${who} on ${code}`;
     case 'sign_out': return `Sign out ${who} everywhere`;
     default: return who;
   }
@@ -121,7 +122,7 @@ export function unbindConsequences({ from }) {
 export function retryPrereqs(view) {
   return [
     ELEVATION,
-    [view?.recoverable ? 'met' : 'no', `HQ recorded that ${view?.from || 'the source'} closed the account`],
+    view?.unconfirmed ? ['ask', `${view.from} shows that this move closed the account`] : [view?.recoverable ? 'met' : 'no', `HQ recorded that ${view?.from || 'the source'} closed the account`],
     [view?.inProgress ? 'no' : 'met', 'No other retry is running for this move'],
     STEP_UP,
   ];
@@ -129,9 +130,18 @@ export function retryPrereqs(view) {
 export function retryConsequences(view) {
   const to = view?.to || 'the destination';
   const from = view?.from || 'the source';
+  if (view?.unconfirmed) {
+    return [
+      { strong: `Asks ${from} whether this move closed the account.`, rest: 'Nothing is changed there.' },
+      { rest: `If it did, ${to} is asked to invite them, as ${from} recorded them.` },
+      { rest: `If the account is still open, the move did not happen and leaves this list. No invitation is sent.` },
+    ];
+  }
   return [
     { strong: `Asks ${to} to invite ${view?.email || view?.who || 'the person'}${view?.role ? ` as ${view.role}` : ''},`, rest: `as ${from} recorded them when it closed the account. Nothing typed here reaches the invitation.` },
-    { rest: `If ${to} already stored an invitation for this move, that one is used. A retry cannot create a second.` },
+    view?.invitation
+      ? { rest: `An invitation that is still open gets a new link, and the old link stops working. One that has ended is replaced. One already used is left alone.` }
+      : { rest: `If ${to} already stored an invitation for this move, that one is used. A retry cannot create a second.` },
     { rest: `${to} reports whether its mailer sent the email. If it did not, the link is shown to you once, to pass on yourself.` },
     { rest: `Until they accept on ${to}, they have no active account on either branch.` },
   ];
