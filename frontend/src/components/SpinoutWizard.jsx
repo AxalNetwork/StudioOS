@@ -150,7 +150,7 @@ export default function SpinoutWizard({ deal, onClose, onComplete }) {
               <StepCard title="IP Licensing & Transfer" done={!!sub.ip_license_doc_id} active={currentStep === 0}>
                 {sub.ip_license_doc_id ? (
                   <>
-                    <p className="text-xs text-emerald-700">IP licence signed and recorded (doc #{sub.ip_license_doc_id}).</p>
+                    <p className="text-xs text-emerald-700 dark:text-emerald-300">IP licence signed and recorded (doc #{sub.ip_license_doc_id}).</p>
                     <DealDocument key={sub.ip_license_doc_id} dealId={deal.id} docId={sub.ip_license_doc_id} label="Read the signed IP licence" />
                   </>
                 ) : (
@@ -297,7 +297,7 @@ export function DealDocument({ dealId, docId, label }) {
 
 function StepCard({ title, done, active, children }) {
   return (
-    <div className={`border rounded-xl p-4 ${done ? 'bg-emerald-50/50 border-emerald-200' : active ? 'bg-violet-50/50 border-violet-300' : 'bg-white border-gray-200 opacity-60'}`}>
+    <div className={`border rounded-xl p-4 ${done ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900' : active ? 'bg-violet-50/50 border-violet-300 dark:bg-violet-950/30 dark:border-violet-800' : 'bg-white border-gray-200 opacity-60'}`}>
       <div className="flex items-center gap-2 mb-2">
         {done ? <CheckCircle2 size={14} className="text-emerald-600" /> : <Circle size={14} className={active ? 'text-violet-600' : 'text-gray-400'} />}
         <h3 className="font-semibold text-sm">{title}</h3>
