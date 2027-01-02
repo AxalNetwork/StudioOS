@@ -1,23 +1,26 @@
 // D10645 part 3 (#10645), boards EVD-03 to EVD-05, EVD-08 to EVD-10 and EVD-12 to EVD-16: one event's field notes, follow-up
 // queue and 30-day review, under the event in Past (owner question 1, option A). Notes are the member's own until they share
-// one with a venture's team (question 2, A), and a missed meeting is not eligible (question 3, A).
-import React, { useState } from 'react';
+// one with a venture's team (question 2, A), and a missed meeting is not eligible (question 3, A). Part 4 links a question
+// to the member's own decision packet (#10613), whose reviewer's decision says whether the answer is accepted.
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Unreadable, actionGhost, actionPrimary } from '../../ui';
 import { CARD, viewerZone } from './MyEventsCard';
 import { eventLocalInput } from './eventTimeModel';
 import { EndDialog } from './EventBriefCard';
-import { EYEBROW, FIELD, INK, KindTag, LINK, Labelled, MUTED, NotRecorded, OnlyYou, SaveDialog, StateChip, useOwn } from './EventBriefParts';
+import { EYEBROW, FIELD, INK, KindTag, LINK, Labelled, MUTED, NotRecorded, OnlyYou, SaveDialog, StateChip, VenturesUnread, useOwn } from './EventBriefParts';
 import {
-  FOLLOW_STATUS, KINDS, QUESTION_NAMES, briefHref, choiceLabel, clockWords, commercialOf, dayWords, daysWords, decisionChip, groupsOf, instantIn, kindOf, moneyWords, noteLine, permittedFor, queueOf, reviewClosed, viewHref, whenWords,
+  FOLLOW_STATUS, KINDS, QUESTION_NAMES, answerChip, answerLine, briefHref, choiceLabel, clockWords, commercialOf, dayWords, daysWords, decisionChip, groupsOf, instantIn, kindOf, moneyWords, noteLine, permittedFor, queueOf, researchOf, reviewClosed, viewHref, whenWords,
 } from './eventBriefModel';
 
 const zoneOf = (brief) => brief?.date?.timezone || viewerZone() || 'UTC';
 const count = (n) => `${n} ${n === 1 ? 'note' : 'notes'}`;
 
-function NoteDialog({ brief, start = 'observation', organisation = '', ventures, api, now, onClose, onDone }) {
+function NoteDialog({ brief, start = 'observation', organisation = '', ventures, venturesRead, api, now, onClose, onDone }) {
   const zone = zoneOf(brief);
-  const [f, set] = useState({ kind: start, body: '', organisation, question: '', at: eventLocalInput(new Date(now).toISOString(), zone), how: '', for: '', share: false, venture: String(ventures[0]?.id ?? '') });
+  const [f, set] = useState({ kind: start, body: '', organisation, question: '', at: eventLocalInput(new Date(now).toISOString(), zone), how: '', for: '', share: false, venture: '' });
+  // Read when it is used: the ventures can arrive while this is open.
+  const venture = f.venture || String(ventures[0]?.id ?? '');
   const put = (k) => (e) => set((x) => ({ ...x, [k]: e.target.value }));
   const kind = kindOf(f.kind), needsOrg = f.kind !== 'observation';
   const hold = !f.body.trim() ? 'Write the note first.' : needsOrg && !f.organisation.trim() ? 'Name the organisation.' : f.kind === 'next_step' && (!f.how.trim() || !f.for.trim()) ? 'Say how they agreed and what for.' : null;
@@ -28,8 +31,8 @@ function NoteDialog({ brief, start = 'observation', organisation = '', ventures,
       kind: f.kind, body: f.body.trim(), happened_at: at, timezone: zone, ...(f.organisation.trim() ? { organisation: f.organisation.trim() } : {}), ...(f.question === '' ? {} : { question: Number(f.question) }),
       ...(f.kind === 'next_step' ? { permitted_how: f.how.trim(), permitted_for: f.for.trim() } : {}),
     });
-    if (f.share && f.venture) {
-      try { await api.shareNote(note.uid, Number(f.venture)); } catch (e) { onDone(`Note saved, private to you. It was not shared: ${e?.message || 'the share could not be saved.'}`); return; }
+    if (f.share && venture) {
+      try { await api.shareNote(note.uid, Number(venture)); } catch (e) { onDone(`Note saved, private to you. It was not shared: ${e?.message || 'the share could not be saved.'}`); return; }
       onDone('Note saved and shared with your team.'); return;
     }
     onDone('Note saved. Private to you.');
@@ -57,9 +60,9 @@ function NoteDialog({ brief, start = 'observation', organisation = '', ventures,
         <div className="flex flex-col gap-1.5">
           <label className={`flex items-center gap-2 text-[13px] font-bold ${INK}`}><input type="checkbox" checked={f.share} onChange={(e) => set((x) => ({ ...x, share: e.target.checked }))} data-testid="event-note-share" />Share with your team</label>
           <span className={`text-[12.5px] ${MUTED}`}>{f.share ? 'On. You can take it back at any time.' : 'Off. The note stays yours until you turn this on.'}</span>
-          {f.share && ventures.length > 1 ? <select aria-label="Venture" value={f.venture} onChange={put('venture')} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select> : null}
+          {f.share && ventures.length > 1 ? <select aria-label="Venture" value={venture} onChange={put('venture')} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select> : null}
         </div>
-      ) : null}
+      ) : <VenturesUnread read={venturesRead} />}
     </SaveDialog>
   );
 }
@@ -153,11 +156,12 @@ function FollowForm({ brief, ventures, me, api, members, onDone }) {
   const free = queueOf(brief).filter((r) => !r.follow);
   const first = free[0];
   const zone = zoneOf(brief);
-  const [f, set] = useState({ org: first?.name ?? '', owner: '', venture: String(ventures[0]?.id ?? ''), purpose: '', use: first ? permittedFor(brief, first.key) : '', due: '' });
+  const [f, set] = useState({ org: first?.name ?? '', owner: '', venture: '', purpose: '', use: first ? permittedFor(brief, first.key) : '', due: '' });
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
   const put = (k) => (e) => set((x) => ({ ...x, [k]: e.target.value }));
-  const team = useOwn(() => (f.venture ? members(Number(f.venture)) : { members: [] }), f.venture);
+  const venture = f.venture || String(ventures[0]?.id ?? '');
+  const team = useOwn(() => (venture ? members(Number(venture)) : { members: [] }), venture);
   const others = (team.data?.members ?? []).filter((m) => Number(m.user_id) !== Number(me?.id) && m.role !== 'advisor');
   const hold = !f.org.trim() ? 'Name the organisation first.' : !f.purpose.trim() || !f.use.trim() ? BLOCKED : !f.due ? 'Say when it is due.' : null;
   const save = async (e) => {
@@ -167,7 +171,7 @@ function FollowForm({ brief, ventures, me, api, members, onDone }) {
     if (!due) { setRefusal(`That time does not exist in ${zone}.`); return; }
     setBusy(true); setRefusal('');
     try {
-      await api.addFollowup(brief.uid, { organisation: f.org.trim(), purpose: f.purpose.trim(), permitted_use: f.use.trim(), due_at: due, timezone: zone, ...(f.owner ? { owner_user_id: Number(f.owner), project_id: Number(f.venture) } : {}) });
+      await api.addFollowup(brief.uid, { organisation: f.org.trim(), purpose: f.purpose.trim(), permitted_use: f.use.trim(), due_at: due, timezone: zone, ...(f.owner ? { owner_user_id: Number(f.owner), project_id: Number(venture) } : {}) });
       onDone(`Follow-up saved for ${f.org.trim()}. Nothing is sent to them.`);
     } catch (err) { setRefusal(err?.message || 'The follow-up could not be saved. Nothing changed.'); setBusy(false); }
   };
@@ -175,7 +179,7 @@ function FollowForm({ brief, ventures, me, api, members, onDone }) {
     <form className={`${CARD} flex flex-col gap-3 p-4`} onSubmit={save} data-testid="event-follow-form">
       <h3 className={`m-0 text-[14.5px] font-extrabold ${INK}`}>{f.org ? `Follow-up for ${f.org}` : 'New follow-up'}</h3>
       <Labelled label="Organisation">{(id) => <><input id={id} list={`${id}-l`} maxLength={200} value={f.org} onChange={(e) => { const org = e.target.value, row = free.find((r) => r.name === org); set((x) => ({ ...x, org, use: x.use || (row ? permittedFor(brief, row.key) : '') })); }} className={FIELD} data-testid="event-follow-org" /><datalist id={`${id}-l`}>{free.map((r) => <option key={r.key} value={r.name} />)}</datalist></>}</Labelled>
-      {ventures.length > 1 ? <Labelled label="Venture" hint="Whose team can own it">{(id) => <select id={id} value={f.venture} onChange={(e) => set((x) => ({ ...x, venture: e.target.value, owner: '' }))} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}</Labelled> : null}
+      {ventures.length > 1 ? <Labelled label="Venture" hint="Whose team can own it">{(id) => <select id={id} value={venture} onChange={(e) => set((x) => ({ ...x, venture: e.target.value, owner: '' }))} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}</Labelled> : null}
       <Labelled label="Owner">{(id) => <select id={id} value={f.owner} onChange={put('owner')} className={FIELD}><option value="">You</option>{others.map((m) => <option key={m.user_id} value={m.user_id}>{m.name || 'Name not recorded'}</option>)}</select>}</Labelled>
       {team.status === 'error' ? <p className={`m-0 text-[12.5px] ${MUTED}`}>Your team could not be read, so only you can be the owner now.</p> : null}
       <Labelled label="Purpose">{(id) => <textarea id={id} rows={2} maxLength={300} placeholder="What is this follow-up for?" value={f.purpose} onChange={put('purpose')} className={FIELD} data-testid="event-follow-purpose" />}</Labelled>
@@ -232,7 +236,55 @@ function Followups({ brief, ventures, me, api, members, phone, onEnd, onDone }) 
   );
 }
 
-function Review({ read, brief, others }) {
+/** One question's answer: a frozen version of the member's own packet. Its reviewer's decision is read there, never asked here. */
+function AnswerDialog({ uid, question, api, onClose, onDone }) {
+  const read = useOwn(() => api.packets(), 'packets');
+  const packets = read.data?.packets ?? [], a = question.answer;
+  const [f, set] = useState({ packet: a?.packet_uid ?? '', item: '' });
+  const packet = packets.find((p) => p.uid === f.packet);
+  const hold = read.status !== 'ready' ? 'Your packets are not read yet.' : !packets.length ? 'You have no frozen packet to link.' : !packet ? 'Choose a packet.' : null;
+  return (
+    <SaveDialog title="Link an answer" sub="Its reviewer’s decision counts here. Nothing is sent, and the packet does not change." action="Link answer" busyWord="Linking…" hold={hold} onClose={onClose} testId="event-answer-dialog"
+      onSave={async () => { await api.linkAnswer(uid, question.index, { packet_uid: packet.uid, version: packet.version, ...(f.item ? { item_key: f.item } : {}) }); onDone(`Answer linked to ${packet.title}, version ${packet.version}.`); }}>
+      <p className={`m-0 text-[13px] ${INK}`}><span className={`block ${EYEBROW}`}>{QUESTION_NAMES[question.index]}</span>{question.text}</p>
+      {read.status === 'loading' ? <p role="status" className={`m-0 text-[13px] ${MUTED}`}>Reading your packets…</p> : null}
+      {read.status === 'error' ? <Unreadable what="Your decision packets" claim="This is not the same as having none." onRetry={read.reload} /> : null}
+      {read.status === 'ready' && !packets.length ? <p className={`m-0 text-[13px] ${INK}`} data-testid="event-answer-none">You have not frozen a decision packet yet. Write one on a Market study, then link it here. <Link className={LINK} to="/research/markets">Open Markets</Link></p> : null}
+      {packets.length ? <Labelled label="Decision packet" hint={read.data.more ? 'Your 100 newest packets are listed.' : 'The newest frozen version of each.'}>{(id) => (
+        <select id={id} className={`${FIELD} min-h-[44px]`} value={packet ? f.packet : ''} onChange={(e) => set({ packet: e.target.value, item: '' })} data-testid="event-answer-packet">
+          <option value="">Choose a packet</option>
+          {packets.map((p) => <option key={p.uid} value={p.uid}>{`${p.title} · version ${p.version} · ${p.study}`}</option>)}
+        </select>)}</Labelled> : null}
+      {packet?.evidence.length ? <Labelled label="Evidence that answers it (optional)">{(id) => (
+        <select id={id} className={`${FIELD} min-h-[44px]`} value={f.item} onChange={(e) => set((x) => ({ ...x, item: e.target.value }))} data-testid="event-answer-item">
+          <option value="">The packet as a whole</option>
+          {packet.evidence.map((i) => <option key={i.key} value={i.key}>{i.label}</option>)}
+        </select>)}</Labelled> : null}
+    </SaveDialog>
+  );
+}
+
+function Research({ research, onLink, onUnlink }) {
+  const { count: accepted, reason } = researchOf(research);
+  const linkers = useRef({});
+  return (
+    <section className={`${CARD} p-4`} data-testid="event-review-research">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5"><h3 className={`m-0 text-[14.5px] font-extrabold ${INK}`}>Research answers</h3>{accepted ? <span className={`font-mono text-[13px] ${INK}`}><b>{accepted}</b> accepted</span> : <NotRecorded />}</div>
+      <ul className="m-0 list-none p-0">{research.questions.map((q) => (
+        <li key={q.index} className={`flex flex-col gap-1.5 border-t border-axal-hairline py-2.5 text-[13px] dark:border-gray-800 ${INK}`} data-testid="event-answer-row">
+          <div className="flex flex-wrap items-start justify-between gap-2"><span className="min-w-0 grow basis-48"><span className={`block ${EYEBROW}`}>{QUESTION_NAMES[q.index]}</span>{q.text}</span>{q.answer ? <StateChip {...answerChip(q.answer)} /> : <NotRecorded />}</div>
+          <span className={`text-[12px] ${MUTED}`}>{[answerLine(q.answer), count(q.notes)].filter(Boolean).join(' · ')}</span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={`${actionGhost} min-h-[44px]`} aria-label={`${q.answer ? 'Change the answer to' : 'Link an answer to'}: ${q.text}`} onClick={() => onLink(q)} ref={(n) => { linkers.current[q.index] = n; }} data-testid={`event-answer-link-${q.index}`}>{q.answer ? 'Change' : 'Link an answer'}</button>
+            {q.answer ? <button type="button" className={`${actionGhost} min-h-[44px]`} aria-label={`Unlink the answer to: ${q.text}`} onClick={() => { linkers.current[q.index]?.focus?.(); onUnlink(q); }} data-testid={`event-answer-unlink-${q.index}`}>Unlink</button> : null}
+          </div>
+        </li>))}</ul>
+      {reason ? <p className={`m-0 border-t border-axal-hairline pt-2.5 text-[12.5px] dark:border-gray-800 ${MUTED}`}>{reason}</p> : null}
+    </section>
+  );
+}
+
+function Review({ read, brief, others, onLink, onUnlink }) {
   const r = read.data?.review;
   if (read.status === 'loading') return <p role="status" className={`m-0 text-[13px] ${MUTED}`}>Reading the review…</p>;
   if (read.status === 'error') return <div className={`${CARD} p-4`}><Unreadable what="This review" claim="Your notes and follow-ups are kept." onRetry={read.reload} /></div>;
@@ -244,9 +296,7 @@ function Review({ read, brief, others }) {
   return (
     <div className="flex flex-col gap-4" data-testid="event-review">
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <section className={`${CARD} p-4`} data-testid="event-review-research">{head('Research answers', <StateChip glyph="∅" label="Not reviewed" tone="warn" />)}
-          <ul className="m-0 list-none p-0">{r.research.questions.map((q) => <li key={q.index} className={`${line} ${INK}`}><span className="min-w-0 flex-1"><span className={`block ${EYEBROW}`}>{QUESTION_NAMES[q.index]}</span>{q.text}</span><span className="font-mono text-[12px]">{count(q.notes)}</span></li>)}</ul>
-          <p className={`m-0 border-t border-axal-hairline pt-2.5 text-[12.5px] dark:border-gray-800 ${MUTED}`}>Who accepted an answer is not recorded yet, so none is called accepted or refused.</p></section>
+        <Research research={r.research} onLink={onLink} onUnlink={onUnlink} />
         <section className={`${CARD} p-4`} data-testid="event-review-commercial">{head('Commercial outcomes', c.count ? <span className={`font-mono text-[13px] ${INK}`}><b>{c.count}</b> eligible meetings</span> : <StateChip glyph="∅" label="Rate unmeasured" tone="warn" />)}
           {c.reason ? <p className={`m-0 pb-2.5 text-[12.5px] ${MUTED}`}>{c.reason}</p> : null}
           <ul className="m-0 list-none p-0">
@@ -266,7 +316,7 @@ function Review({ read, brief, others }) {
 }
 
 const HEADS = { notes: 'Field notes', followups: 'Follow-ups', review: '30-day review' };
-export default function EventAfter({ uid, view, api, members, ventures = [], briefs = [], me = null, phone = false, now = Date.now(), onDone }) {
+export default function EventAfter({ uid, view, api, members, ventures = [], venturesRead = null, briefs = [], me = null, phone = false, now = Date.now(), onDone }) {
   const read = useOwn(() => api.brief(uid), uid);
   const review = useOwn(() => (view === 'review' ? api.review(uid) : { review: null }), `${uid}:${view}`);
   const [open, setOpen] = useState(null);
@@ -281,6 +331,9 @@ export default function EventAfter({ uid, view, api, members, ventures = [], bri
     if (what === 'share') { setOpen({ kind: 'share', note }); return; }
     if (what === 'delete') { setOpen({ kind: 'delete', note }); return; }
     try { await api.revokeNote(note.uid); done('Sharing stopped. The note is only yours again.'); } catch (e) { setSaid(e?.message || 'Sharing could not be stopped. The note is still shared.'); }
+  };
+  const unlink = async (q) => {
+    try { await api.unlinkAnswer(uid, q.index); done('Answer unlinked. The packet is not changed.'); } catch (e) { setSaid(e?.message || 'The answer could not be unlinked. It is still linked.'); }
   };
   return (
     <div className={`flex flex-col gap-3.5 ${phone && view === 'notes' ? 'pb-20' : ''}`} data-testid={`event-after-${view}`}>
@@ -298,18 +351,20 @@ export default function EventAfter({ uid, view, api, members, ventures = [], bri
         </div>
       </div>
       <p role="status" className={said ? `m-0 rounded-[10px] border border-violet-200 bg-violet-50 px-3.5 py-2 text-[13px] dark:border-violet-800 dark:bg-violet-950/40 ${INK}` : 'sr-only'} data-testid="event-after-said">{said}</p>
+      {view !== 'review' && venturesRead?.status === 'error' ? <div className={`${CARD} p-4`}><VenturesUnread read={venturesRead} /></div> : null}
       {view === 'notes' && brief.questions?.[0]?.index === 0 ? <section className={`${CARD} p-3.5`}><span className={EYEBROW}>You came to answer</span><p className={`m-0 mt-1 text-[13.5px] ${INK}`}>{brief.questions[0].text}</p></section> : null}
       {view === 'notes' ? <Notes brief={brief} ventures={ventures} onOpen={(kind, more) => setOpen({ kind, ...more })} onAct={act} />
         : view === 'followups' ? <Followups brief={brief} ventures={ventures} me={me} api={api} members={members} phone={phone} onEnd={(f) => setOpen({ kind: 'end', follow: f })} onDone={done} />
-          : <Review read={review} brief={brief} others={briefs.filter((b) => b.uid !== uid && b.decision)} />}
+          : <Review read={review} brief={brief} others={briefs.filter((b) => b.uid !== uid && b.decision)} onLink={(question) => setOpen({ kind: 'answer', question })} onUnlink={unlink} />}
       {phone && view === 'notes' ? (
         <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-axal-hairline bg-white px-[22px] py-3 dark:border-gray-800 dark:bg-gray-950" data-testid="event-capture-bar">
           <button type="button" className={`${actionPrimary} justify-center`} onClick={() => setOpen({ kind: 'note' })} data-testid="event-add-note">Add a note</button>
           <button type="button" className={`${actionGhost} justify-center`} onClick={() => setOpen({ kind: 'badge' })}>Record a badge</button>
         </div>
       ) : null}
-      {open?.kind === 'note' ? <NoteDialog brief={brief} start={open.start} organisation={open.organisation} ventures={ventures} api={api} now={now} onClose={() => setOpen(null)} onDone={done} /> : null}
+      {open?.kind === 'note' ? <NoteDialog brief={brief} start={open.start} organisation={open.organisation} ventures={ventures} venturesRead={venturesRead} api={api} now={now} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'badge' ? <BadgeDialog brief={brief} api={api} now={now} onClose={() => setOpen(null)} onDone={done} /> : null}
+      {open?.kind === 'answer' ? <AnswerDialog uid={uid} question={open.question} api={api} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'share' ? <ShareDialog note={open.note} ventures={ventures} api={api} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'merge' ? <MergeDialog brief={brief} api={api} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'end' ? <EndDialog follow={open.follow} api={api} onClose={() => setOpen(null)} onDone={done} /> : null}

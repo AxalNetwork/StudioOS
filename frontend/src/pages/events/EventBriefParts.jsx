@@ -1,7 +1,7 @@
 // D10645 part 3 (#10645): the pieces the event decision screens share. A state is a round chip and a note's kind a square
 // tag, each with its own word and glyph, so colour is never the only signal (EVD-23).
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Lightbox, actionDanger, actionGhost, actionPrimary } from '../../ui';
+import { Lightbox, Unreadable, actionDanger, actionGhost, actionPrimary } from '../../ui';
 import { kindOf } from './eventBriefModel';
 
 export const INK = 'text-axal-ink dark:text-gray-100';
@@ -26,6 +26,11 @@ export function StateChip({ glyph, label, tone = 'muted', testId, square = false
 export const NotRecorded = () => <StateChip glyph="○" label="Not recorded" tone="none" />;
 export const OnlyYou = ({ label = 'Only you' }) => <StateChip glyph="⚿" label={label} tone="violet" />;
 export function KindTag({ kind }) { const k = kindOf(kind); return <StateChip square glyph={k.glyph} label={k.label} tone={k.tone} />; }
+
+/** A failed read of the member's ventures, said where sharing would be, so it never looks like having none. */
+export function VenturesUnread({ read }) {
+  return read?.status === 'error' ? <div data-testid="event-ventures-unread"><Unreadable what="Your ventures" claim="Until they can, you cannot share another note with your team, and only you can own a new follow-up." onRetry={read.reload} /></div> : null;
+}
 
 /** A labelled control. `children` gets the id the label points at. */
 export function Labelled({ label, hint = null, children }) {

@@ -4,7 +4,8 @@
 import test, { after, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { Routes, Route } from 'react-router-dom';
+import { act } from 'react';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import { h, mountForm, sourceModule } from './_form_d695.mjs';
 import {
   JOIN_NOTE, joinState, seatSourceLabel, isMyEventsPath, TABS, discoverAction, goingGroups, hostAction, hostingGroups, isExplorer, isPast, needsYou, nextEvent, pastRows, placeOf,
@@ -330,4 +331,47 @@ test('D1131: Explorer suggestions separate closed, eligible and unknown; failure
   let reads=0;prepare({suggested:async()=>{reads++;if(reads===1)throw Error('synthetic');return {events:[]};}});
   const failed=await mount('/my/events');
   try{assert.match(failed.text(),/Suggested events/);assert.ok(!failed.text().includes('Nothing to suggest right now.'));assert.equal(failed.count('my-events-next'),1);await failed.click('Retry');await failed.flush();assert.equal(reads,2);assert.match(failed.text(),/Nothing to suggest right now/);}finally{await failed.unmount();}
+});
+
+test('D10645: a new brief whose decision fails keeps the sheet, the choice and the reason, though its address changed', async () => {
+  prepare();
+  const opt = { money_minor: null, days: null, resolves: null, access: null, note: null };
+  const saved = { uid: 'b9', event_id: null, title: 'Example summit', questions: [{ index: 0, text: 'Q?' }], access: {}, rights: {}, date: { state: 'unconfirmed' }, reminder: { allowed: false, reason: 'date_not_verified' }, alternative: null, currency: null, options: { in_person: opt, remote: opt, host: opt, decline: opt }, decision: null, revision: 1, notes: [], followups: [], organisations: [], notes_per_question: [] };
+  globalThis[key].decisions = { briefs: async () => ({ briefs: [] }), followups: async () => ({ followups: [] }), brief: async () => ({ brief: saved }), create: async () => ({ brief: saved }), decide: async () => { throw new Error('The connection was lost.'); } };
+  const source = stub(page).replace(/const eventDecisionsApi = [^\n]+/, `const eventDecisionsApi = globalThis.${key}.decisions;`);
+  const Page = (await sourceModule(source, pagePath)).default;
+  const ui = await mountForm(h(Routes, null, h(Route, { path: '/my/events', element: h(Page) }), h(Route, { path: '*', element: h(Navigate, { to: '/my/events?brief=new', replace: true }) })), { modal: true });
+  const all = (id) => ui.nodes().filter((n) => ui.props(n)['data-testid'] === id);
+  const settle = async () => { for (let i = 0; i < 8; i += 1) { await ui.flush(); await act(async () => { await new Promise((r) => setImmediate(r)); }); } };
+  const type = (id, value) => act(async () => ui.props(all(id)[0]).onChange({ target: { value } }));
+  try {
+    for (let i = 0; i < 50 && !all('event-sheet-title').length; i += 1) await settle();
+    await type('event-sheet-title', 'Example summit'); await type('event-sheet-primary', 'Q?');
+    await act(async () => ui.props(all('event-choice-remote')[0]).onChange({}));
+    await act(async () => { ui.props(all('event-sheet-decide')[0]).onClick(); });
+    await settle();
+    assert.equal(all('event-sheet-refusal').length, 1, 'the failed decision is said');
+    assert.match(ui.text(), /Your draft was saved\. The decision was not: The connection was lost\./);
+    assert.equal(ui.props(all('event-choice-remote')[0]).checked, true);
+  } finally { await ui.unmount(); }
+});
+
+test('D10645: a founder whose ventures could not be read is told so on their field notes and on Past, and Retry reads them', async () => {
+  prepare();
+  const past = { uid: 'b1', event_id: null, title: 'Example fair', questions: [], date: { state: 'verified', starts_at: '2026-09-10 09:00:00', ends_at: null, timezone: 'UTC' }, decision: { choice: 'remote', decided_at: '2026-08-14 09:00:00' }, notes: [{ uid: 'n1', kind: 'observation', body: 'Seen', organisation: null, org_key: null, question: null, happened_at: '2026-09-10 10:00:00', timezone: 'UTC', permission: null, sharing: { state: 'private' } }], followups: [], organisations: [], notes_per_question: [] };
+  globalThis[key].decisions = { briefs: async () => ({ briefs: [past] }), brief: async () => ({ brief: past }), followups: async () => ({ followups: [] }), shared: async () => ({ notes: [] }) };
+  for (const [url, there] of [['/my/events/past?brief=b1&view=notes', 'Share with your team'], ['/my/events/past', 'Field notes your team shared']]) {
+    let reads = 0;
+    globalThis[key].site = { listProjects: async () => { reads += 1; if (reads === 1) throw new Error('500'); return [{ id: 5, name: 'Example Labs' }]; } };
+    const source = page.replace(/import \{ api as siteApi \} from [^;]+;/, `const siteApi = globalThis.${key}.site;`).replace(/import \{ eventDecisionsApi \} from [^;]+;/, `const eventDecisionsApi = globalThis.${key}.decisions;`);
+    const ui = await mount(url, source);
+    const settle = async (id) => { for (let i = 0; i < 80 && !ui.count(id) && !ui.text().includes(there); i += 1) { await ui.flush(); await act(async () => { await new Promise((r) => setImmediate(r)); }); } };
+    try {
+      await settle('event-ventures-unread');
+      assert.equal(ui.count('event-ventures-unread'), 1, url); assert.ok(!ui.text().includes(there), url);
+      await ui.click('Retry');
+      for (let i = 0; i < 8; i += 1) await ui.flush();
+      assert.deepEqual([reads, ui.count('event-ventures-unread')], [2, 0]); assert.ok(ui.text().includes(there), url);
+    } finally { await ui.unmount(); }
+  }
 });

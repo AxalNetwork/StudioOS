@@ -119,6 +119,29 @@ export function formOf(b, zone) {
       money: o.money_minor == null ? '' : (b?.currency ? toMajorString(o.money_minor, b.currency) : String(o.money_minor)) ?? '', days: o.days == null ? '' : String(o.days), resolves: o.resolves ?? '', access: o.access ?? '', note: o.note ?? '' }]; })),
   };
 }
+// What is kept or taken whole: a cost is read with its currency, and a time with its zone and its source.
+const TOGETHER = [
+  ['the event', ['title', 'place']], ['the questions', ['primary', 'secondary']], ['the access', ['access', 'access_reason']], ['the rights', ['rights', 'rights_source']], ['the alternative', ['alternative']],
+  ['the date', ['source', 'url', 'read_on', 'starts', 'ends', 'timezone', 'announced_for', 'cancelled']], ['the costs', ['currency', 'options']],
+];
+/**
+ * The brief was saved elsewhere while it was open here: what was typed since `was` stays, the rest is `saved`, and `both`
+ * names what each changed. Once it is `decided` only the date can still be saved, so only a typed date stays.
+ */
+export function rebaseForm(typed, was, saved, decided = false) {
+  const form = {}, both = [];
+  for (const [name, keys] of TOGETHER) {
+    const [t, w, s] = [typed, was, saved].map((f) => JSON.stringify(keys.map((k) => f[k])));
+    const mine = t !== w && !(decided && name !== 'the date');
+    for (const k of keys) form[k] = (mine ? typed : saved)[k];
+    if (mine && s !== w && t !== s) both.push(name);
+  }
+  return { form, both };
+}
+/** What reading it again did, before anything more is saved. `justDecided`: it was still open here. */
+export function againWords(justDecided, both) {
+  return `Read again. ${justDecided ? 'The decision was recorded elsewhere, so only the date can change.' : 'What you typed is kept, and the rest is the saved brief.'}${both.length ? ` ${both.join(' and ').replace(/^t/, 'T')} changed in both places: yours is on screen and replaces the saved one when you save.` : ''}`;
+}
 const orNull = (s) => (String(s ?? '').trim() || null);
 /** The body a save sends, or `{ error }` in words. A linked event's date is the event's, so it is never sent. */
 export function bodyOf(f, linked) {
@@ -204,7 +227,27 @@ export function permittedFor(brief, key) {
   const n = [...(brief?.notes ?? [])].reverse().find((x) => x.org_key === key && x.permission);
   return n ? `${n.permission.how}, for ${n.permission.for}` : '';
 }
-export const RATE_REASON = { no_eligible_meetings: 'No eligible meetings: none was held.', no_followups: 'No eligible meetings: no follow-up was recorded.' };
+/** What the packet's reviewer decided about the version a question is linked to (#10613). No link is Not recorded. */
+export function answerChip(a) {
+  switch (a?.state) {
+    case 'accepted': return { glyph: '✓', tone: 'good', label: `Accepted · ${dayWords(a.decided_at)}` };
+    case 'returned': return { glyph: '↺', tone: 'warn', label: `Returned, not accepted · ${dayWords(a.decided_at)}` };
+    case 'declined': return { glyph: '✕', tone: 'ink', label: `Declined, not accepted · ${dayWords(a.decided_at)}` };
+    case 'unavailable': return { glyph: '△', tone: 'warn', label: 'Packet unavailable' };
+    default: return { glyph: '◐', tone: 'muted', label: 'Linked, not decided yet' };
+  }
+}
+export function answerLine(a) {
+  if (!a) return null;
+  if (a.state === 'unavailable') return 'The study it came from is not yours now, so it is not counted.';
+  return `From ${a.title}, version ${a.version}${a.evidence ? ` · ${a.evidence}` : ''}${a.reviewer ? ` · decided by ${a.reviewer}` : ''}${a.latest_version > a.version ? `. Version ${a.latest_version} is newer` : ''}`;
+}
+/** Accepted of the questions on the brief, or null with its reason. Never 0 for a review nobody linked. */
+export function researchOf(x) {
+  if (x?.accepted == null) return { count: null, reason: x?.reason === 'answers_unavailable' ? 'No linked packet can be read now, so nothing is called accepted or refused.' : 'No question is linked to a decision packet yet, so none is called accepted or refused.' };
+  return { count: `${x.accepted} of ${x.questions.length}`, reason: x.questions.every((q) => q.answer) ? null : 'A question with no linked packet is not recorded. It is not refused.' };
+}
+export const RATE_REASON = { no_eligible_meetings: 'No eligible meetings: none was held.', result_not_recorded: 'No eligible meetings yet: a follow-up has no result recorded yet.', no_followups: 'No eligible meetings: no follow-up was recorded.' };
 /** Confirmed of eligible, or null with its reason. A missed meeting is not eligible. */
 export function commercialOf(x) {
   if (!x || x.rate == null) return { count: null, reason: RATE_REASON[x?.reason] ?? 'No eligible meetings.' };
