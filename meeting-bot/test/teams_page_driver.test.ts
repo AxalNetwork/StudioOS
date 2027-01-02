@@ -35,7 +35,7 @@ import { realClock, runBot } from '../src/lifecycle.ts';
 import { ADMIT_TIMEOUT_MS, BOT_NAME, FREE_LIMIT_MS } from '../src/constants.ts';
 import type { Clock, RunConfig } from '../src/types.ts';
 import type { RuntimeAdapterContext } from '../src/runtime.ts';
-import { StubCallback } from './_harness.ts';
+import { FakeClock, StubCallback } from './_harness.ts';
 import { NO_BROWSER, launchBrowser, routeTeams, teamsBrowser } from './_teams_browser.ts';
 
 const skip = NO_BROWSER || false;
@@ -283,10 +283,20 @@ test('g. bounded cleanup: never admitted (admission timeout), the run\'s time li
   }
   // The run's own deadline while recording.
   {
-    const { tb, cb, run } = await packaged('open', { over: (c) => ({ deadlineAt: c.now() + 9000, budgetDeadlineAt: c.now() + 9000 }) });
+    // Browser startup runs on real time. Only the lifecycle's funded clock is
+    // controlled here, so slow CI admission cannot spend the recording deadline.
+    const clock = new FakeClock();
+    const { tb, cb, stop, run } = await packaged('open', { clock, over: (c) => ({ deadlineAt: c.now() + 9000, budgetDeadlineAt: c.now() + 9000 }) });
     try {
       await until(() => tb.notes.includes('capture_on'));
       await fx(tb.pages[0]!, (t) => t.tone(440));
+      // Chromium's audio callback uses real samples, independent of the lifecycle clock.
+      await wait(2000);
+      await clock.advance(8999);
+      assert.equal(tb.browser.isConnected(), true, 'the run stays open before its deadline');
+      assert.ok(!cb.statuses.some((s) => s.state === 'left' || s.state === 'failed'));
+      await clock.advance(1);
+      await until(() => cb.statuses.some((s) => s.state === 'left' || s.state === 'failed'), CLOSE_BOUND_MS + 8000);
       const r = await run;
       assert.equal(r.state, 'left');
       assert.ok(r.reason === 'time_limit' || r.reason === 'tokens', `ended by its deadline (${r.reason})`);
@@ -294,7 +304,7 @@ test('g. bounded cleanup: never admitted (admission timeout), the run\'s time li
       assert.equal(tb.notes.at(-1), 'hangup');
       await until(() => !tb.browser.isConnected(), CLOSE_BOUND_MS);
       assert.equal(cb.statuses.at(-1)!.state, 'left');
-    } finally { if (tb.browser.isConnected()) await tb.browser.close(); }
+    } finally { stop.abort(); if (tb.browser.isConnected()) await tb.browser.close(); }
   }
   // A failed upload: the browser is closed before the drain, and the drain ends at its bound.
   {
