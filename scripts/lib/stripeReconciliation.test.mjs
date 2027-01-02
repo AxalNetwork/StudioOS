@@ -42,9 +42,10 @@ test('the script always exits 0 and prints a warning line without a credential',
 
 test('the post-deploy smoke runs it as a warning step that reads no secret', () => {
   const wf = readFileSync('.github/workflows/post-deploy-smoke.yml', 'utf8');
-  const step = wf.slice(wf.indexOf('- name: Stripe reconciliation (warning)'));
+  // This step only: it stops at the next step, so a later step's lines never count (D10488).
+  const step = wf.slice(wf.indexOf('- name: Stripe reconciliation (warning)')).split(/\n {6}(?:- |#)/)[0];
   assert.ok(step.startsWith('- name: Stripe reconciliation (warning)'), 'the step exists');
   assert.match(step, /continue-on-error: true/);
-  assert.match(step, /run: node scripts\/check-stripe-reconciliation\.mjs\s*$/);
+  assert.match(step, /run: node scripts\/check-stripe-reconciliation\.mjs(?: 2>&1 \| tee "\$RUNNER_TEMP\/optional-stripe\.log")?\s*$/);
   assert.doesNotMatch(step, /secrets\./);
 });
