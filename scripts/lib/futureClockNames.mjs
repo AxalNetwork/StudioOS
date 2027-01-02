@@ -21,15 +21,17 @@ export function repoTestPath(text) {
 /**
  * Every failed test in node:test TAP, nested ones included, as `{ file, test }`, in order and de-duplicated. A
  * suite (`describe`) that failed only because a child did is left out; its children are listed. A file that failed
- * outside any test is listed under its own path.
+ * outside any test is listed under its own path. A todo test that fails is a known gap, not a failure, and is left out.
  */
 export function tapFailures(tap) {
   const lines = String(tap || '').split(/\r?\n/);
   const out = [];
   const seen = new Set();
   for (let i = 0; i < lines.length; i++) {
-    const m = /^(\s*)not ok \d+ - (.+?)\s*(?:# (?:SKIP|TODO)\b.*)?$/.exec(lines[i]);
-    if (!m) continue;
+    const m = /^(\s*)not ok \d+ - (.+?)\s*$/.exec(lines[i]);
+    // #10219: Node prints a known gap (a todo test) and its children as `not ok … # TODO reason` and still exits 0,
+    // so it breaks nothing. A `#` inside a test's own name is printed with a backslash before it.
+    if (!m || / # TODO(?: |$)/.test(lines[i])) continue;
     let location = null; let suite = false;
     if (/^\s*---$/.test(lines[i + 1] || '')) {
       for (let j = i + 2; j < lines.length && !/^\s*\.\.\.$/.test(lines[j]); j++) {
