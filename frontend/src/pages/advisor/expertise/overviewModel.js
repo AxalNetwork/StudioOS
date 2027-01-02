@@ -32,8 +32,8 @@ export const SOURCE_NAMES = Object.freeze({
 export const PROFILE_PATH = '/expertise/profile';
 export const SERVICES_PATH = '/expertise/services';
 export const PROOF_PATH = '/expertise/proof';
-/** The public profile a founder reads (`App.jsx`, `/advisors/:uid`, D571). */
-export const publicProfilePath = (profile) => (profile?.uid ? `/advisors/${encodeURIComponent(profile.uid)}` : null);
+/** The public profile a founder reads (`App.jsx`, `/advisors/:uid`, D571). An unlisted one answers "not found", so it has no link. */
+export const publicProfilePath = (profile) => (profile?.uid && profile.is_active ? `/advisors/${encodeURIComponent(profile.uid)}` : null);
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const whole = (n) => (Number.isInteger(n) && n >= 0 ? n : null);
@@ -102,7 +102,7 @@ export const DIMENSIONS = Object.freeze([
       return {
         word: profile.is_active ? 'Profile listed' : 'Profile not listed',
         fact: parts.length ? parts.join(' · ') : null,
-        sub: 'Proof is private to you: no claim is on your public profile.',
+        sub: profile.is_active ? 'What’s public, below, says what a founder can see.' : 'No one can open your public profile while it is not listed.',
         tone: profile.is_active ? 'ok' : 'neutral',
         action: to ? { label: 'Preview public profile ↗', to } : null,
       };
@@ -180,6 +180,75 @@ export function dimensionView(dim, sources) {
 }
 
 export const statusStrip = (sources) => DIMENSIONS.map((d) => dimensionView(d, sources));
+
+/** D4823 (EX-01): how the five parts of Expertise follow each other. */
+export const FLOW = Object.freeze(['Build', 'Prove', 'Publish', 'Engage', 'Learn']);
+
+/**
+ * D4823 (EX-01), the header's two links. A profile that could not be read
+ * still has its editor; Preview needs a listed profile that was read. A
+ * licence refusal closes the editor too, so it offers neither.
+ */
+export function headerActions(sources) {
+  const s = sources?.profile;
+  if (refused(s)) return { edit: null, preview: null };
+  const none = ready(s) && s.data == null;
+  return {
+    edit: { label: none ? 'Create profile' : 'Edit profile', to: PROFILE_PATH },
+    preview: ready(s) && publicProfilePath(s.data) ? { label: 'Preview public profile ↗', to: publicProfilePath(s.data) } : null,
+  };
+}
+
+/**
+ * D4823 (EX-01), "What's public": each part of Expertise, and whether a
+ * founder can see it now. `GET /api/advisors/:uid` is what a founder reads:
+ * a listed profile, its active session types and public booking links, the
+ * services published and the claims published. An unlisted profile answers
+ * "not found", so everything on it is private too. Articles have their own
+ * pages. Each row is one of: loading · refused · unavailable · public · private.
+ */
+const PUBLIC_ROWS = [
+  { key: 'profile', label: 'Profile', reads: ['profile'], onProfile: true,
+    text: () => ['public', 'Your name, headline, about, areas and location.'] },
+  { key: 'sessions', label: 'Session types and booking links', reads: ['profile'], onProfile: true,
+    text: () => ['public', 'Active session types, and booking links set to public in Practice › Sessions.'] },
+  { key: 'services', label: 'Services', reads: ['profile', 'services'], onProfile: true,
+    text: ({ services }) => {
+      const n = num(services?.publication_counts?.published);
+      if (n == null) return ['unavailable', null];
+      return n ? ['public', `${plural(n, 'published service')}. Draft and hidden services are not shown.`] : ['private', 'No service is published.'];
+    } },
+  { key: 'proof', label: 'Proof', reads: ['profile', 'proof'], onProfile: true,
+    text: ({ proof }) => {
+      // The Worker sends no whole-list count of published claims, so a page of a longer list states no figure.
+      const n = (proof?.items || []).filter((p) => p?.published).length;
+      const all = wholePage(proof?.page);
+      if (n) return ['public', all ? `${plural(n, 'published claim')}. Every other claim is private.` : 'The claims you published. Every other claim is private.'];
+      return all ? ['private', 'No claim is published.'] : ['unavailable', null];
+    } },
+  { key: 'thinking', label: 'Thinking', reads: ['thinking'], onProfile: false,
+    text: ({ thinking }) => {
+      const n = num(thinking?.counts?.published);
+      if (n == null) return ['unavailable', null];
+      return n ? ['public', `${plural(n, 'published article')}, each on its own page.`] : ['private', 'No article is published.'];
+    } },
+];
+
+export function whatsPublic(sources) {
+  return PUBLIC_ROWS.map(({ key, label, reads, onProfile, text }) => {
+    const row = (state, line = null, retry = []) => ({ key, label, state, text: line, retry });
+    const states = reads.map((k) => sources?.[k]);
+    if (states.some((s) => !s || s.state === 'loading')) return row('loading');
+    if (states.some(refused)) return row('refused');
+    if (onProfile && ready(states[0]) && !states[0].data?.is_active) {
+      return row('private', states[0].data == null ? 'You have no profile yet.' : 'Your profile is not listed, so no one can open it.');
+    }
+    const lost = reads.filter((k) => failed(sources[k]));
+    if (lost.length) return row('unavailable', null, lost);
+    const [state, line] = text(Object.fromEntries(reads.map((k) => [k, sources[k].data])));
+    return row(state, line);
+  });
+}
 
 /** The claims on the page read whose confirmation no longer counts (D4670: `needs_reconfirmation`), with whom to ask. */
 export function reconfirmations(proof) {

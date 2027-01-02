@@ -471,8 +471,12 @@ export default function AdvisorBucketRoutes({ preview = false }) {
           Access is unchanged: every `/api/advisors/me/*` read goes through
           `requireMyAdvisor`, which throws for a caller with no advisor row. The
           zone renders its own frame over no rows; no endpoint hands back a
-          practice that is not the caller's. */}
-      {preview && <AdvisorPreviewNotice />}
+          practice that is not the caller's.
+
+          `/expertise` itself states the boundary in its own preview state,
+          with Impersonate and Exit (`AdvisorPreviewState`, D7516), so the line
+          is left out there and only there (#4823). */}
+      {preview && !(prefix === '/expertise' && isRoot) && <AdvisorPreviewNotice />}
       {body}
       {prefix === '/practice' && !isRoot && <Suspense fallback={null}><PracticeRecordFocus /></Suspense>}
       {!preview && prefix === '/practice' && slug === 'opportunities' && !isRoot && (

@@ -6,6 +6,8 @@
  * administrator previewing the Advisor role, the one intentional state that
  * takes the sections' place (`AdvisorPreviewState`, EX-03). What each says is
  * `./overviewModel.js`; the states are #5129's (`StateChip`, `DataState`).
+ * D4823 part 4 adds the rest of EX-01: the header's two links and the
+ * Build → Learn line (`OverviewHeader`), and "What's public" (`WhatsPublic`).
  *
  * It reads nothing of its own: `BucketBoard` hands it the board's source
  * states, so a figure here is the same read as the section below it, and one
@@ -18,7 +20,7 @@ import { RecoveryLink } from '../SourceRecovery.jsx';
 import { useViewMode } from '../../../contexts/ViewModeContext';
 import { LICENCE_SENTENCES } from './licenceRefusal';
 import {
-  CHOOSE_ADVISOR_PATH, DIMENSIONS, PREVIEW_COPY, isAdvisorPreview, nextSteps, statusStrip,
+  CHOOSE_ADVISOR_PATH, DIMENSIONS, FLOW, PREVIEW_COPY, headerActions, isAdvisorPreview, nextSteps, statusStrip, whatsPublic,
 } from './overviewModel';
 
 const CARD = 'rounded-[12px] border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900';
@@ -175,6 +177,64 @@ export function ExpertiseStatus({ sources }) {
   );
 }
 
+/** EX-01's header row: how Expertise works, in one line, with Edit profile and Preview public profile. */
+export function OverviewHeader({ sources }) {
+  const { edit, preview } = headerActions(sources);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="expertise-header">
+      <ol className="m-0 flex list-none flex-wrap items-center gap-x-1.5 p-0 text-[12px] font-semibold text-gray-700 dark:text-gray-300" aria-label="How Expertise works" data-testid="expertise-flow">
+        {FLOW.map((step, i) => (
+          <li key={step} className="flex items-center gap-1.5">
+            {i ? <span aria-hidden="true" className="text-gray-500 dark:text-gray-400">→</span> : null}
+            {step}
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
+        <ActionLink action={edit} className={`${SECONDARY} max-sm:w-full`} testid="expertise-header-edit" />
+        <ActionLink action={preview} className={`${SECONDARY} max-sm:w-full`} testid="expertise-header-preview" />
+      </div>
+    </div>
+  );
+}
+
+/** EX-01's "What's public": each part, whether a founder can see it now, and what of it. */
+export function WhatsPublic({ sources }) {
+  return (
+    <section className={CARD} aria-labelledby="expertise-public-title" data-testid="expertise-public">
+      <h2 id="expertise-public-title" className="m-0 text-[15px] font-extrabold tracking-[-.015em] text-axal-ink dark:text-gray-100">What’s public</h2>
+      <ul className="m-0 mt-2 list-none p-0">
+        {whatsPublic(sources).map((row) => (
+          <li key={row.key} className="grid grid-cols-1 gap-x-3 border-t border-axal-hairline py-2 first:border-t-0 sm:grid-cols-[200px_90px_minmax(0,1fr)] sm:items-baseline dark:border-gray-700" data-testid={`expertise-public-${row.key}`} data-state={row.state}>
+            <span className="text-[13px] font-semibold text-axal-ink dark:text-gray-100">{row.label}</span>
+            <PublicState row={row} sources={sources} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PublicState({ row, sources }) {
+  const text = 'text-[12.5px] leading-relaxed text-gray-700 dark:text-gray-300';
+  if (row.state === 'loading') return <span className="sm:col-span-2" role="status"><span className="sr-only">{`Loading ${row.label}…`}</span><DataState state="loading" size="tile" /></span>;
+  if (row.state === 'refused') return <span className={`sm:col-span-2 ${text}`}><StateChip kind="refused" /> {LICENCE_SENTENCES.expertise}</span>;
+  if (row.state === 'unavailable') {
+    return (
+      <span className={`sm:col-span-2 ${text}`}>
+        <StateChip kind="unavailable" /> Whether a founder can see this could not be read.
+        {row.retry.length ? <>{' '}<button type="button" className={RETRY} aria-label={`Retry ${row.label}`} onClick={() => row.retry.forEach((k) => sources[k]?.retry?.())} data-testid={`expertise-public-retry-${row.key}`}>Retry</button></> : null}
+      </span>
+    );
+  }
+  return (
+    <>
+      <span className={`text-[12.5px] font-extrabold ${row.state === 'public' ? TONE.ok : TONE.neutral}`}>{row.state === 'public' ? 'Public' : 'Private'}</span>
+      <span className={text}>{row.text}</span>
+    </>
+  );
+}
+
 /**
  * EX-03: an administrator previewing the Advisor role has selected a role, not
  * a person, so there is no advisor's record to show. One state says so and
@@ -230,8 +290,10 @@ export default function ExpertiseOverview({ fallback = null, sources = {} }) {
   if (isAdvisorPreview(view)) return <AdvisorPreviewState view={view} />;
   return (
     <div className="flex flex-col gap-3.5" data-testid="expertise-overview">
+      <OverviewHeader sources={sources} />
       <NextActionCard sources={sources} />
       <ExpertiseStatus sources={sources} />
+      <WhatsPublic sources={sources} />
       {fallback}
     </div>
   );

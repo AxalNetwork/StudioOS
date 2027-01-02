@@ -353,7 +353,7 @@ test('the advisor preview boundary is stated, and covers every surface that rend
   const routes = codeOnly(read('frontend/src/workspaces/advisor/AdvisorBucketRoutes.jsx'));
   assert.doesNotMatch(routes, /if \(preview\) return <AdvisorPreviewNotice \/>;/,
     'the notice is replacing the body again — twenty routes, one card, no product');
-  assert.match(routes, /\{preview && <AdvisorPreviewNotice \/>\}\s*\n\s*\{body\}/,
+  assert.match(routes, /\{preview && !\(prefix === '\/expertise' && isRoot\) && <AdvisorPreviewNotice \/>\}\s*\n\s*\{body\}/,
     'the notice must render above the zone body, and the body must still render');
 
   // A strip, not a card: the component itself has to be the size that can sit
