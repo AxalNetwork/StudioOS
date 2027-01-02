@@ -29,7 +29,7 @@ import { StatementRefusal } from '../services/financialStatements/contract';
 import { RunwayRefusal } from '../services/runwayBridge/assumptions';
 import { exportSummary, packCsv } from '../services/runwayBridge/exportPack';
 import { isDay } from '../services/runwayBridge/dates';
-import { choosePack, markRestricted, overview, packRevision, readRevision, releaseRestricted, saveRevision, type Scope } from '../services/runwayBridge/store';
+import { choosePack, markRestricted, overview, packRevision, readRevision, releaseRestricted, editNamesRevision, saveRevision, type Scope } from '../services/runwayBridge/store';
 import { ownsVenture } from './_founder_validate_helpers';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -83,7 +83,7 @@ r.get('/:projectId/revisions/:uid', (c) => read(c, async (s) => {
   return c.json({ ...out, export: exportSummary(out) });
 }));
 
-r.post('/:projectId/revisions', (c) => write(c, (s, b) => saveRevision(c.env, s, b, today())));
+r.post('/:projectId/revisions', (c) => write(c, (s, b) => saveRevision(c.env, s, editNamesRevision(b), today())));
 r.post('/:projectId/restrictions', (c) => write(c, (s, b) => markRestricted(c.env, s, b, today())));
 r.post('/:projectId/restrictions/:uid/release', (c) => write(c, (s, b) => releaseRestricted(c.env, s, String(c.req.param('uid')), b, today())));
 

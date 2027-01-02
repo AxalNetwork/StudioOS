@@ -67,8 +67,26 @@ const audit = (env: Env, s: Scope, action: string, details: string, entity: stri
   `INSERT INTO activity_logs (project_id, user_id, entity_type, entity_id, action, details, actor) VALUES (?, ?, 'raise.runway-bridge', ?, ?, ?, ?)`,
 ).bind(s.projectId, s.user.id, entity, action, details, `user:${s.user.id}`);
 
-/** Saves the assumptions over the books as they are now. What is left out is carried from the latest revision. */
-export async function saveRevision(env: Env, s: Scope, input: { entity?: unknown; assumptions?: unknown; scenarios?: unknown }, today: string) {
+const isRevisionNumber = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const READ_AGAIN = 'Read the forecast again, then save.';
+/** A save that sends assumptions or scenarios replaces them, so it must say which revision it read. */
+export function editNamesRevision(input: Record<string, unknown>): Record<string, unknown> {
+  if ((input.assumptions !== undefined || input.scenarios !== undefined) && !isRevisionNumber(input.expected_revision)) {
+    throw new RunwayRefusal(400, 'expected_revision_required', READ_AGAIN);
+  }
+  return input;
+}
+
+/**
+ * Saves the assumptions over the books as they are now. What is left out is carried from the latest revision.
+ *
+ * `expected_revision` (D10639-p3) is the revision the caller read, 0 for none. When a newer one was saved meanwhile
+ * nothing is written, because this save would put the older assumptions back on top. The same content as the latest
+ * still answers `unchanged`, so sending a save again after its answer was lost is safe.
+ */
+export async function saveRevision(env: Env, s: Scope, input: { entity?: unknown; assumptions?: unknown; scenarios?: unknown; expected_revision?: unknown }, today: string) {
+  const expected = input.expected_revision;
+  if (expected !== undefined && !isRevisionNumber(expected)) throw new RunwayRefusal(400, 'expected_revision_required', READ_AGAIN);
   const books = await booksFor(env, s, input.entity, today);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const latest = await latestRevision(env, s, books);
@@ -81,6 +99,11 @@ export async function saveRevision(env: Env, s: Scope, input: { entity?: unknown
     const text = canonical({ assumptions, scenarios, books } satisfies Body);
     const print = await fingerprintOf(text);
     if (latest?.fingerprint === print) return { state: 'unchanged' as const, ...meta(latest) };
+    if (expected !== undefined && expected !== (latest?.revision ?? 0)) {
+      throw new RunwayRefusal(409, 'revision_changed', latest
+        ? `r${latest.revision} was saved since you opened this. Nothing was saved. Read it again, then save.`
+        : 'That revision is not saved for this entity. Nothing was saved. Read it again, then save.');
+    }
     const uid = crypto.randomUUID();
     const scope = [s.projectId, books.provider, books.entity_key, books.currency];
     try {
