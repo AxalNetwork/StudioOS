@@ -28,11 +28,14 @@
 // the fetch) took longer than api.js's 30s deadline, so pages failed with
 // "The server did not respond within 30s" while the Worker had not even
 // been asked. Bumping VERSION is what deletes them.
-const VERSION = 'v19-2026-10-29';
+// v20 is required too: v19 kept `/api/projects` once per account, so it holds
+// one company's list where another company of the same person is asked for.
+const VERSION = 'v20-2026-12-26';
 const PRECACHE = `studioos-precache-${VERSION}`;
 const RUNTIME_STATIC = `studioos-static-${VERSION}`;
 
-// THE API CACHE IS PER SIGNED-IN ACCOUNT, and the name is where that is
+// THE API CACHE IS PER SIGNED-IN ACCOUNT, and for project data per company
+// too, and the name is where that is
 // enforced. There used to be one `studioos-api-<VERSION>` bucket for the whole
 // origin, and a Cache Storage entry is keyed by URL alone — `Cache.match`
 // does not look at request headers and the worker sends no `Vary`. So on any
@@ -68,10 +71,22 @@ const API_CACHE_PREFIX = `studioos-api-${VERSION}-`;
  * signed-in account. The value is checked against a digits-only pattern
  * before it is interpolated so a header can only ever name a bucket, never
  * escape into another cache's name.
+ *
+ * D11164: `/api/projects` answers for the company in `X-Company-Id`, so it has
+ * one bucket per account AND company. Otherwise the first list after a company
+ * switch is the earlier company's. The company is checked by the same rule,
+ * and a request that names none, or not one, gets `none`: a bucket of its own,
+ * never a company's. `/api/academy` does not depend on the company, so it
+ * stays one bucket per account and survives a switch.
  */
+const DIGITS = /^[0-9]{1,15}$/;
+const PROJECTS_API = /^\/api\/projects(\/|$)/;
 function apiCacheName(request) {
   const raw = request.headers.get('X-StudioOS-Identity') || '';
-  return API_CACHE_PREFIX + (/^[0-9]{1,15}$/.test(raw) ? raw : 'anon');
+  const account = API_CACHE_PREFIX + (DIGITS.test(raw) ? raw : 'anon');
+  if (!PROJECTS_API.test(new URL(request.url).pathname)) return account;
+  const company = request.headers.get('X-Company-Id') || '';
+  return `${account}-company-${DIGITS.test(company) ? company : 'none'}`;
 }
 
 // Do NOT precache '/' or '/index.html'. The navigation handler is network-first
@@ -226,8 +241,8 @@ self.addEventListener('fetch', (event) => {
     // respondWith hands the request back to the browser untouched, so there
     // is no Cache Storage entry to read and none to write.
     if (isNeverCachableApi(url)) return;
-    // One bucket per signed-in account, resolved from this request rather
-    // than from any state the worker is holding.
+    // One bucket per signed-in account (and company, for project data),
+    // resolved from this request rather than from any state the worker holds.
     if (isOfflineCachableApi(url)) {
       event.respondWith(staleWhileRevalidate(request, apiCacheName(request)));
       return;
