@@ -39,6 +39,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import partnerPipeline from '../src/routes/partner_pipeline.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL = resolve(HERE, '../sql');
@@ -118,6 +119,7 @@ function freshDb() {
   // The tables 208 hangs off, in their live shapes. `partners` is schema.sql's;
   // `founder_needs`, `quotes` and `engagements` are t13_t14_t15.sql's.
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT

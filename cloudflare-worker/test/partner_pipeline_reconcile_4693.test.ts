@@ -36,6 +36,7 @@ import pipeline from '../src/routes/pipeline.ts';
 import { analysePipeline } from '../src/services/bdAnalytics.ts';
 import { isRetainerActive, monthlyAmountCents, retainerProjection } from '../src/routes/_partner_workspace_helpers.ts';
 import { MATCH_DEPS } from '../src/services/ai/matchRows.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 import {
   companyBinds, negotiationIsOpen, negotiationLabel, quoteOutcome, winRate, winRateBasis,
 } from '../src/services/partnerPipelineRules.ts';
@@ -116,6 +117,7 @@ function freshDb() {
   // The tables 208 hangs off, in their live shapes. `partners` is schema.sql's;
   // `founder_needs`, `quotes` and `engagements` are t13_t14_t15.sql's.
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT
@@ -440,6 +442,7 @@ test('POST /pipeline/metrics/snapshot: invalid metrics are refused and stored no
   // Mutations checked: the formula key not stored; the validator bypassed; the legacy score read as /100.
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER, is_active INTEGER NOT NULL DEFAULT 1,
       jwt_min_iat INTEGER, name TEXT, email TEXT);
     INSERT INTO users (id, role, name, email) VALUES (1, 'admin', 'Root', 'root@example.test');
