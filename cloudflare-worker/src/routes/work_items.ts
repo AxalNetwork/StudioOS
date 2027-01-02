@@ -2,7 +2,7 @@
  * D1614 W7 (#3993): a project task's timeline, comments, review, agent drafts,
  * labels and milestones. Mounted under agent_engine's /api/teams beside W1's
  * board (`work_board.ts`), behind the same flags. Project scope only: a
- * company scope answers 404.
+ * company scope answers 404. A support session reads milestones and writes none.
  *
  *   GET    /project/:id/tasks/:number/timeline     read
  *   POST   /project/:id/tasks/:number/comments     read      { body, mentions? }
@@ -19,9 +19,13 @@
  *   PATCH  /project/:id/work/labels/:uid           manage
  *   DELETE /project/:id/work/labels/:uid           manage
  *   GET    /project/:id/work/milestones            read
- *   POST   /project/:id/work/milestones            manage    { title, description?, due_on? }
- *   PATCH  /project/:id/work/milestones/:uid       manage    (and state open/closed)
- *   DELETE /project/:id/work/milestones/:uid       manage
+ *   POST   /project/:id/work/milestones            manage    { title, description?, due_on?, owner?, outcome_metric?, acceptance_condition?, reason? }
+ *   PATCH  /project/:id/work/milestones/:uid       manage    (and state open/closed, expected_revision?)
+ *   DELETE /project/:id/work/milestones/:uid       manage    { expected_revision?, reason? } (the body is optional)
+ *   GET    /project/:id/work/milestones/:uid/history                      read
+ *   GET    /project/:id/work/milestone-evidence                           read
+ *   POST   /project/:id/work/milestones/:uid/evidence                     manage    { expected_revision, kind, ref }
+ *   POST   /project/:id/work/milestones/:uid/evidence/:evidence/withdraw  manage    { reason }
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -29,15 +33,18 @@ import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { mapError } from './_t13t14t15_helpers';
+import { isSupportSession } from '../services/companyAccess';
 import { canRead, loadScope, type Scope } from '../services/agents/teams';
 import { notify } from '../services/notify';
 import { workCards, WorkRefusal, type WorkRunReader } from '../services/agents/workBoard';
 import { recordedWorkRuns } from '../services/agents/workRuns';
 import {
   acceptDraft, addComment, createLabel, createMilestone, deleteComment, deleteLabel, deleteMilestone, discardDraft, editComment,
-  listDrafts, listLabels, listMilestones, reviewTask, setTaskLabels, setTaskMilestone, taskByNumber, timeline, updateLabel, updateMilestone,
+  listDrafts, listLabels, listMilestones, MilestoneChanged, reviewTask, setTaskLabels, setTaskMilestone, taskByNumber, timeline, updateLabel, updateMilestone,
   type Publish,
 } from '../services/agents/workItems';
+
+import { milestoneEvidence, milestoneHistory, recordEvidence, withdrawEvidence } from '../services/agents/milestoneEvidence';
 
 type C = Context<{ Bindings: Env }>;
 type Project = Extract<Scope, { kind: 'project' }>;
@@ -51,6 +58,7 @@ export function workItemRoutes(enabled: (env: Env) => boolean, publish: Publish 
     return b as Record<string, any>;
   }
   function failure(c: C, e: unknown) {
+    if (e instanceof MilestoneChanged) return refuse(c, e.status as any, { code: e.code, message: e.sentence, extra: { milestone: e.milestone } });
     if (e instanceof WorkRefusal) return refuse(c, e.status as any, { code: e.code, message: e.sentence, extra: e.blockers ? { blockers: e.blockers } : undefined });
     return mapError(c, e);
   }
@@ -60,6 +68,12 @@ export function workItemRoutes(enabled: (env: Env) => boolean, publish: Publish 
     const s = await loadScope(c.env, 'project', c.req.param('id') ?? '');
     if (!s || s.kind !== 'project' || !(await canRead(c.env, s, user))) throw absent();
     return { user, s: s as Project };
+  }
+  /** A milestone's history and evidence name who acted and are never rewritten, so a support session may not write them. */
+  async function milestoneEditor(c: C) {
+    const p = await project(c);
+    if (await isSupportSession(c)) throw new WorkRefusal(403, 'support_session_refused', 'A support session can read milestones but cannot change them.');
+    return p;
   }
   const card = async (c: C, t: any) => (await workCards(c.env, [t], readRuns))[0];
   const handle = (fn: (c: C) => Promise<Response>) => async (c: C) => {
@@ -137,16 +151,33 @@ export function workItemRoutes(enabled: (env: Env) => boolean, publish: Publish 
     return c.json({ milestones: await listMilestones(c.env, s, user) });
   }));
   router.post('/project/:id/work/milestones', handle(async (c) => {
-    const { s, user } = await project(c);
+    const { s, user } = await milestoneEditor(c);
     return c.json({ milestone: await createMilestone(c.env, s, await body(c), user) }, 201);
   }));
   router.patch('/project/:id/work/milestones/:uid', handle(async (c) => {
-    const { s, user } = await project(c);
+    const { s, user } = await milestoneEditor(c);
     return c.json({ milestone: await updateMilestone(c.env, s, c.req.param('uid') ?? '', await body(c), user) });
   }));
   router.delete('/project/:id/work/milestones/:uid', handle(async (c) => {
+    const { s, user } = await milestoneEditor(c);
+    return c.json(await deleteMilestone(c.env, s, c.req.param('uid') ?? '', (await c.req.text()).trim() ? await body(c) : {}, user));
+  }));
+  router.get('/project/:id/work/milestones/:uid/history', handle(async (c) => {
     const { s, user } = await project(c);
-    return c.json(await deleteMilestone(c.env, s, c.req.param('uid') ?? '', user));
+    return c.json(await milestoneHistory(c.env, s, c.req.param('uid') ?? '', user));
+  }));
+  router.get('/project/:id/work/milestone-evidence', handle(async (c) => {
+    const { s, user } = await project(c);
+    const read = await milestoneEvidence(c.env, s, user);
+    return c.json({ ...read, can_edit: read.can_edit && !(await isSupportSession(c)) });
+  }));
+  router.post('/project/:id/work/milestones/:uid/evidence', handle(async (c) => {
+    const { s, user } = await milestoneEditor(c);
+    return c.json({ evidence: await recordEvidence(c.env, s, c.req.param('uid') ?? '', await body(c), user) }, 201);
+  }));
+  router.post('/project/:id/work/milestones/:uid/evidence/:evidence/withdraw', handle(async (c) => {
+    const { s, user } = await milestoneEditor(c);
+    return c.json({ evidence: await withdrawEvidence(c.env, s, c.req.param('uid') ?? '', c.req.param('evidence') ?? '', await body(c), user) });
   }));
 
   // A company has no Work: its W7 paths answer 404, never a company read.

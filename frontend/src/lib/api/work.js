@@ -51,7 +51,11 @@
 //   GET /teams/project/:id/work/milestones — milestones
 //   POST /teams/project/:id/work/milestones — createMilestone
 //   PATCH /teams/project/:id/work/milestones/:uid — updateMilestone
-//   DELETE /teams/project/:id/work/milestones/:uid — deleteMilestone
+//   DELETE /teams/project/:id/work/milestones/:uid — deleteMilestone (body { expected_revision, reason })
+//   GET /teams/project/:id/work/milestones/:uid/history — milestoneHistory
+//   GET /teams/project/:id/work/milestone-evidence — milestoneEvidence
+//   POST /teams/project/:id/work/milestones/:uid/evidence — recordEvidence
+//   POST /teams/project/:id/work/milestones/:uid/evidence/:evidence/withdraw — withdrawEvidence
 import { request } from '../api.js';
 
 const enc = encodeURIComponent;
@@ -79,7 +83,12 @@ export const workApi = {
   milestones: (projectId) => request(`/teams/project/${enc(projectId)}/work/milestones`),
   createMilestone: (projectId, body) => request(`/teams/project/${enc(projectId)}/work/milestones`, { method: 'POST', body: JSON.stringify(body || {}) }),
   updateMilestone: (projectId, uid, body) => request(`/teams/project/${enc(projectId)}/work/milestones/${enc(uid)}`, { method: 'PATCH', body: JSON.stringify(body || {}) }),
-  deleteMilestone: (projectId, uid) => request(`/teams/project/${enc(projectId)}/work/milestones/${enc(uid)}`, { method: 'DELETE' }),
+  deleteMilestone: (projectId, uid, body) => request(`/teams/project/${enc(projectId)}/work/milestones/${enc(uid)}`, { method: 'DELETE', ...(body ? { body: JSON.stringify(body) } : {}) }),
+  // D10636 part 3 (#10636): a milestone's revisions, and the evidence recorded against one exact revision.
+  milestoneHistory: (projectId, uid) => request(`/teams/project/${enc(projectId)}/work/milestones/${enc(uid)}/history`),
+  milestoneEvidence: (projectId) => request(`/teams/project/${enc(projectId)}/work/milestone-evidence`),
+  recordEvidence: (projectId, uid, body) => request(`/teams/project/${enc(projectId)}/work/milestones/${enc(uid)}/evidence`, { method: 'POST', body: JSON.stringify(body || {}) }),
+  withdrawEvidence: (projectId, uid, evidence, body) => request(`/teams/project/${enc(projectId)}/work/milestones/${enc(uid)}/evidence/${enc(evidence)}/withdraw`, { method: 'POST', body: JSON.stringify(body || {}) }),
 
   board: (projectId, { filter, sort } = {}) => {
     const q = new URLSearchParams();

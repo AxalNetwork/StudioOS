@@ -10,6 +10,7 @@ import { founderZoneFilters } from '../../workspaces/founderZoneFilters';
 import { metricLabel, readTarget } from '../../lib/metricTargets';
 import { DefinitionsDialog, ImportCsvDialog } from './KpiDialogs';
 import { LensLink } from '../../workspaces/lens';
+import BuildMilestones from './BuildMilestones';
 
 /**
  * Every metric column `project_metrics` has, which was SEVEN of twelve.
@@ -277,6 +278,7 @@ export default function FounderBuildKpi() {
           {status === 'ready' && selectedProject && (
             <>
               <div className="fb-kpi-context"><div><span className="fb-kpi-label">Selected startup</span><strong data-testid="text-kpi-project">{selectedProject.name || 'Startup name not recorded'}</strong><span>{selectedProject.sector || 'Sector not recorded'}</span></div><div className="fb-kpi-context-right"><span className="fb-kpi-label">Ledger coverage</span><strong>{dateRange(orderedSnapshots)}</strong><span>{orderedSnapshots.length} stored snapshot{orderedSnapshots.length === 1 ? '' : 's'}</span></div></div>
+              <BuildMilestones projectId={selectedProject.id} />
               <div className="fb-kpi-stat-strip">
                 <Stat label="Months on record" value={orderedSnapshots.length || 'Unavailable'} note={orderedSnapshots.length ? dateRange(orderedSnapshots) : 'No snapshots recorded'} />
                 <Stat label="Metrics tracked" value={trackedFields ? `${trackedFields}` : 'Unavailable'} note={trackedFields ? `${FIELDS.length} supported fields` : 'No metric values recorded'} />

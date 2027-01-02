@@ -21,7 +21,9 @@ and `Work Compliance · Boards.dc.html`.
 | `TaskDraft.jsx` | W7 (#4419): accept, edit before accept and discard with reason. |
 | `TaskDrafts.jsx` | W7 (#4419): Triage's draft proposals and their 560px sheet. |
 | `TaskClassification.jsx` | WK9 (#4419): item labels and milestone pickers. |
-| `WorkSettings.jsx` | WK9 (#4419): label and milestone management in Project settings. |
+| `WorkSettings.jsx` | WK9 (#4419): label management in Project settings, above the milestones. |
+| `MilestoneSettings.jsx` | #10636: milestones in Project settings. A save or delete names the revision it was read at; a stale one shows both changes and keeps what was typed. Evidence for the revision being edited. |
+| `milestoneModel.js` | #10636: a milestone's changes, revisions and evidence in words, for Settings and Build › KPI. |
 
 **Adding to it:** a new read or write goes through `workAdapter.js`, with its
 client in `frontend/src/lib/api/` (D527) once its route is on `main`.
