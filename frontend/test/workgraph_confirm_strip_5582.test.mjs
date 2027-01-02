@@ -142,7 +142,7 @@ test('mounted on the template publication result and the partner\'s quote save, 
   assert.match(quote, /if \(saved\) setWgSaved\(\{ quoteId: id, versionId: added\?\.id \?\? null \}\);/);
   assert.match(quote, /wgSaved\?\.quoteId === editId && isSuperAdminUser\(user\) \? \([^]*?<ConfirmStrip key=\{`\$\{wgSaved\?\.quoteId\}:\$\{wgSaved\?\.versionId\}`\} user=\{user\} kind="offer" sourceId=\{wgSaved\?\.quoteId\}/);
   // Each screen loads the strip lazily, after its Super Admin check, so the domain pages do not carry it.
-  for (const page of [tpl, quote]) {
+  for (const page of [tpl, quote, src('pages/raise/pitch/PitchEditor.jsx')]) {
     // Through the drafting page's chunk, which the route already loads lazily (see check-bundle-budget).
     assert.match(page, /const ConfirmStrip = lazy\(\(\) => import\('\.\.\/\.\.\/hq\/workgraph\/drafting\/DraftingPage'\)\.then\(\(m\) => \(\{ default: m\.ConfirmStrip \}\)\)\);/);
     assert.doesNotMatch(page, /^import [^\n]*hq\/workgraph\/drafting\//m, 'never imported statically');

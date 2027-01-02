@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { Suspense, createContext, lazy, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, RefreshCw } from 'lucide-react';
 import { api } from '../../../lib/api';
@@ -6,6 +6,7 @@ import { deckEditorApi } from '../../../lib/api/deckEditor';
 import { deckSourcesApi } from '../../../lib/api/deckSources';
 import { reportError } from '../../../lib/log';
 import { useAuth } from '../../../hooks/useAuthSync';
+import { isSuperAdminUser } from '../../../lib/shellRole';
 import useAssistMode from '../../../hooks/useAssistMode';
 import { Lightbox, WorkerRail, usePhoneWidth } from '../../../ui';
 import { BELOW_MD_QUERY } from '../../../ui/phone/usePhoneWidth';
@@ -59,9 +60,10 @@ import { reflowCards } from './deckReflow';
 import { movedLine } from './structureModel';
 import { scriptOfTheme } from './deckLanguage';
 import { apply as applyOp, editKey, emptyHistory, findIn, historyCounts, perform, redo as redoStep, undo as undoStep } from './gridOps';
+import { draftCompare } from './compareModel';
 import { createAutosave, clockOf, idbStore, keyOf, restoreOffer } from './deckAutosave';
 import { discardDraft as discardDraftAdapter, draft as draftAdapter, saveCard as saveCardAdapter, saveDoc as saveDocAdapter } from './deckV2Adapter';
-import { ConflictView, FindReplaceSheet, RestoreBanner, StillCharged, SyncLine } from './EditingParts';
+import { ConflictView, FindReplaceSheet, ReadOnlyLine, RestoreBanner, StillCharged, SyncLine } from './EditingParts';
 import usePreflight from './usePreflight';
 import { isQualitative, markLabel } from './versionReviewModel';
 import { FindingStrip, PreflightGate, PreflightMeasure, PreflightPanel } from './PreflightPanel';
@@ -204,6 +206,9 @@ const Skeleton = ({ h = 'h-24', testId }) => <div className={`${SKEL} ${h} w-ful
 // The page
 // ---------------------------------------------------------------------------
 
+// D5582 (WG-15A): a Super Admin's Confirm publication strip, in the drafting page's own chunk. Nobody else loads it.
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/DraftingPage').then((m) => ({ default: m.ConfirmStrip })));
+
 export default function PitchEditor() {
   const { user } = useAuth();
   const readOnly = isReadOnly(user);
@@ -332,6 +337,7 @@ export default function PitchEditor() {
         charts={charts}
         versions={versionList}
         readOnly={readOnly}
+        superAdmin={isSuperAdminUser(user) ? user : null}
         phone={phone}
         narrow={narrow}
         onTitle={setReportedTitle}
@@ -417,7 +423,7 @@ export function editReducer(state, action) {
   }
 }
 
-function Editor({ project, deck, model, kit, refresh, sources, charts, versions, readOnly, phone, narrow = false, onTitle, onSaved, placeRef, onProposals, onOpenAsk = null, onChrome, actionRef, onSend = null, presence = null, youId = null }) {
+function Editor({ project, deck, model, kit, refresh, sources, charts, versions, readOnly, superAdmin = null, phone, narrow = false, onTitle, onSaved, placeRef, onProposals, onOpenAsk = null, onChrome, actionRef, onSend = null, presence = null, youId = null }) {
   const [aiOn] = useAssistMode('raise');
   const inspectorRail = useContext(EditorRail);
   const navigate = useNavigate();
@@ -600,6 +606,7 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
   useEffect(() => {
     if (readOnly || deckId == null) return undefined;
     const store = idbStore();
+    setSync(null); // #6058: the last version's save state is not this one's
     const a = createAutosave({ deckId, save: saveCardAdapter, saveDoc: saveDocAdapter, store, onChange: setSync });
     a.base(cardsOf(deck), { theme: deck.theme ?? null, audience: deck.audience ?? null });
     // Nothing is sent until the restore question, if any, is answered.
@@ -628,6 +635,8 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deckId, readOnly]);
   useEffect(() => { autosave.current?.edit(ed.doc); }, [ed.doc]);
+  // #6058 (PS-04): what the offer holds that the opened version does not, for the banner and its Compare.
+  const offered = useMemo(() => (offer ? draftCompare({ cards: base.cards, theme: base.theme, audience: base.audience }, offer.doc) : null), [offer, base]);
   const restore = () => {
     if (!offer) return;
     autosave.current?.revisions(offer.revs, offer.docRev);
@@ -693,13 +702,18 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
 
   const syncPanel = (
     <>
-      {offer && !readOnly ? <RestoreBanner at={offer.at} busy={restoring} onRestore={restore} onDiscard={discardOffer} /> : null}
-      {!readOnly ? <SyncLine sync={sync} /> : null}
+      {readOnly ? <ReadOnlyLine /> : null}
+      {offer && !readOnly ? <RestoreBanner at={offer.at} from={offer.from} compare={offered} busy={restoring} onRestore={restore} onDiscard={discardOffer} /> : null}
+      {!readOnly ? <SyncLine sync={sync} onRetry={() => autosave.current?.retry()} /> : null}
       {pasteBanner}
       {pastedLine}
       {conflict && !readOnly ? (
         <ConflictView conflict={conflict} index={conflictAt >= 0 ? conflictAt : null} onMine={() => autosave.current?.resolve('mine')}
           onTheirs={() => keepTheirs(false)} onCopy={() => keepTheirs(true)} />
+      ) : null}
+      {/* Only over the saved, current version: it asks for approval of what is on this screen. */}
+      {superAdmin && !dirty && Number(base.deck.is_current ?? 0) === 1 ? (
+        <Suspense fallback={null}><ConfirmStrip key={base.deck.id} user={superAdmin} kind="pitch_deck" sourceId={base.deck.id} testId="pitch-workgraph-strip" /></Suspense>
       ) : null}
     </>
   );

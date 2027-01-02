@@ -155,7 +155,9 @@ export function createAutosave({ deckId, save, saveDoc = null, store = null, now
         // The route answered 404: it is not switched on here. Edits stay on the device.
         set({ state: 'off', queued, reason: answer?.reason || null });
       } else {
-        set({ state: 'error', queued, reason: answer.reason || 'Your changes could not be saved.' });
+        // #6058: the adapter's own fallback ("could not be read") is a read's; a refused save says its sentence or this one.
+        const said = String(answer.reason || '').trim();
+        set({ state: 'error', queued, reason: /[.!?]$/.test(said) ? said : 'The server answered with an error.' });
       }
     };
     let todo = unsent();
@@ -362,6 +364,9 @@ export const offlineLine = (n, device = 'saved') => (device === 'saved'
   ? `Offline · ${n} ${n === 1 ? 'change' : 'changes'} saved on this device. They'll sync when you're back.`
   // D4596: no line says "saved on this device" over a write the browser refused.
   : `Offline · ${n} ${n === 1 ? 'change is' : 'changes are'} NOT saved on this device. Keep this tab open until you're back online.`);
+/** #6058 (PS-04): the server refused a save. Where the changes are is said from the device write's own answer. */
+export const failedLine = (n, device = 'saved') => `${n} ${n === 1 ? "change wasn't" : "changes weren't"} saved. ${device === 'saved'
+  ? `${n === 1 ? 'It is' : 'They are'} kept on this device.` : `This browser kept no copy of ${n === 1 ? 'it' : 'them'}. Keep this tab open.`}`;
 export const HELD_LINE = 'Saving is paused. Restore or discard the unsaved changes above to carry on.';
 export const CONFLICT_LINE = 'Saving is paused until you choose which version of the card to keep.';
 export const DEVICE_FAILED = 'This browser would not keep a copy on this device. Your changes are sent to the server, but they will not survive closing this tab if that fails.';
