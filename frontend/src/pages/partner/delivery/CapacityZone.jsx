@@ -18,6 +18,7 @@ import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit'
 import { HoursEntries, SeatScopeEditor, DeliveryNote } from './deliveryEdits';
 import { useMutations, useZoneRead, failureNote, stated } from './useZoneMutations';
 import { EngagementFocusBar, PersonFocusBar, focusEngagementId, focusLabel, focusPeople, matchesFocus, useEngagementFocus, usePersonFocus } from './engagementFocus';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Delivery · Capacity — `/delivery/capacity`.
@@ -512,7 +513,7 @@ export default function PartnerCapacityZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={load}
-        notice={unlinked ? <NoPartnerProfile /> : null}
+        notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="deliverables" />}
         isEmpty={unlinked || (people.length === 0 && seats.length === 0)}
         empty={(
           <div className="space-y-4">

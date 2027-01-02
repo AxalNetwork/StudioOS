@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useActiveCompany, useUpdateCompanyDetails } from '../contexts/ActiveCompanyContext';
 import { useAuth } from '../hooks/useAuthSync';
 import PartnerFirmProfileCard from './partner/PartnerFirmProfileCard';
+import FirmFunctions from './partner/FirmFunctions.jsx';
 import { api, setActiveCompanyId } from '../lib/api';
 import { teamsApi } from '../lib/api/teams';
 import { useCompanySwitch } from '../ui/CompanySwitcher';
@@ -181,6 +182,7 @@ export function FirmProfileMount({ role }) {
   return (
     <div className="max-w-3xl px-6 pt-6 mx-auto" data-testid="firm-profile-mount">
       <PartnerFirmProfileCard />
+      <FirmFunctions />
     </div>
   );
 }

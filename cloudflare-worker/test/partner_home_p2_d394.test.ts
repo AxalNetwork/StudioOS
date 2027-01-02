@@ -25,6 +25,7 @@ import partnerDelivery, { nextOpenMilestone } from '../src/routes/partner_delive
 import research from '../src/routes/research.ts';
 
 import { withGuard } from './_guard_stub.mjs';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL = resolve(HERE, '../sql');
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
@@ -50,6 +51,7 @@ const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOSt
 function freshDb() {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER, founder_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT

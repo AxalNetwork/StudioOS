@@ -24,6 +24,7 @@ import OpportunitySheet from './OpportunitySheet';
 import LeadProposalDraft from './LeadProposalDraft';
 import PartnerOpportunities from './PartnerOpportunities.jsx';
 import PipelineSetupStatus from './PipelineSetupStatus';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Pipeline · Leads — `/pipeline/leads`.
@@ -348,7 +349,7 @@ export default function PartnerLeadsZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={load}
-        notice={<>{unlinked ? <NoPartnerProfile /> : !state.loading && !state.error ? <PipelineSetupStatus leads={state.data} /> : null}<PipelineReadStatus state={state} onRetry={load} /></>}
+        notice={<>{unlinked ? <NoPartnerProfile /> : !state.loading && !state.error ? <><FirmLimitLine limited={state.data?.limited} part="scope" /><PipelineSetupStatus leads={state.data} /></> : null}<PipelineReadStatus state={state} onRetry={load} /></>}
         isEmpty={unlinked || (items.length === 0 && passed.length === 0)}
         empty={(
           <NothingYet

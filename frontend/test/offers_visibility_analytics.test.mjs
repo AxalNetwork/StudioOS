@@ -148,7 +148,7 @@ test('Export runs; the two ops with no setting to change stay prose', () => {
   // live branch already uses, and the gate is a line above the body.
   assert.match(zone, /actions=\{rowActions\}/,
     'the gate branch no longer draws the same header row as the live one');
-  assert.match(zone, /notice=\{unlinked \? <NoPartnerProfile \/> : null\}/,
+  assert.match(zone, /notice=\{unlinked \? <NoPartnerProfile \/> :/,
     'the gate stopped saying why the zone is empty');
   assert.match(zone, /filters=\{unlinked \? \[\] :/,
     'a filter chip is drawn over rows this account cannot read');
@@ -243,7 +243,7 @@ test('Export runs; the two ops with no setting to change stay prose', () => {
   // live branch already uses, and the gate is a line above the body.
   assert.match(zone, /actions=\{rowActions\}/,
     'the gate branch no longer draws the same header row as the live one');
-  assert.match(zone, /notice=\{unlinked \? <NoPartnerProfile \/> : null\}/,
+  assert.match(zone, /notice=\{unlinked \? <NoPartnerProfile \/> :/,
     'the gate stopped saying why the zone is empty');
   assert.match(zone, /filters=\{unlinked \? \[\] :/,
     'a filter chip is drawn over rows this account cannot read');

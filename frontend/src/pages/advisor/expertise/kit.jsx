@@ -7,6 +7,8 @@ import { amountToCents } from '../../../lib/moneyInput';
 import { LICENCE_SENTENCES, isLicenceSentence } from './licenceRefusal';
 // D4828 (#4828): the shared section states, the limit counter and the one save status.
 import { SectionState, useLimit } from './sectionStates';
+import { firmClosed } from '../../../lib/firmLimits.js';
+import { FirmClosed } from '../../partner/FirmLimits.jsx';
 
 /**
  * Shared pieces for the five Expertise zones.
@@ -94,6 +96,8 @@ export function ZoneBody({ loading, error, isEmpty, empty, onRetry, actions, not
   const head = (row || notice) ? <>{row}{notice}</> : null;
   const wrap = (body) => (head ? <>{head}{body}</> : body);
   // D4828 (EX-14): a zone naming `what` it reads draws #5129's states (`sectionStates.jsx`).
+  // D10640: a page of a partner firm that is not part of this person's function. A refusal, so no Try again and no actions.
+  if (error && firmClosed(error)) return <>{notice}<FirmClosed reason={error} /></>;
   const shared = what && (loading || error) ? <SectionState what={what} loading={loading} error={error} onRetry={onRetry} /> : null;
   if (loading) {
     // D4711: a skeleton is shapes; the sentence is what a screen reader hears.

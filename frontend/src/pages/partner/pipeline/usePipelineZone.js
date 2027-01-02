@@ -28,6 +28,7 @@
  *   a reload under the same key stays a background refresh. The zones pass none.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { firmClosed } from '../../../lib/firmLimits.js';
 import { isNoPartnerProfile } from '../kit';
 
 export const WRITE_FORBIDDEN = 'You do not have permission to save this record. Your draft is still here.';
@@ -65,15 +66,17 @@ export function usePipelineZone(fetcher, loadFailed, key = null) {
     } catch (e) {
       if (!alive.current || mine !== gen.current) return false;
       // Keep the last good rows rather than blanking a zone over a failed refresh.
-      if (hasData.current) {
+      const closed = firmClosed(e);
+      if (hasData.current && !closed) {
         setState(s => ({ ...s, refreshing: false, refreshError: true }));
         return false;
       }
+      hasData.current = false;
       setState({
         loading: false,
         refreshing: false,
         refreshError: false,
-        error: isNoPartnerProfile(e?.message) ? NO_PROFILE_LINE : loadFailed,
+        error: closed || (isNoPartnerProfile(e?.message) ? NO_PROFILE_LINE : loadFailed),
         data: null,
       });
       return false;
@@ -92,7 +95,7 @@ export function usePipelineZone(fetcher, loadFailed, key = null) {
       await fn();
       wrote = true;
     } catch (error) {
-      if (alive.current) setNote({ ok: false, text: Number(error?.status) === 403 ? WRITE_FORBIDDEN : WRITE_FAILED, scope });
+      if (alive.current) setNote({ ok: false, text: firmClosed(error) || (Number(error?.status) === 403 ? WRITE_FORBIDDEN : WRITE_FAILED), scope });
     }
     if (wrote) {
       if (alive.current) setNote({ ok: true, text: ok, scope });

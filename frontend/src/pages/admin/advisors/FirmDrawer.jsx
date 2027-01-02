@@ -7,6 +7,7 @@ import { Lightbox, actionDanger, actionGhost, actionPrimary } from '../../../ui'
 import { DEALS_PATH, dealHref, refusalText } from '../partners/partnersDeskModel';
 import { DealStatePill, Done, EYE, Fact, LINK, MONO, Pill, Refusal, SUB, TD, TH } from '../partners/parts';
 import FirmAttachDialog from './FirmAttachDialog';
+import FirmMainAccount from './FirmMainAccount.jsx';
 import {
   DEALS_ELSEWHERE, LIST_FIRST, SETTLEMENTS_ELSEWHERE, detachCopy, detachDone, directoryCopy, directorySavedLine, drawerOf, profileOwner,
 } from './firmsModel';
@@ -152,6 +153,8 @@ export default function FirmDrawer({ firmId, links, onClose, onChanged }) {
               <button type="button" className={`${actionGhost} self-start`} onClick={() => setAttaching(true)} disabled={!links} data-testid="ap-firm-attach">Attach an account</button>
               {!links ? <span className={SUB}>The partner accounts are still being read, or could not be; attaching waits for them.</span> : null}
             </Section>
+
+            <Section title="Main account" testId="ap-firm-main"><FirmMainAccount firmId={firmId} stamp={read.data} /></Section>
 
             <Section title="Public directory" testId="ap-firm-directory">
               <Switch label="Listed" on={d.directory.listed} onAsk={() => askDirectory('listed')} testId="ap-firm-listed"

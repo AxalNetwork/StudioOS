@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import partnerDelivery from '../src/routes/partner_delivery.ts';
 import { engagementsRouter } from '../src/routes/needs.ts';
 import { issueInvoice, nextInvoiceNumber } from '../src/services/engagementInvoices.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL = resolve(HERE, '../sql');
@@ -93,6 +94,7 @@ function freshDb() {
     enableDoubleQuotedStringLiterals: true,
   });
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER, founder_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT

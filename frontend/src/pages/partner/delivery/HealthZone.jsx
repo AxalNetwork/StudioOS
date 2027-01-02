@@ -21,6 +21,8 @@ import ZoneDraft from '../../../workspaces/ZoneDraft';
 import { Eyebrow, Instrument, Legend, NotRecorded } from '../../../workspaces/canvasKit';
 import FounderReviews from './FounderReviews';
 import { BlockerRow, blockerDeleteQuestion, DeliveryNote } from './deliveryEdits';
+import { FirmLimitLine } from '../FirmLimits.jsx';
+import { firmHides } from '../../../lib/firmLimits.js';
 
 /**
  * Delivery · Health — `/delivery/health`.
@@ -715,14 +717,14 @@ export default function PartnerHealthZone() {
       <ZoneToolbar
         className="mb-3"
         role="partner"
-        filters={unlinked ? [] : partnerZoneFilters('delivery/health', { value: view, onChange: setView })}
+        filters={unlinked ? [] : partnerZoneFilters('delivery/health', { value: view, onChange: setView, locked: firmHides(state.data?.limited, 'renewals') ? { renewing: state.data.limited.reason } : {} })}
         actions={rowActions}
       />
     <ZoneBody
       loading={state.loading}
       error={unlinked ? null : state.error}
       onRetry={load}
-      notice={unlinked ? <NoPartnerProfile /> : null}
+      notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="deliverables" />}
       isEmpty={unlinked || (items.length === 0)}
       empty={(
         <div className="space-y-3">

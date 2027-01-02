@@ -5,6 +5,8 @@
 import { day, money } from '../../founder/growOpportunitiesModel.js';
 
 const chip = (tone, glyph, word) => ({ tone, glyph, word });
+/** A state the person's function in the firm does not show. Never a blank or a 0. */
+const HIDDEN = chip('denied', '⊘', 'Not shown to you');
 const NOT_RECORDED = chip('unrecorded', '○', 'Not recorded');
 const plain = (word) => ({ chips: [chip('plain', '–', word)] });
 
@@ -20,6 +22,7 @@ function deliveryCell(d) {
   return { chips: [chip(d.sent ? 'part' : 'plain', d.sent ? '◐' : '–', `${d.sent} of ${d.total} sent`), ...(d.disputed ? [chip('bad', '?', `${d.disputed} disputed`)] : [])], note: d.signed_off ? `${d.signed_off} signed off` : null, on: day(d.on) };
 }
 function collectionCell(c) {
+  if (c.state === 'denied') return { chips: [HIDDEN], note: c.reason };
   if (c.state === 'not_invoiced') return plain('Not invoiced');
   if (c.state === 'not_recorded') return { chips: [chip('unrecorded', '○', 'Invoice not recorded')], on: day(c.on) };
   const total = money(c.total_cents, c.currency);
@@ -30,6 +33,7 @@ function collectionCell(c) {
   return { chips: [chips[c.state]], note: note || null, on: note && c.state !== 'on_hold' ? null : day(c.on) };
 }
 function renewalCell(r) {
+  if (r.state === 'denied') return { chips: [HIDDEN], note: r.reason };
   const chips = { none: chip('plain', '–', 'No retainer'), no_date: chip('unrecorded', '○', 'No renewal date'), renews: chip('part', '◷', 'Renews'), date_passed: chip('bad', '!', 'Renewal date passed'), ended: chip('plain', '⊘', 'Retainer ended') };
   return { chips: [chips[r.state]], on: day(r.on) };
 }
@@ -39,8 +43,8 @@ export function rowOf(o) {
   const owner = o.owner ? o.owner.name || 'Unnamed colleague' : 'No owner';
   return {
     uid: String(o.need_id), name: o.client || o.title, who: o.client ? `${o.title} · ${owner}` : owner, owner,
-    next: o.next_action ? { text: o.next_action, on: day(o.next_action_on) || 'No date recorded' } : { chip: NOT_RECORDED, on: day(o.next_action_on) },
-    criterion: o.buyer_criterion ? { text: o.buyer_criterion } : { chip: NOT_RECORDED, note: 'Not qualified until a criterion is recorded' },
+    next: o.next_action_reason ? { chip: HIDDEN, note: o.next_action_reason } : o.next_action ? { text: o.next_action, on: day(o.next_action_on) || 'No date recorded' } : { chip: NOT_RECORDED, on: day(o.next_action_on) },
+    criterion: o.next_action_reason ? { chip: HIDDEN, note: o.next_action_reason } : o.buyer_criterion ? { text: o.buyer_criterion } : { chip: NOT_RECORDED, note: 'Not qualified until a criterion is recorded' },
     scope: scopeCell(o.scope), deliverables: deliveryCell(o.deliverables), collection: collectionCell(o.collection), renewal: renewalCell(o.renewal),
   };
 }

@@ -22,6 +22,7 @@ import { holdsLicence } from '../accountLicences';
  * Each source carries `as_of`. A missing value reads in its own words, never 0.
  */
 import type { Env, User } from '../../types';
+import { firmMaySee } from '../partnerFirmAccess';
 import { investorHeldProjectIds, investorProjectIds } from '../../routes/_investorProjectScope';
 import { updateFigures } from '../../routes/portfolio_updates';
 import { optedOutFounderIds } from '../cohortAdvisorAccess';
@@ -273,7 +274,7 @@ const FOUNDER_NAME = 'SELECT f.name AS founder_name, p.name AS project_name FROM
 async function engagement(env: Env, user: User, id: string, now: number): Promise<ProfileRead> {
   const key = num(id);
   const partner = partnerOf(user);
-  if (key == null || partner == null) throw missing();
+  if (key == null || partner == null || !(await firmMaySee(env, user, 'work'))) throw missing();
   const e = await env.DB.prepare('SELECT id, founder_id, project_id, status, delivered_at, created_at, updated_at FROM engagements WHERE id = ? AND partner_id = ?').bind(key, partner).first<any>();
   if (!e) throw missing();
   const f = await env.DB.prepare(FOUNDER_NAME).bind(e.project_id, e.founder_id).first<any>();
@@ -299,7 +300,7 @@ async function engagement(env: Env, user: User, id: string, now: number): Promis
 async function lead(env: Env, user: User, id: string, now: number): Promise<ProfileRead> {
   const key = num(id);
   const partner = partnerOf(user);
-  if (key == null || partner == null) throw missing();
+  if (key == null || partner == null || !(await firmMaySee(env, user, 'unsigned'))) throw missing();
   const q = await env.DB.prepare(
     `SELECT q.id, q.price, q.timeline_weeks, q.deliverables, q.status, q.created_at, q.updated_at, n.title, n.project_id, n.founder_id
        FROM quotes q JOIN founder_needs n ON n.id = q.need_id WHERE q.id = ? AND q.partner_id = ?`,

@@ -22,4 +22,7 @@ an operating partner's opportunities, the hand-off of a signed scope to Delivery
 **Part 11, the partner's pages:** `/pipeline/leads` opens with the firm's opportunities (COR-06, `pages/partner/pipeline/PartnerOpportunities.jsx`), the shared
 opportunity sheet starts with the owner, the five states and the hand-off (COR-07, `OpportunityWork.jsx`; `?opportunity=<need id>` opens it), and each row of
 `/delivery/deliverables` shows who delivers it, its due date and the client's disputes (COR-08, `pages/partner/delivery/DeliveryFacts.jsx`).
-Left: the four functions inside a firm (COR-20).
+**Part 12, Worker only:** `partner_firm_access.ts` at `/api/partner/firm` (`GET /people`, `PUT /people/:id`) and `/api/admin/partners/firms/:id/main-account` (`GET`, `PUT`),
+from `services/partnerFirmAccess.ts`, which also limits every route of the firm's Pipeline, Delivery, Offers, opportunities, needs, quotes and engagements by function (COR-20).
+**Part 13, the pages for part 12:** `/account/portfolio/settings` has "Who does what" for a partner firm (`pages/partner/FirmFunctions.jsx`), HQ's firm drawer has "Main account"
+(`pages/admin/advisors/FirmMainAccount.jsx`), and every Pipeline, Delivery, Offers and Partner Studio read a function closes says Refused (`pages/partner/FirmLimits.jsx`, `lib/firmLimits.js`).

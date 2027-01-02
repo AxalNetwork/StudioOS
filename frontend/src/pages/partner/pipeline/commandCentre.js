@@ -31,6 +31,9 @@ export const ATTENTION_SHOWN = 6;
 
 export const ok = (data) => ({ state: 'ok', data: data || {} });
 export const unreadable = () => ({ state: 'unreadable', data: null });
+/** D10640: the read is not part of this person's function in the firm. An answer, so it is neither a failure nor a zero. */
+export const refused = (reason) => ({ state: 'refused', data: null, reason });
+const unreadAs = (src) => (src?.state === 'refused' ? 'refused' : 'unreadable');
 const read = (src) => (src && src.state === 'ok' ? src.data : null);
 const list = (src) => {
   const d = read(src);
@@ -136,7 +139,7 @@ export function isFirstRun({ leads, proposals, negotiations, retainers }) {
 }
 
 /**
- * One headline metric: `{ label, state: 'value' | 'none' | 'unreadable', value, basis, how }`.
+ * One headline metric: `{ label, state: 'value' | 'none' | 'unreadable' | 'refused', value, basis, how }`.
  * `none` carries the words for the missing population in `value` ("No decided quotes"), never a zero.
  */
 const metric = (label, state, value, basis, how) => ({ label, state, value, basis, how });
@@ -144,7 +147,7 @@ const metric = (label, state, value, basis, how) => ({ label, state, value, basi
 export function openPipelineMetric(proposals) {
   const label = 'Open pipeline';
   const d = read(proposals);
-  if (!d) return metric(label, 'unreadable', null, null, null);
+  if (!d) return metric(label, unreadAs(proposals), null, null, null);
   const n = num(d.live_count);
   const how = 'The price on every quote still waiting for a decision, including the ones in negotiation. It is what is in play, not revenue.';
   if (!n) return metric(label, 'none', 'No open quotes', 'nothing is waiting for a decision', how);
@@ -154,7 +157,7 @@ export function openPipelineMetric(proposals) {
 export function weightedMetric(analytics) {
   const label = 'Weighted pipeline';
   const d = read(analytics);
-  if (!d) return metric(label, 'unreadable', null, null, null);
+  if (!d) return metric(label, unreadAs(analytics), null, null, null);
   const f = d.forecast;
   const open = Array.isArray(f?.by_stage) ? f.by_stage.reduce((a, s) => a + (num(s?.count) || 0), 0) : 0;
   const how = f?.note || d.forecast_scope_note || null;
@@ -165,7 +168,7 @@ export function weightedMetric(analytics) {
 export function winRateMetric(proposals) {
   const label = 'Win rate';
   const d = read(proposals);
-  if (!d) return metric(label, 'unreadable', null, null, null);
+  if (!d) return metric(label, unreadAs(proposals), null, null, null);
   const decided = num(d.decided_count);
   const how = d.win_rate_basis || null;
   if (!decided || d.win_rate_pct === null || d.win_rate_pct === undefined) {
@@ -177,7 +180,7 @@ export function winRateMetric(proposals) {
 export function cycleMetric(analytics) {
   const label = 'Median sales cycle';
   const d = read(analytics);
-  if (!d) return metric(label, 'unreadable', null, null, null);
+  if (!d) return metric(label, unreadAs(analytics), null, null, null);
   const p = d.pipeline || {};
   const decided = (num(p.accepted) || 0) + (num(p.rejected) || 0);
   const how = 'Days from a quote being sent to its decision, the middle value over decided quotes that carry both dates.';
@@ -309,7 +312,7 @@ export function lifecycleStrip({ leads, proposals, negotiations, retainers }) {
   const cell = (key, label, src, count, sub) => (
     src?.state === 'ok'
       ? { key, label, to: `/pipeline/${key}`, state: 'ok', count, sub }
-      : { key, label, to: `/pipeline/${key}`, state: 'unreadable', count: null, sub: null }
+      : { key, label, to: `/pipeline/${key}`, state: unreadAs(src), count: null, sub: null }
   );
   const l = read(leads) || {};
   const p = read(proposals) || {};
@@ -335,9 +338,10 @@ export function lifecycleStrip({ leads, proposals, negotiations, retainers }) {
  * The Eadwyn rail's steps for this page (`ui/RailSteps.jsx`), in place of the model list: setup on first run,
  * the most urgent attention items when populated. Links to where the work is; nothing acts.
  */
-export function railSteps({ loading, failed, firstRun, steps, attention }) {
+export function railSteps({ loading, failed, closed, firstRun, steps, attention }) {
   const title = 'For Pipeline';
   if (loading) return { title, state: 'loading' };
+  if (closed) return { title, state: 'empty', text: closed };
   if (failed) return { title, state: 'unavailable', text: 'Pipeline could not be read, so there is nothing to point at yet.' };
   if (firstRun) {
     const open = (steps || []).filter((s) => s.to && s.done === false);
@@ -390,7 +394,7 @@ export const MOVEMENT_SHOWN = 8;
  * read that answered means nothing has moved; it is never drawn from a stage, a date or a count on another read.
  */
 export function movementView(source) {
-  if (source?.state !== 'ok') return { state: 'unreadable' };
+  if (source?.state !== 'ok') return { state: unreadAs(source) };
   const items = source.data?.items;
   return { state: 'ok', rows: activityRows(Array.isArray(items) ? items : []).slice(0, MOVEMENT_SHOWN) };
 }

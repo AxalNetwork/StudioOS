@@ -22,6 +22,7 @@
  * read reaches this list yet, so no person carries it (D1348 §4).
  */
 import type { Env, User } from '../../types';
+import { firmMaySee } from '../partnerFirmAccess';
 import { investorHeldProjectIds } from '../../routes/_investorProjectScope';
 import { optedOutFounderIds } from '../cohortAdvisorAccess';
 import { listShares } from './shares';
@@ -172,7 +173,7 @@ const clientsEngagements: GroupSpec = {
   key: 'clients', label: 'Clients · engagements', empty: 'No engagement yet.',
   read: async (env, user, now) => {
     const pid = partnerId(user);
-    if (pid == null) return [];
+    if (pid == null || !(await firmMaySee(env, user, 'work'))) return [];
     const at = new Date(now).toISOString();
     // `engagements.founder_id` is a founders.id, joined as `needs.ts` joins it.
     const { results } = await env.DB.prepare(
@@ -192,7 +193,7 @@ const leads: GroupSpec = {
   key: 'leads', label: 'Leads', empty: 'No proposal sent yet.',
   read: async (env, user) => {
     const pid = partnerId(user);
-    if (pid == null) return [];
+    if (pid == null || !(await firmMaySee(env, user, 'unsigned'))) return [];
     const { results } = await env.DB.prepare(
       `SELECT q.id, q.created_at, q.updated_at, f.name AS founder_name, p.name AS project_name
          FROM quotes q JOIN founder_needs n ON n.id = q.need_id LEFT JOIN founders f ON f.id = n.founder_id LEFT JOIN projects p ON p.id = n.project_id

@@ -77,7 +77,7 @@ function fixture() {
   `);
   for (const m of ['188_engagement_invoices', '209_partner_offers_stores', '227_service_offering_model_and_cents',
     '229_fit_rule_signal', '233_partner_lead_passes',
-    '202611101748_4680_service_request_history']) db.exec(migration(m));
+    '202611101748_4680_service_request_history', '202612251600_10640_partner_firm_functions']) db.exec(migration(m));
   db.prepare('INSERT INTO partners (id, uid, name, email) VALUES (?,?,?,?)').run(OUR_PARTNER_ID, 'p-1', 'Acme Studio', 'u10@example.test');
   db.prepare('UPDATE users SET partner_id = ? WHERE id = ?').run(OUR_PARTNER_ID, PARTNER);
   db.prepare('INSERT INTO founders (id, name, email) VALUES (?,?,?)').run(FOUNDER_USER, 'Fran', 'f@example.test');

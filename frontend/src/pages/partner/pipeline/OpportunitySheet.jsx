@@ -37,6 +37,9 @@ import { Pill, buttonClass, formatDay, moneyCents, moneyDollars } from '../kit';
 import { usePipelineZone } from './usePipelineZone';
 import { activityRows } from './commandCentre';
 import OpportunityWork from './OpportunityWork.jsx';
+import { firmClosed } from '../../../lib/firmLimits.js';
+import { DataState } from '../../../ui/Honesty.jsx';
+import { FirmClosed } from '../FirmLimits.jsx';
 
 export const OPPORTUNITY_TABS = Object.freeze(['Overview', 'Activity', 'Fit', 'Proposal', 'Terms', 'Engagement']);
 export const LOAD_FAILED = 'This opportunity could not be read.';
@@ -67,6 +70,7 @@ export async function readOpportunity(id, sources = OPPORTUNITY_SOURCES, prev = 
   settled.forEach((s, i) => {
     const k = CORE[i];
     if (s.status === 'fulfilled') reads[k] = { state: 'ok', value: s.value || {} };
+    else if (firmClosed(s.reason)) reads[k] = { state: 'refused', reason: firmClosed(s.reason) };
     else reads[k] = prev?.reads?.[k]?.state === 'ok' ? prev.reads[k] : { state: 'unreadable' };
   });
   if (CORE.every((k) => reads[k].state !== 'ok')) throw settled.find((s) => s.status === 'rejected').reason;
@@ -106,11 +110,13 @@ export function resolveOpportunity(id = {}, reads = {}) {
   const passed = passedRows.find((l) => same(l.need_id, needId)) || null;
   const found = { leads: lead || passed, proposals: proposal, negotiations: negotiation, retainers: retainer };
   // A read that failed, or stopped before its end without finding this record, cannot say there is none.
-  const unreadable = CORE.filter((k) => reads[k]?.state !== 'ok' || (!found[k] && reads[k].value?.remainder_error));
+  // One this person's function does not include was refused, which is an answer.
+  const refused = CORE.filter((k) => reads[k]?.state === 'refused');
+  const unreadable = CORE.filter((k) => !refused.includes(k) && (reads[k]?.state !== 'ok' || (!found[k] && reads[k].value?.remainder_error)));
   return {
     needId, quoteId, engagementId, lead, passed, proposal,
     negotiation: negotiation?.negotiation ? negotiation : null,
-    retainer, unreadable,
+    retainer, unreadable, refused,
     exists: Boolean(lead || passed || proposal || negotiation || retainer),
   };
 }
@@ -449,11 +455,15 @@ export default function OpportunitySheet({
   };
 
   const name = r ? opportunityName(r) : { client: null, title: null };
-  const heading = name.client || name.title || hint || 'Opportunity';
+  const [named, setNamed] = useState(null);
+  const heading = name.client || name.title || named || hint || 'Opportunity';
   let sub = 'Reading this opportunity…';
   if (!state.loading) sub = r?.exists ? (stageLine(r) || '') : '';
 
-  const work = r?.needId != null && shown === 'Overview' ? <OpportunityWork key={r.needId} needId={r.needId} onChanged={onChanged} /> : null;
+  // The Pipeline records can be closed to someone who may still read the opportunity itself, by its need (COR-20).
+  const closed = firmClosed(state.error) || (r && !r.exists && r.refused.length ? data.reads[r.refused[0]].reason : null);
+  const workOf = (id) => <OpportunityWork key={id} needId={id} onChanged={onChanged} onRead={(o) => setNamed(o.client || o.title)} />;
+  const work = r?.needId != null && shown === 'Overview' ? workOf(r.needId) : null;
 
   let body;
   if (state.loading) {
@@ -463,6 +473,8 @@ export default function OpportunitySheet({
         {[40, 60, 80].map((w) => <span key={w} className="h-3.5 animate-pulse rounded bg-gray-100 dark:bg-gray-800" style={{ width: `${w}%` }} />)}
       </div>
     );
+  } else if (closed) {
+    body = needId != null ? workOf(needId) : <FirmClosed reason={closed} />;
   } else if (state.error) {
     body = <UnreadableBlock what={state.error} onRetry={retry} testId="opportunity-unreadable" />;
   } else if (!r.exists) {
@@ -479,6 +491,7 @@ export default function OpportunitySheet({
             <span className="text-axal-muted dark:text-gray-400" data-testid="opportunity-source">{opportunitySource(r) ?? <NotRecorded />}</span>
           </div>
         </div>
+        {r.refused.length > 0 && <DataState state="refused" claim={`${data.reads[r.refused[0]].reason} Not shown: ${r.refused.map((k) => SOURCE_LABEL[k]).join(', ')}.`} data-testid="opportunity-refused" />}
         {r.unreadable.length > 0 && (
           <UnreadableBlock what={`${r.unreadable.map((k) => SOURCE_LABEL[k]).join(', ')} could not be read, so a tab may be missing.`} onRetry={retry} testId="opportunity-partial" />
         )}

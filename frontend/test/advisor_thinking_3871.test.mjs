@@ -31,6 +31,7 @@ const Unrecorded = () => <span>Not recorded</span>;
 // #4697: the zone prints its own fixed sentence, never the thrown text.
 export const control = {error: new Error('The shelf could not be read.'), payload:null};
 const api = {async listMyAdvisorThinking() {if(control.error) throw control.error; return control.payload;}};
+const firmClosed = () => null, FirmClosed = () => null;
 const articlesApi = {async revisions() { return { revisions: [] }; }};
 ` + licence + model + body + pages.replace(/^import .*;\n/gm, '') + page.replace(/^import .*;\n/gm, '');
 

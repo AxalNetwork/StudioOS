@@ -3,12 +3,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Ban, ChevronDown, ChevronRight, ChevronUp, Circle, Clock, Gauge, Info, RefreshCw, SquareMinus, TriangleAlert } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Unrecorded, Unreadable } from '../../ui';
+import { DataState } from '../../ui/Honesty.jsx';
+import { firmClosed } from '../../lib/firmLimits.js';
 import ZoneDraft from '../../workspaces/ZoneDraft';
 import { TILE } from '../studio/studioLayoutModel';
 import { NO_PARTNER_PROFILE } from './PartnerFirmProfileCard';
 import {
   CHIP_KINDS, CLOSED, FEED_KINDS, KIND, expandedRows, feedNote, feedSummary, feedView, hiddenSentence, homeFeed,
-  kindCounts, kindsLine, partialNote, returnFocus, unreadFeedReads, unreadKinds, unreadSubject,
+  kindCounts, kindsLine, partialNote, refusedFeedReads, refusedKinds, returnFocus, unreadFeedReads, unreadKinds, unreadSubject,
+  FEED_READS,
 } from './firmFeedModel';
 import { FEED_ANCHOR, readFeedReturn, saveFeedReturn, studioReturnHref } from './feedReturn';
 
@@ -75,13 +78,13 @@ const within = (iso, days) => {
 };
 
 /** The five tiles, from the three reads. A read that failed is `null` here. */
-export function homeTiles({ board, retainers, capacity }) {
+export function homeTiles({ board, retainers, capacity, refused = {} }) {
   const live = board ? (board.items || []).filter((i) => !i.seat_revoked_at && !CLOSED.includes(i.status)) : null;
   const embedded = live ? live.filter((i) => i.mode === 'embedded').length : null;
   const renewing = retainers
     ? (retainers.items || []).filter((r) => r.retainer && within(r.retainer.renews_at, 60)).length
     : null;
-  return [
+  const tiles = [
     {
       key: 'active', label: 'Active engagements',
       value: live ? live.length : null,
@@ -115,6 +118,9 @@ export function homeTiles({ board, retainers, capacity }) {
       unreadable: !capacity,
     },
   ];
+  // D10640: a read that is not part of this person's function was refused, which is neither a failure nor a zero.
+  const from = { active: 'board', due: 'board', risk: 'board', recurring: 'retainers', capacity: 'capacity' };
+  return tiles.map((t) => (refused[from[t.key]] ? { ...t, note: null, unreadable: false, refused: refused[from[t.key]] } : t));
 }
 
 function Tile({ tile, onRetry }) {
@@ -122,7 +128,7 @@ function Tile({ tile, onRetry }) {
     <div className="rounded-xl border border-axal-hairline bg-white px-3.5 py-3 dark:border-gray-800 dark:bg-gray-900" data-testid={`home-tile-${tile.key}`}>
       <div className="text-[9.5px] font-extrabold uppercase tracking-[.09em] text-axal-faint">{tile.label}</div>
       <div className="mt-1.5">
-        {tile.unreadable
+        {tile.refused ? <DataState state="refused" claim={tile.refused} /> : tile.unreadable
           ? <Unreadable what={tile.label} claim="This is not a claim that there are none." onRetry={onRetry} />
           : (tile.value === null || tile.value === undefined
             ? <Unrecorded reason={tile.reason || undefined} />
@@ -214,10 +220,10 @@ function FeedRow({ alert, onOpen, linkRef }) {
 }
 
 /** The kind chips: toggle buttons that count every alert, an Unavailable chip for a kind not read, and the zeros in words. */
-function KindChips({ all, una, pressed, expanded, onPick }) {
+function KindChips({ all, una, closed = [], pressed, expanded, onPick }) {
   const counts = kindCounts(all);
   const present = FEED_KINDS.filter((k) => counts[k.key] > 0 || (una.includes(k.key) && CHIP_KINDS.includes(k.key)));
-  const zero = CHIP_KINDS.filter((k) => counts[k] === 0 && !una.includes(k));
+  const zero = CHIP_KINDS.filter((k) => counts[k] === 0 && !una.includes(k) && !closed.includes(k));
   const chip = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold sm:min-h-[36px]';
   const tone = (on) => (on
     ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-200'
@@ -323,7 +329,8 @@ export function FirmFeed({ reads, onRetry, readAt = null, now }) {
     if (target.key) links.current.get(target.key)?.focus();
   }, [alertKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const answered = unread.length < 3;
+  const closed = refusedFeedReads(reads);
+  const answered = unread.length + closed.length < 3;
   const row = (a) => (
     <FeedRow key={a.key} alert={a} onOpen={open} linkRef={(el) => { if (el) links.current.set(a.key, el); else links.current.delete(a.key); }} />
   );
@@ -337,7 +344,7 @@ export function FirmFeed({ reads, onRetry, readAt = null, now }) {
           <Info size={13} aria-hidden="true" />{status}
         </p>
       )}
-      {all.length === 0 && unread.length === 0 ? (
+      {all.length === 0 && unread.length === 0 && closed.length === 0 ? (
         <>
           <p className="text-[12.5px] font-semibold text-axal-ink dark:text-gray-100">Nothing is at risk, due this week, over a stated cap or renewing soon.</p>
           <p className="mt-1 text-[11px] text-axal-faint" data-testid="feed-empty-counts">
@@ -347,7 +354,7 @@ export function FirmFeed({ reads, onRetry, readAt = null, now }) {
         </>
       ) : (
         <>
-          {answered && <KindChips all={all} una={una} pressed={expanded ? view : ''} expanded={expanded} onPick={pick} />}
+          {answered && <KindChips all={all} una={una} closed={refusedKinds(reads)} pressed={expanded ? view : ''} expanded={expanded} onPick={pick} />}
           {expanded ? (
             <div id={LIST_ID} aria-label="All alerts" className="space-y-3">
               {byKind.map(({ k, of }) => (
@@ -382,6 +389,7 @@ export function FirmFeed({ reads, onRetry, readAt = null, now }) {
             </div>
           )}
           {qualifier}
+          {closed.length > 0 && <div className="mt-2" data-testid="feed-refused"><DataState state="refused" claim={`${reads.refused[closed[0]]} The feed leaves out ${closed.map((k) => FEED_READS[k]).join(' and ')}, and this is not a claim that nothing there needs you.`} /></div>}
         </>
       )}
       <p className="mt-3 text-[11px] leading-relaxed text-axal-faint" data-testid="partner-home-limits">
@@ -402,7 +410,7 @@ export function FeedJumpLink({ reads, now }) {
   const kinds = kindsLine(all);
   const partial = partialNote(reads);
   const head = all.length ? `Firm feed · ${all.length} alert${all.length === 1 ? '' : 's'}` : 'Firm feed · no alerts';
-  const sub = [kinds || (unreadFeedReads(reads).length ? null : 'Nothing is at risk, due, over cap or renewing'), partial].filter(Boolean).join(' · ');
+  const sub = [kinds || (unreadFeedReads(reads).length || refusedFeedReads(reads).length ? null : 'Nothing is at risk, due, over cap or renewing'), partial].filter(Boolean).join(' · ');
   return (
     <a href={`#${FEED_ANCHOR}`} aria-label={`${head.replace(' · ', ': ')}.${sub ? ` ${sub.replaceAll(' · ', ', ')}.` : ''} Jump to the feed`}
       className="flex min-h-[44px] items-center gap-2 rounded-xl border border-axal-hairline bg-white px-3 py-2 md:hidden dark:border-gray-800 dark:bg-gray-900" data-testid="link-feed-jump">
@@ -448,7 +456,7 @@ export function partnerTiles(state, onRetry) {
     by.due.value != null ? `${by.due.value} due this week` : null,
     by.risk.value != null ? `${by.risk.value} at risk` : null,
   ].filter(Boolean).join(' · ') || null;
-  const none = !reads.board && !reads.retainers && !reads.capacity;
+  const none = !reads.board && !reads.retainers && !reads.capacity && !Object.keys(reads.refused || {}).length;
   return {
     firm_tiles: none ? { state: TILE.UNREADABLE, onRetry } : { state: TILE.READY, note, href: '/delivery/board', openLabel: 'Open Delivery', body: <FirmTiles reads={reads} onRetry={onRetry} /> },
     operating_brief: { state: TILE.READY, body: <OperatingBrief /> },
@@ -488,7 +496,7 @@ export function usePartnerHome(previewing = false) {
     }
     const mine = ++generation.current;
     const have = kept.current;
-    const wanted = have ? Object.keys(READS).filter((key) => !have[key]) : Object.keys(READS);
+    const wanted = have ? Object.keys(READS).filter((key) => !have[key] && !have.refused?.[key]) : Object.keys(READS);
     if (!have || wanted.length === 0) {
       kept.current = null;
       setState({ status: 'loading' });
@@ -498,14 +506,16 @@ export function usePartnerHome(previewing = false) {
         if (e?.code === NO_PARTNER_PROFILE) { if (generation.current === mine) setState({ status: 'unlinked' }); return; }
       }
     }
-    const settle = (p) => p.then((v) => v).catch(() => null);
-    const answers = await Promise.all((have && wanted.length ? wanted : Object.keys(READS)).map((key) => settle(READS[key]())));
+    const refused = {};
+    const settle = (key) => READS[key]().catch((e) => { const closed = firmClosed(e); if (closed) refused[key] = closed; return null; });
+    const answers = await Promise.all((have && wanted.length ? wanted : Object.keys(READS)).map((key) => settle(key)));
     if (generation.current !== mine) return;
     const reads = { ...(have && wanted.length ? have : {}) };
     (have && wanted.length ? wanted : Object.keys(READS)).forEach((key, index) => { reads[key] = answers[index]; });
+    reads.refused = { ...(have && wanted.length ? have.refused : {}), ...refused };
     kept.current = reads;
     // D8733: when the reads answered, for the empty feed's "All three reads answered at 09:12 today".
-    setState({ status: 'ready', readAt: new Date(), reads: { board: reads.board ?? null, retainers: reads.retainers ?? null, capacity: reads.capacity ?? null } });
+    setState({ status: 'ready', readAt: new Date(), reads: { board: reads.board ?? null, retainers: reads.retainers ?? null, capacity: reads.capacity ?? null, refused: reads.refused } });
   }, [previewing]);
   useEffect(() => { kept.current = null; load(); }, [load]);
 

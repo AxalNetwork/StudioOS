@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { partnerPipelineActivityApi } from '../../../lib/api/partnerPipelineActivity';
 import { NoPartnerProfile, formatDay, isNoPartnerProfile } from '../kit';
-import { Unreadable } from '../../../ui/Honesty';
+import { DataState, Unreadable } from '../../../ui/Honesty';
+import { firmClosed } from '../../../lib/firmLimits.js';
+import { FirmClosed } from '../FirmLimits.jsx';
 import { Sheet } from '../../../ui';
 import { NotRecorded } from '../../../workspaces/canvasKit';
 import {
   ATTENTION_SHOWN, FEED_ALL_LIMIT, MOVEMENT_NONE, MOVEMENT_SHOWN, SETUP_LINKS, allMovementView, attentionItems,
-  headlineMetrics, isFirstRun, lifecycleStrip, movementView, ok, railSteps, riskItems, setupSteps, unreadable,
+  headlineMetrics, isFirstRun, lifecycleStrip, movementView, ok, railSteps, riskItems, setupSteps, refused, unreadable,
 } from './commandCentre';
 import OpportunitySheet, { OPPORTUNITY_SOURCES } from './OpportunitySheet';
 
@@ -52,7 +54,8 @@ export async function readPipeline(sources = SOURCES) {
     if (s.status === 'fulfilled') out[keys[i]] = ok(s.value);
     else {
       if (isNoPartnerProfile(s.reason?.message)) noProfile = true;
-      out[keys[i]] = unreadable();
+      const closed = firmClosed(s.reason);
+      out[keys[i]] = closed ? refused(closed) : unreadable();
     }
   });
   return { sources: out, noProfile };
@@ -65,8 +68,10 @@ export function pipelineView(sources) {
   const attention = firstRun ? [] : attentionItems(sources);
   const core = ['leads', 'proposals', 'negotiations', 'retainers'];
   const failed = core.every((k) => sources[k]?.state !== 'ok');
+  // Every core read refused, and none merely failed, is an answer about this person, not about Pipeline.
+  const closed = core.every((k) => sources[k]?.state === 'refused') ? sources.leads.reason : null;
   return {
-    firstRun, steps, attention, failed,
+    firstRun, steps, attention, failed, closed,
     metrics: headlineMetrics(sources),
     lifecycle: lifecycleStrip(sources),
     risks: riskItems(sources),
@@ -159,6 +164,8 @@ function ExploreDemand() {
   );
 }
 
+const NOT_YOURS = 'Not part of what you do in this firm. It is not a zero.';
+
 function Metric({ m }) {
   return (
     <div className={card} data-testid={`pipeline-metric-${m.label.toLowerCase().replace(/\s+/g, '-')}`} data-state={m.state}>
@@ -167,6 +174,7 @@ function Metric({ m }) {
         {m.state === 'value' && <span className="font-mono text-[22px] font-extrabold tracking-tight text-axal-ink dark:text-gray-100">{m.value}</span>}
         {m.state === 'none' && <span className="text-[15px] font-bold text-axal-ink dark:text-gray-100">{m.value}</span>}
         {m.state === 'unreadable' && <Unreadable what={m.label} claim="It is unknown, not zero." />}
+        {m.state === 'refused' && <DataState state="refused" claim={NOT_YOURS} />}
       </div>
       {m.basis && <p className="mt-0.5 text-[12px] text-axal-muted dark:text-gray-400">{m.basis}</p>}
       {m.how && (
@@ -227,7 +235,7 @@ function Lifecycle({ cells }) {
                   <span className="font-mono text-[22px] font-extrabold text-axal-ink dark:text-gray-100">{c.count}</span>
                   <span className="text-[12px] text-axal-muted dark:text-gray-400">{c.sub}</span>
                 </>
-              ) : <span className="text-[12.5px] font-semibold text-red-700 dark:text-red-300">Unreadable</span>}
+              ) : c.state === 'refused' ? <DataState state="refused" claim={NOT_YOURS} /> : <span className="text-[12.5px] font-semibold text-red-700 dark:text-red-300">Unreadable</span>}
             </Link>
           </li>
         ))}
@@ -269,7 +277,7 @@ function Movement({ movement, onOpen, onSeeAll }) {
   return (
     <section className={card} aria-labelledby="pl-move-h" data-testid="pipeline-movement" data-state={movement?.state || 'unreadable'}>
       <h2 id="pl-move-h" className={h2}>Recent movement</h2>
-      {movement?.state !== 'ok' ? (
+      {movement?.state === 'refused' ? <div className="mt-1.5"><DataState state="refused" claim={NOT_YOURS} /></div> : movement?.state !== 'ok' ? (
         <p className="mt-1.5 text-[13px] font-semibold text-red-700 dark:text-red-300" data-testid="pipeline-movement-unreadable">
           Unreadable. The lifecycle feed could not be read; this is not evidence that nothing moved.
         </p>
@@ -444,11 +452,12 @@ export default function PipelineCommandCentre({ onView }) {
     if (!onView) return;
     if (!read) { onView({ firstRun: false, rail: railSteps({ loading: true }) }); return; }
     if (!view) { onView({ firstRun: false, rail: railSteps({ failed: true }) }); return; }
-    onView({ firstRun: view.firstRun, rail: { ...railSteps(view), onRetry: view.failed ? load : undefined } });
+    onView({ firstRun: view.firstRun, rail: { ...railSteps(view), onRetry: view.failed && !view.closed ? load : undefined } });
   }, [read, view, onView, load]);
 
   if (!read) return <Skeleton />;
   if (read.noProfile) return <NoPartnerProfile />;
+  if (view.closed) return <FirmClosed reason={view.closed} />;
   if (view.failed) {
     return (
       <div className={card} data-testid="pipeline-unreadable">

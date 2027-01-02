@@ -18,6 +18,7 @@ import { useGuardedWrite, scopedNote, zoneNote, WriteNote, zoneReadError } from 
 import {
   PROOF_CONSENT, PROOF_CHIP_OF, proofConsentKey, proofProvenance, proofHeadline, proofSecondAction, proofChipCounts,
 } from './proofCards.js';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Offers · Proof — `/offers/proof`.
@@ -646,7 +647,7 @@ export default function PartnerProofZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={reload}
-        notice={unlinked ? <NoPartnerProfile /> : null}
+        notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="scope" />}
         isEmpty={unlinked || (items.length === 0)}
         empty={(
           /* OF03b: the empty state names the commercial outcome and offers one action. */

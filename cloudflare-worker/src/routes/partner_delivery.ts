@@ -61,7 +61,10 @@ import {
   blockersAtSend, dateInput, decodeCursor, encodeCursor, linkInput, pageLimit, pageOfBook, refuse, textInput,
 } from '../services/deliveryHistory';
 
+import { DELIVERY, firmLimits } from '../services/partnerFirmAccess';
+
 const partnerDelivery = new Hono<{ Bindings: Env }>();
+partnerDelivery.use('*', firmLimits('/api/partner/delivery', DELIVERY));
 
 async function actingPartner(c: any): Promise<{ user: User; partnerId: number }> {
   const user = (await requireAuth(c)) as User;

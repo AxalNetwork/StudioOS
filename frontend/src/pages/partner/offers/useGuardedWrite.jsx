@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { isNoPartnerProfile, offerGhostButtonClass } from '../kit';
+import { firmClosed } from '../../../lib/firmLimits.js';
 
 /**
  * Offers · one way to write a record and tell the truth about it (#4688).
@@ -79,7 +80,7 @@ export function readFailureText(error) {
  */
 export function zoneReadError(error) {
   const raw = typeof error?.message === 'string' ? error.message : '';
-  return isNoPartnerProfile(raw) ? raw : readFailureText(error);
+  return isNoPartnerProfile(raw) || firmClosed(raw) ? raw : readFailureText(error);
 }
 
 /**
@@ -109,7 +110,7 @@ export function useGuardedWrite(load) {
       await write();
     } catch (e) {
       setNote({
-        ok: false, scope, text: writeFailureText(e, failed), field: writeFailureField(e),
+        ok: false, scope, text: firmClosed(e) || writeFailureText(e, failed), field: writeFailureField(e),
         retry: () => save(write, opts),
       });
       setBusy(false);

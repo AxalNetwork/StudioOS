@@ -19,6 +19,8 @@ import { clearDeliveryReturn, readDeliveryReturn, returnStatus, saveDeliveryRetu
 import {
   boardCounts, defaultView, matchesView, modeValue, needsAttention, nextAction, primaryAction, progressText,
 } from './boardAttention';
+import { FirmLimitLine } from '../FirmLimits.jsx';
+import { firmClosed } from '../../../lib/firmLimits.js';
 
 /**
  * Delivery · Board — `/delivery/board`, and since D4822 also `/delivery` itself: Board is Delivery's command
@@ -216,9 +218,9 @@ export default function PartnerDeliveryBoardZone() {
       setState({ loading: false, refreshing: false, error: '', refreshError: '', data: r || {}, readAt: new Date() });
     } catch (e) {
       const msg = e?.message || 'The engagement board did not load.';
-      setState((s) => (s.data
+      setState((s) => (s.data && !firmClosed(msg)
         ? { ...s, loading: false, refreshing: false, refreshError: msg }
-        : { ...s, loading: false, refreshing: false, error: msg }));
+        : { ...s, loading: false, refreshing: false, error: msg, data: null }));
     }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -342,7 +344,7 @@ export default function PartnerDeliveryBoardZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={load}
-        notice={unlinked ? <NoPartnerProfile /> : null}
+        notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="deliverables" />}
         isEmpty={unlinked || items.length === 0}
         empty={<DeliveryEmpty returning={returning} />}
       >
@@ -422,7 +424,7 @@ export default function PartnerDeliveryBoardZone() {
           </StatedLimit>
 
           {/* D395 — the lifecycle and the invoice ledger, over every row the board read. */}
-          <EngagementLifecycle rows={items} onChanged={load} />
+          <EngagementLifecycle rows={items} onChanged={load} limited={d?.limited} />
 
           <ZoneDraft
             surface="delivery/board"

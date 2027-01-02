@@ -21,6 +21,7 @@ import { DeliveryNote } from './deliveryEdits';
 import { EngagementFocusBar, focusEngagementId, focusLabel, matchesFocus, useEngagementFocus } from './engagementFocus';
 import { HistoryPager, useMorePages } from './historyPages';
 import { DeliveryFact, FactsUnavailable, useDeliveryFacts } from './DeliveryFacts.jsx';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Delivery · Deliverables — `/delivery/deliverables`.
@@ -116,7 +117,7 @@ export function changesSentFields(row, draft) {
   return ['title', 'version', 'link_url', 'sent_at'].some((k) => v(row?.[k]) !== v(draft?.[k]));
 }
 
-function DeliverableRow({ row, fact, onFact, readsUnavailable = false, saving, deleting, onSave, onDelete, note }) {
+function DeliverableRow({ row, fact, onFact, limited, readsUnavailable = false, saving, deleting, onSave, onDelete, note }) {
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState(row);
   const [reason, setReason] = useState('');
@@ -160,7 +161,7 @@ function DeliverableRow({ row, fact, onFact, readsUnavailable = false, saving, d
           {edit ? 'Cancel' : 'Edit'}
         </button>
       </div>
-      <DeliveryFact fact={fact} title={row.title} onSaved={onFact} />
+      <DeliveryFact fact={fact} title={row.title} onSaved={onFact} limited={limited} />
 
       {edit && (
         <div className="mt-3 rounded-lg border border-axal-hairline bg-axal-ground p-3 dark:border-gray-700">
@@ -474,7 +475,7 @@ export default function PartnerDeliverablesZone() {
       loading={state.loading}
       error={unlinked ? null : state.error}
       onRetry={load}
-      notice={unlinked ? <NoPartnerProfile /> : null}
+      notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="deliverables" />}
       isEmpty={unlinked || (items.length === 0)}
       empty={(
         <div className="space-y-4">
@@ -622,7 +623,7 @@ export default function PartnerDeliverablesZone() {
                 key={row.id}
                 row={row}
                 fact={facts.facts[row.id]}
-                onFact={(f) => (f ? facts.put(f) : facts.load())}
+                onFact={(f) => (f ? facts.put(f) : facts.load())} limited={facts.limited}
                 readsUnavailable={readsUnavailable}
                 saving={isPending(`save:${row.id}`)}
                 deleting={isPending(`delete:${row.id}`)}
