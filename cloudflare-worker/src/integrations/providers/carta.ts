@@ -41,6 +41,7 @@ import {
 } from '../registry';
 import { decryptCredentials, encryptCredentials, type CredentialBlob } from '../secrets';
 import { acquireRefreshLease } from '../refreshLease';
+import { recordSyncFailure } from '../syncFailure';
 
 const PROVIDER_KEY = 'carta';
 // Verified 2026-10-23 against Carta's Endpoints & TTLs and Postman guides:
@@ -808,9 +809,7 @@ export async function syncAllCartaIntegrations(env: Env): Promise<{ scanned: num
       failed++;
       const msg = (e as Error).message?.slice(0, 500) || 'sync failed';
       try {
-        await env.DB.prepare(
-          'UPDATE integrations SET last_error = ?, last_error_at = CURRENT_TIMESTAMP, status = CASE WHEN ? LIKE \'%refresh%\' THEN \'error\' ELSE status END WHERE id = ?',
-        ).bind(msg, msg, row.id).run();
+        await recordSyncFailure(env, row, e);
       } catch { /* non-fatal */ }
       console.error(`[carta] cron sync failed integration=${row.id}: ${msg}`);
     }

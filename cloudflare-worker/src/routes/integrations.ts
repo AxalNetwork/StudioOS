@@ -70,6 +70,7 @@ import { companyEnabled, enabledCompanyIds, projectEnabled, writesProjectData } 
 import { extraScopes, hasScopeOverreach, validateConnectorSettings } from '../integrations/connectorRules';
 import { stripTrailingSlashes } from '../util/url';
 import { fedCounts } from '../integrations/fed';
+import { recordSyncFailure } from '../integrations/syncFailure';
 import { accessToken, accessibleRepositories, checkChoice, grantedPermissions, githubInstallUrl, readProgress } from '../integrations/providers/github';
 import { syncedWithOf } from '../integrations/providers/github/lovableMark';
 import { markProviderKeyUsed } from '../services/providerOauthKeys';
@@ -925,7 +926,7 @@ integrations.post('/:uid/sync', async (c) => {
     return c.json({ ok: true, summary: out.summary, counts: out.counts ?? {} });
   } catch (e) {
     const msg = (e as Error).message || 'sync failed';
-    await c.env.DB.prepare('UPDATE integrations SET last_error = ?, last_error_at = CURRENT_TIMESTAMP, status = \'error\' WHERE id = ?').bind(msg.slice(0, 500), row.id).run();
+    await recordSyncFailure(c.env, row, e);
     await logEvent(c.env, {
       integration_id: row.id, user_id: user.id, provider_key: row.provider_key,
       direction: 'outbound', event_type: 'sync', status: 'error', response_summary: msg,
@@ -973,7 +974,7 @@ integrations.get('/:uid/sync-status', async (c) => {
     reading: p?.reading ?? null,
     updated_at: p?.updated_at ?? null,
     last_synced_at: row.last_synced_at,
-    last_error: row.status === 'error' ? 'The last sync did not complete.' : null,
+    last_error: row.status === 'error' || row.last_error ? 'The last sync did not complete.' : null,
   });
 });
 

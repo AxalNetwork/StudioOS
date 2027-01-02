@@ -49,6 +49,7 @@ import {
   type StudioStage,
 } from '../mappings/salesforce_fields';
 import { acquireRefreshLease } from '../refreshLease';
+import { recordSyncFailure } from '../syncFailure';
 import { runSystemMove } from '../../services/dealTransitions';
 import { dealHiddenFrom, hiddenDealIds, hiddenJson } from '../../services/dealPreparation';
 import { ownerDealsChangedSinceSql, ownerDealByCrmIdSql, SF_OWNER_DEAL_SQL, SF_OWNER_PROJECT_SQL } from '../crmDealScope';
@@ -829,9 +830,7 @@ export async function syncAllSalesforceIntegrations(env: Env): Promise<{ scanned
       failed++;
       const msg = (e as Error).message?.slice(0, 500) || 'sync failed';
       try {
-        await env.DB.prepare(
-          'UPDATE integrations SET last_error = ?, last_error_at = CURRENT_TIMESTAMP, status = CASE WHEN ? LIKE \'%refresh%\' THEN \'error\' ELSE status END WHERE id = ?',
-        ).bind(msg, msg, row.id).run();
+        await recordSyncFailure(env, row, e);
       } catch { /* non-fatal */ }
       console.error(`[salesforce] cron sync failed integration=${row.id}: ${msg}`);
     }

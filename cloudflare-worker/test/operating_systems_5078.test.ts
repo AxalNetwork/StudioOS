@@ -146,6 +146,22 @@ test('2. a failing tool says when and why, and offers Reconnect only to its owne
   db.close();
 });
 
+test('2b. a tool still on whose latest sync failed stays Connected and says so; a good sync clears it (#11227)', async () => {
+  const { db, env } = fixture();
+  connection(db, 31, 1, 'github'); connection(db, 32, 1, 'vercel');
+  db.exec(`UPDATE integrations SET last_error_at = '2026-10-20 07:00:00' WHERE id = 31;
+    UPDATE integrations SET config_json = '{"project_id":101,"repositories":["acme/app"]}' WHERE id = 31`);
+  syncLog(db, 1, 31, 'github', '2026-10-20 07:00:00', 'error', 'github_api_failed: 503 unavailable');
+  const at = async () => { const tools = (await read(env)).parts.tools; return { row: tools.rows.find((r: any) => r.cells.tool === 'GitHub').cells, code: tools.code.systems[0] }; };
+  const failed = await at();
+  assert.deepEqual([failed.row.state, failed.row.action.text, failed.row.reason], ['Connected', 'Manage', '503 unavailable']);
+  assert.deepEqual([failed.code.state, failed.code.reason, failed.code.binding.state], ['Connected', '503 unavailable', 'failing']);
+  db.exec('UPDATE integrations SET last_error_at = NULL WHERE id = 31');
+  const good = await at();
+  assert.deepEqual([good.row.reason, good.code.reason, good.code.binding.state], [null, null, 'not_read']);
+  db.close();
+});
+
 test('3. the sync history is every provider\'s, newest first, at most the latest 20, and labelled so', async () => {
   // Mutation checked: the log read bound to GitHub's connections only → the Vercel and Notion lines are gone.
   const { db, env } = fixture();

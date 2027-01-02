@@ -42,6 +42,8 @@ export type ProjectBinding = {
 export type BindingInput = {
   providerKey: string;
   status: unknown;
+  /** D11227: the connection is in use but its latest sync failed. */
+  latestSyncFailed?: boolean;
   /** The venture's company, or null. */
   companyId: number | null;
   /** The connection is enabled for that company and its owner belongs to it. */
@@ -105,11 +107,11 @@ export function projectBinding(i: BindingInput): ProjectBinding {
   const now = i.now ?? Date.now();
   const lastAt = i.lastGoodRead ? storedTime(i.lastGoodRead.at) : Number.NaN;
   const hours = Number.isFinite(lastAt) ? Math.max(0, Math.floor((now - lastAt) / 3_600_000)) : null;
-  if (account !== 'connected') {
+  if (account !== 'connected' || i.latestSyncFailed) {
     // Q3 A: the latest sync failed, so the last good read is stale from now.
     return { ...base, state: 'failing', effective: true, feeds_after_sync: after,
       stale: { since: i.lastGoodRead?.at ?? null, hours },
-      reason: account === 'failing'
+      reason: account !== 'disconnected'
         ? (i.lastGoodRead ? 'The latest sync failed. What is shown is from the last good read.' : 'The latest sync failed and this venture has no good read yet.')
         : 'The connection needs reconnecting before it can read this venture again.' };
   }
