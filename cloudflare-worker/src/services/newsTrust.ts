@@ -11,8 +11,9 @@
  *   cap 100
  *
  * Computed at read time rather than persisted, since `users` is at the
- * D1 ALTER column limit (see replit.md). Signals are best-effort: any
- * table that doesn't exist on this DB simply contributes 0.
+ * D1 ALTER column limit (see replit.md). Signals are best-effort: one that
+ * cannot be read adds nothing, and the failure is logged, because a wrong
+ * column name once looked the same as an author who had not earned it (D11243).
  *
  * `90-day-clean` = no rejected article + no flagged_score_alert in the
  * last 90 days. Founders who have never had either implicitly qualify
@@ -20,6 +21,8 @@
  * gaming the score we ONLY award the +10 when account age >= 90d.
  */
 import type { Env } from '../types';
+import { branchOf } from '../util/branch';
+import { graduationOf } from './labGraduation';
 import { TRUST_AUTHOR_MIN } from './newsSchema';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -32,7 +35,8 @@ export interface TrustBreakdown {
 async function safeFirst<T = any>(env: Env, sql: string, ...bind: any[]): Promise<T | null> {
   try {
     return (await env.DB.prepare(sql).bind(...bind).first<T>()) || null;
-  } catch {
+  } catch (e) {
+    console.error('[news-trust] a signal could not be read', e);
     return null;
   }
 }
@@ -56,29 +60,33 @@ export async function computeAuthorTrust(env: Env, userId: number): Promise<Trus
     return { score: 100, signals };
   }
 
-  // KYB verified — partners table (founders have KYC not KYB).
-  const kyb = await safeFirst<{ status: string | null }>(
+  // KYB verified: an approved, unexpired KYB case for the author's own entity,
+  // in this studio. The view reads an expired or edited case as no longer
+  // approved. A founder's company is a different record and does not count.
+  const kyb = await safeFirst<{ uid: string }>(
     env,
-    'SELECT status FROM partners WHERE owner_user_id = ? AND status IN (\'verified\',\'approved\') LIMIT 1',
+    `SELECT uid FROM kyb_businesses
+      WHERE linked_user_id = ? AND studio_code = ? AND status = 'approved'
+        AND kind IN ('investing_entity','partner_firm','imported_partner') LIMIT 1`,
     userId,
+    branchOf(env) || 'hq',
   );
   if (kyb) signals.kyb_verified = 15;
 
-  // Signed partner deal.
+  // Signed partner deal: `user_id` is set, and the deal is active, once it is signed.
   const deal = await safeFirst<{ id: number }>(
     env,
-    "SELECT id FROM partner_deals WHERE founder_user_id = ? AND status IN ('signed','active') LIMIT 1",
+    "SELECT id FROM partner_deals WHERE user_id = ? AND status = 'active' LIMIT 1",
     userId,
   );
   if (deal) signals.partner_deal_signed = 10;
 
-  // Spin-Out Lab graduate.
-  const spinout = await safeFirst<{ status: string | null }>(
-    env,
-    "SELECT status FROM spinout_lab_state WHERE user_id = ? AND status IN ('graduated','completed') LIMIT 1",
-    userId,
-  );
-  if (spinout) signals.spinout_grad = 10;
+  // Spin-Out Lab graduate, by the programme's one rule (D4659, D4663).
+  try {
+    if ((await graduationOf(env, userId)).graduated) signals.spinout_grad = 10;
+  } catch (e) {
+    console.error('[news-trust] a signal could not be read', e);
+  }
 
   // 90-day clean: account age >= 90d AND no rejected article AND no
   // flagged_score_alert in the last 90d.
