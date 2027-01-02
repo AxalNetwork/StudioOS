@@ -269,9 +269,7 @@ export async function generateCaseDocuments(env: Env, caseId: number, actor: Act
     const legal = await import('../routes/legal');
     legacyTitles = legal.JURISDICTION_TEMPLATES;
     counselRequired = legal.COUNSEL_REQUIRED_TEMPLATES;
-    const j = legal.JURISDICTIONS.find((x) => x.id === form.form_key);
-    if (!j) return fail(409, 'legacy_form_unknown');
-    fill = legacyFill(order, j.label, today);
+    fill = legacyFill(order, form.label, today); // D6716: the label of the version this case is pinned to
   }
   const people = await casePeople(env, k.id);
   const write = async (item: { template_key: string; title: string }, content: string, person: CasePerson | null) => {

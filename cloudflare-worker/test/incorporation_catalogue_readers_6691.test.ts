@@ -21,15 +21,16 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 
 import legal, { HANDOFF_NEXT_STEPS, JURISDICTIONS } from '../src/routes/legal.ts';
+import legalIncorporationQuote from '../src/routes/legal_incorporation_quote.ts';
 import { checkCompanyName, registryFor } from '../src/services/nameCheck.ts';
-import { FALLBACK_EVENT, catalogueHandoffSteps, catalogueJurisdictions } from '../src/services/formationCatalogueReaders.ts';
+import { FALLBACK_EVENT, catalogueHandoffSteps, catalogueJurisdiction, catalogueJurisdictions } from '../src/services/formationCatalogueReaders.ts';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 
@@ -72,11 +73,18 @@ const app = new Hono<any>();
 app.route('/legal', legal);
 app.onError((err: any, c) => c.json({ detail: String(err?.message || '') }, 500));
 
-async function call(env: any, who: number, method: string, path: string, body?: unknown) {
+const quoteApp = new Hono<any>();
+quoteApp.route('/legal', legalIncorporationQuote);
+
+async function bearer(who: number) {
   const jwt = await new SignJWT({ user_id: who, role: who === ADMIN ? 'admin' : 'founder' }).setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  return { Authorization: `Bearer ${jwt}` };
+}
+
+async function call(env: any, who: number, method: string, path: string, body?: unknown) {
   const res = await app.request(path, {
-    method, headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+    method, headers: { ...await bearer(who), 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   }, env);
   return { status: res.status, body: await res.json().catch(() => null) as any };
@@ -238,4 +246,53 @@ test('a branch whose version 1 is not published falls back, logged', async () =>
   const { value, fallbacks } = await logged(() => catalogueJurisdictions(envOf(db, { BRANCH_CODE: 'synthetic' }), JURISDICTIONS));
   assert.deepEqual({ jurisdictions: value }, JURISDICTIONS_FIXTURE);
   assert.deepEqual(fallbacks, [{ event: FALLBACK_EVENT, reader: 'jurisdictions', reason: 'no_version' }]);
+});
+
+// ── D6716 part 3 (#6716): the form an order, a quote, the wizard or a name check names ──
+test('the form an order names is the catalogue\'s, the same as the array on version 1; an id outside the list reads nothing', async () => {
+  const env = envOf(fixture());
+  const { value, fallbacks } = await logged(async () => Promise.all(IDS.map((id) => catalogueJurisdiction(env, id, JURISDICTIONS))));
+  assert.deepEqual({ jurisdictions: value }, JURISDICTIONS_FIXTURE); assert.deepEqual(fallbacks, []);
+  assert.equal(await catalogueJurisdiction({ DB: { prepare() { throw new Error('read'); } } } as any, 'zz_new', JURISDICTIONS), null);
+});
+
+test('a form the catalogue cannot answer for is still the array\'s, and every such answer is logged', async () => {
+  const before = await logged(() => catalogueJurisdiction(envOf(fixture({ beforeSeed: true })), 'uk_ltd', JURISDICTIONS));
+  assert.equal(before.value!.label, JURISDICTIONS.find((j) => j.id === 'uk_ltd')!.label);
+  assert.deepEqual(before.fallbacks, [{ event: FALLBACK_EVENT, reader: 'order_form', reason: 'no_version' }]);
+  const broken = await logged(() => catalogueJurisdiction(envOf(noCatalogue()), 'uk_ltd', JURISDICTIONS));
+  assert.equal(broken.value!.id, 'uk_ltd'); assert.deepEqual(broken.fallbacks.map((f) => `${f.reader}:${f.reason}`), ['order_form:read_failed']);
+  const db = fixture(); publishVersion2(db); // version 2 takes ee_oy off the legacy list
+  const off = await logged(() => catalogueJurisdiction(envOf(db), 'ee_oy', JURISDICTIONS));
+  assert.deepEqual(off.value, JURISDICTIONS.find((j) => j.id === 'ee_oy'));
+  assert.deepEqual(off.fallbacks, [{ event: FALLBACK_EVENT, reader: 'order_form', reason: 'no_form', form_key: 'ee_oy' }]);
+});
+
+test('through the routes: the quote and the wizard use version 2\'s label and documents, and an unknown form is refused as before', async () => {
+  const db = fixture(); publishVersion2(db);
+  const env = envOf(db);
+  const { value, fallbacks } = await logged(async () => ({
+    quote: await quoteApp.request('/legal/incorporation/itemised-quote?jurisdiction_id=us_wy_ccorp', { headers: await bearer(FOUNDER) }, env).then((r) => r.json() as any),
+    wizard: await call(env, ADMIN, 'POST', '/legal/incorporate/wizard', { project_id: 1, jurisdiction_id: 'us_wy_ccorp', company_name: 'Synthetic Co' }),
+    unknown: await Promise.all([
+      call(env, ADMIN, 'POST', '/legal/incorporate/wizard', { project_id: 1, jurisdiction_id: 'zz_new', company_name: 'Synthetic Co' }),
+      call(env, FOUNDER, 'GET', '/legal/name-check?jurisdiction_id=zz_new&name=Synthetic'),
+      call(env, FOUNDER, 'GET', '/legal/incorporation/quote?jurisdiction_id=zz_new'),
+      call(env, FOUNDER, 'POST', '/legal/incorporate/checkout', { project_id: 1, jurisdiction_id: 'zz_new', company_name: 'Synthetic Co' }),
+      call(env, FOUNDER, 'POST', '/legal/incorporation/order', { project_id: 1, jurisdiction_id: 'zz_new', company_name: 'Synthetic Co' }),
+    ]),
+  }));
+  assert.equal(value.quote.label, 'Wyoming C-Corp (v2)');
+  assert.equal(value.wizard.status, 200, JSON.stringify(value.wizard.body));
+  assert.equal((db.prepare('SELECT jurisdiction FROM entities ORDER BY id DESC LIMIT 1').get() as any).jurisdiction, 'Wyoming C-Corp (v2)');
+  assert.deepEqual(value.unknown.map((r) => r.status), [400, 400, 400, 400, 400]);
+  assert.match(value.unknown[3].body.error, /^Unknown jurisdiction: zz_new/); assert.match(value.unknown[4].body.error, /^Unknown jurisdiction: zz_new/);
+  assert.deepEqual(fallbacks, []);
+});
+
+test('no Worker code looks a form up in the array itself', () => {
+  const src = resolve(process.cwd(), 'cloudflare-worker/src');
+  const found = readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.ts'))
+    .filter((f) => /\bJURISDICTIONS\s*\.\s*(?:find|some|filter|map)\b/.test(readFileSync(resolve(src, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')));
+  assert.deepEqual(found, []);
 });

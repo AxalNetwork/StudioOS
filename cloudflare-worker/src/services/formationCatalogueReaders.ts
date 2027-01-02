@@ -26,7 +26,7 @@ import { branchOf } from '../util/branch';
 import { currentVersion, versionByNumber, type CatalogueVersion } from './formationCatalogue';
 
 export const FALLBACK_EVENT = 'formation_catalogue_fallback';
-export type CatalogueReader = 'jurisdictions' | 'wizard_handoff' | 'name_check';
+export type CatalogueReader = 'jurisdictions' | 'wizard_handoff' | 'name_check' | 'order_form';
 export type FallbackReason = 'read_failed' | 'no_version' | 'no_forms' | 'no_form' | 'unreadable_form';
 
 /** One fallback hit, logged as a single JSON line. */
@@ -53,16 +53,16 @@ export type LegacyJurisdiction = { id: string; label: string; templates: string[
  * `frozen` (logged) when the read fails, there is no version, no legacy form,
  * or a form's display fields cannot be read.
  */
-export async function catalogueJurisdictions<T extends { id: string }>(env: Env, frozen: readonly T[]): Promise<Array<T | LegacyJurisdiction>> {
+export async function catalogueJurisdictions<T extends { id: string }>(env: Env, frozen: readonly T[], reader: CatalogueReader = 'jurisdictions'): Promise<Array<T | LegacyJurisdiction>> {
   const known = new Set(frozen.map((j) => j.id));
   try {
     const v = await readerVersion(env);
-    if (!v) { logCatalogueFallback('jurisdictions', 'no_version'); return [...frozen]; }
+    if (!v) { logCatalogueFallback(reader, 'no_version'); return [...frozen]; }
     const forms = ((await env.DB.prepare(
       `SELECT id, form_key, label, legacy_display_json FROM formation_entity_forms
         WHERE version_id = ? AND legacy_gate IS NOT NULL AND legacy_display_json IS NOT NULL ORDER BY id`,
     ).bind(v.id).all<any>()).results || []).filter((f: any) => known.has(String(f.form_key)));
-    if (!forms.length) { logCatalogueFallback('jurisdictions', 'no_forms'); return [...frozen]; }
+    if (!forms.length) { logCatalogueFallback(reader, 'no_forms'); return [...frozen]; }
     const docs = (await env.DB.prepare(
       `SELECT form_id, template_key FROM formation_pack_items
         WHERE version_id = ? AND kind = 'document' AND template_key IS NOT NULL ORDER BY form_id, position, id`,
@@ -72,7 +72,7 @@ export async function catalogueJurisdictions<T extends { id: string }>(env: Env,
       let display: unknown;
       try { display = JSON.parse(String(f.legacy_display_json)); } catch { display = null; }
       if (!display || typeof display !== 'object' || Array.isArray(display)) {
-        logCatalogueFallback('jurisdictions', 'unreadable_form', String(f.form_key));
+        logCatalogueFallback(reader, 'unreadable_form', String(f.form_key));
         return [...frozen];
       }
       const { id: _i, label: _l, templates: _t, ...fields } = display as Record<string, unknown>;
@@ -83,9 +83,25 @@ export async function catalogueJurisdictions<T extends { id: string }>(env: Env,
     }
     return out;
   } catch {
-    logCatalogueFallback('jurisdictions', 'read_failed');
+    logCatalogueFallback(reader, 'read_failed');
     return [...frozen];
   }
+}
+
+/**
+ * D6716 part 3 (#6716): the one form an order, a quote, the wizard or a name
+ * check names, from the same list. An id outside `frozen` is null, with no
+ * read: the legacy order path does not know it. A frozen id the catalogue does
+ * not list is the frozen entry, logged, so no form an order could name before
+ * is refused now.
+ */
+export async function catalogueJurisdiction<T extends LegacyJurisdiction>(env: Env, id: string, frozen: readonly T[]): Promise<LegacyJurisdiction | null> {
+  const own = frozen.find((j) => j.id === id);
+  if (!own) return null;
+  const listed = await catalogueJurisdictions<LegacyJurisdiction>(env, frozen, 'order_form');
+  const form = listed.find((j) => j.id === id);
+  if (!form) logCatalogueFallback('order_form', 'no_form', id);
+  return form ?? own;
 }
 
 /**

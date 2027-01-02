@@ -28,6 +28,7 @@
  * `partner_collection_not_allowed`. Who reads: anyone signed in, as the
  * one-price quote. Mounted before `legal.ts`.
  */
+import { catalogueJurisdiction } from '../services/formationCatalogueReaders';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -72,7 +73,7 @@ async function quoteForForm(env: Env, formKey: string, opts: { caseId?: number |
 legalIncorporationQuote.get('/incorporation/itemised-quote', async (c) => {
   await requireAuth(c);
   const jurisdictionId = String(c.req.query('jurisdiction_id') || '');
-  const j = JURISDICTIONS.find((x) => x.id === jurisdictionId);
+  const j = await catalogueJurisdiction(c.env, jurisdictionId, JURISDICTIONS);
   if (!j) return c.json({ error: 'unknown_jurisdiction', message: 'That jurisdiction cannot be formed here.' }, 400);
   const { quote, inputs } = await quoteForForm(c.env, j.id, { legacyPrice: true });
   const refused = collectionRefusal(quote, inputs.allowAxalCollection);
