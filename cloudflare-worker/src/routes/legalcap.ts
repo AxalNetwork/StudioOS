@@ -11,6 +11,7 @@ import { run as runAI, type TaskClass } from '../services/aiRouter';
 import { AI_SURFACE } from '../services/aiSurfaces';
 import { railFor, refuseRun } from '../util/railContext';
 import { proposeRail } from '../services/railProposals';
+import { refuse } from '../util/refusal';
 
 const legalcap = new Hono<{ Bindings: Env }>();
 
@@ -345,10 +346,8 @@ legalcap.post('/legal/generate', async (c) => {
   await logActivity(c.env, user.id, 'studio_ops_task', { entityType: 'legal_doc', entityId: doc.id, metadata: { type, deal_id: dealId } });
   // Security #8 — storage cleanup: never return the rendered `body` (or
   // the substituted `vars`, which contain PII like investor name and
-  // amount) in the JSON response. Caller can re-fetch via
-  // GET /legal/docs/:dealId, which is also redacted; the body itself
-  // lives only in the legal_documents.content JSON column and will be
-  // surfaced via a signed download URL once the worker mints them.
+  // amount) in the JSON response. The text leaves the store in one place,
+  // GET /legal/docs/:dealId/:docId/text (D11285).
   return c.json({ ...doc, content_url: null, redacted: true, notes }, 201);
 });
 
@@ -365,22 +364,53 @@ legalcap.get('/legal/docs/:dealId', async (c) => {
   const stripped = (rows as any[]).map(r => {
     const parsed = safeJson<any>(r.content, {});
     // Security #8 — storage cleanup: `body` is NEVER returned inline,
-    // even for admins/partners. They previously got the full rendered
-    // contract text in JSON; now they get the model used + a flag and
-    // must use the (forthcoming) signed download URL endpoint to fetch
-    // the body. `fullAccess` still controls whether non-body metadata
-    // (model, access label) is surfaced.
+    // even for admins/partners. A reader with full access learns that a text
+    // exists and reads it from `/:docId/text` below (D11285).
     return {
       ...r,
       body: null,
       model: parsed.model || null,
       content: undefined,
       content_url: null,
+      content_available: fullAccess && !!documentText(parsed),
       redacted: true,
       access: fullAccess ? 'full' : 'metadata_only',
     };
   });
   return c.json(stripped);
+});
+
+/** The rendered text of a stored deal document, exactly as it was generated; '' when none is stored. */
+function documentText(content: any): string {
+  return typeof content?.body === 'string' && content.body.trim() ? content.body : '';
+}
+
+/**
+ * D11285 (#11285): the text of one deal document, for the people who run the spin-out wizard on that venture. Sent as a
+ * text file and never inside a list; each read is logged. A document of another deal reads as one that does not exist.
+ */
+legalcap.get('/legal/docs/:dealId/:docId/text', async (c) => {
+  const user = await requireAuth(c);
+  if (!ADVANCE_ROLES.has(user.role)) return refuse(c, 403, { code: 'operators_only', message: 'Only operators and admins can read this document.' });
+  await ensureSchema(c.env);
+  const dealId = Number(c.req.param('dealId'));
+  const docId = Number(c.req.param('docId'));
+  if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
+  const doc = await c.env.DB.prepare('SELECT type, version, content FROM legal_documents WHERE id = ? AND deal_id = ?')
+    .bind(docId || 0, dealId).first<{ type: string; version: number | null; content: string | null }>();
+  if (!doc) return refuse(c, 404, { code: 'document_not_found', message: 'That document is not on this deal.' });
+  const text = documentText(safeJson<any>(doc.content, {}));
+  if (!text) return refuse(c, 404, { code: 'document_has_no_text', message: 'No text is stored for this document.' });
+  await logActivity(c.env, user.id, 'legal_document_read', { entityType: 'legal_doc', entityId: docId, metadata: { type: doc.type, deal_id: dealId } });
+  // The name is built from a known type and integers, so stored text never reaches a header.
+  const name = DOC_TYPES.has(doc.type) ? doc.type.toLowerCase().replace(/_/g, '-') : 'document';
+  return new Response(text, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${name}-${docId}-v${Number(doc.version) || 1}.txt"`,
+      'Cache-Control': 'no-store',
+    },
+  });
 });
 
 // D1214: legal signatures are recorded by the envelope flow only. A legacy
@@ -660,9 +690,12 @@ legalcap.get('/spinout/status/:dealId', async (c) => {
   if (!(await mayOpenDeal(c.env, user, dealId))) return c.json(DEAL_NOT_FOUND, 404);
   const sub: any = await c.env.DB.prepare(`SELECT * FROM subsidiaries WHERE deal_id = ?`).bind(dealId).first();
   if (!sub) return c.json({ status: 'not_started', subsidiary: null, events: [] });
+  // D11285: the draft the next recorded signature applies to, so the wizard can open it.
+  const draft = sub.ip_license_doc_id ? null : await ipLicenceDraft(c.env, dealId);
   const events = await c.env.DB.prepare(`SELECT * FROM spinout_events WHERE subsidiary_id = ? ORDER BY created_at DESC LIMIT 50`).bind(sub.id).all().catch(() => ({ results: [] as any[] }));
   return c.json({
     status: sub.spinout_status || 'pending',
+    ip_draft_doc_id: draft?.id ?? null,
     subsidiary: {
       ...sub,
       equity_allocated: safeJson(sub.equity_allocated, {}),
@@ -673,6 +706,11 @@ legalcap.get('/spinout/status/:dealId', async (c) => {
     events: (events.results || []).map((e: any) => ({ ...e, details: safeJson(e.details, {}) })),
   });
 });
+
+/** The IP licence draft a recorded signature applies to: the newest one still unsigned. */
+const ipLicenceDraft = (env: Env, dealId: number) =>
+  env.DB.prepare(`SELECT id, content FROM legal_documents WHERE deal_id = ? AND type = 'IP_license' AND status = 'generated' ORDER BY id DESC LIMIT 1`)
+    .bind(dealId).first<{ id: number; content: string | null }>();
 
 // Step 1: IP transfer — generates an IP_license doc, links to subsidiary, marks ip_transferred
 legalcap.post('/spinout/ip-transfer', async (c) => {
@@ -711,7 +749,11 @@ legalcap.post('/spinout/ip-transfer', async (c) => {
     if (signedOn > new Date().toISOString().slice(0, 10)) return c.json({ error: 'signed_on cannot be in the future.' }, 400);
   }
 
-  let draft: any = await c.env.DB.prepare(`SELECT id, content FROM legal_documents WHERE deal_id = ? AND type = 'IP_license' AND status = 'generated' ORDER BY id DESC LIMIT 1`).bind(dealId).first();
+  let draft: any = await ipLicenceDraft(c.env, dealId);
+  // D11285: the wizard names the draft it showed. A newer draft is a different text, so that signature is not its.
+  if (sig?.document_id !== undefined && Number(sig.document_id) !== draft?.id) {
+    return refuse(c, 409, { code: 'ip_draft_changed', message: 'The IP licence draft has changed since you opened it. Read the new draft, then record its signature.' });
+  }
   if (!draft) {
     const userVars = data?.variables && typeof data.variables === 'object' ? data.variables : {};
     const vars = { ...defaultDocVars(project, user), ...userVars };
