@@ -22,7 +22,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 
 after(() => removeMigratedDatabases());
 
-const KEY = 'synthetic-secret-0123456789-abcdef-0123';
+const KEY = 'test'.repeat(16);
 const ADMIN = 1, ANA = 2, BEN = 3, CYCLE = 11;
 const HOUR = 3_600_000;
 const WEEKS = cycleWeekWindows(2026, 11);
