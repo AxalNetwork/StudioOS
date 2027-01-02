@@ -12,6 +12,7 @@ import { api } from '../lib/api';
 import Sheet from '../ui/Sheet.jsx';
 import { DataState } from '../ui';
 import OfferPages from '../ui/OfferPages.jsx';
+import ServiceRequests, { requestReference, requestStatus } from '../components/ServiceRequests.jsx';
 import ZoneToolbar from '../workspaces/ZoneToolbar';
 import { FillFormBar, FillLabel, useScopedFill } from '../ui/useScopedFill.jsx';
 import { SCOPED_FORMS } from '../lib/fillScoped.js';
@@ -62,7 +63,7 @@ export default function ServiceCatalogPage({ user, zoneActions, zoneFilters, rol
 // ---------------------------------------------------------------------------
 // Browse — public listings (founders, investors, admins, other partners)
 // ---------------------------------------------------------------------------
-export function BrowseTab({ user, isFounder }) {
+export function BrowseTab({ user, isFounder, onSeeRequests = null }) {
   const [filters, setFilters] = useState({ category: '', q: '' });
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -128,6 +129,7 @@ export function BrowseTab({ user, isFounder }) {
           offering={selected}
           user={user}
           isFounder={isFounder}
+          onSeeRequests={onSeeRequests}
           onClose={() => { setSelected(null); load(); }}
         />
       )}
@@ -175,7 +177,7 @@ function OfferingCard({ o, onClick }) {
   );
 }
 
-function OfferingDetailModal({ offering, user, isFounder, onClose }) {
+function OfferingDetailModal({ offering, user, isFounder, onSeeRequests, onClose }) {
   const [projects, setProjects] = useState([]);
   const [projectId, setProjectId] = useState('');
   const [notes, setNotes] = useState('');
@@ -203,7 +205,7 @@ function OfferingDetailModal({ offering, user, isFounder, onClose }) {
 
   return (
     <Sheet label={offering.title || 'Offering'} title={offering.title}
-      sub={`${offering.partner_name} · ${CAT_LABEL[offering.category] || offering.category}`}
+      sub={`${offering.partner_name || 'Unknown partner'} · ${CAT_LABEL[offering.category] || offering.category}`}
       onClose={onClose} width={640} testId="service-offering-detail">
       <div className="space-y-4 p-5 text-sm">
         <div className="flex items-center gap-3">
@@ -225,7 +227,7 @@ function OfferingDetailModal({ offering, user, isFounder, onClose }) {
               </select>
             </Field>
             <Field label="Notes for the partner (optional)">
-              <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="border border-gray-300 rounded-md px-3 py-1.5 text-sm w-full dark:border-gray-700" />
+              <textarea rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className="border border-gray-300 rounded-md px-3 py-1.5 text-sm w-full dark:border-gray-700" />
             </Field>
             {error && <ErrorBox message={error} />}
             <button disabled={busy || !projectId} onClick={engage} className="bg-violet-600 hover:bg-violet-700 disabled:bg-gray-300 text-white rounded-md px-4 py-2 text-sm font-medium flex items-center gap-2">
@@ -235,11 +237,12 @@ function OfferingDetailModal({ offering, user, isFounder, onClose }) {
         )}
         {done && (
           <div className="border-t pt-4">
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm flex items-start gap-2">
+            <div role="status" data-testid="service-request-sent" className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm flex items-start gap-2 dark:bg-emerald-950/30 dark:border-emerald-900 dark:text-emerald-200">
               <Check size={16} className="mt-0.5" />
               <div>
-                <div className="font-semibold">Engagement created (#{done.engagement_id})</div>
-                <div className="text-xs mt-1">Status: <strong>{done.status}</strong>. Track it on the Needs Board → Engagements tab.</div>
+                <div className="font-semibold">Request sent (#{requestReference(done.uid)})</div>
+                <div className="text-xs mt-1">Status: <strong>{requestStatus(done.status)}</strong>. It is listed in the Marketplace under My requests.</div>
+                {onSeeRequests && <button type="button" onClick={onSeeRequests} className="mt-2 text-xs font-semibold underline max-sm:min-h-[44px]">See my requests</button>}
               </div>
             </div>
           </div>
@@ -533,6 +536,10 @@ export function MineTab({ user, zoneActions, zoneFilters, role }) {
       )}
 
       <OfferPages label="Catalogue" result={result} busy={loading} onPage={load} />
+
+      {/* #11284: who asked, for which venture, and what they wrote. A service with requests is never deleted, so a
+          catalog with no rows has none to show. */}
+      {rows.length > 0 && <ServiceRequests side="received" />}
 
       <ZoneDraft
         surface="offers/catalog"

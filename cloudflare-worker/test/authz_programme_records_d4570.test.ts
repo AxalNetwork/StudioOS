@@ -55,7 +55,8 @@ const LOGO_DRAFT = 'testing-logos/tp-draft.png';
 
 const ROUTES: Record<string, string[]> = {
   jobs: ['POST /api/jobs/:id/close', 'POST /api/jobs/:id/submit-review'],
-  services: ['POST /api/services/offerings/:id/engage'],
+  // `POST /api/services/offerings/:id/engage` has no entry since D11284: it checks the venture with `canAccessProject`,
+  // so the inventory reads it as gated. Its test below stays.
   testing: ['GET /api/testing/programmes/:uid/logo', 'POST /api/testing/applications/:uid/withdraw', 'POST /api/testing/programmes/:uid/apply'],
   'spinout-lab': ['POST /api/spinout-lab/certificates/:id/revoke'],
   linkedin: ['GET /api/linkedin/imports/:uid'],

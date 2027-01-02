@@ -199,6 +199,7 @@ function freshDb() {
       note TEXT,
       quoted_price_cents INTEGER,
       quoted_currency TEXT,
+      project_id INTEGER,
       status TEXT NOT NULL DEFAULT 'pending',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
