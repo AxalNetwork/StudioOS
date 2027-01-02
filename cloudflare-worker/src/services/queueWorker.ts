@@ -387,7 +387,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
 
       for (const fundId of fundIds) {
         const fund = await Funds.getById(env, fundId);
-        if (!fund) continue;
+        if (!fund) throw new Error(`returns_distribution refused: fund ${fundId} was not found`);
         // D714 — the split is `splitDistribution`, which the preview route also
         // calls. D10900: it reads the fund's running records, and the event,
         // the records and the LPs' lines land in one batch or not at all.

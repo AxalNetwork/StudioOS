@@ -126,12 +126,13 @@ test('with carried_interest NULL the split reports the job\'s 0.20 default and s
   assert.equal(recorded.carry_withheld_cents, 0);
 });
 
-test('a fund with no committed LP previews nothing to write, as the job writes nothing', async () => {
+test('a fund with no committed LP previews nothing to write, and the job fails and writes nothing (#11213)', async () => {
   const env = makeEnv(`(1, 1, 'Gone', 500, 0, 'redeemed')`);
   const p = (await preview(env, 10_000)).body;
   assert.equal(p.distributable, false);
   assert.deepEqual(p.lines, []);
-  assert.deepEqual(await runJob(env, 10_000), []);
+  await assert.rejects(() => runJob(env, 10_000), /nothing_to_distribute/);
+  assert.equal(env.__db.prepare('SELECT COUNT(*) AS n FROM fund_distributions').get().n, 0);
 });
 
 test('the preview refuses a non-integer or non-positive amount and writes nothing', async () => {

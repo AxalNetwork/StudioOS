@@ -25,6 +25,11 @@ const INCOMPLETE: CarryRefusal = {
   code: 'distribution_history_incomplete',
   message: 'An earlier distribution of this fund has no complete record of what it paid and from what proceeds, so its running carry records cannot be rebuilt. Nothing was recorded.',
 };
+/** D11213: no committed or active LP holds a commitment. An event withheld whole as carry is not this: it has LPs, and its record is written. */
+const NOTHING_TO_DISTRIBUTE: CarryRefusal = {
+  code: 'nothing_to_distribute',
+  message: 'No committed or active LP on this fund holds a commitment, so there is nobody to pay and nothing was recorded. Check the fund’s LPs and their commitments, then preview it again.',
+};
 const UNRECONCILED: CarryRefusal = {
   code: 'distribution_history_unreconciled',
   message: 'The carry an earlier distribution of this fund withheld does not fit the fund’s carry rate and contributed capital, so its running carry records cannot be rebuilt. Nothing was recorded.',
@@ -189,8 +194,9 @@ export type DistributionEvent = {
   notes: string | null;
 };
 
-/** Why a new Execute cannot run: its event is already distributed, or the fund cannot be split now. */
+/** Why a new Execute cannot run: its event is already distributed, the fund cannot be split now, or it has no LP to pay (D11213). */
 export async function refuseNewEvent(env: Env, e: { fundId: number; carriedInterest: number | null | undefined; liquidityEventId: number | null; proceedsCents: number }): Promise<CarryRefusal | null> {
+  let repeat = false;
   if (e.liquidityEventId !== null) {
     const written = await alreadyWritten(env, e.fundId, e.liquidityEventId);
     const receipts = written && written.proceedsCents === null ? (await env.DB.prepare(
@@ -198,8 +204,12 @@ export async function refuseNewEvent(env: Env, e: { fundId: number; carriedInter
     ).bind(e.fundId, e.liquidityEventId).all<{ proceeds_cents: number }>()).results : [];
     const stated = written ? [written.proceedsCents, ...receipts.map((r) => Number(r.proceeds_cents))].filter((n) => n !== null) : [];
     if (stated.some((n) => n !== e.proceedsCents)) return EVENT_ALREADY_DISTRIBUTED;
+    repeat = written !== null;
   }
-  return (await fundPosition(env, e.fundId, e.carriedInterest)).refusal;
+  const { lps, records, refusal } = await fundPosition(env, e.fundId, e.carriedInterest);
+  if (refusal) return refusal;
+  // The job folds a repeat of an event already written, so whom it would pay now does not matter.
+  return !repeat && !splitDistribution(e.proceedsCents, e.carriedInterest, lps, records).distributable ? NOTHING_TO_DISTRIBUTE : null;
 }
 
 /** One event's row and its entries. */
@@ -229,7 +239,7 @@ const ATTEMPTS = 5;
  * read the position; the second to commit hits UNIQUE (fund_id, sequence),
  * rolls back whole, and is split again on the position the first one left.
  */
-export async function recordDistributionEvent(env: Env, e: DistributionEvent): Promise<'recorded' | 'already_recorded' | 'nothing_to_distribute'> {
+export async function recordDistributionEvent(env: Env, e: DistributionEvent): Promise<'recorded' | 'already_recorded'> {
   for (let attempt = 1; ; attempt++) {
     const written = await alreadyWritten(env, e.fundId, e.liquidityEventId);
     if (written) {
@@ -241,7 +251,8 @@ export async function recordDistributionEvent(env: Env, e: DistributionEvent): P
     const { lps, records, rebuilt, refusal } = await fundPosition(env, e.fundId, e.carriedInterest);
     if (refusal) throw new Error(`returns_distribution refused: ${refusal.code}: ${refusal.message}`);
     const split = splitDistribution(e.proceedsCents, e.carriedInterest, lps, records);
-    if (!split.distributable) return 'nothing_to_distribute';
+    // D11213: a job that pays nobody fails, so it is seen. It used to complete.
+    if (!split.distributable) throw new Error(`returns_distribution refused: ${NOTHING_TO_DISTRIBUTE.code}: ${NOTHING_TO_DISTRIBUTE.message}`);
 
     const items = split.lines.map((line) => ({
       fund_id: e.fundId, lp_id: line.lp_id, amount_cents: line.amount_cents, distribution_type: split.distribution_type,
