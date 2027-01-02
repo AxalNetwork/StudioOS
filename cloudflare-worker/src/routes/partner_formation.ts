@@ -19,6 +19,8 @@
  *   POST /api/partner/formation/cases/:uid/filings         a new filing (D6694 `createFiling`)
  *   POST /api/partner/formation/cases/:uid/filings/:filingUid/pack     its pack, and the founder's approval request
  *   POST /api/partner/formation/cases/:uid/filings/:filingUid/events   a filing move through the D6694/D6706 gates
+ *   POST /api/partner/formation/cases/:uid/documents/generate          D11252: the form's document set
+ *   POST /api/partner/formation/cases/:uid/people/:personUid/consent-to-act   D11252: `document_uid`, a signed consent on the case
  *   GET  /api/partner/formation/firm                       the user's firms' coverage and licences
  *   GET  /api/partner/formation/notices                    deletion and return requests sent to the user's firms
  *   POST /api/partner/formation/notices/:uid/acknowledge   acknowledge one
@@ -49,7 +51,7 @@ import {
 } from '../services/formationPartnerActions';
 import {
   acknowledgeNotice, flagStaleFact, listNotices, myFirms, noteToHq, openFounderRequest, partnerCreateFiling, partnerFilingEvent,
-  partnerSetPack, setPersonVerification, type PartnerCase,
+  partnerGenerateDocuments, partnerRecordConsent, partnerSetPack, setPersonVerification, type PartnerCase,
 } from '../services/formationPartnerWrites';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -70,8 +72,15 @@ const REFUSALS: Record<string, string> = {
   case_closed: 'This case is closed.',
   case_on_hold: 'This case is on hold. HQ has to release it first.',
   consent_required: 'The founder has not consented to share this with your firm.',
-  formation_firm_only: 'Only the firm that forms the company records its filings.',
+  formation_firm_only: 'Only the firm that forms the company does this.',
   person_not_found: 'That person is not on this case.',
+  person_moved: 'This case or person changed. Reload it before trying again.',
+  not_an_appointee: 'Only a director, secretary or legal representative gives a consent to act.',
+  consent_already_recorded: 'This person’s consent to act is already recorded.',
+  consent_not_an_upload: 'Choose the uploaded file of the signed consent, not a document this case made.',
+  case_not_v2: 'Documents are generated here for new cases only.',
+  case_has_no_form: 'The case has no chosen company form yet.',
+  case_has_no_order: 'The case has no order yet. Its documents are filled from the order.',
   verification_state_invalid: 'A verification state is pending, verified or failed.',
   verification_reference_required: 'Give your reference for this check.',
   verification_reference_invalid: 'A verification reference is up to 200 characters.',
@@ -209,6 +218,9 @@ const caseWrite = (run: (env: Env, user: any, kase: PartnerCase, body: Record<st
 
 partnerFormation.post('/cases/:uid/people/:personUid/verification',
   caseWrite((env, user, kase, body, c) => setPersonVerification(env, user, kase, c.req.param('personUid') ?? '', body)));
+partnerFormation.post('/cases/:uid/people/:personUid/consent-to-act',
+  caseWrite((env, user, kase, body, c) => partnerRecordConsent(env, user, kase, c.req.param('personUid') ?? '', body)));
+partnerFormation.post('/cases/:uid/documents/generate', caseWrite(partnerGenerateDocuments));
 partnerFormation.post('/cases/:uid/requests', caseWrite(openFounderRequest));
 partnerFormation.post('/cases/:uid/notes', caseWrite(noteToHq));
 partnerFormation.post('/cases/:uid/fact-flags', caseWrite(flagStaleFact));

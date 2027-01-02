@@ -51,7 +51,7 @@
  */
 import type { Env } from '../types';
 import { newUid } from '../routes/_t13t14t15_helpers';
-import type { Actor } from './formationCase';
+import { caseWriteBatch, type Actor } from './formationCase';
 import { APPOINTEE_ROLES, setPack, type FilingResult, type FilingRow } from './formationFilings';
 import { templateApprovedFor } from './formationGates';
 import { applyMergeFields, mergeTokensIn } from './mergeFields';
@@ -108,16 +108,16 @@ async function sha256Hex(s: string): Promise<string> {
 
 export interface DocCase {
   id: number; uid: string; user_id: number; project_id: number | null; company_id: number | null;
-  track: string; stage: string; form_key: string | null; catalogue_version_id: number | null; closed_at: string | null;
+  track: string; stage: string; form_key: string | null; catalogue_version_id: number | null; closed_at: string | null; revision: number;
 }
 
 export async function readDocCase(env: Env, caseId: number): Promise<DocCase | null> {
-  return (await env.DB.prepare(`SELECT id, uid, user_id, project_id, company_id, track, stage, form_key, catalogue_version_id, closed_at FROM formation_cases WHERE id = ?`).bind(caseId).first<DocCase>()) || null;
+  return (await env.DB.prepare(`SELECT id, uid, user_id, project_id, company_id, track, stage, form_key, catalogue_version_id, closed_at, revision FROM formation_cases WHERE id = ?`).bind(caseId).first<DocCase>()) || null;
 }
 
 /** A v2 case the founder owns, by uid, or null. */
 export async function founderDocCase(env: Env, uid: string, userId: number): Promise<DocCase | null> {
-  return (await env.DB.prepare(`SELECT id, uid, user_id, project_id, company_id, track, stage, form_key, catalogue_version_id, closed_at FROM formation_cases WHERE uid = ? AND user_id = ? AND track = 'v2'`)
+  return (await env.DB.prepare(`SELECT id, uid, user_id, project_id, company_id, track, stage, form_key, catalogue_version_id, closed_at, revision FROM formation_cases WHERE uid = ? AND user_id = ? AND track = 'v2'`)
     .bind(uid, userId).first<DocCase>()) || null;
 }
 
@@ -244,7 +244,9 @@ const GENERATED_FOR = `SELECT cd.uid, cd.document_id, cd.sha256 FROM formation_c
 /**
  * The case's document set, generated into formation_case_documents. A
  * template already generated for the case (and person) is reused, never
- * rewritten. `dryRun` reads and writes nothing: the same answer, as a plan.
+ * rewritten. `dryRun` writes nothing: the same answer, as a plan. Everything is
+ * one batch with the actor's guards and receipts (D11252), while the case is at
+ * the revision read: all of it is written, or none (`case_moved`).
  */
 export async function generateCaseDocuments(env: Env, caseId: number, actor: Actor,
   opts: { today?: string; dryRun?: boolean } = {}): Promise<GenerateResult> {
@@ -274,16 +276,19 @@ export async function generateCaseDocuments(env: Env, caseId: number, actor: Act
     fill = legacyFill(order, j.label, today);
   }
   const people = await casePeople(env, k.id);
+  const statements: D1PreparedStatement[] = [];
+  // Documents this run writes, by template and person, to read back once the batch has landed.
+  const queued = new Map<string, { doc: GeneratedDoc; personId: number }>();
+  const queue = (doc: GeneratedDoc, personId: number, writes: D1PreparedStatement[]) => {
+    queued.set(`${doc.template_key}/${personId}`, { doc, personId });
+    out.documents.push(doc);
+    if (!opts.dryRun) statements.push(...writes);
+  };
   const write = async (item: { template_key: string; title: string }, content: string, person: CasePerson | null) => {
     const sha = await sha256Hex(content);
-    if (opts.dryRun) {
-      out.documents.push({ uid: '', template_key: item.template_key, title: item.title, document_id: 0, sha256: sha, person_uid: person?.uid ?? null, reused: false });
-      return;
-    }
-    await writeGenerated(env, k, item, content, sha, person, actor);
-    const row = await env.DB.prepare(GENERATED_FOR).bind(k.id, item.template_key, person?.id ?? 0).first<any>();
-    if (row) out.documents.push({ uid: row.uid, template_key: item.template_key, title: item.title, document_id: Number(row.document_id),
-      sha256: row.sha256 ?? null, person_uid: person?.uid ?? null, reused: false });
+    const uid = opts.dryRun ? '' : newUid();
+    queue({ uid, template_key: item.template_key, title: item.title, document_id: 0, sha256: sha, person_uid: person?.uid ?? null, reused: false },
+      person?.id ?? 0, generatedStatements(env, k, uid, item, content, sha, person, actor));
   };
 
   for (const item of await templateSet(env, k, form)) {
@@ -300,6 +305,8 @@ export async function generateCaseDocuments(env: Env, caseId: number, actor: Act
     // The wizard reuses before it reads a body; so does this.
     const todo: (CasePerson | null)[] = [];
     for (const person of targets) {
+      const twin = queued.get(`${key}/${person?.id ?? 0}`);
+      if (twin) { out.documents.push(twin.doc); continue; }
       const existing = await env.DB.prepare(GENERATED_FOR).bind(k.id, key, person?.id ?? 0).first<any>();
       if (existing) {
         out.documents.push({ uid: existing.uid, template_key: key, title, document_id: Number(existing.document_id), sha256: existing.sha256 ?? null, person_uid: person?.uid ?? null, reused: true });
@@ -311,9 +318,10 @@ export async function generateCaseDocuments(env: Env, caseId: number, actor: Act
       const prior = await env.DB.prepare('SELECT id, content FROM documents WHERE project_id = ? AND template_name = ? LIMIT 1')
         .bind(k.project_id, key).first<{ id: number; content: string | null }>();
       if (prior) {
-        await attachExisting(env, k, key, prior.id, prior.content == null ? null : await sha256Hex(prior.content), actor);
-        const row = await env.DB.prepare(GENERATED_FOR).bind(k.id, key, 0).first<any>();
-        out.documents.push({ uid: row?.uid ?? '', template_key: key, title, document_id: prior.id, sha256: row?.sha256 ?? null, person_uid: null, reused: true });
+        const sha = prior.content == null ? null : await sha256Hex(prior.content);
+        const uid = newUid();
+        queue({ uid, template_key: key, title, document_id: prior.id, sha256: sha, person_uid: null, reused: true }, 0,
+          [attachStatement(env, k, uid, key, prior.id, sha, actor)]);
         continue;
       }
     }
@@ -341,21 +349,36 @@ export async function generateCaseDocuments(env: Env, caseId: number, actor: Act
       await write({ template_key: key, title }, content, person);
     }
   }
-  if (!opts.dryRun && out.documents.some((d) => !d.reused)) {
-    await env.DB.prepare(
+  if (opts.dryRun) return { ok: true, dry_run: true, ...out };
+  const made = [...queued.values()].filter((q) => !q.doc.reused).map((q) => q.doc);
+  if (made.length) {
+    statements.push(env.DB.prepare(
       `INSERT INTO formation_case_events (case_id, actor_user_id, party, kind, visibility, detail_json) VALUES (?, ?, ?, 'documents_generated', 'all', ?)`,
     ).bind(k.id, actor.userId ?? null, actor.party, JSON.stringify({
-      generated: out.documents.filter((d) => !d.reused).map((d) => ({ uid: d.uid, template_key: d.template_key })),
-    })).run();
+      generated: made.map((d) => ({ uid: d.uid, template_key: d.template_key })),
+    })));
   }
-  return { ok: true, dry_run: !!opts.dryRun, ...out };
+  const batch = [...(actor.hqWrite?.guards ?? []), ...(statements.length ? [
+    env.DB.prepare('SELECT CASE WHEN EXISTS (SELECT 1 FROM formation_cases WHERE id = ? AND revision = ? AND closed_at IS NULL) THEN 1 ELSE abs(-9223372036854775808) END').bind(k.id, k.revision),
+    ...statements] : []), ...(actor.hqWrite?.receipts ?? [])];
+  if (batch.length) {
+    try { await env.DB.batch(batch); } catch (e) {
+      if (/integer overflow/i.test(String(e))) return fail(409, 'case_moved');
+      throw e;
+    }
+  }
+  for (const { doc, personId } of queued.values()) {
+    const row = await env.DB.prepare(GENERATED_FOR).bind(k.id, doc.template_key, personId).first<any>();
+    Object.assign(doc, { uid: row?.uid ?? '', document_id: Number(row?.document_id ?? doc.document_id), sha256: row?.sha256 ?? null });
+  }
+  return { ok: true, dry_run: false, ...out };
 }
 
-/** One generated document and its case row, in one batch; a second writer for the same template and person writes nothing. */
-async function writeGenerated(env: Env, k: DocCase, item: { template_key: string; title: string }, content: string, sha: string,
+/** One generated document and its case row. A second writer for the same template and person adds no row, which aborts the batch. */
+function generatedStatements(env: Env, k: DocCase, uid: string, item: { template_key: string; title: string }, content: string, sha: string,
   person: CasePerson | null, actor: Actor) {
   const docUid = newUid();
-  await env.DB.batch([
+  return [
     env.DB.prepare(
       `INSERT INTO documents (uid, project_id, company_id, title, doc_type, status, content, template_name)
        SELECT ?, ?, ?, ?, 'other', 'generated', ?, ?
@@ -364,15 +387,16 @@ async function writeGenerated(env: Env, k: DocCase, item: { template_key: string
     env.DB.prepare(
       `INSERT OR IGNORE INTO formation_case_documents (uid, case_id, document_id, class, visible_to, added_by, origin, template_key, person_id, sha256)
        SELECT ?, ?, d.id, 'other', 'all', ?, 'generated', ?, ?, ? FROM documents d WHERE d.uid = ?`,
-    ).bind(newUid(), k.id, actor.userId ?? null, item.template_key, person?.id ?? null, sha, docUid),
-  ]);
+    ).bind(uid, k.id, actor.userId ?? null, item.template_key, person?.id ?? null, sha, docUid),
+    env.DB.prepare('SELECT CASE WHEN changes() = 1 THEN 1 ELSE abs(-9223372036854775808) END'),
+  ];
 }
 
-async function attachExisting(env: Env, k: DocCase, key: string, documentId: number, sha: string | null, actor: Actor) {
-  await env.DB.prepare(
+function attachStatement(env: Env, k: DocCase, uid: string, key: string, documentId: number, sha: string | null, actor: Actor) {
+  return env.DB.prepare(
     `INSERT OR IGNORE INTO formation_case_documents (uid, case_id, document_id, class, visible_to, added_by, origin, template_key, person_id, sha256)
      VALUES (?, ?, ?, 'other', 'all', ?, 'generated', ?, NULL, ?)`,
-  ).bind(newUid(), k.id, documentId, actor.userId ?? null, key, sha).run();
+  ).bind(uid, k.id, documentId, actor.userId ?? null, key, sha);
 }
 
 // ── The founder's reads ─────────────────────────────────────────────────────
@@ -550,8 +574,11 @@ export { onCaseEnvelopeCompleted } from './formationCaseSigned';
 /**
  * HQ, a partner or counsel records an appointee's signed consent to act from
  * a document already stored through the classified upload (no bytes here).
- * The document goes on the case and consent_to_act_at is set, in one batch,
- * only while the person is as read.
+ * The document goes on the case, where the founder sees it, and
+ * consent_to_act_at is set, in one batch with the actor's guards and receipts,
+ * only while the person is as read. A text this case generated, or the copy an
+ * envelope brought back, is never an upload: the first is unsigned, and the
+ * second records its own consent or was found stale (D6706).
  */
 export async function recordConsentUpload(env: Env, caseId: number, personId: number, input: { documentId: unknown }, actor: Actor):
   Promise<{ ok: true } | Fail> {
@@ -566,24 +593,30 @@ export async function recordConsentUpload(env: Env, caseId: number, personId: nu
   const doc = posInt(input.documentId);
   const stored = doc && await env.DB.prepare('SELECT id, content FROM documents WHERE id = ?').bind(doc).first<{ id: number; content: string | null }>();
   if (!stored) return fail(400, 'document_not_found');
+  const ours = await env.DB.prepare("SELECT 1 FROM formation_case_documents WHERE case_id = ? AND document_id = ? AND origin IN ('generated', 'signed_copy')")
+    .bind(k.id, stored.id).first();
+  if (ours) return fail(409, 'consent_not_an_upload');
   let sha: string | null = null;
   try { const p = JSON.parse(String(stored.content ?? '')); if (SHA256.test(String(p?.sha256))) sha = p.sha256; } catch { /* not a stored-file pointer */ }
   const changed = env.DB.prepare('SELECT CASE WHEN changes() = 1 THEN 1 ELSE abs(-9223372036854775808) END');
   try {
-    await env.DB.batch([
+    await caseWriteBatch(env, actor, [
       env.DB.prepare(
         `UPDATE formation_case_people SET consent_to_act_at = datetime('now')
           WHERE id = ? AND case_id = ? AND revision = ? AND removed_at IS NULL AND consent_to_act_at IS NULL`,
       ).bind(person.id, k.id, person.revision),
       changed,
       env.DB.prepare(
-        `INSERT OR IGNORE INTO formation_case_documents (uid, case_id, document_id, class, visible_to, added_by, origin, person_id, sha256)
-         VALUES (?, ?, ?, 'evidence', 'all', ?, 'consent_upload', ?, ?)`,
+        // A file already on the case as evidence is the same row: it becomes the consent, and the founder sees it.
+        `INSERT INTO formation_case_documents (uid, case_id, document_id, class, visible_to, added_by, origin, person_id, sha256)
+         VALUES (?, ?, ?, 'evidence', 'all', ?, 'consent_upload', ?, ?)
+         ON CONFLICT (case_id, document_id, class) DO UPDATE SET visible_to = 'all', origin = 'consent_upload',
+           person_id = COALESCE(person_id, excluded.person_id), sha256 = COALESCE(sha256, excluded.sha256)`,
       ).bind(newUid(), k.id, stored.id, actor.userId, person.id, sha),
       env.DB.prepare(
         `INSERT INTO formation_case_events (case_id, actor_user_id, party, kind, visibility, detail_json) VALUES (?, ?, ?, 'consent_to_act_recorded', 'all', ?)`,
       ).bind(k.id, actor.userId, actor.party, JSON.stringify({ person_uid: person.uid, document_id: stored.id })),
-    ]);
+    ], 0);
   } catch (e) {
     if (/overflow/i.test(String((e as Error)?.message))) return fail(409, 'person_moved');
     throw e;
