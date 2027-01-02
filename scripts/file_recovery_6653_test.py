@@ -202,6 +202,76 @@ class RecoveryIndependent(unittest.TestCase):
                 self.assertFalse((root / 'absent.sqlite').exists(), 'a missing ledger is not created')
             self.assertFalse((root / 'never').exists())
 
+    # --- `check`: read everything, write nothing (D6653 part 3) ---
+    def test_a_check_counts_every_bad_object_writes_nothing_and_never_reads_an_erased_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, _ = self.copied(root); first, second = [e['archive'] + '.age' for e in manifest['entries']]
+            good = dict(out.data); reads = []; get = out.get; out.get = lambda key: reads.append(key) or get(key)
+            before = sorted(root.rglob('*'))
+            def look(*erased): return i.check_copy(out, RUN, decrypt, self.ledger(*erased))
+            def counts(result): return [result[key] for key in ('outcome', 'sound', 'damaged', 'unreadable', 'suppressed')]
+            whole = look()
+            self.assertEqual(counts(whole), ['sound', 2, 0, 0, 0])
+            self.assertEqual([whole['source'], whole['snapshot_at'], whole['ledger_keys'], whole['ledger_newest_erasure_at']],
+                             ['independent', manifest['at'], 0, None])
+            out.data = {**good, first: encrypt(b'other bytes'), second: b'not ciphertext'}
+            self.assertEqual(counts(look()), ['not_sound', 0, 1, 1, 0], 'it goes on past a bad object')
+            size = manifest['entries'][0]['size']
+            out.data = {**good, first: encrypt(b'x' * size)}
+            self.assertEqual(counts(look()), ['not_sound', 1, 1, 0, 0], 'the same size with other bytes is damaged')
+            out.data = {key: value for key, value in good.items() if key != second}
+            self.assertEqual(counts(look()), ['not_sound', 1, 0, 1, 0], 'a missing object is unreadable')
+            reads.clear()
+            erased = look((manifest['entries'][1]['key'], '2026-11-20T00:00:00Z'))
+            self.assertEqual(counts(erased), ['sound', 1, 0, 0, 1], 'an erased object is not needed')
+            self.assertEqual(erased['ledger_newest_erasure_at'], '2026-11-20T00:00:00+00:00')
+            self.assertNotIn(second, reads)
+            self.assertEqual(sorted(root.rglob('*')), before, 'nothing is written')
+
+    def test_a_check_refuses_what_a_restore_refuses_and_an_empty_snapshot_is_not_sound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, _ = self.copied(root); good = dict(out.data); reads = []
+            for ledger in [None, {}, lambda key: 'restore']:
+                untouched = SimpleNamespace(get=lambda key: self.fail('the outside copy is not read without a ledger'))
+                with self.assertRaises(ValueError): i.check_copy(untouched, RUN, decrypt, ledger)
+                with self.assertRaises(ValueError): r.check(None, manifest, ledger, RUN)
+            del out.data[f'files-recovery/{RUN}/copy.json']
+            with self.assertRaises(KeyError): i.check_copy(out, RUN, decrypt, self.ledger())
+            out.data = good
+            store = SimpleNamespace(get=lambda key, **kw: reads.append(key))
+            blank = {**manifest['entries'][0], 'retention_basis': ''}
+            for bad, asked in [(manifest, RUN.replace('9', '8')), ({**manifest, 'version': 2}, RUN), ({**manifest, 'entries': [blank]}, RUN)]:
+                with self.assertRaises(ValueError): r.check(store, bad, self.ledger(), asked)
+            self.assertEqual(reads, [])
+            self.assertEqual(r.check(store, {**manifest, 'entries': []}, self.ledger(), RUN)['outcome'], 'empty')
+
+    def test_the_check_command_needs_no_target_prints_counts_only_and_fails_when_not_sound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); out, manifest, _ = self.copied(root)
+            plain = {e['archive']: decrypt(out.data[e['archive'] + '.age']) for e in manifest['entries']}
+            primary = SimpleNamespace(get=lambda key, archive=False: json.dumps(manifest).encode() if key.endswith('/manifest.json') else plain[key])
+            db = root / 'd1.sqlite'; con = sqlite3.connect(db)
+            con.execute('CREATE TABLE record_suppression_ledger (id INTEGER PRIMARY KEY, bucket TEXT, key_hash TEXT, erased_at TEXT)'); con.commit(); con.close()
+            outside = ['x', 'check', '--run-id', RUN, '--identity', 'unused', '--ledger-sqlite', str(db)]
+            inside = ['x', 'check', '--run-id', RUN, '--d1-database-id', '0' * 36]
+            def run(main, argv):
+                printed = io.StringIO(); failed = False
+                with patch('sys.argv', argv), patch.dict(os.environ, env(), clear=True), redirect_stdout(printed), \
+                        patch.object(i, 'Store', lambda *a, **k: out), patch.object(i, 'age', lambda data, identity: decrypt(data)), \
+                        patch.object(r, 'AwsStore', lambda *a, **k: primary), patch.object(r, 'load_ledger', lambda q: self.ledger()):
+                    try: main()
+                    except ValueError: failed = True
+                self.assertNotIn('synthetic-contracts', printed.getvalue()); self.assertNotIn(str(root), printed.getvalue())
+                return json.loads(printed.getvalue()), failed
+            for main, argv in [(i.main, outside), (r.main, inside)]:
+                result, failed = run(main, argv)
+                self.assertEqual([result['outcome'], result['sound'], failed], ['sound', 2, False])
+            entry = manifest['entries'][0]['archive']; plain[entry] = b'other'; out.data[entry + '.age'] = encrypt(b'other')
+            for main, argv in [(i.main, outside), (r.main, inside)]:
+                result, failed = run(main, argv)
+                self.assertEqual([result['outcome'], result['damaged'], failed], ['not_sound', 1, True])
+            with self.assertRaises(ValueError): i.restore_main(outside[2:], {**env(), 'GITHUB_ACTIONS': 'true'}, check_only=True)
+
     def test_the_real_encryption_round_trips_for_an_operator_restore(self):
         import shutil, subprocess
         if not shutil.which('age-keygen'): self.skipTest('age is not installed here')

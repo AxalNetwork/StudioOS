@@ -327,17 +327,8 @@ def d1_post(url, token, sql, params):
     return batches[0].get('results', [])
 
 
-def restore(store, manifest, target, suppression_check, keys=None, requested_run_id=None):
-    """Restore a verified snapshot, skipping every suppressed object; asking for a suppressed one is refused.
-
-    `suppression_check` is the SuppressionLedger read before this call (or, in unit tests, a callable from key to
-    'restore' | 'suppress'). There is no default empty ledger and no override.
-
-    `requested_run_id` is the snapshot the operator asked for (#10502). When it is given, a manifest whose own
-    `run_id` differs is refused before any entry is decided, any object is read or the target is created: a valid
-    manifest for another snapshot must never be restored under the requested name. `restore_main` and the drill
-    always pass it; unit tests that build a manifest in memory may leave it out, since nothing was requested.
-    """
+def decided_entries(manifest, suppression_check, requested_run_id=None):
+    """Each checked entry with its decision, 'restore' or 'suppress'. Nothing is fetched here."""
     if isinstance(suppression_check, SuppressionLedger):
         decide = suppression_check.decision
     elif callable(suppression_check):
@@ -356,6 +347,47 @@ def restore(store, manifest, target, suppression_check, keys=None, requested_run
         if decision not in ('restore', 'suppress'):
             raise ValueError('The suppression ledger is unavailable or incomplete.')
         decisions.append(decision)
+    return entries, decisions
+
+
+def check(store, manifest, ledger, requested_run_id):
+    """Read every object a restore would write, and write nothing (D6653 part 3).
+
+    A restore stops at the first bad object, so it cannot say how many there are. This reads them all. `damaged` came
+    back with other bytes; `unreadable` could not be fetched or decrypted. An erased object is never fetched.
+    """
+    if not isinstance(ledger, SuppressionLedger):
+        raise ValueError('The complete suppression ledger is required (#6654).')
+    entries, decisions = decided_entries(manifest, ledger, requested_run_id)
+    counts = {'sound': 0, 'damaged': 0, 'unreadable': 0, 'suppressed': decisions.count('suppress')}
+    for entry, decision in zip(entries, decisions):
+        if decision == 'suppress':
+            continue
+        try:
+            data = store.get(entry['archive'], archive=True)
+        except Exception:
+            counts['unreadable'] += 1
+            continue
+        counts['sound' if len(data) == entry['size'] and sha(data) == entry['sha256'] else 'damaged'] += 1
+    newest = max(ledger.erased.values(), default=None)
+    outcome = 'empty' if not entries else 'not_sound' if counts['damaged'] or counts['unreadable'] else 'sound'
+    return {'outcome': outcome, **counts,
+            'snapshot_at': manifest.get('at'), 'ledger_keys': len(ledger),
+            'ledger_newest_erasure_at': newest.isoformat() if newest else None}
+
+
+def restore(store, manifest, target, suppression_check, keys=None, requested_run_id=None):
+    """Restore a verified snapshot, skipping every suppressed object; asking for a suppressed one is refused.
+
+    `suppression_check` is the SuppressionLedger read before this call (or, in unit tests, a callable from key to
+    'restore' | 'suppress'). There is no default empty ledger and no override.
+
+    `requested_run_id` is the snapshot the operator asked for (#10502). When it is given, a manifest whose own
+    `run_id` differs is refused before any entry is decided, any object is read or the target is created: a valid
+    manifest for another snapshot must never be restored under the requested name. `restore_main` and the drill
+    always pass it; unit tests that build a manifest in memory may leave it out, since nothing was requested.
+    """
+    entries, decisions = decided_entries(manifest, suppression_check, requested_run_id)
     if keys is not None:
         wanted = set(keys)
         if not wanted <= {entry['key'] for entry in entries}:
@@ -434,11 +466,20 @@ def receipt(manifest):
             'newest_key_at': manifest.get('newest_key_at'), 'newest_key_at_status': manifest.get('newest_key_at_status', 'unavailable')}
 
 
-def restore_main(argv):
+def report_check(result):
+    """Counts only, printed before the failure, so the operator learns how much is bad and a script still stops."""
+    print(json.dumps(result))
+    if result['outcome'] != 'sound':
+        raise ValueError('The snapshot is not sound.')
+
+
+def restore_main(argv, check_only=False):
     """Restore one snapshot into a fresh private directory, after reading the whole suppression ledger (D6654)."""
-    parser = argparse.ArgumentParser(prog='file-recovery.py restore', description=restore_main.__doc__)
+    parser = argparse.ArgumentParser(prog='file-recovery.py ' + ('check' if check_only else 'restore'),
+                                     description=check.__doc__ if check_only else restore_main.__doc__)
     parser.add_argument('--run-id', required=True, help='The snapshot to restore')
-    parser.add_argument('--target', required=True, help='A fresh private directory; files are named by key hash')
+    if not check_only:
+        parser.add_argument('--target', required=True, help='A fresh private directory; files are named by key hash')
     parser.add_argument('--d1-database-id', required=True, help='The D1 database that holds record_suppression_ledger')
     args = parser.parse_args(argv)
     if not re.fullmatch('[a-f0-9-]{36}', args.run_id):
@@ -448,6 +489,9 @@ def restore_main(argv):
     ledger = load_ledger(d1_query(account, args.d1_database_id, os.environ.get('CLOUDFLARE_API_TOKEN', '')))
     store = AwsStore(account)
     manifest = json.loads(store.get(ARCHIVE_PREFIX + args.run_id + '/manifest.json', archive=True))
+    if check_only:
+        report_check(check(store, manifest, ledger, args.run_id))
+        return
     try:
         result = restore(store, manifest, args.target, ledger, requested_run_id=args.run_id)
     except RestoreIncomplete as stopped:
@@ -460,6 +504,9 @@ def restore_main(argv):
 def main():
     if sys.argv[1:2] == ['restore']:
         restore_main(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ['check']:
+        restore_main(sys.argv[2:], check_only=True)
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--registry', required=True, help='Approved #6650 registry JSON; no default personal-file prefixes')
