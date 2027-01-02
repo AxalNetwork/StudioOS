@@ -309,7 +309,7 @@ export function bookingView(booking) {
     counterpartyName: b.client_name || b.founder_name || b.client_email || b.founder_email || null,
     counterpartyEmail: b.client_email || b.founder_email || null,
     // The note given at booking time. The founder's later questions and shared links are the booking's
-    // preparation (#10083, \`BookingPreparation\`); no route sends \`client_message\` or \`questions\` on a booking.
+    // preparation (#10083, `BookingPreparation`). `bookingDto` also sends `client_message` and `questions`, as copies of `notes`.
     note: b.notes || null,
   };
 }

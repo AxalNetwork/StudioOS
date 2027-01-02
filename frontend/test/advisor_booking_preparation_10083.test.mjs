@@ -1,6 +1,6 @@
 /**
  * #10083 (D10083 part 2) — the advisor reads a booking's preparation through the Worker's own route, and the pages
- * stop reading `client_message` / `questions`, which no route has ever sent on a booking.
+ * stop reading `client_message` / `questions`, which the Worker's `bookingDto` sends only as copies of `notes`.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/advisor_booking_preparation_10083.test.mjs
  */
@@ -39,9 +39,9 @@ test('the view follows the Worker: loading, unavailable, hidden, not recorded an
 });
 
 // Mutation checked: the fallback restored in bookingView (fails).
-test('a booking note is the booking-time note only; the dead fallbacks are gone', () => {
-  assert.equal(bookingView({ notes: 'Booking-time note', client_message: 'never sent', questions: 'never sent' }).note, 'Booking-time note');
-  assert.equal(bookingView({ client_message: 'never sent', questions: 'never sent' }).note, null);
+test('a booking note is the booking-time note only; the redundant fallbacks are gone', () => {
+  assert.equal(bookingView({ notes: 'Booking-time note', client_message: 'not read', questions: 'not read' }).note, 'Booking-time note');
+  assert.equal(bookingView({ client_message: 'not read', questions: 'not read' }).note, null);
   for (const f of ['frontend/src/pages/advisor/advisory/kit.jsx', 'frontend/src/pages/advisor/advisory/ClientsPage.jsx']) {
     const s = code(read(f));
     assert.ok(!/client_message/.test(s), `${f} still reads client_message`);
