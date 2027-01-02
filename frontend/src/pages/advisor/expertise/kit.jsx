@@ -72,7 +72,8 @@ export function ZoneHeading({ title, blurb, action }) {
 // #5363: the licence refusal's sentences and reader (`licenceRefusal.js`).
 export { ADVISOR_LICENCE_REQUIRED, LICENCE_SENTENCES, isLicenceSentence, zoneError } from './licenceRefusal';
 
-export function ZoneBody({ loading, error, isEmpty, empty, onRetry, actions, notice, what, children }) {
+export function ZoneBody({ loading, error, isEmpty, empty, onRetry, retryLabel = 'Try again', actions, notice, what, children }) {
+  // #8677: a page where two sections can fail at once passes `retryLabel`, so each button says what it reads again.
   // `actions` renders ABOVE all four states, on purpose. A zone's header row is
   // as true while the store is loading, or failed, or empty, as it is when rows
   // are on screen — "no cadence is stored, so there is no set of reports to
@@ -134,7 +135,7 @@ export function ZoneBody({ loading, error, isEmpty, empty, onRetry, actions, not
         {onRetry && (
           <button type="button" onClick={onRetry}
             className="mt-3 rounded-lg border border-axal-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-axal-ground dark:border-gray-700 dark:hover:bg-gray-800">
-            Try again
+            {retryLabel}
           </button>
         )}
       </Card>
