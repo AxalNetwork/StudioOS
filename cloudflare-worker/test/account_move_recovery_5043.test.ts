@@ -9,7 +9,7 @@
  *     move-out before any retry;
  *   - "Retry invitation" takes the operation uid only: the email, name, role, destination and
  *     reason are the record's, never the body's;
- *   - a retry is idempotent (a landed invitation is answered again, with no branch call), one at
+ *   - a retry is idempotent (an invitation that was sent and is still open is answered again, with no branch call), one at
  *     a time, and cannot write a second invitation even when HQ never heard the first answer;
  *   - an active account that appeared on the destination is refused, by name;
  *   - stored and sent are two facts, and the link travels only when the mail did not leave;
@@ -30,6 +30,7 @@ import { build } from 'esbuild';
 import { SignJWT } from 'jose';
 import { freshSchema } from './_schema_once.mjs';
 import { moveAccountOut, inviteAccount } from '../src/rpc/branchOps.ts';
+import { moveInvitationStates, moveOutState } from '../src/rpc/moveChecks.ts';
 import { sha256Hex } from '../src/rpc/secret.ts';
 
 const STUB = 'export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } } '
@@ -60,6 +61,8 @@ const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf8');
 const MIG_263 = read('cloudflare-worker/sql/migrations/263_branch_invitations.sql');
 const MIG_MOVE_REF = read('cloudflare-worker/sql/migrations/202611091211_branch_invitation_move_ref.sql');
+
+const MIG_FOLLOWUP = 'cloudflare-worker/sql/migrations/202701011201_11265_account_move_followup.sql';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 const HQ_RPC_SECRET = 'synthetic-test-value-not-a-credential';
@@ -117,7 +120,7 @@ function branchDb(withMover: boolean) {
     CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
                         name TEXT, email TEXT);
     CREATE TABLE activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, details TEXT,
-                                actor TEXT, user_id INTEGER);
+                                actor TEXT, user_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')));
   `);
   db.exec(MIG_263);
   db.exec(MIG_MOVE_REF);
@@ -141,7 +144,19 @@ async function branch(code: string, db: any) {
     async moveAccountOut(secret: string, req: any) {
       state.calls.push({ method: 'moveAccountOut', req });
       if (state.mode === 'down') throw new Error('Network connection lost.');
-      return moveAccountOut(env, secret, req);
+      const res = await moveAccountOut(env, secret, req);
+      if (state.mode === 'write_then_drop') throw new Error('Network connection lost.');
+      return res;
+    },
+    async moveOutState(secret: string, req: any) {
+      state.calls.push({ method: 'moveOutState', req });
+      if (state.mode === 'down') throw new Error('Network connection lost.');
+      return moveOutState(env, secret, req);
+    },
+    async moveInvitationStates(secret: string, req: any) {
+      state.calls.push({ method: 'moveInvitationStates', req });
+      if (state.mode === 'down') throw new Error('Network connection lost.');
+      return moveInvitationStates(env, secret, req);
     },
     async inviteAccount(secret: string, req: any) {
       state.calls.push({ method: 'inviteAccount', req });
@@ -208,6 +223,40 @@ const invitations = (db: any) => db.prepare('SELECT * FROM branch_invitations OR
 const retryAudits = (hq: any) => (hq.prepare(
   "SELECT filters_json FROM admin_audit_log WHERE action = 'hq_account_move_invite_retried' ORDER BY id",
 ).all() as any[]).map((r) => JSON.parse(r.filters_json));
+/** The destination's mailer sent the invitation, on both sides' records. */
+function markSent(w: any, uid: string) {
+  w.dach.db.prepare('UPDATE branch_invitations SET email_sent = 1 WHERE move_ref = ?').run(uid);
+  w.hq.prepare('UPDATE hq_account_moves SET invite_email_sent = 1 WHERE uid = ?').run(uid);
+}
+/** Both sides' clocks pass the invitation's end. */
+function expire(w: any, uid: string) {
+  w.dach.db.prepare("UPDATE branch_invitations SET expires_at = datetime('now', '-1 minute') WHERE move_ref = ?").run(uid);
+  w.hq.prepare("UPDATE hq_account_moves SET invite_expires_at = datetime('now', '-1 minute') WHERE uid = ?").run(uid);
+}
+const accept = (w: any, uid: string) =>
+  w.dach.db.prepare("UPDATE branch_invitations SET status = 'accepted', accepted_at = datetime('now') WHERE move_ref = ?").run(uid);
+const age = (hq: any, uid: string) => hq.prepare("UPDATE hq_account_moves SET updated_at = datetime('now', '-10 minutes') WHERE uid = ?").run(uid);
+const openItem = async (env: any, uid: string) => {
+  const list = await req(env, 'GET', '/api/admin/account-moves');
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  return list.body.items.find((x: any) => x.uid === uid);
+};
+/** A move that landed: one invitation on dach, its message not sent. */
+async function landedMove() {
+  const w = await world();
+  const uid = String((await move(w.env)).body?.operation?.uid);
+  assert.equal(opRow(w.hq, uid).status, 'invited');
+  return { ...w, uid };
+}
+/** The source closed the account and its answer was lost. */
+async function lostAnswer() {
+  const w = await world();
+  w.fr.state.mode = 'write_then_drop';
+  const first = await move(w.env);
+  w.fr.state.mode = 'up';
+  const uid = (w.hq.prepare('SELECT uid FROM hq_account_moves ORDER BY id DESC LIMIT 1').get() as any).uid;
+  return { ...w, uid, first };
+}
 const inviteCalls = (b: any) => b.state.calls.filter((x: any) => x.method === 'inviteAccount').length;
 
 /** A move whose source closes the account and whose destination is down. */
@@ -302,6 +351,7 @@ test('duplicate retry: the landed invitation is answered again and no branch is 
   const { hq, dach, uid, env } = await partialMove();
   dach.state.mode = 'up';
   assert.equal((await retry(env, uid)).status, 200);
+  markSent({ hq, dach }, uid);
   const before = inviteCalls(dach);
   const again = await retry(env, uid);
   assert.equal(again.status, 200, JSON.stringify(again.body));
@@ -394,10 +444,19 @@ test('a move recorded but never confirmed by the source cannot be retried', asyn
     `INSERT INTO hq_account_moves (uid, from_code, to_code, branch_user_id, reason, actor_user_id, actor_name, status, target_email)
      VALUES ('mvop_aaaaaaaaaaaaaaaaaaaa', 'fr', 'dach', ?, ?, ?, 'Hana HQ', 'started', ?)`,
   ).run(MOVER, REASON, HQ, EMAIL);
+  // The move may still be waiting for the source: nobody is asked yet.
+  const early = await retry(w.env, 'mvop_aaaaaaaaaaaaaaaaaaaa');
+  assert.deepEqual([early.status, early.body.error], [409, 'retry_in_progress']);
+  assert.equal(w.fr.state.calls.length, 0);
+  age(w.hq, 'mvop_aaaaaaaaaaaaaaaaaaaa');
   const r = await retry(w.env, 'mvop_aaaaaaaaaaaaaaaaaaaa');
   assert.equal(r.status, 409);
   assert.equal(r.body.error, 'move_out_not_proven');
+  assert.match(r.body.message, /still open on fr/);
   assert.equal(inviteCalls(w.dach), 0);
+  // The source said it did not happen, so the move is over and leaves the list.
+  assert.equal(opRow(w.hq, 'mvop_aaaaaaaaaaaaaaaaaaaa').status, 'source_refused');
+  assert.equal(await openItem(w.env, 'mvop_aaaaaaaaaaaaaaaaaaaa'), undefined);
 });
 
 test('one retry at a time: a fresh claim refuses a second; an abandoned one can be taken again', async () => {
@@ -413,6 +472,203 @@ test('one retry at a time: a fresh claim refuses a second; an abandoned one can 
   const taken = await retry(env, uid);
   assert.equal(taken.status, 200, JSON.stringify(taken.body));
   assert.equal(invitations(dach.db).length, 1);
+});
+
+/* ------------------------------------------------------------------ *
+ * 2b. D11265: an invitation that never left, or ended, and a source     *
+ *     whose answer was lost                                            *
+ * ------------------------------------------------------------------ */
+
+test('D11265: an unsent invitation can be asked for again, and the answer carries a working link', async () => {
+  const w = await landedMove();
+  assert.equal((await openItem(w.env, w.uid)).can_retry, true);
+  const r = await retry(w.env, w.uid);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.retried, r.body.invited.reused], [true, true]);
+  const inv = invitations(w.dach.db);
+  assert.equal(inv.length, 1, 'a second invitation was written while the first was still open');
+  assert.equal(inv[0].token_hash, await sha256Hex(String(r.body.invited.invite_link).split('/join/')[1]));
+  assert.equal(opRow(w.hq, w.uid).invite_expires_at, inv[0].expires_at);
+});
+
+test('D11265: an expired invitation stays on the open list, and the retry replaces it', async () => {
+  const w = await landedMove();
+  markSent(w, w.uid);
+  assert.equal(await openItem(w.env, w.uid), undefined, 'a sent invitation that is still open needs nothing');
+  expire(w, w.uid);
+  const item = await openItem(w.env, w.uid);
+  assert.deepEqual([item?.state, item?.can_retry, item?.invitation?.checked], ['invitation_expired', true, true]);
+
+  const old = opRow(w.hq, w.uid).invite_uid;
+  const r = await retry(w.env, w.uid);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const inv = invitations(w.dach.db);
+  assert.equal(inv.length, 2);
+  assert.notEqual(inv[1].uid, old);
+  const row = opRow(w.hq, w.uid);
+  assert.deepEqual([row.invite_uid, row.invite_expires_at], [inv[1].uid, inv[1].expires_at]);
+  assert.equal(r.body.operation.invitation.expired, false);
+  // Two invitations now carry this move: the newest one answers for it.
+  w.dach.db.prepare("UPDATE branch_invitations SET status = 'accepted', accepted_at = datetime('now') WHERE uid = ?").run(inv[1].uid);
+  const { states } = await w.dach.stub.moveInvitationStates(HQ_RPC_SECRET, { move_refs: [w.uid] });
+  assert.deepEqual(states.map((x: any) => [x.uid, x.accepted]), [[inv[1].uid, true]]);
+});
+
+test('D11265: an old row with no stored end is over 14 days after it was stored', async () => {
+  const w = await landedMove();
+  markSent(w, w.uid);
+  const at = (days: number) => w.hq.prepare(
+    "UPDATE hq_account_moves SET invite_expires_at = NULL, invited_at = datetime('now', ?) WHERE uid = ?",
+  ).run(`-${days} days`, w.uid);
+  at(13);
+  assert.equal(await openItem(w.env, w.uid), undefined);
+  at(15);
+  assert.equal((await openItem(w.env, w.uid))?.state, 'invitation_expired');
+});
+
+test('D11265: an accepted invitation is answered accepted, writes nothing on the destination and leaves the list', async () => {
+  for (const sent of [false, true]) {
+    const w = await landedMove();
+    if (sent) markSent(w, w.uid);
+    accept(w, w.uid);
+    expire(w, w.uid);
+    const before = JSON.stringify(invitations(w.dach.db));
+    const r = await retry(w.env, w.uid);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.invited.accepted, true);
+    assert.equal(r.body.operation.state, 'invitation_accepted');
+    assert.equal(r.body.operation.can_retry, false);
+    assert.equal(JSON.stringify(invitations(w.dach.db)), before);
+    assert.ok(opRow(w.hq, w.uid).invite_accepted_at);
+    // Known to be used: the next press calls nobody.
+    const calls = w.dach.state.calls.length;
+    const again = await retry(w.env, w.uid);
+    assert.deepEqual([again.body.retried, again.body.invited.accepted], [false, true]);
+    assert.equal(w.dach.state.calls.length, calls);
+    assert.equal(await openItem(w.env, w.uid), undefined);
+  }
+});
+
+test('D11265: the list asks the destination once, drops a used invitation, and keeps one it could not ask about', async () => {
+  const w = await landedMove();
+  markSent(w, w.uid);
+  expire(w, w.uid);
+  accept(w, w.uid);
+  // A second open move to the same branch, still unused.
+  w.hq.prepare(
+    `INSERT INTO hq_account_moves (uid, from_code, to_code, branch_user_id, reason, actor_user_id, actor_name, status,
+       moved_out_at, target_email, invite_email_sent, invited_at, invite_expires_at)
+     VALUES ('mvop_dddddddddddddddddddd', 'fr', 'dach', 52, ?, ?, 'Hana HQ', 'invited', datetime('now'), 'b@fr.example', 0,
+       datetime('now'), datetime('now', '+14 days'))`,
+  ).run(REASON, HQ);
+
+  w.dach.state.mode = 'down';
+  const unknown = await openItem(w.env, w.uid);
+  assert.equal(unknown?.invitation?.checked, false, 'a destination that did not answer emptied the list');
+
+  w.dach.state.mode = 'up';
+  const asks = () => w.dach.state.calls.filter((x: any) => x.method === 'moveInvitationStates');
+  const before = asks().length;
+  assert.equal(await openItem(w.env, w.uid), undefined);
+  assert.equal(asks().length, before + 1, 'one branch was asked more than once for one read');
+  assert.ok(opRow(w.hq, w.uid).invite_accepted_at);
+  const other = await openItem(w.env, 'mvop_dddddddddddddddddddd');
+  assert.equal(other?.invitation?.checked, true);
+  assert.deepEqual(asks().at(-1).req.move_refs, ['mvop_dddddddddddddddddddd'], 'a move known to be finished was asked about again');
+});
+
+test('D11265: a failed second attempt keeps the invitation that exists', async () => {
+  const w = await landedMove();
+  const uid = opRow(w.hq, w.uid).invite_uid;
+  w.dach.state.mode = 'down';
+  const r = await retry(w.env, w.uid);
+  assert.equal(r.status, 502, JSON.stringify(r.body));
+  assert.equal(r.body.operation.invitation.uid, uid);
+  assert.match(r.body.message, /earlier link no longer works/);
+  const row = opRow(w.hq, w.uid);
+  assert.deepEqual([row.status, row.invite_uid, row.last_error_code], ['invited', uid, 'destination_unreachable']);
+  assert.equal((await openItem(w.env, w.uid))?.can_retry, true);
+});
+
+test('D11265: two presses on an unsent invitation reach the destination once', async () => {
+  const w = await landedMove();
+  w.hq.prepare("UPDATE hq_account_moves SET status = 'inviting', updated_at = datetime('now') WHERE uid = ?").run(w.uid);
+  const calls = inviteCalls(w.dach);
+  const r = await retry(w.env, w.uid);
+  assert.deepEqual([r.status, r.body.error], [409, 'retry_in_progress']);
+  assert.equal(inviteCalls(w.dach), calls);
+});
+
+test('D11265: the source closed the account and its answer was lost: HQ says so, checks, and finishes', async () => {
+  const w = await lostAnswer();
+  assert.equal(w.first.status, 502);
+  assert.match(w.first.body.message, /whether it closed this account is not known/);
+  assert.equal(w.first.body.operation.uid, w.uid);
+  assert.equal(w.fr.db.prepare('SELECT is_active FROM users WHERE id = ?').get(MOVER).is_active, 0);
+  const item = await openItem(w.env, w.uid);
+  assert.deepEqual([item?.state, item?.moved_out, item?.can_retry], ['not_moved_out', false, false]);
+
+  age(w.hq, w.uid);
+  assert.equal((await openItem(w.env, w.uid)).can_retry, true);
+  const r = await retry(w.env, w.uid);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.operation.moved_out, true);
+  assert.equal(r.body.operation.attempts, 1);
+  const inv = invitations(w.dach.db);
+  assert.deepEqual([inv.length, inv[0].email, inv[0].role], [1, EMAIL, 'founder']);
+  assert.equal(opRow(w.hq, w.uid).status, 'invited');
+  assert.deepEqual(retryAudits(w.hq).map((a) => a.outcome), ['moved_out_proven', 'invited']);
+});
+
+test('D11265: an account closed for another reason, or by an older move, is not proof', async () => {
+  const w = await lostAnswer();
+  age(w.hq, w.uid);
+  const log = (sql: string, ...a: any[]) => w.fr.db.prepare(sql).run(...a);
+  log("UPDATE activity_logs SET created_at = datetime('now', '-1 day') WHERE action = 'hq_account_moved_out'");
+  const old = await retry(w.env, w.uid);
+  assert.deepEqual([old.status, old.body.error], [409, 'move_out_not_proven']);
+  assert.match(old.body.message, /no record that this move closed it/);
+
+  log("UPDATE activity_logs SET created_at = datetime('now'), details = 'Moved to apac by Hana HQ: another move' WHERE action = 'hq_account_moved_out'");
+  assert.equal((await retry(w.env, w.uid)).body.error, 'move_out_not_proven');
+  log('DELETE FROM users WHERE id = ?', MOVER);
+  assert.match((await retry(w.env, w.uid)).body.message, /holds no account/);
+  assert.equal(inviteCalls(w.dach), 0);
+  assert.equal(opRow(w.hq, w.uid).moved_out_at, null);
+  assert.ok(await openItem(w.env, w.uid), 'an unanswered question left the list');
+});
+
+test('D11265: the source still does not answer: refused 502, nothing stamped, no invitation', async () => {
+  const w = await lostAnswer();
+  age(w.hq, w.uid);
+  w.fr.state.mode = 'down';
+  const r = await retry(w.env, w.uid);
+  assert.deepEqual([r.status, r.body.error], [502, 'source_unreachable']);
+  assert.equal(opRow(w.hq, w.uid).moved_out_at, null);
+  assert.equal(inviteCalls(w.dach), 0);
+});
+
+test('D11265: both branch reads refuse a caller without the secret', async () => {
+  const w = await lostAnswer();
+  await assert.rejects(() => w.fr.stub.moveOutState('wrong', { target_user_id: MOVER }), /wrong secret/);
+  await assert.rejects(() => w.dach.stub.moveInvitationStates('wrong', { move_refs: [w.uid] }), /wrong secret/);
+});
+
+test('D11265: the migration reopens an unanswered source and leaves a refusal alone', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(read('cloudflare-worker/sql/migrations/202611091210_hq_account_moves.sql'));
+  const add = db.prepare(
+    `INSERT INTO hq_account_moves (uid, from_code, to_code, branch_user_id, reason, actor_user_id, actor_name, status, last_error, invited_at)
+     VALUES (?, 'fr', 'dach', 1, 'r', 1, 'H', ?, ?, ?)`,
+  );
+  add.run('a', 'source_refused', 'the source could not be reached', null);
+  add.run('b', 'source_refused', 'account 1 is already deactivated on fr', null);
+  add.run('c', 'invited', null, '2026-12-01 10:00:00');
+  db.exec(read(MIG_FOLLOWUP));
+  assert.deepEqual(
+    (db.prepare('SELECT uid, status, invite_expires_at FROM hq_account_moves ORDER BY uid').all() as any[]).map((r) => [r.uid, r.status, r.invite_expires_at]),
+    [['a', 'started', null], ['b', 'source_refused', null], ['c', 'invited', '2026-12-15 10:00:00']],
+  );
 });
 
 /* ------------------------------------------------------------------ *

@@ -534,13 +534,13 @@
     },
     {
      "file": "routes/cycle_grow.ts",
-     "line": 886,
+     "line": 887,
      "call": "founderOf(",
      "in": "post /mercury/sync"
     },
     {
      "file": "routes/cycle_grow.ts",
-     "line": 887,
+     "line": 888,
      "call": "isSupportSession(",
      "in": "post /mercury/sync"
     },
@@ -667,7 +667,7 @@
     },
     {
      "file": "routes/cycle_grow.ts",
-     "line": 889,
+     "line": 890,
      "call": "logGrowWrite(",
      "in": "post /mercury/sync"
     },
