@@ -186,23 +186,28 @@ test('B2: configured, a missing, foreign, wrong-audience or unverifiable asserti
  * Each waits on the owner's route-by-route matrix (SC-01 in the register): adding a
  * worker mount also obliges the Access app to carry the path, or admins get 403 (GOTCHAS (h)).
  */
-const AWAITING_MATRIX = Object.freeze(['/api/kyc/admin/:userId/documents/:docId']);
+// D5345 part 2: the draft matrix proposes all three; the owner has not approved it.
+const AWAITING_MATRIX = Object.freeze(['/api/kyc/admin/:userId/documents/:docId', '/api/kyc/admin/accreditation/:id/file', '/api/admin/influencers/:uid/tax-form/file']);
 
 test('C1: every admin document route is Access-mounted or awaiting the matrix, and each runs its own requireAdmin', () => {
   // Mutation checked: requireAdmin removed from the KYC per-document handler.
   const kyc = read('routes/kyc.ts');
   const kyb = read('routes/kyb_admin.ts');
+  const letters = read('routes/trust_accreditation.ts');
+  const tax = read('routes/influencer_payouts.ts');
   const routes = [
     ...[...kyc.matchAll(/kyc\.get\('(\/admin\/:userId\/documents?[^']*)'/g)].map((m) => ({ path: `/api/kyc${m[1]}`, src: kyc, at: m.index! })),
     ...[...kyb.matchAll(/kyb\.get\('(\/:id\/documents\/[^']*)'/g)].map((m) => ({ path: `/api/kyc/businesses${m[1]}`, src: kyb, at: m.index! })),
+    ...[...letters.matchAll(/review\.get\('(\/admin\/[^']*\/file)'/g)].map((m) => ({ path: `/api/kyc${m[1]}`, src: letters, at: m.index! })),
+    ...[...tax.matchAll(/admin\.get\('(\/[^']*\/file)'/g)].map((m) => ({ path: `/api/admin/influencers${m[1]}`, src: tax, at: m.index! })),
   ];
-  assert.ok(routes.length >= 3, `found ${routes.map((r) => r.path).join(', ')}`);
+  assert.ok(routes.length >= 5, `found ${routes.map((r) => r.path).join(', ')}`);
   const covered = (p: string) => (CF_ACCESS_PATHS as readonly string[]).some((m) => m === p || (m.endsWith('/*') && p.startsWith(m.slice(0, -2) + '/')));
   const uncovered = routes.map((r) => r.path).filter((p) => !covered(p));
   assert.deepEqual(uncovered.sort(), [...AWAITING_MATRIX].sort(),
     'a new document route must be Access-mounted or added here with a register row, never silently outside both');
   for (const r of routes) {
     const body = r.src.slice(r.at, r.at + 400);
-    assert.match(body, /await requireAdmin\(c\)/, `${r.path} must check the admin role itself, with or without Access`);
+    assert.match(body, /await (requireAdmin|superAdminOnly)\(c\)/, `${r.path} must check the admin role itself, with or without Access`);
   }
 });
