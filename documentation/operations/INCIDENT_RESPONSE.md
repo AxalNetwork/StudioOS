@@ -135,7 +135,8 @@ Then read the spend again before you say it has stopped. If a member was charged
 ### A staff account is taken over
 
 1. **Contain first, then call.** A Super Admin deactivates the account with a reason
-   (`PATCH /api/admin/users/:id/toggle-active`). Its next request is refused.
+   (`PATCH /api/admin/users/:id/toggle-active` with `{"is_active": false, "reason": "…"}`). Its next
+   request is refused. Sending it twice is safe.
 2. Call the person on a number you already have. Never use one from the report.
 3. Read the admin audit log for what the account did, and save it.
 4. Before you reactivate it, do all three:

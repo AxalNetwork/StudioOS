@@ -317,6 +317,8 @@ export function orderRow(o, now = Date.now()) {
     id: o?.id,
     company: String(o?.company_name || '').trim() || 'No company name on record',
     project: String(o?.project_name || '').trim() || null,
+    // D6687: an order may be for a company, with no project; its documents are then the company's own.
+    forCompany: o?.project_id == null && o?.subject_company_id != null,
     jurisdiction: jurisdictionWord(o?.jurisdiction_id),
     jurisdictionKey: String(o?.jurisdiction_id || ''),
     status: orderStatus(o?.status),
@@ -357,6 +359,7 @@ export const ORDER_REFUSALS = Object.freeze({
   order_not_awaiting_packet: 'This order is not waiting for its packet any more.',
   document_id_required: 'Choose the document that is the packet.',
   document_not_on_project: 'That document belongs to another project.',
+  document_not_on_company: 'That document is not one of this company’s own documents.',
   packet_not_ready: 'Mark the packet ready before recording the filing.',
   filed_on_invalid: 'The filing date is not a calendar date.',
   filed_on_future: 'The filing date is in the future.',

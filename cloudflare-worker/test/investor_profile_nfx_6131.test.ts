@@ -16,6 +16,7 @@ import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { investorProfile, NFX_SECTORS, LEGACY_SECTOR_OPTIONS } from '../src/routes/investor_signals.ts';
 import onboarding from '../src/routes/onboarding.ts';
 import spinoutLab from '../src/routes/spinout_lab.ts';
+import { embedAndUpsertById } from '../src/services/vectorize.ts';
 import { NFX_SECTORS as FRONTEND_NFX_SECTORS } from '../../frontend/src/lib/nfxSectors.js';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
@@ -122,6 +123,32 @@ test('fund prefill gives only the caller’s ready answers, never replaces an ap
   const existing = (await call(env, 'GET', undefined, applyPath)).body;
   assert.equal(existing.application.status, 'pending');
   assert.ok(!('prefill' in existing));
+});
+
+test('D10629 part 5: an LP relationship is stored as itself, and never becomes a type nobody named', async () => {
+  const { db, env } = fixture();
+  const send = (investor_type: string) => finish(env, { ...onboardingValues, investor_type, lp_intent: 'yes_now' });
+  assert.equal((await send('lp')).status, 422, 'an unlisted type does not finish onboarding');
+  assert.equal(stored(db), undefined);
+  const done = await send('axal_lp');
+  assert.equal(done.status, 200);
+  assert.equal(done.body.profile.investor_type, 'axal_lp');
+  assert.equal((await call(env, 'GET', undefined, applyPath)).body.prefill.investor_type, null, 'the application still asks what kind of investor they are');
+  for (const kept of ['angel', 'family_office', 'institutional', 'fund_gp']) assert.equal((await send(kept)).status, 200, kept);
+});
+
+test('D10629 part 5: search neither indexes nor shows that someone has an LP relationship', async () => {
+  const { db, env } = fixture();
+  const saved: any[] = [], embedded: string[] = [];
+  env.VECTORIZE = { upsert: async (rows: any[]) => { saved.push(...rows); } };
+  env.AI = { run: async (_m: string, input: any) => { embedded.push(JSON.stringify(input)); return { shape: [1, 768], data: [Array(768).fill(0.1)] }; } };
+  for (const [type, snippet] of [['axal_lp', /^Investor •/], ['angel', /^angel •/]] as const) {
+    db.prepare('INSERT INTO investor_profiles (user_id, investor_type, sectors_json, stages_json) VALUES (2, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET investor_type = excluded.investor_type').run(type, '["FinTech"]', '["Seed"]');
+    assert.equal(await embedAndUpsertById(env, 'investor', 2), true);
+    assert.match(saved.at(-1).metadata.snippet, snippet);
+  }
+  assert.ok(embedded.some((x) => x.includes('angel')));
+  assert.doesNotMatch(JSON.stringify([saved, embedded]), /axal_lp/);
 });
 
 // What useInvestorProfile.save sends: the stored thesis columns whole, then the card's edits.

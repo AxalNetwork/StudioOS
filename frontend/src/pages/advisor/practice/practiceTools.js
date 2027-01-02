@@ -280,16 +280,16 @@ export function linkBody(form) {
   }
   const audience = form?.audience || 'public';
   if (!LINK_AUDIENCES.includes(audience)) return { error: 'Choose who the link is for.' };
+  const raw = form?.session_type_id;
+  if (raw === '' || raw == null) return { error: 'Choose the session type this link sells.' };
   const cohort = String(form?.cohort_ref ?? '').trim();
   if (audience === 'cohort' && !cohort) return { error: 'A cohort link needs the cohort it admits.' };
-  if (cohort.length > 100) return { error: 'A cohort name is at most 100 characters.' };
-  const raw = form?.session_type_id;
   const note = String(form?.note ?? '').trim();
   if (note.length > 300) return { error: 'A note is at most 300 characters.' };
   return {
     body: {
       slug,
-      session_type_id: raw === '' || raw == null ? null : Number(raw),
+      session_type_id: Number(raw),
       audience,
       cohort_ref: audience === 'cohort' ? cohort : null,
       requires_payout_account: Boolean(form?.requires_payout_account),

@@ -240,7 +240,18 @@ test('deactivate a member: the optional reason, and Cancel sends nothing', async
     const w = writes(v);
     assert.equal(w.length, 1);
     assert.match(w[0].url, /\/admin\/users\/5\/toggle-active/);
-    assert.equal(w[0].body?.reason, undefined, 'an empty reason was sent as one');
+    assert.deepEqual(w[0].body, { is_active: false }, 'the state wanted is not what was sent, or an empty reason was sent as one');
+  } finally { await v.close(); }
+});
+
+test('D11270: reactivate asks for the account to be active', async () => {
+  const closed = { ...ROWS[0], is_active: 0 };
+  const v = await mounted(h(UsersConsole, {}), { handle: handler({ '/admin/users?': { method: 'GET', answer: () => response({ results: [closed], total: 1, by_role: { founder: 1 }, showing: 1, limit: 100 }) } }) });
+  try {
+    await v.menu(5, 'toggle');
+    assert.match(v.textOf('account-dialog'), /Reactivate Ben Sample\?/);
+    await v.click('account-dialog-confirm');
+    assert.deepEqual(writes(v).map((w) => w.body), [{ is_active: true }]);
   } finally { await v.close(); }
 });
 
@@ -334,6 +345,59 @@ test('Notes: who saved and when, or that it is not recorded yet; never a guessed
     await saved.click('drawer-tab-notes');
     assert.equal(saved.textOf('drawer-notes-saved'), 'Last saved on 12 Oct 2026 by Ada Sample');
   } finally { await saved.close(); }
+});
+
+// What the Worker answers, by the text each save started from.
+const notesStore = (stored) => ({
+  '/admin/users/9/notes': { method: 'POST', answer: (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.base_notes !== stored) return response({ error: 'notes_changed', message: 'Your text was not saved.', admin_notes: stored, notes_saved: { recorded: true, by: { id: 2, name: 'Eva Sample' }, at: '2026-12-30 09:00:00', chars: stored.length } }, 409);
+    stored = body.admin_notes;
+    return response({ ok: true, admin_notes: stored, notes_saved: { recorded: true, by: { id: 1, name: 'Ada Sample' }, at: '2026-12-31 09:00:00', chars: stored.length } });
+  } },
+});
+const withNotes = (admin_notes) => PROFILE({ user: { ...PROFILE().user, admin_notes } });
+const sent = (v) => writes(v).filter((w) => w.url.includes('/notes')).map((w) => w.body);
+
+test('D11270: each save names the text it started from, and the next one starts from what was saved', async () => {
+  const v = await mounted(DRAWER(), { handle: drawerHandler(withNotes('Old note'), notesStore('Old note')) });
+  try {
+    await v.click('drawer-tab-notes');
+    await v.type('drawer-notes-text', 'First edit');
+    await v.click('drawer-notes-save');
+    await v.type('drawer-notes-text', 'Second edit');
+    await v.click('drawer-notes-save');
+    assert.deepEqual(sent(v), [{ admin_notes: 'First edit', base_notes: 'Old note' }, { admin_notes: 'Second edit', base_notes: 'First edit' }]);
+    assert.ok(!v.has('drawer-notes-changed'));
+    assert.equal(v.textOf('drawer-notes-saved'), 'Last saved on 31 Dec 2026 by Ada Sample');
+  } finally { await v.close(); }
+});
+
+test('D11270: notes someone else saved meanwhile are shown, the typed text is kept, and a second save is made knowing them', async () => {
+  const v = await mounted(DRAWER(), { handle: drawerHandler(withNotes('Old note'), notesStore('Called on Monday')) });
+  try {
+    await v.click('drawer-tab-notes');
+    await v.type('drawer-notes-text', 'My edit');
+    await v.click('drawer-notes-save');
+    assert.match(v.textOf('drawer-notes-changed'), /^Your text was not saved/);
+    assert.equal(v.textOf('drawer-notes-current'), 'Called on Monday');
+    assert.equal(v.props('drawer-notes-text').value, 'My edit', 'the typed text was lost');
+    assert.equal(v.textOf('drawer-notes-saved'), 'Last saved on 30 Dec 2026 by Eva Sample');
+    await v.type('drawer-notes-text', 'Called on Monday. My edit');
+    await v.click('drawer-notes-save');
+    assert.deepEqual(sent(v)[1], { admin_notes: 'Called on Monday. My edit', base_notes: 'Called on Monday' });
+    assert.ok(!v.has('drawer-notes-changed'), 'the warning stayed after the save landed');
+  } finally { await v.close(); }
+  const d = await mounted(DRAWER(), { handle: drawerHandler(withNotes('Old note'), notesStore('Called on Monday')) });
+  try {
+    await d.click('drawer-tab-notes');
+    await d.type('drawer-notes-text', 'My edit');
+    await d.click('drawer-notes-save');
+    await d.click('drawer-notes-use-saved');
+    assert.equal(d.props('drawer-notes-text').value, 'Called on Monday');
+    assert.ok(!d.has('drawer-notes-changed'));
+    assert.equal(sent(d).length, 1, 'keeping the saved notes wrote something');
+  } finally { await d.close(); }
 });
 
 test('ACC13a: an Admin opening another administrator’s record is told it is HQ’s, and sees nothing of it', async () => {

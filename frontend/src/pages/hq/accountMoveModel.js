@@ -18,20 +18,28 @@ export function moveView(src) {
   const item = src.uid ? src : null;
   const target = (item ? item.target : src.target) || {};
   const invitation = item
-    ? (item.invitation ? { stored: true, uid: item.invitation.uid, email_sent: item.invitation.email_sent, reason: item.invitation.email_reason || null } : null)
+    ? (item.invitation ? {
+      stored: true, uid: item.invitation.uid, email_sent: item.invitation.email_sent, reason: item.invitation.email_reason || null,
+      accepted: item.invitation.accepted === true, expired: item.invitation.expired === true, checked: item.invitation.checked ?? null,
+    } : null)
     : (src.invited && src.invited.ok ? invitedFacts(src.invited) : null);
   const failure = item
-    ? (item.status === 'invite_failed' ? { code: item.last_error_code || null, message: item.last_error || null } : null)
+    ? (item.status === 'invite_failed' || item.last_error_code ? { code: item.last_error_code || null, message: item.last_error || null } : null)
     : (src.invited && src.invited.ok === false ? { code: src.invited.code || null, message: src.invited.reason || null } : null);
   return {
     uid: item ? item.uid : (op ? op.uid : null),
     from: item ? item.from : src.from,
     to: item ? item.to : src.to,
-    who: target.name || target.email || 'The account',
+    who: target.name || target.email || (item && item.branch_user_id ? `Account ${item.branch_user_id}` : 'The account'),
     email: target.email || null,
     role: target.role || null,
     recoverable: item ? item.moved_out === true : Boolean(op && op.recoverable),
-    inProgress: item ? item.status === 'inviting' : false,
+    // D11265: the Worker says whether a press has something to do. Without that, only an open failure does.
+    canRetry: item ? (item.can_retry ?? (item.moved_out === true && !item.invitation && item.status !== 'inviting'))
+      : Boolean(op && op.recoverable && !(src.invited && src.invited.ok)),
+    // The source never confirmed that it closed the account, so the press asks it first.
+    unconfirmed: item ? item.moved_out !== true && item.status === 'started' : false,
+    inProgress: item ? item.status === 'inviting' && item.can_retry !== true : false,
     attempts: item ? Number(item.attempts || 0) : 1,
     invitation,
     failure,
@@ -56,7 +64,9 @@ export function invitedFacts(invited) {
 /** A retry's answer applied to the view it was pressed on. */
 export function applyRetry(view, res) {
   const next = res && res.operation ? moveView(res.operation) : { ...view };
-  return { ...next, invitation: invitedFacts(res && res.invited) || next.invitation, failure: null, inProgress: false };
+  const invitation = invitedFacts(res && res.invited) || next.invitation;
+  // A link just handed over is used, not replaced: asking again would stop it working.
+  return { ...next, invitation, canRetry: next.canRetry && !invitation?.link, failure: null, inProgress: false };
 }
 
 /**
@@ -97,13 +107,23 @@ export function invitationLines(view) {
   } else {
     lines.push({ key: 'email', state: 'not_reported', text: `Email: not reported. ${view.to} did not say whether its mailer sent the invitation.` });
   }
+  if (inv.expired && !inv.accepted) {
+    lines.push({
+      key: 'expired',
+      state: 'expired',
+      text: inv.checked === true
+        ? 'The invitation has ended and was not used. Retry invitation sends a new one.'
+        : `The invitation has ended. ${view.to} has not said whether it was used. Retry invitation asks, and sends a new one only if it was not.`,
+    });
+    return lines;
+  }
   if (inv.email_sent !== true && !inv.accepted) {
     lines.push({
       key: 'next',
       state: 'manual',
       text: inv.link
         ? `Next: pass this invitation link to ${view.email || view.who} yourself. It is shown only in this answer.`
-        : `Next: ${view.email || view.who} has not been sent the invitation. HQ does not keep its link: it was shown once, in the answer that created the invitation. If it was not passed on, ask ${view.to}'s administrators to reach them.`,
+        : `Next: ${view.email || view.who} has not been sent the invitation. HQ does not keep its link: it was shown once, in the answer that created the invitation. If it was not passed on, Retry invitation gives you a new one.`,
       link: inv.link || null,
     });
   }
@@ -113,6 +133,11 @@ export function invitationLines(view) {
 /** The one sentence for a failed or in-flight second leg. */
 export function failureLine(view) {
   if (!view) return null;
+  if (view.unconfirmed && !view.failure) {
+    return view.canRetry
+      ? `${view.from} did not answer when it was asked to close this account, so whether it did is not known.`
+      : `${view.from} has not confirmed that it closed this account yet. Read the moves again in two minutes.`;
+  }
   if (view.inProgress) return `The invitation on ${view.to} is being asked for now. Read the moves again in a moment.`;
   if (!view.failure) return null;
   if (view.failure.code === 'destination_active') {

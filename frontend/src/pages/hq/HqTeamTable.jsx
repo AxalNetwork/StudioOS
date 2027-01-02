@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Search, Loader2 } from 'lucide-react';
 import { Card, Unreadable } from '../../ui';
 import { useViewAsBranch } from '../../contexts/ViewAsBranchContext';
@@ -115,6 +115,8 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
   // table is exactly what H12 says the overlay is not.
   const { branch: viewAs } = useViewAsBranch();
   const { data, error, typed, setTyped, asked, answeredFor, pending, load } = useHqTeamRoster({ reloadKey, viewAs });
+  // D11265: a move whose source did not answer is on the open list now, so the list is read again.
+  const [unanswered, setUnanswered] = useState(0);
   // D8678: the Read fact. A new answer is a new read.
   const readAt = useMemo(() => (data ? new Date() : null), [data]);
 
@@ -185,7 +187,7 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
         </p>
       )}
 
-      {!viewAs && <OpenAccountMoves />}
+      {!viewAs && <OpenAccountMoves reloadKey={unanswered} />}
 
       <div className="mt-4 grid gap-1">
         <label htmlFor="hq-team-search" className="text-[11.5px] font-bold text-axal-ink dark:text-white">Find a person</label>
@@ -223,7 +225,7 @@ export default function HqTeamTable({ reloadKey = 0, onLoaded, onChanged }) {
         </p>
       )}
 
-      <BranchAccountSearch
+      <BranchAccountSearch onUnanswered={() => setUnanswered((n) => n + 1)}
         data={data}
         current={current}
         hideHits={hideHits}

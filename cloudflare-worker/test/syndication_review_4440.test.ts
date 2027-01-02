@@ -24,6 +24,7 @@ async function fixture() {
   for (const name of ['users', 'events']) db.exec(stripForeignKeys(tableFromBaseline(baseline, name)));
   db.exec(tableFromBaseline(readFileSync(new URL('../sql/migrations/241_advisor_money_model.sql', import.meta.url), 'utf8'), 'platform_settings'));
   db.exec(readFileSync(new URL('../sql/migrations/710_event_syndication.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../sql/migrations/202701011459_11238_event_listing_moves.sql', import.meta.url), 'utf8'));
   db.exec(`INSERT INTO users (id,email,name,role) VALUES (1,'host@synthetic.test','Host','founder');
     INSERT INTO events (id,slug,title,type,host_user_id,visibility,status,starts_at) VALUES (42,'synthetic','Synthetic','meetup',1,'public','draft','2099-03-01T18:00:00Z');
     INSERT INTO event_channel_accounts (id,uid,channel,owner_kind,external_account_id,display_name,credentials_enc,connected_by)
