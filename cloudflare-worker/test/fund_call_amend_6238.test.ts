@@ -97,9 +97,9 @@ INSERT INTO super_admins (user_id) VALUES (${SUPER});
 INSERT INTO user_sessions (user_id, jti, factor) VALUES (${SUPER}, 'totp-super', 'totp');
 INSERT INTO vc_funds (id, name, gp_user_id) VALUES (1, 'Fund I', ${GP}), (2, 'Fund II', ${OTHER_GP});
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, status) VALUES
-  (100, 1, ${LP_A}, 'LP A', 'lpa@example.test', 300, 'committed'),
-  (200, 1, NULL, 'Institution', 'inst@lp.example', 100, 'committed'),
-  (500, 2, NULL, 'Fund II LP', 'two@lp.example', 1000, 'active');
+  (100, 1, ${LP_A}, 'LP A', 'lpa@example.test', 30000, 'committed'),
+  (200, 1, NULL, 'Institution', 'inst@lp.example', 10000, 'committed'),
+  (500, 2, NULL, 'Fund II LP', 'two@lp.example', 100000, 'active');
 `;
 
 function makeEnv(): any {

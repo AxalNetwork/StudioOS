@@ -710,6 +710,9 @@ test('reversed: a reconciled receipt whose bank line fails is flagged for review
   const elsewhere = await w.call(ADMIN, 'POST', `/api/funds/999/capital-calls/bank-reversals/${rev.uid}/resolve`, { note: NOTE });
   assert.equal(elsewhere.status, 404);
   // A second call: A's new line reads no reversal beside the reversed one.
+  // #11210: the first call used the whole commitment, and a reversed receipt still
+  // stands (D8534 answer b), so the register has to hold room for another call.
+  w.db.prepare('UPDATE limited_partners SET commitment_amount = commitment_amount * 2').run();
   const second = await w.call(GP, 'POST', `/api/funds/${FUND}/capital-call`, { amount_cents: CALL_CENTS, due_date: DUE, purpose: 'Fixture call 2' });
   assert.equal(second.status, 201, JSON.stringify(second.body));
   const lineA2 = Number(w.one('SELECT MAX(id) AS id FROM capital_calls WHERE limited_partner_id = ?', ctx.lpA).id);

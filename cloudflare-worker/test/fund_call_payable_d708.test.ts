@@ -110,9 +110,9 @@ INSERT INTO vc_funds (id, name, gp_user_id, slug) VALUES
   (4, 'Fund IV', ${GP_ID}, ${fundISlug === 4 ? "'spinout-fund-i'" : "'fund-iv'"});
 INSERT INTO projects (id, name, sector) VALUES (77, 'Startup', 'AI');
 INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amount, status) VALUES
-  (100, 1, ${LP_A}, 'LP A', 'u${LP_A}@example.test', 300, 'active'),
-  (200, 1, ${LP_B}, 'LP B', 'u${LP_B}@example.test', 300, 'active'),
-  (600, 4, ${LP_A}, 'LP A in IV', 'u${LP_A}@example.test', 500, 'active');
+  (100, 1, ${LP_A}, 'LP A', 'u${LP_A}@example.test', 30000, 'active'),
+  (200, 1, ${LP_B}, 'LP B', 'u${LP_B}@example.test', 30000, 'active'),
+  (600, 4, ${LP_A}, 'LP A in IV', 'u${LP_A}@example.test', 50000, 'active');
 INSERT INTO capital_calls (id, limited_partner_id, amount, status, due_date, paid_date) VALUES
   (900, 100, 50, 'paid', NULL, '2026-01-10'),
   (902, 100, 40, 'pending', '2026-12-01', NULL),
@@ -456,4 +456,17 @@ test('#11209: a job naming an LP never falls back to billing the whole fund', as
   }
   assert.equal(lines(env).length, before);
   assert.equal(headers(env).length, 0);
+});
+
+test('#11210: a first call above the new LP\'s commitment is refused before the LP is saved', async () => {
+  const env = makeEnv();
+  await addFundAccount(env);
+  const count = () => [q(env, 'SELECT id FROM limited_partners').length, q(env, 'SELECT id FROM queue_jobs').length];
+  const before = count();
+  for (const body of [{ commitment_amount: 999.99, first_call_cents: 100_000 }, { first_call_cents: 1 }]) {
+    const r = await call(funds, env, GP_ID, '/1/lps', { method: 'POST', body: { name: 'Over', email: 'over@lp.example', ...body } });
+    assert.equal(r.status, 409, r.text);
+    assert.equal(r.body.error, 'call_exceeds_commitment');
+  }
+  assert.deepEqual(count(), before);
 });

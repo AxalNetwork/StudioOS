@@ -337,15 +337,17 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       // account wrote nothing. The issuer is told why, once per run, and the
       // job ends: retrying cannot add the account, and the GP issues the call
       // again once it exists.
-      if (issued.held) {
+      // #11210: so does a call past an LP's commitment.
+      const refused = issued.held ?? issued.overCommitment;
+      if (refused) {
         const issuer = Number.isSafeInteger(Number(payload.issued_by)) && Number(payload.issued_by) > 0
           ? Number(payload.issued_by) : null;
         await env.DB.prepare(
           `INSERT INTO activity_logs (action, details, actor, user_id)
            VALUES ('capital_call_held', ?, 'system', ?)`,
         ).bind(
-          `Capital call on fund #${fundId} was not issued (${issued.held.code}): ${issued.held.message} `
-            + "Issue the call again once the Fund's account is added.",
+          `Capital call on fund #${fundId} was not issued (${refused.code}): ${refused.message}`
+            + (issued.held ? " Issue the call again once the Fund's account is added." : ''),
           issuer,
         ).run();
         return;

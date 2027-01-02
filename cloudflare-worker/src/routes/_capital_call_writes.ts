@@ -144,6 +144,7 @@ export function capitalCallStatement(env: Env, input: CapitalCallInput) {
   if (input.fundCallUid) {
     // A fund call line (D371): exact cents, the header resolved by uid in the
     // same batch, and idempotent on the line's own uid like every job write.
+    // No header, no line: a call the ledger refused leaves none (#11210).
     const cents = input.amountCents;
     if (!input.uid) throw new Error('a fund call line needs its own uid');
     if (!Number.isSafeInteger(cents) || (cents as number) <= 0) {
@@ -152,7 +153,7 @@ export function capitalCallStatement(env: Env, input: CapitalCallInput) {
     return env.DB.prepare(
       `INSERT OR IGNORE INTO capital_calls
          (uid, limited_partner_id, project_id, amount, amount_cents, due_date, fund_call_id)
-       VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM fund_capital_calls WHERE uid = ?))
+       SELECT ?, ?, ?, ?, ?, ?, fc.id FROM fund_capital_calls fc WHERE fc.uid = ?
        RETURNING *`,
     ).bind(input.uid, input.limitedPartnerId, projectId, (cents as number) / 100, cents, dueDate, input.fundCallUid);
   }
