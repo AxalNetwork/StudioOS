@@ -41,9 +41,12 @@ function affAuth(key: string): string {
   return `Basic ${btoa(`:${key}`)}`;
 }
 
-// KV-style cache (in-isolate Map) of list_id → status field id so the commit
-// path can look up per-entry status without re-walking /lists/{id}/fields.
+// In-isolate cache of a connection's list → its status field id, so the commit
+// path can look up per-entry status without re-walking /lists/{id}/fields. The
+// key names the connection: a list id alone would let one account's read
+// answer another's (D10509).
 const STATUS_FIELD_CACHE = new Map<string, number>();
+const statusFieldKey = (integrationId: number, listId: string) => `${integrationId}:${listId}`;
 
 export async function listAffinityLists(env: Env, integrationId: number): Promise<Array<{ id: string; label: string; stages: Array<{ id: string; label: string; order: number }> }>> {
   const row = await env.DB.prepare('SELECT * FROM integrations WHERE id = ? LIMIT 1').bind(integrationId).first<IntegrationRow>();
@@ -61,7 +64,7 @@ export async function listAffinityLists(env: Env, integrationId: number): Promis
         const fields = (await fRes.json()) as AffinityStatusField[];
         const status = fields.find(f => /status|stage/i.test(f.name || ''));
         if (status) {
-          STATUS_FIELD_CACHE.set(String(l.id), status.id);
+          STATUS_FIELD_CACHE.set(statusFieldKey(integrationId, String(l.id)), status.id);
           if (status.dropdown_options) {
             // Stage id is the dropdown_option id — the wizard sends back
             // stageMap keyed by THIS id, and the commit path looks up the
@@ -76,8 +79,8 @@ export async function listAffinityLists(env: Env, integrationId: number): Promis
   return out;
 }
 
-async function resolveStatusFieldId(key: string, listId: string): Promise<number | null> {
-  const cached = STATUS_FIELD_CACHE.get(listId);
+async function resolveStatusFieldId(key: string, integrationId: number, listId: string): Promise<number | null> {
+  const cached = STATUS_FIELD_CACHE.get(statusFieldKey(integrationId, listId));
   if (cached) return cached;
   try {
     const fRes = await fetchWithTimeout(`${AFF_API}/lists/${listId}/fields`, { headers: { Authorization: affAuth(key) } });
@@ -85,7 +88,7 @@ async function resolveStatusFieldId(key: string, listId: string): Promise<number
     const fields = (await fRes.json()) as AffinityStatusField[];
     const status = fields.find(f => /status|stage/i.test(f.name || ''));
     if (status) {
-      STATUS_FIELD_CACHE.set(listId, status.id);
+      STATUS_FIELD_CACHE.set(statusFieldKey(integrationId, listId), status.id);
       return status.id;
     }
   } catch { /* non-fatal */ }
@@ -102,7 +105,7 @@ export async function importAffinityList(
   const row = await env.DB.prepare('SELECT * FROM integrations WHERE id = ? LIMIT 1').bind(integrationId).first<IntegrationRow>();
   if (!row) throw new Error('integration_not_found');
   const key = await affKey(env, row);
-  const statusFieldId = await resolveStatusFieldId(key, listId);
+  const statusFieldId = await resolveStatusFieldId(key, integrationId, listId);
   let imported = 0;
   let errors = 0;
   let pageToken: string | undefined;
