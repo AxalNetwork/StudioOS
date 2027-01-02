@@ -7,12 +7,13 @@
  * executed.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pairs, render, summary, MARKER } from './lib/prOverlap.mjs';
 import { annotate, baseAge, dedupe, isStale, mergeStatus, queueDelay, requiredChecks, requiredFromRules, reviewDelay, snapshot, UNMEASURED } from './lib/prRisk.mjs';
 import { canonicalSlot } from './lib/notificationRouting.mjs';
+import { integrationOwners } from './lib/integrationOwners.mjs';
 import { joinLeases, readLeases } from './lib/leaseRead.mjs';
 import { dependenciesOf, deriveIntents, recommend, unreadableWork, walkClaim, workInFlightText } from './lib/workIntent.mjs';
 
@@ -193,7 +194,7 @@ export async function readReviews(api, prs, { now = Date.now(), reserve = 2 * pr
   return unread ? [`review delay not read for ${unread} PR(s): review read budget reached`] : [];
 }
 const writeSnapshot = (path, body) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, body); };
-export async function report({ api, dryRun = true, checkPair, maxPairs = 30, author = 'github-actions[bot]', log = console.log, blobAt, now = Date.now(), snapshotPath, repo = 'AxalNetwork/StudioOS', write = writeSnapshot, readClaims = true, isAncestor = () => null, leasesFor = readLeases } = {}) {
+export async function report({ api, dryRun = true, checkPair, maxPairs = 30, author = 'github-actions[bot]', log = console.log, blobAt, now = Date.now(), snapshotPath, repo = 'AxalNetwork/StudioOS', write = writeSnapshot, readClaims = true, isAncestor = () => null, leasesFor = readLeases, owners = null } = {}) {
   let prs = []; let partial = false; const notes = [];
   try {
     for (let page = 1; page <= 10; page++) {
@@ -261,7 +262,7 @@ export async function report({ api, dryRun = true, checkPair, maxPairs = 30, aut
   const body = summary(overlaps, { partial, notes, sections: work ? [workInFlightText(work)] : [] }); log(body);
   if (snapshotPath) {
     try {
-      write(snapshotPath, JSON.stringify(snapshot({ generatedAt: new Date(now).toISOString(), repo, prs, overlaps, notes, partial, work }), null, 2) + '\n');
+      write(snapshotPath, JSON.stringify(snapshot({ generatedAt: new Date(now).toISOString(), repo, prs, overlaps, notes, partial, work, owners }), null, 2) + '\n');
     } catch { log('Snapshot not written.'); }
   }
   let writes = 0;
@@ -309,6 +310,8 @@ export async function main(argv = process.argv.slice(2)) {
     return r.status === 0 ? true : r.status === 1 ? false : null;
   };
   return report({ api: makeApi(repo), dryRun: argv.includes('--dry-run'), checkPair, author, blobAt, snapshotPath, repo, isAncestor,
+    // D5580 part 10: the owner-approved map, from this checkout of main.
+    owners: integrationOwners(() => readFileSync(new URL('./integration-owners.json', import.meta.url), 'utf8')),
     // D5580 part 9: read-only #5618 leases. With either setting unset no request is made and the scan says so.
     leasesFor: issues => readLeases(issues, { url: process.env.MERGE_CONTROL_URL, token: process.env.MERGE_CONTROL_LEASE_READ_TOKEN }) });
 }

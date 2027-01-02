@@ -138,7 +138,7 @@ export function registrations({ issue, ref = null, issueRow = null, comments = [
       else {
         if (s.note) notes.push(`#${issue}: ${s.note}`);
         const at = Date.parse(ref.root.claim.at);
-        regs.push({ source: 'ref', slot: s.slot, agent: c.agent, session: c.session, at, renewedAt: Date.parse(c.at), ttlHours: c.ttlHours,
+        regs.push({ source: 'ref', slot: s.slot, agent: c.agent, session: c.session, at, renewedAt: Date.parse(c.at), ttlHours: c.ttlHours, estimateHours: c.estimateHours ?? null,
           expiresAt: Date.parse(c.at) + c.ttlHours * HOUR, claimSha: ref.head.sha, rootSha: ref.root.sha, base: ref.base ?? null, baseReason: ref.reason ?? null,
           key: `claim/${issue}/${ref.root.sha}` });
       }
@@ -222,6 +222,17 @@ function riskOf(paths) {
 }
 
 /**
+ * D5580 part 10: the holder's own estimate of the work's lifespan, counted from the first claim. It is a guess the
+ * holder gave, so it changes no recommendation, and passing it releases nothing.
+ */
+function estimateOf(winner, now) {
+  if (winner.source !== 'ref') return { status: 'not recorded', reason: `a ${winner.source === 'status' ? 'STATUS' : 'label'} claim carries no estimate` };
+  if (winner.estimateHours == null) return { status: 'not recorded', reason: 'the holder gave no estimate' };
+  const endsAt = winner.at + winner.estimateHours * HOUR;
+  return { status: 'given', hours: winner.estimateHours, endsAt: iso(endsAt), past: now >= endsAt };
+}
+
+/**
  * Builds the intents from the CLI's records. `records`: `{ issue, ref, issueRow, comments, unreadable? }` per issue.
  * `prs`: the open PRs the scan read (with `files`, `body`, `head.ref`, `evidence`). `isAncestor(sha)` → true, false
  * or null (not checkable). `depStates`: issue number → 'open' | 'closed'.
@@ -265,6 +276,7 @@ export function deriveIntents({ records = [], prs = [], knownSlots = null, isAnc
       holder: { slot: winner.slot, agent: winner.agent ?? null, session: winner.session ?? null },
       registration: { source: winner.source, registeredAt: iso(winner.at), renewedAt: iso(winner.renewedAt), ttlHours: winner.ttlHours ?? null,
         expiresAt: iso(winner.expiresAt), expired, claimSha: winner.claimSha ?? null },
+      estimate: estimateOf(winner, now),
       base: { ...base, ageHours, onMain, stale: base.sha ? Boolean(staleWhy) : null, ...(staleWhy ? { staleReason: staleWhy } : {}) },
       issueState: rec.issueRow?.state ?? null,
       prs: link.prs, paths, pathsSource, dependsOn: deps,
@@ -374,7 +386,7 @@ const LEASE_SHOWN = new Set(['none', 'expired', 'held', 'fenced']);
 function intentLine(i) {
   const reg = i.registration;
   const who = `${escape(i.holder.slot)}${i.holder.agent ? ` · ${escape(i.holder.agent)}` : ''}`;
-  const src = reg.source === 'ref' ? `claim ref, registered ${reg.registeredAt}, expires ${reg.expiresAt}${reg.expired ? ' (expired, still held)' : ''}`
+  const src = reg.source === 'ref' ? `claim ref, registered ${reg.registeredAt}, expires ${reg.expiresAt}${reg.expired ? ' (expired, still held)' : ''}${i.estimate?.status === 'given' ? `, estimated ${i.estimate.hours} h${i.estimate.past ? ' (past the estimate)' : ''}` : ''}`
     : `${reg.source === 'status' ? 'STATUS' : 'label'} claim${reg.registeredAt ? `, registered ${reg.registeredAt}` : ''}, expiry not recorded`;
   const b = i.base;
   const base = b.sha ? `base ${short(b.sha)}${b.ageHours !== null ? ` (${b.ageHours} h)` : ''}${b.stale ? ` **stale**: ${escape(b.staleReason)}` : ''}` : `base not recorded`;

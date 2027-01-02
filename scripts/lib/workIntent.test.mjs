@@ -158,6 +158,26 @@ test('concurrent lease expiry: ordered by expiry, then issue number; unrecorded 
   assert.equal(intents.find(i => i.issue === 41).registration.expired, null);
 });
 
+test('part 10: the holder\'s estimate runs from the first claim, says why it is absent, and changes no advice', () => {
+  const HOURS = 3600000, start = '2026-11-14T00:00:00Z';
+  const withEstimate = hours => { const r = ref(46, 'S06', start); r.head = { ...r.head, claim: { ...r.head.claim, estimateHours: hours } }; return r; };
+  const one = (rec, now = NOW) => deriveIntents({ records: [{ issue: 46, issueRow: openIssue(46), comments: [], ...rec }], now }).intents[0];
+  const end = Date.parse(start) + 48 * HOURS;
+  assert.deepEqual(one({ ref: withEstimate(48) }, end - 1).estimate, { status: 'given', hours: 48, endsAt: '2026-11-16T00:00:00.000Z', past: false });
+  const late = one({ ref: withEstimate(48) }, end);
+  assert.equal(late.estimate.past, true);
+  assert.equal(late.registration.expired, true, 'the TTL alone expires it');
+  assert.ok(late.notes.every(n => !/estimate/.test(n)));
+  assert.deepEqual(one({ ref: ref(46, 'S06', start) }).estimate, { status: 'not recorded', reason: 'the holder gave no estimate' });
+  assert.deepEqual(one({ issueRow: openIssue(46, ['state:in-progress', 'slot:S06']) }).estimate, { status: 'not recorded', reason: 'a label claim carries no estimate' });
+  assert.deepEqual(one({ comments: [comment(start, status(46, 'S06', 'IN_PROGRESS'))] }).estimate, { status: 'not recorded', reason: 'a STATUS claim carries no estimate' });
+  assert.deepEqual(recommend([late])[0].recommendation, { action: 'proceed', reasons: [] });
+  const line = i => workInFlightText({ status: 'read', intents: recommend([i]), refused: [], notes: [] });
+  assert.match(line(late), /\(expired, still held\), estimated 48 h \(past the estimate\) · /);
+  assert.match(line(one({ ref: withEstimate(48) }, end - 1)), /, estimated 48 h · /);
+  assert.doesNotMatch(line(one({ ref: ref(46, 'S06', start) })), /estimate/);
+});
+
 test('the WorkItem projection keeps what the claim does not record as null', () => {
   const { intents } = deriveIntents({ now: NOW, depStates: new Map([[9, 'open']]),
     records: [{ issue: 50, ref: ref(50, 'S05', '2026-11-14T00:00:00Z'), issueRow: openIssue(50, ['slot:S06'], 'Depends on #9'), comments: [
@@ -286,6 +306,11 @@ test('the scan adds Work in flight to the summary and workInFlight to the v2 sna
   const snap = JSON.parse(written[0]);
   assert.equal(snap.schema, 'studioos-pr-overlap-snapshot/v2');
   assert.deepEqual(snap.workInFlight.intents.map(i => [i.issue, i.recommendation.action]), [[5580, 'proceed'], [5590, 'wait']]);
+  // Part 10: a run that was handed no owner map says so; one that was carries it unchanged.
+  assert.equal(snap.integrationOwners.status, 'not read');
+  const owners = { status: 'read', folders: { scripts: 'S24' } };
+  await report({ api, dryRun: true, now: NOW, log() {}, snapshotPath: 's.json', write: (p, body) => written.push(body), owners });
+  assert.deepEqual(JSON.parse(written[1]).integrationOwners, owners);
   // Part 9: with nothing configured no lease is asked for, the advice above is unchanged and the section says so.
   assert.equal(snap.workInFlight.leases.status, 'not configured');
   assert.deepEqual(snap.workInFlight.intents.map(i => i.lease.status), ['not configured', 'not configured']);

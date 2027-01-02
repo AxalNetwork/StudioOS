@@ -4,6 +4,8 @@
  * expiry reaping; identity flags `--slot`, `--agent`, `--session`; exit 3 held,
  * 4 label fallback required. D7259: a Code Scanning remediation batch claim also
  * holds each open member tracker, and a claimed batch refuses its members' claims.
+ * D5580 part 10: `--estimate-hours` records the holder's optional estimate, from
+ * the first claim to done; a renewal without it keeps the last one.
  */
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -37,7 +39,7 @@ async function pages(api, path) {
   }
   throw new Error('pagination cap reached');
 }
-async function runClaimInternal({ command, issue, slot, agent, session, ttlHours = 24, now = new Date(), api, log = console.log, wipReport, wipCap, repo = 'AxalNetwork/StudioOS' }) {
+async function runClaimInternal({ command, issue, slot, agent, session, ttlHours = 24, estimateHours, now = new Date(), api, log = console.log, wipReport, wipCap, repo = 'AxalNetwork/StudioOS' }) {
   const read = async number => {
     try {
       const ref = await api('GET', `git/ref/heads/claim/${number}`);
@@ -116,7 +118,8 @@ async function runClaimInternal({ command, issue, slot, agent, session, ttlHours
       }
     }
   }
-  const message = claimMessage({ issue, slot, agent, session, at: now, ttlHours });
+  const message = claimMessage({ issue, slot, agent, session, at: now, ttlHours,
+    estimateHours: estimateHours ?? (command === 'renew' ? current.claim.estimateHours : undefined) });
   try {
     const parent = current?.sha ?? (await api('GET', 'git/ref/heads/main')).object.sha;
     const base = await api('GET', `git/commits/${parent}`);
@@ -172,7 +175,7 @@ export async function main(argv = process.argv.slice(2)) {
   const rest = args;
   const options = {};
   for (let i = 0; i < rest.length; i += 2) {
-    if (!/^--(slot|agent|session|ttl-hours|repo)$/.test(rest[i]) || !rest[i + 1]) throw new Error('invalid option');
+    if (!/^--(slot|agent|session|ttl-hours|estimate-hours|repo)$/.test(rest[i]) || !rest[i + 1]) throw new Error('invalid option');
     options[rest[i].slice(2)] = rest[i + 1];
   }
   const repo = options.repo ?? process.env.GH_REPO ?? 'AxalNetwork/StudioOS';
@@ -185,6 +188,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   return runClaim({ command, issue, slot: options.slot ?? process.env.AGENT_SLOT, agent: options.agent ?? process.env.AGENT_NAME,
     session: options.session ?? process.env.AGENT_SESSION, ttlHours: Number(options['ttl-hours'] ?? 24),
+    estimateHours: options['estimate-hours'] === undefined ? undefined : Number(options['estimate-hours']),
     api, wipReport, wipCap: process.env.LANDING_WIP_CAP, repo });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().then(code => { process.exitCode = code; }).catch(e => { console.error(e.message); process.exitCode = 1; });

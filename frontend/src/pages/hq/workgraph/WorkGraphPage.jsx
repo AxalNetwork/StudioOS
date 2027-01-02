@@ -6,7 +6,7 @@ import AdminBoardFrame from '../../admin/AdminBoardFrame';
 import {
   TABS, tabOf, ACTIONS, actionOf, RISK_CLASSES, riskClassOf, NOT_RECORDED, sourceLabel, scanTime, scanStamp, ageWords,
   pageState, workOf, summary, countWords, pairGroups, conflictWords, hunkWords, mergeWords, checksWords, queueWords, baseWords,
-  reviewWords, leaseWords, claimOfPr, repoUrl,
+  reviewWords, leaseWords, lifespanWords, integrationOwnerOf, claimOfPr, repoUrl,
 } from './workgraphModel';
 
 /**
@@ -222,6 +222,7 @@ function Work({ i, gh }) {
 export function Reasons({ i, gh }) {
   const reasons = i?.recommendation?.reasons || [];
   const lease = leaseWords(i?.lease);
+  const lifespan = lifespanWords(i?.estimate);
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div>
@@ -238,7 +239,7 @@ export function Reasons({ i, gh }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
         <dt className="text-axal-muted dark:text-gray-400">Lease</dt><dd>{lease ? <Words w={lease} /> : <NR reason={i?.lease?.reason || 'the lease is not readable by the scan yet'} />}</dd>
         <dt className="text-axal-muted dark:text-gray-400">Owner override</dt><dd><NR reason={NOT_RECORDED.override} /></dd>
-        <dt className="text-axal-muted dark:text-gray-400">Estimated lifespan</dt><dd><NR reason={NOT_RECORDED.lifespan} /></dd>
+        <dt className="text-axal-muted dark:text-gray-400">Estimated lifespan</dt><dd>{lifespan ? <Words w={lifespan} /> : <NR reason={i?.estimate?.reason || NOT_RECORDED.lifespan} />}</dd>
         <dt className="text-axal-muted dark:text-gray-400">Open</dt><dd><Ext href={gh && `${gh}/issues/${i.issue}`}>Issue #{i.issue} on GitHub</Ext></dd>
       </dl>
     </div>
@@ -265,6 +266,13 @@ function Holder({ h }) {
       {h?.slot || 'slot Not recorded'} · {h?.agent || 'agent Not recorded'} · {h?.session ? `session ${String(h.session).slice(0, 8)}` : 'session Not recorded'}
     </span>
   );
+}
+
+/** The opened row's values that no claim in this scan has, as the start of a sentence. */
+function neverRecorded(intents) {
+  const names = [!intents.some((i) => leaseWords(i?.lease)) && 'lease', 'owner override', !intents.some((i) => lifespanWords(i?.estimate)) && 'estimated lifespan'].filter(Boolean);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} read` : `${names[0]} reads`;
+  return list[0].toUpperCase() + list.slice(1);
 }
 
 function InFlight({ work, scan, gh, atLeast }) {
@@ -316,7 +324,7 @@ function InFlight({ work, scan, gh, atLeast }) {
         ))}
       </ul>
       <p className="border-t border-axal-hairline px-4 py-2 text-[11px] text-axal-muted dark:border-gray-800 dark:text-gray-400">
-        {work.intents.some((i) => leaseWords(i?.lease)) ? 'Owner override' : 'Lease, owner override'} and estimated lifespan read Not recorded on every row; open a row to see why.
+        {neverRecorded(work.intents)} Not recorded on every row; open a row to see why.
       </p>
     </section>
   );
@@ -329,6 +337,10 @@ function ListCard({ id, title, items, empty, scan }) {
       {items.length ? <ul className="mt-2 space-y-1 text-[12px] text-axal-ink dark:text-gray-200">{items.map((t, n) => <li key={n}>{t}</li>)}</ul> : <p className="mt-2 text-[12px] text-axal-muted dark:text-gray-400">{empty}</p>}
     </section>
   );
+}
+
+function Owner({ o }) {
+  return o.slot ? <b className="font-semibold text-axal-ink dark:text-white">{o.slot}</b> : <NR reason={o.reason} />;
 }
 
 function Pairs({ snapshot, scan, gh, atLeast }) {
@@ -359,7 +371,7 @@ function Pairs({ snapshot, scan, gh, atLeast }) {
             <div key={g.module} className="border-t border-axal-hairline dark:border-gray-800" data-testid="wg-pair-group">
               <div className="flex flex-wrap items-center justify-between gap-2 bg-axal-ground/60 px-4 py-2 text-[12px] dark:bg-gray-800/40">
                 <code className={MONO}>{g.module}/ · {g.rows.length} pair{g.rows.length > 1 ? 's' : ''}</code>
-                <span>Integration owner <NR reason={NOT_RECORDED.integrationOwner} /></span>
+                <span>Integration owner <Owner o={integrationOwnerOf(snapshot, g.module)} /></span>
               </div>
               <ul>
                 {g.rows.map((p) => {
