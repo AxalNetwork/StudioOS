@@ -53,8 +53,9 @@ import { logAdminAction } from '../services/adminAudit';
 import type { Context } from 'hono';
 import { rawText, refusalBody } from '../util/refusal';
 import {
-  MOVE_OP_RE, claimRetry, isDestinationActiveRefusal, listOpenMoves, publicMove, readMove,
-  recordInviteOutcome, recordMoveStarted, recordMovedOut, recordSourceRefused,
+  MOVE_OP_RE, canRetry, claimRetry, isDestinationActiveRefusal, listOpenMoves, publicMove, readMove,
+  recordInviteOutcome, recordMoveStarted, recordMovedOut, recordSourceRefused, recordSourceUnanswered,
+  settleInvitations,
   type MoveErrorCode, type MoveRow,
 } from '../services/accountMoves';
 
@@ -334,11 +335,26 @@ r.post('/branches/:code/accounts/:userId/move', async (c) => {
         destination_code: to,
       });
     } catch (e) {
-      // NOTHING HAS HAPPENED YET when this throws, so it is a clean refusal
-      // rather than a partial move — the branch validates before it writes.
       mirrorBranchAction(c.env, 'account_moved_out', 'failed', from);
-      await recordSourceRefused(c.env, operation, branchWords(e) ?? 'the source could not be reached');
-      return branchRefusal(c, e, 'source_refused');
+      const words = branchWords(e);
+      if (words !== null) {
+        // The branch validates before it writes, so its own refusal means
+        // nothing happened: a clean refusal rather than a partial move.
+        await recordSourceRefused(c.env, operation, words);
+        return branchRefusal(c, e, 'source_refused');
+      }
+      // D11265 — NO ANSWER IS NOT A REFUSAL. The source may have closed the
+      // account before the call was lost, so the row stays open to be checked.
+      await recordSourceUnanswered(c.env, operation);
+      return c.json({
+        ...refusalBody({
+          code: 'branch_unreachable',
+          message: `${from} did not answer, so whether it closed this account is not known. `
+            + `The move is under Moves to finish: ask ${from} there before moving them again.`,
+          raw: e,
+        }),
+        operation: { uid: operation, recoverable: false },
+      }, 502);
     }
     mirrorBranchAction(c.env, 'account_moved_out', 'ok', from);
     // The proof the retry needs: the source answered that it closed the account.
@@ -351,7 +367,7 @@ r.post('/branches/:code/accounts/:userId/move', async (c) => {
     // THE SECOND LEG, REPORTED AND NEVER THROWN. See the header.
     let invited: {
       ok: boolean; stored?: boolean; uid?: string; email_sent?: boolean; reason?: string;
-      invite_link?: string; reused?: boolean; code?: MoveErrorCode;
+      invite_link?: string; reused?: boolean; code?: MoveErrorCode; expires_at?: string;
     };
     try {
       const inv = await (destination.stub as any).inviteAccount(c.env.HQ_RPC_SECRET, {
@@ -369,6 +385,7 @@ r.post('/branches/:code/accounts/:userId/move', async (c) => {
         // D5043 — STORED and SENT are two facts, and the reply names both.
         stored: true,
         uid: inv?.uid,
+        expires_at: inv?.expires_at,
         // NOT the same thing as `ok`. The invitation existing and the person
         // being told about it are two facts, and migration 236 already draws
         // that line: a branch with no mail sender records an invitation nobody
@@ -397,7 +414,7 @@ r.post('/branches/:code/accounts/:userId/move', async (c) => {
     }
     if (recoverable) {
       await recordInviteOutcome(c.env, operation, invited.ok
-        ? { ok: true, invite_uid: invited.uid ?? null, email_sent: Boolean(invited.email_sent), email_reason: invited.reason ?? null }
+        ? { ok: true, invite_uid: invited.uid ?? null, email_sent: Boolean(invited.email_sent), email_reason: invited.reason ?? null, expires_at: invited.expires_at }
         : { ok: false, code: invited.code ?? 'destination_unreachable', message: invited.reason ?? '' });
     }
 
@@ -529,12 +546,14 @@ r.post('/branches/:code/admins/:userId/unbind', async (c) => {
  * D5043 — the moves HQ Team still has to finish or follow up, read from HQ's
  * own record (`hq_account_moves`), so a refresh or a later visit finds a
  * partial move instead of losing it with the reply it arrived in. Super Admin,
- * as every move is. It reads HQ's database only; no branch is called.
+ * as every move is. D11265: a move whose invitation is unsent or over is asked
+ * about at its destination first, so one that was used leaves the list; a
+ * destination that does not answer never empties it.
  */
 r.get('/account-moves', async (c) => {
   try {
     await requireSuperAdmin(c);
-    const rows = await listOpenMoves(c.env);
+    const rows = await settleInvitations(c.env, await listOpenMoves(c.env));
     return c.json({ items: rows.map(publicMove) });
   } catch (e) { return mapError(c, e); }
 });
@@ -550,8 +569,11 @@ r.get('/account-moves', async (c) => {
  *
  * The move's own bar, in the move's order: TOTP, a recent step-up, Super Admin.
  * Then the record must prove the source closed the account (`moved_out_at`);
- * a move whose invitation already landed answers what landed and calls no
- * branch (`retried: false`); a claim on the row lets one retry run at a time;
+ * D11265: a move the source never answered for is checked there first, and
+ * stamped only if that branch's own record shows this move closed the account.
+ * A move whose invitation left and is still open, or was used, answers what
+ * landed and calls no branch (`retried: false`); one that was never sent, or
+ * ended, is asked for again; a claim on the row lets one retry run at a time;
  * and the destination's `move_ref` lookup answers an invitation it already
  * stored for this move instead of writing a second one. Every attempt and
  * outcome is audited, after the outcome is recorded: an audit write that
@@ -567,7 +589,7 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
     if (!MOVE_OP_RE.test(uid)) {
       return c.json({ error: 'bad_operation', message: 'That is not a move operation id.' }, 400);
     }
-    const row = await readMove(c.env, uid);
+    let row = await readMove(c.env, uid);
     if (!row) {
       return c.json({
         error: 'move_not_found',
@@ -575,24 +597,19 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
       }, 404);
     }
 
+    const named = { operation: uid, branch: row.to_code, from: row.from_code, branch_user_id: row.branch_user_id };
     const audit = (outcome: string, extra: Record<string, unknown> = {}) =>
-      logAdminAction(c.env, admin.id, admin.email, 'hq_account_move_invite_retried', {
-        operation: uid, branch: row.to_code, from: row.from_code, branch_user_id: row.branch_user_id,
-        outcome, ...extra,
-      });
+      logAdminAction(c.env, admin.id, admin.email, 'hq_account_move_invite_retried', { ...named, outcome, ...extra });
 
     // PROOF FIRST. No stamp means the source never answered that it closed
-    // the account, and inviting the person could give them two homes.
+    // the account, and inviting the person could give them two homes. The
+    // source is asked before this is refused, unless it already refused.
+    let proven = false;
     if (!row.moved_out_at) {
-      await audit('refused_not_moved_out');
-      return c.json({
-        error: 'move_out_not_proven',
-        message: row.status === 'source_refused'
-          ? `${row.from_code} refused this move, so the account was never closed and there is no invitation to retry.`
-          : `HQ has no record that ${row.from_code} closed this account, so no invitation is sent. `
-            + 'Search for the account on that branch before doing anything else.',
-        operation: publicMove(row),
-      }, 409);
+      const checked = await proveMovedOut(c, row, audit);
+      if (checked instanceof Response) return checked;
+      row = checked;
+      proven = true;
     }
 
     const landed = (r0: MoveRow) => ({
@@ -601,10 +618,11 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
       uid: r0.invite_uid ?? undefined,
       email_sent: r0.invite_email_sent === 1,
       ...(r0.invite_email_reason ? { reason: r0.invite_email_reason } : {}),
+      ...(r0.invite_accepted_at ? { accepted: true } : {}),
     });
 
-    // ALREADY FINISHED: answer what landed, call no branch.
-    if (row.status === 'invited') {
+    // NOTHING LEFT TO ASK FOR: answer what landed, call no branch.
+    if (row.status === 'invited' && !canRetry(row)) {
       await audit('already_invited', { invite_uid: row.invite_uid });
       return c.json({ operation: publicMove(row), retried: false, invited: landed(row) });
     }
@@ -625,7 +643,8 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
       }, 409);
     }
 
-    if (!(await claimRetry(c.env, uid))) {
+    // A move proven just now is already claimed: `recordMovedOut` took the row.
+    if (!proven && !(await claimRetry(c.env, uid))) {
       const now = (await readMove(c.env, uid)) ?? row;
       if (now.status === 'invited') {
         await audit('already_invited', { invite_uid: now.invite_uid });
@@ -639,11 +658,13 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
       }, 409);
     }
 
+    const attempted = row;
+    const again = row.invited_at != null;
     const fail = async (code: MoveErrorCode, message: string, status: 409 | 502) => {
       await recordInviteOutcome(c.env, uid, { ok: false, code, message });
       await audit(code);
-      const after: MoveRow = { ...row, status: 'invite_failed', last_error_code: code, last_error: message,
-        attempts: Number(row.attempts ?? 0) + 1 };
+      const after: MoveRow = { ...attempted, status: again ? 'invited' : 'invite_failed', last_error_code: code, last_error: message,
+        attempts: Number(attempted.attempts ?? 0) + (proven ? 0 : 1) };
       return c.json({ error: code, message, operation: publicMove(after), retried: true }, status);
     };
 
@@ -678,9 +699,13 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
       if (words !== null) {
         return fail('destination_refused', `${row.to_code} refused the invitation: ${words}`, 409);
       }
+      logUnreachable(e);
       return fail('destination_unreachable',
-        `${row.to_code} ${logUnreachable(e)}, so no invitation is known to have been created. `
-        + 'Retry again in a moment; a retry cannot create a second invitation for this move.', 502);
+        again
+          ? `${row.to_code} could not be reached, so whether it replaced the earlier invitation is not known. `
+            + 'If it did, the earlier link no longer works. Retry again in a moment.'
+          : `${row.to_code} could not be reached, so no invitation is known to have been created. `
+            + 'Retry again in a moment; a retry cannot create a second invitation for this move.', 502);
     }
     mirrorBranchAction(c.env, 'account_invited', 'ok', row.to_code);
 
@@ -690,13 +715,16 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
     // invitation, which already exists on the destination.
     const recorded = await recordInviteOutcome(c.env, uid, {
       ok: true, invite_uid: inv?.uid ?? null, email_sent: emailSent, email_reason: emailReason,
+      expires_at: inv?.expires_at, accepted: Boolean(inv?.accepted),
     });
-    await audit('invited', { invite_uid: inv?.uid ?? null, email_sent: emailSent, reused: Boolean(inv?.reused) });
+    await audit('invited', { invite_uid: inv?.uid ?? null, email_sent: emailSent, reused: Boolean(inv?.reused), accepted: Boolean(inv?.accepted) });
 
     const after: MoveRow = {
       ...row, status: 'invited', invite_uid: inv?.uid ?? null, invite_email_sent: emailSent ? 1 : 0,
       invite_email_reason: emailReason, last_error_code: null, last_error: null,
-      attempts: Number(row.attempts ?? 0) + 1,
+      invite_expires_at: inv?.expires_at ?? null, invite_expired: 0,
+      invite_accepted_at: inv?.accepted ? new Date().toISOString() : null,
+      attempts: Number(row.attempts ?? 0) + (proven ? 0 : 1),
     };
     return c.json({
       operation: publicMove(after),
@@ -715,5 +743,90 @@ r.post('/account-moves/:uid/retry-invitation', async (c) => {
     });
   } catch (e) { return mapError(c, e); }
 });
+
+/**
+ * D11265 — ask the source whether THIS move closed the account, and stamp the
+ * proof if it did. Answers the row, now claimed for the invitation, or the
+ * refusal to send. Nothing is written on the source.
+ */
+async function proveMovedOut(
+  c: Context<{ Bindings: Env }>, row: MoveRow, audit: (outcome: string, extra?: Record<string, unknown>) => Promise<unknown>,
+): Promise<MoveRow | Response> {
+  const from = row.from_code;
+  const notProven = async (outcome: string, message: string, now: MoveRow = row) => {
+    await audit(outcome);
+    return c.json({ error: 'move_out_not_proven', message, operation: publicMove(now) }, 409);
+  };
+  if (row.status === 'source_refused') {
+    return notProven('refused_not_moved_out',
+      `${from} refused this move, so the account was never closed and there is no invitation to retry.`);
+  }
+  // The move itself may still be waiting for the source's answer.
+  if (!canRetry(row)) {
+    await audit('refused_in_progress');
+    return c.json({
+      error: 'retry_in_progress',
+      message: `${from} was asked to close this account moments ago. Wait two minutes and read the move again.`,
+      operation: publicMove(row),
+    }, 409);
+  }
+  if (!c.env.HQ_RPC_SECRET) {
+    return c.json({
+      error: 'hq_rpc_secret_unset',
+      message: 'HQ_RPC_SECRET is not set on this Worker, so the source cannot tell this call '
+        + 'from any other Worker in the account. Set it, then try again.',
+    }, 409);
+  }
+  const source = branchByCode(c.env, from);
+  if (!source) {
+    await audit('source_not_bound');
+    return c.json({
+      error: 'source_not_bound',
+      message: `No branch Worker is bound for ${from}, so it cannot be asked whether it closed this account.`,
+      operation: publicMove(row),
+    }, 409);
+  }
+  let said;
+  try {
+    said = await (source.stub as any).moveOutState(c.env.HQ_RPC_SECRET, {
+      target_user_id: row.branch_user_id, destination_code: row.to_code,
+      hq_actor_name: row.actor_name, reason: row.reason, since: row.created_at,
+    });
+  } catch (e) {
+    const words = branchWords(e);
+    if (words === null) logUnreachable(e);
+    await audit('source_unreachable');
+    return c.json({
+      error: 'source_unreachable',
+      message: words !== null
+        ? `${from} would not say whether it closed this account: ${words}`
+        : `${from} could not be reached, so whether it closed this account is still not known. No invitation was sent.`,
+      operation: publicMove(row),
+    }, 502);
+  }
+  if (said?.state === 'open') {
+    await recordSourceRefused(c.env, row.uid, `${from} says the account is still open, so the move did not happen`);
+    return notProven('refused_still_open',
+      `The account is still open on ${from}, so this move did not happen and no invitation was sent. Start the move again if it is still wanted.`,
+      { ...row, status: 'source_refused' });
+  }
+  if (said?.state !== 'closed_by_move') {
+    return notProven('refused_not_moved_out', said?.state === 'missing'
+      ? `${from} holds no account under that id, so no invitation was sent.`
+      : `The account is closed on ${from}, but that branch has no record that this move closed it, so no invitation was sent. `
+        + `Ask ${from}'s administrators why it was closed.`);
+  }
+  const target = { email: said.target?.email ?? null, name: said.target?.name ?? null, role: said.target?.role ?? null };
+  if (!(await recordMovedOut(c.env, row.uid, target))) {
+    await audit('refused_in_progress');
+    return c.json({
+      error: 'retry_in_progress',
+      message: 'HQ could not take this move: it is being finished already, or the record could not be written. Read the move again.',
+      operation: publicMove((await readMove(c.env, row.uid)) ?? row),
+    }, 409);
+  }
+  await audit('moved_out_proven');
+  return (await readMove(c.env, row.uid)) ?? row;
+}
 
 export default r;
