@@ -546,7 +546,7 @@ test('notification payloads: a requester never receives an operator-only event, 
   assert.ok(notificationFor({ event_type: 'recipient_identified', visibility: 'operator', request_uid: 'r' }, 'operator'));
   assert.equal(notificationFor({ event_type: 'draft_updated', visibility: 'requester', request_uid: 'r' }, 'requester'), null);
   assert.deepEqual(notificationFor({ event_type: 'submitted', visibility: 'requester', request_uid: 'r', to_state: 'submitted' }, 'requester'), {
-    audience: 'requester', request_uid: 'r', event_type: 'submitted', state: 'submitted', link: '/api/intro-requests/r',
+    audience: 'requester', request_uid: 'r', event_type: 'submitted', state: 'submitted', link: '/network/introductions/requests/r',
   });
   assert.deepEqual(Object.keys(NEXT_ACTOR).sort(), [...REQUEST_STATES].sort());
 });

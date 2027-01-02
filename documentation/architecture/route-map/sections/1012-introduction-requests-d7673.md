@@ -25,5 +25,9 @@ canvases in a later change. All routes are mounted under `/api/intro-requests` b
 | `POST /operator/requests/:uid/recipient` | assigned operator | Name the directory person for a provisional or organisation-only request |
 | `POST /operator/requests/:uid/contact-attempts` | assigned operator | Record a contact the operator made |
 | `POST /operator/contact-attempts/:attemptUid/reconcile` | assigned operator | Settle an attempt as delivered or failed |
+| `GET /operator/notices` | Super Admin | Whether in-app notices are on |
+| `PUT /operator/notices` | Super Admin, write bar | Turn them on or off, audited; off as shipped |
 
-No route sends a message. Every state-changing write carries the revision it changes. See D7673.
+No route contacts the target. While notices are switched on, each write also tells the requester and the operator
+side in their in-app inbox, once per event (D10104). Every state-changing write carries the revision it changes. See
+D7673.
