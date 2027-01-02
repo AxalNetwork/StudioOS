@@ -293,7 +293,56 @@ test('PS-03: six steps retain the record-derived brief and no prompt', async () 
     // D1522 (#3774): the stage plan's route is on main, so the chips no longer read Coming later.
     assert.equal(m.text(m.by('pitch-new-stage')), 'Stage Pre-seed Seed Series A Series B+');
     assert.equal(m.pr(m.by('pitch-new-stage')).title, undefined);
-    assert.equal(m.pr(m.by('pitch-new-reorder'))['aria-disabled'], 'true', 'Reorder for stage waits on #3808');
+    // #6065: a context with no stage orders draws no reorder control at all, never a greyed one.
+    assert.ok(!m.by('pitch-new-reorder'));
+  } finally { await m.unmount(); }
+});
+
+const STAGE_ORDERS = [
+  { id: 'seed', label: 'Seed', order: ['title', 'problem', 'solution', 'traction', 'team'] },
+  { id: 'series_a', label: 'Series A', order: ['title', 'traction', 'problem', 'solution', 'team'] },
+];
+
+test('#6065: Reorder for stage moves the outline rows, keeps the edits, and the build plans the new order', async () => {
+  const rows = ['title', 'problem', 'solution', 'traction', 'team'].map((card) => ({ card, title: `Card ${card}`, purpose: '' }));
+  const context = { ...CONTEXT, inferred: null, stage_orders: STAGE_ORDERS, standard: { ...CONTEXT.standard, standard: rows } };
+  const m = await mount(`${NEW_PATH}?project_id=1`, { context: async () => context });
+  const titles = () => m.all().filter((n) => /^Title of card/.test(m.pr(n)['aria-label'] || '')).map((n) => m.pr(n).value);
+  try {
+    await m.press(m.by('pitch-new-step-3'));
+    // No stage on the venture's record: none is guessed, and the press waits for a choice.
+    assert.equal(m.pr(m.by('pitch-new-reorder')).disabled, true);
+    assert.match(m.text(m.by('pitch-new-reorder-said')), /Choose a stage/);
+    await m.change(m.all().find((n) => m.pr(n)['aria-label'] === 'Title of card 4'), 'Our traction');
+    await m.press(m.by('pitch-new-order-series_a'));
+    assert.equal(m.pr(m.by('pitch-new-order-series_a'))['aria-pressed'], true);
+    assert.deepEqual(titles(), ['Card title', 'Card problem', 'Card solution', 'Our traction', 'Card team'], 'choosing a stage moves nothing');
+    await m.press(m.by('pitch-new-reorder'));
+    assert.deepEqual(titles(), ['Card title', 'Our traction', 'Card problem', 'Card solution', 'Card team']);
+    assert.match(m.text(m.by('pitch-new-reorder-said')), /In the Series A order\. Every card is kept\./);
+    assert.deepEqual(m.calls.filter((c) => c[0] === 'plan').at(-1)[1].outline.map((r) => r.card), ['title', 'traction', 'problem', 'solution', 'team'], 'the price is read for the new order');
+    assert.equal(m.calls.filter((c) => c[0] === 'run' || c[0] === 'outline').length, 0, 'nothing ran');
+
+    await m.press(m.by('pitch-new-reorder'));
+    assert.match(m.text(m.by('pitch-new-reorder-said')), /Already in the Series A order\./);
+  } finally { await m.unmount(); }
+});
+
+test('#6065: Undo puts the earlier order back, and is gone once the outline is edited', async () => {
+  const rows = ['title', 'problem', 'traction', 'team'].map((card) => ({ card, title: `Card ${card}`, purpose: '' }));
+  const context = { ...CONTEXT, inferred: { ...(CONTEXT.inferred || {}), stage: 'series_a' }, stage_orders: STAGE_ORDERS, standard: { ...CONTEXT.standard, standard: rows } };
+  const m = await mount(`${NEW_PATH}?project_id=1`, { context: async () => context });
+  const titles = () => m.all().filter((n) => /^Title of card/.test(m.pr(n)['aria-label'] || '')).map((n) => m.pr(n).value);
+  try {
+    await m.press(m.by('pitch-new-step-3'));
+    assert.equal(m.pr(m.by('pitch-new-order-series_a'))['aria-pressed'], true, 'the recorded stage is chosen');
+    await m.press(m.by('pitch-new-reorder'));
+    await m.press(m.by('pitch-new-reorder-undo'));
+    assert.deepEqual(titles(), rows.map((r) => r.title));
+    assert.ok(!m.by('pitch-new-reorder-undo'));
+    await m.press(m.by('pitch-new-reorder'));
+    await m.change(m.all().find((n) => m.pr(n)['aria-label'] === 'Title of card 1'), 'New title');
+    assert.ok(!m.by('pitch-new-reorder-undo'), 'an undo here would take the edit back');
   } finally { await m.unmount(); }
 });
 

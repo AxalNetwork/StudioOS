@@ -20,6 +20,7 @@ import { BRIEF_RULES, BRIEF_FALLBACK, inferBrief, stageOf } from '../src/service
 import { FRESHNESS_CADENCE_DAYS, PROVIDER_ADAPTERS, staleAt } from '../src/services/decks/freshness.ts';
 import { DECK_SOURCES } from '../src/services/decks/sources.ts';
 import { AUDIENCES } from '../src/services/decks/slideModel.ts';
+import { ARCS, STAGES, STAGE_LABELS } from '../src/services/narrative/arcs.ts';
 import { LENGTH_IDS, FAST_PATH_AUDIENCE } from '../src/services/decks/newDeck.ts';
 import { ensureProjectMembershipSchema } from '../src/services/projectAccess.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -76,6 +77,16 @@ async function context(f: F, who = 2, headers: Record<string, string> = { 'X-Com
 }
 
 // ─── inferBrief, pure
+
+test('#6065: the context read serves every stage in the order the stage plan reads', async () => {
+  const f = await fixture();
+  try {
+    const { status, body } = await context(f);
+    assert.equal(status, 200);
+    assert.deepEqual(body.stage_orders.map((s: any) => [s.id, s.label]), STAGES.map((id) => [id, STAGE_LABELS[id]]));
+    for (const s of body.stage_orders) assert.deepEqual(s.order, ARCS[s.id as keyof typeof ARCS].order, s.id);
+  } finally { f.close(); }
+});
 
 test('a Series A venture with a priced $4M round: Series A funds, with a reason', () => {
   // Mutation: delete the priced-round row from BRIEF_RULES.

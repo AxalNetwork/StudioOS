@@ -91,6 +91,7 @@ import {
   sanitizeSlides, themeOfRow, themeOnKeep,
 } from './decks';
 import { mercuryFor } from './deck_sources';
+import { ARCS, STAGES, STAGE_LABELS } from '../services/narrative/arcs';
 import { inferBrief, type InferredBrief } from '../services/decks/inferBrief';
 import { freshnessFor, type Freshness } from '../services/decks/freshness';
 import { ElementOffError, elementModelFor, lockedOutRefusal, runPickOf } from './deck_element_models';
@@ -323,6 +324,8 @@ deckNew.get('/new/context', async (c) => {
     lengths: LENGTHS,
     cards: CARD_CATALOGUE.map(({ card, title, purpose, sources, appendix }) => ({ card, title, purpose, sources, appendix: Boolean(appendix) })),
     standard: Object.fromEntries(LENGTH_IDS.map((l) => [l, standardOutline(l as Length)])),
+    // #6065: each stage's reading order, the one the stage plan uses, so the outline can be put in it before a deck exists.
+    stage_orders: STAGES.map((id) => ({ id, label: STAGE_LABELS[id], order: ARCS[id].order })),
     round,
     averages: { outline: await averageOf(c.env, userId, NEW_DECK_RAIL.outline), build: await averageOf(c.env, userId, NEW_DECK_RAIL.build) },
     // D1599: the fast path is the inferred brief; FAST_PATH_AUDIENCE only when nothing could be inferred.
