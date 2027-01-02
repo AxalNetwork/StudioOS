@@ -985,7 +985,6 @@ export const api = {
   // revokes the current user_sessions row. App.jsx calls this before wiping
   // localStorage so a stolen Bearer copy of the JWT can no longer be used.
   logout: () => request('/auth/logout', { method: 'POST' }),
-  verifyTotp: (data) => request('/auth/verify-totp', { method: 'POST', body: JSON.stringify(data) }),
   checkVerifyEmail: (token) => request(`/auth/verify-email?token=${encodeURIComponent(token)}`),
   confirmVerifyEmail: (data) => request('/auth/confirm-verify-email', { method: 'POST', body: JSON.stringify(data) }),
   resendVerification: (data) => request('/auth/resend-verification', { method: 'POST', body: JSON.stringify(data) }),

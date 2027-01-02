@@ -454,7 +454,7 @@ test('no sign-in, gate or recovery write can be ok: only the step-up helper pass
       assert.match(body, /kind: 'step_up'/, `${f}: a non-step-up write passes an outcome other than 'refused': ${body.slice(0, 90)}`);
     }
   }
-  assert.ok(calls >= 8, `the scan found only ${calls} writer sites — the regex stopped matching, which would make this vacuous`);
+  assert.ok(calls >= 7, `the scan found only ${calls} writer sites — the regex stopped matching, which would make this vacuous`);
 });
 
 test('the network bucket has one definition: routes/auth.ts computes no /24 or ::/48 of its own', () => {

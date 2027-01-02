@@ -76,6 +76,7 @@ import {
 } from '../services/linkedinImport';
 import { bindingKey } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
+import { codeCheckLimit, rateGate } from '../services/authRateLimit';
 import { memberCredentialOnly } from '../util/supportSession';
 import { PUBLIC_PROFILE_FIELD_KEYS, effectiveFlags } from './public';
 import { effectiveCategoryDefaults, mergeCategoryPatch } from '../services/notificationPolicy';
@@ -908,6 +909,9 @@ settings.post('/totp/repair', memberCredentialOnly, async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
   const code = clampStr(body?.totp_code, 12);
   if (!code) return c.json({ error: 'Current TOTP code required' }, 400);
+  // The count `/api/auth/step-up` uses: one per account for a signed-in person's code checks.
+  const gate = rateGate(c, await codeCheckLimit(c.env, `stepup:${user.id}`), 'Too many attempts. Please wait a few minutes.');
+  if (gate) return gate;
 
   const sql = getSQL(c.env);
   // Task #1 — read the current secret from `auth_totp` (with legacy
@@ -1132,6 +1136,9 @@ settings.post('/totp/recovery-codes/regenerate', memberCredentialOnly, async (c)
   const body = await c.req.json().catch(() => ({} as any));
   const code = clampStr(body?.totp_code, 12);
   if (!code) return c.json({ error: 'Current TOTP code required' }, 400);
+  // The count `/api/auth/step-up` uses: one per account for a signed-in person's code checks.
+  const gate = rateGate(c, await codeCheckLimit(c.env, `stepup:${user.id}`), 'Too many attempts. Please wait a few minutes.');
+  if (gate) return gate;
   const sql = getSQL(c.env);
   // Task #1 — load via authTotp service (auth_totp row → legacy fallback).
   const userRow = await sql`SELECT password_hash, totp_recovery_codes FROM users WHERE id = ${user.id}`;

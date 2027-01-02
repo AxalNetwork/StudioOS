@@ -7,12 +7,14 @@ import { getSQL } from '../db';
 import { createJWT, hashToken, generateToken, requireAuth, setAuthCookies, clearAuthCookies, generateCsrfToken, revokeStaleCrossIdentitySession, selectJwt, bumpJwtMinIat, STEP_UP_TTL_MINUTES, supportOperatorOf } from '../auth';
 import { branchOf } from '../util/branch';
 import { normalizeEmail } from '../util/accountEmail';
+import { checkRateLimit, codeCheckLimit, rateGate } from '../services/authRateLimit';
+import { clearBeforeFirstEmailProof } from '../services/firstEmailProof';
 import { sendBound } from '../services/email/send';
 import { issuanceOf } from '../services/email/deliveryContract';
 import { insertCanaryRows } from '../services/magicLinkInsertCanary';
 import { ensureAuthBlockersSchema } from '../services/authBlockersSchema';
 import { verifyTurnstile } from '../services/turnstile';
-import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, useTotpCode, totpStepOf, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
+import { persistNewTotpEnrolment, loadTotp, consumeRecoveryCode, useTotpCode, TOTP_CODE_USED, hasTotpConfigured, clearTotp } from '../services/authTotp';
 import { setUserFactor } from '../services/authSms';
 import { recordSecurityEvent, ipPrefix } from '../services/securityEvents';
 import smsRoutes from './auth_sms';
@@ -135,70 +137,6 @@ import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 // onboarding chatbot even runs.
 import { ensureExploringSchema, upsertSuggestedRole } from '../services/exploringSchema';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
-import { clearBeforeFirstEmailProof } from '../services/firstEmailProof';
-import { withDeadline } from '../util/deadline';
-
-/**
- * The three answers a throttle can give. `deny` is the person's own doing —
- * they really have asked too often. `unavailable` is ours: the limiter could
- * not be consulted, so we refuse without knowing. Collapsing the two into one
- * boolean is what made a KV outage reach the browser as "Too many requests.
- * Please wait a minute" — advice that would never come true, sending the user
- * away to wait on a queue that was not the problem.
- */
-type RateVerdict = 'allow' | 'deny' | 'unavailable';
-
-// A KV round trip that has not answered in this long counts as an outage.
-// Nothing in the handler below can run until it returns, so the choice is not
-// between a fast answer and a slow one — it is between an answer and none.
-const RATE_KV_DEADLINE_MS = 2_000;
-
-async function checkRateLimit(env: Env, key: string, max: number, windowSec: number): Promise<RateVerdict> {
-  // Fail-CLOSED on any KV error (audit M1). These limiters guard sensitive
-  // auth / registration / magic-link / step-up endpoints, so a KV outage must
-  // DENY rather than silently disable throttling — fail-open would re-open
-  // credential-stuffing / OTP brute-force during the very window it's needed.
-  // Log only the bucket prefix (the key tail carries the email → PII, L5).
-  //
-  // A STALL IS AN OUTAGE. Both KV calls carry a deadline because KV takes no
-  // AbortSignal: without one, a namespace that answers neither leaves this
-  // `await` pending for the life of the request and the fail-closed branch
-  // below — correct, and tested — never runs. That is how sign-in came to
-  // return the browser's own "The server did not respond within 30s" on
-  // 2026-09-12 with nothing logged: not a missing error path, an unreachable
-  // one. The verdict is `unavailable` rather than `deny` so the caller can say
-  // which of the two happened instead of blaming the person for our outage.
-  let attempts: number[] = [];
-  try {
-    const data = await withDeadline(env.RATE_LIMITS.get(key), RATE_KV_DEADLINE_MS, `ratelimit-get:${key.split(':')[0]}`);
-    const now = Date.now();
-    attempts = data ? JSON.parse(data) : [];
-    attempts = attempts.filter(t => now - t < windowSec * 1000);
-    if (attempts.length >= max) return 'deny';
-    attempts.push(now);
-    await withDeadline(
-      env.RATE_LIMITS.put(key, JSON.stringify(attempts), { expirationTtl: windowSec }),
-      RATE_KV_DEADLINE_MS,
-      `ratelimit-put:${key.split(':')[0]}`,
-    );
-  } catch (e) {
-    console.error('checkRateLimit KV error (failing closed) bucket=%s', key.split(':')[0], e);
-    return 'unavailable';
-  }
-  return 'allow';
-}
-
-// What a non-`allow` verdict looks like to the caller. `null` means carry on.
-// The 503 says the limiter is the thing that failed, and carries a code so the
-// cause is legible from a screenshot alone — the same reason SAFE_ERROR_CODES
-// exists above.
-const LIMITER_DOWN_COPY = 'We could not check the request limit for this endpoint, so the request was refused. This is a problem on our side, not yours — please try again in a moment.';
-
-function rateGate(c: any, verdict: RateVerdict, denyCopy: string): any | null {
-  if (verdict === 'allow') return null;
-  if (verdict === 'deny') return c.json({ error: denyCopy }, 429);
-  return c.json({ error: LIMITER_DOWN_COPY, code: 'rate_limiter_unavailable' }, 503);
-}
 
 /**
  * D8536 part 3 — whether a refused send may be tried again: only for the
@@ -504,7 +442,7 @@ auth.post('/resend-verification', async (c) => {
   }
 
   const resendGate = rateGate(
-    c, await checkRateLimit(c.env, `resend:${email.toLowerCase()}`, 3, 3600),
+    c, await checkRateLimit(c.env, `resend:${normalizeEmail(email)}`, 3, 3600),
     'Maximum resend limit reached. Please try again in an hour.',
   );
   if (resendGate) return resendGate;
@@ -740,7 +678,7 @@ auth.post('/login', safe('login', 'Login failed. Please try again in a moment, o
   const parsed = await readJson(c);
   if (!parsed.ok) return parsed.res;
   const { email, totp_code, turnstileToken } = parsed.body;
-  if (!email || !totp_code) return c.json({ error: 'Email and TOTP code required' }, 400);
+  if (typeof email !== 'string' || !normalizeEmail(email) || !totp_code) return c.json({ error: 'Email and TOTP code required' }, 400);
 
   // Cloudflare Turnstile — bot-protect the password-equivalent factor on
   // login (mirrors /register). verifyTurnstile() fails CLOSED in
@@ -765,7 +703,7 @@ auth.post('/login', safe('login', 'Login failed. Please try again in a moment, o
   }
 
   const loginGate = rateGate(
-    c, await checkRateLimit(c.env, `login:${email.toLowerCase()}`, 5, 300),
+    c, await codeCheckLimit(c.env, `login:${normalizeEmail(email)}`),
     'Too many attempts. Try again in 5 minutes.',
   );
   if (loginGate) return loginGate;
@@ -1210,33 +1148,6 @@ auth.post('/accept-terms', safe('accept-terms', 'Could not record your acceptanc
   return c.json({ ok: true, keys: result.keys, satisfied: result.satisfied });
 }));
 
-auth.post('/verify-totp', safe('verify-totp', 'Could not verify your code. Please try again.', async (c) => {
-  const parsed = await readJson(c);
-  if (!parsed.ok) return parsed.res;
-  const { email, totp_code } = parsed.body;
-  if (!email || !totp_code) return c.json({ error: 'Email and TOTP code required' }, 400);
-  const totpLoginGate = rateGate(
-    c, await checkRateLimit(c.env, `login:${email.toLowerCase()}`, 5, 300),
-    'Too many attempts.',
-  );
-  if (totpLoginGate) return totpLoginGate;
-
-  const sql = getSQL(c.env);
-  const users = await sql`SELECT * FROM users WHERE LOWER(email) = ${normalizeEmail(email)} ORDER BY id LIMIT 1`;
-  await sql.end();
-
-  // D200 — a refused verification is recorded; the answer is unchanged.
-  const verifyRefuse = (detail: string, userId?: number) =>
-    recordSecurityEvent(c.env, { kind: 'signin', factor: 'totp', outcome: 'refused', detail, userId, email, ip: c.req.header('cf-connecting-ip') });
-  if (users.length === 0) { await verifyRefuse('unknown_account'); return c.json({ error: 'Invalid credentials' }, 401); }
-  // Task #33 — read TOTP via authTotp (auth_totp table → fallback legacy column).
-  const totpRow = await loadTotp(c.env, users[0].id, users[0].password_hash, users[0].totp_recovery_codes);
-  if (!totpRow) { await verifyRefuse('totp_not_configured', users[0].id); return c.json({ error: 'Invalid credentials' }, 401); }
-  const valid = totpStepOf(totpRow.secret, String(totp_code)) !== null;
-  if (!valid) await verifyRefuse('invalid_code', users[0].id);
-  return c.json({ valid });
-}));
-
 // ───────────────────────────────────── BLOCK-AUTH-01 — magic-link sign-in ──
 // Passwordless email sign-in / sign-up. /magic/start emails a single-use,
 // 15-minute link; /magic/verify claims it, find-or-creates the account, and
@@ -1576,7 +1487,7 @@ auth.post('/step-up', safe('step-up', 'Could not verify your code. Please try ag
   const code = String(parsed.body?.totp_code || '').trim();
   if (!code) return c.json({ error: 'Authenticator code required' }, 400);
   const stepUpGate = rateGate(
-    c, await checkRateLimit(c.env, `stepup:${user.id}`, 5, 300),
+    c, await codeCheckLimit(c.env, `stepup:${user.id}`),
     'Too many attempts. Please wait a few minutes.',
   );
   if (stepUpGate) return stepUpGate;

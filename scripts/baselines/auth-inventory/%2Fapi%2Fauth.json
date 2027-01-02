@@ -203,10 +203,5 @@
     "state": "verified",
     "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
     "note": "D4570-p31: a branch only; HQ is a 404. HQ's one-time code is matched by its SHA-256 hash and claimed in one statement for its own active account; unknown, used and expired read the same. The session lasts 30 minutes and is recorded."
-  },
-  "POST /api/auth/verify-totp": {
-    "review": "no_gate_found",
-    "kind": "sign_in",
-    "state": "unreviewed"
   }
 }
