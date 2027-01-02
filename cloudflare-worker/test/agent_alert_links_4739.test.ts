@@ -37,9 +37,9 @@ test('every link in the agent alerts and the skill evaluation notices is a page 
   }
 });
 
-test('the dead-letter and gateway alerts open Operations, and the halt alerts open Policies', () => {
+test('the dead-letter, gateway and cap alerts open Operations, and the halt alerts open Policies', () => {
   const alerts = read('cloudflare-worker/src/services/agents/alerts.ts');
-  assert.equal([...alerts.matchAll(/link: '\/hq\/ai-agents\/operations'/g)].length, 2);
+  assert.equal([...alerts.matchAll(/link: '\/hq\/ai-agents\/operations'/g)].length, 3);
   assert.equal([...alerts.matchAll(/link: '\/hq\/ai-agents\/operations\/policies'/g)].length, 2);
   assert.doesNotMatch(alerts, /\/admin\/agents|\/admin\/operations/);
 });
