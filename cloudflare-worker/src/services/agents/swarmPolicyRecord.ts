@@ -17,6 +17,7 @@
 import type { Env } from '../../types';
 import { PROVIDERS, type Provider } from './workspaceSpec';
 import type { AdmissionLimits } from './workspaceAdmission';
+import { readStorageUsed } from './swarmStorage';
 import { MODALITIES, ventureKey, type Modality, type ModalityPolicy, type VenturePolicy } from './swarmAdmission';
 
 export type Venture = { tenant_id: number; company_id: number };
@@ -119,8 +120,9 @@ export async function readVenturePolicy(env: Partial<Pick<Env, 'DB'>> | undefine
 
 /**
  * The policies of several ventures, keyed by `ventureKey`, in the shape `swarm.promote` takes. A venture whose policy is
- * `unavailable` is left out, and `promote` admits nothing for a venture that is not in the map. Storage use is not
- * recorded (D5586-p4 §4), so it is null: a ticket that needs storage waits `storage_unverified`.
+ * `unavailable` is left out, and `promote` admits nothing for a venture that is not in the map. Storage use is
+ * `readStorageUsed` (part 8), read only under a recorded policy; null keeps a ticket that needs storage waiting
+ * `storage_unverified`.
  */
 export async function readPromotePolicies(env: Partial<Pick<Env, 'DB'>> | undefined, ventures: readonly Venture[]):
   Promise<Record<string, { policy: VenturePolicy; storage_used_bytes: number | null }>> {
@@ -131,7 +133,7 @@ export async function readPromotePolicies(env: Partial<Pick<Env, 'DB'>> | undefi
     if (seen.has(key)) continue;
     seen.add(key);
     const r = await readVenturePolicy(env, v);
-    if (r.state !== 'unavailable') out[key] = { policy: r.policy, storage_used_bytes: null };
+    if (r.state !== 'unavailable') out[key] = { policy: r.policy, storage_used_bytes: r.state === 'recorded' ? await readStorageUsed(env, v) : null };
   }
   return out;
 }

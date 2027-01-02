@@ -42,11 +42,12 @@ export const policyRow = (p: VenturePolicy) => ({ tenant_id: p.tenant_id, compan
   max_concurrent: p.max_concurrent, max_waiting: p.max_waiting, modalities_json: JSON.stringify(p.modalities),
   render_budget_microusd: p.render_budget_microusd, storage_quota_bytes: p.storage_quota_bytes, render_approval_required: p.render_approval_required ? 1 : 0 });
 /**
- * D5586-p7: a D1 stand-in for a coordinator under test. It answers `readVenturePolicy` from `policies` (no match is no
- * row); every other statement throws, as a missing table would, so the caps fall back and the audit copy is retried.
+ * D5586-p7, p8: a D1 stand-in for a coordinator under test. It answers `readStorageUsed` with 0 bytes and
+ * `readVenturePolicy` from `policies` (no match is no row); every other statement throws, as a missing table would, so the caps fall back and the audit copy is retried.
  */
 export function policyDb(...policies: VenturePolicy[]) {
   return { prepare(sql: string) {
+    if (/FROM work_graph_blobs WHERE tenant_id = \? AND company_id = \? AND deleted_at IS NULL/.test(sql)) return { bind: () => ({ first: async () => ({ bytes: 0 }) }) };
     if (!/FROM swarm_venture_policies WHERE tenant_id = \? AND company_id = \?/.test(sql)) throw new Error(`policyDb answers only the policy read: ${sql.slice(0, 40)}`);
     return { bind: (t: number, c: number) => ({ first: async () => {
       const p = policies.find(x => x.tenant_id === t && x.company_id === c);
@@ -54,6 +55,8 @@ export function policyDb(...policies: VenturePolicy[]) {
     } }) };
   } };
 }
+/** The facts a caller sends (part 8: never a storage figure). */
+export const sent = (): Omit<SwarmFacts, 'storage_used_bytes'> => ({ agent: 'active', head_revision_uid: null });
 export const facts = (patch: Partial<SwarmFacts> = {}): SwarmFacts => ({ agent: 'active', head_revision_uid: null, storage_used_bytes: 0, ...patch });
 
 let n = 0;

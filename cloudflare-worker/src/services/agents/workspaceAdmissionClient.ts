@@ -22,7 +22,7 @@ import type { Scope } from '../workGraphContracts';
 import { workspaceRefusal, type WorkspaceRefusal, type WorkspaceResult } from './workspaceSpec';
 import type { LeaseState } from './workspaceAdmission';
 import type { RetentionResult } from './swarmRetention';
-import { ventureKey, type SwarmFacts, type SwarmRequest, type SwarmResult, type SwarmState, type TicketState, type Lane, type WorkClass } from './swarmAdmission';
+import { type SwarmFacts, type SwarmRequest, type SwarmResult, type SwarmState, type TicketState, type Lane, type WorkClass } from './swarmAdmission';
 
 /** The one coordinator's name (`idFromName`). See the header for why every venture shares it. */
 export const WORKSPACE_ADMISSION_OBJECT = 'workspace-admission:shared-quota:v1';
@@ -72,21 +72,14 @@ export function scopeRefusal(op: string, caller: unknown, args: unknown): Admiss
     }
     case 'admission.settle': case 'admission.withdraw': case 'swarm.settle':
       return isUid(a) ? null : clientRefusal('invalid_admission_call', 422);
-    // D5586-p7: no policy travels; the coordinator reads the venture's policy from D1. `b` is the caller's facts.
+    // D5586-p7, p8: neither a policy nor a storage figure travels; the coordinator reads both from D1. `b` is the caller's facts.
     case 'swarm.request': {
-      if (!a || typeof a !== 'object' || !b || typeof b !== 'object' || Array.isArray(b) || args.length !== 2) return clientRefusal('invalid_admission_call', 422);
+      if (!a || typeof a !== 'object' || !b || typeof b !== 'object' || Array.isArray(b) || 'storage_used_bytes' in b || args.length !== 2) return clientRefusal('invalid_admission_call', 422);
       return mine(caller, a) ? null : wrong();
     }
-    case 'swarm.promote': {
-      if (!a || typeof a !== 'object' || Array.isArray(a)) return clientRefusal('invalid_admission_call', 422);
-      const own = ventureKey({ tenant_id: caller.tenantId, company_id: caller.companyId });
-      const entries = Object.entries(a as Record<string, unknown>);
-      if (entries.length !== 1) return entries.length ? wrong() : clientRefusal('invalid_admission_call', 422);
-      const [k, v] = entries[0];
-      if (k !== own) return wrong();
-      const used = (v as { storage_used_bytes?: unknown } | null)?.storage_used_bytes;
-      return used === null || (Number.isSafeInteger(used) && (used as number) >= 0) ? null : clientRefusal('invalid_admission_call', 422);
-    }
+    // It promotes the caller's own venture, so it takes nothing.
+    case 'swarm.promote':
+      return args.length ? clientRefusal('invalid_admission_call', 422) : null;
     case 'swarm.withdraw':
       if (!isUid(a)) return clientRefusal('invalid_admission_call', 422);
       return mine(caller, b) ? null : wrong();
@@ -136,14 +129,10 @@ export function workspaceAdmissionClient(env: Pick<Env, 'WORKSPACE_ADMISSION' | 
       withdraw: (runUid: string, generation: number) => call<{ state: LeaseState }>(env, caller, 'admission.withdraw', [runUid, generation]),
     },
     swarm: {
-      /** D5586-p7: the coordinator applies the venture's D1 policy (`readVenturePolicy`); the caller sends its facts. */
-      request: (req: SwarmRequest, facts: SwarmFacts) => call<SwarmTicketView>(env, caller, 'swarm.request', [req, facts]),
-      /**
-       * Promote the caller's own venture's waiting tickets under its D1 policy, with the storage use the caller read
-       * (null when not read: a ticket that needs storage keeps waiting). The answer lists the tickets admitted.
-       */
-      promote: (storageUsedBytes: number | null) => call<string[]>(env, caller, 'swarm.promote',
-        [{ [ventureKey({ tenant_id: caller.tenantId, company_id: caller.companyId })]: { storage_used_bytes: storageUsedBytes } }]),
+      /** The coordinator applies the venture's D1 policy (part 7) and storage use (part 8); the caller sends its other facts. */
+      request: (req: SwarmRequest, facts: Omit<SwarmFacts, 'storage_used_bytes'>) => call<SwarmTicketView>(env, caller, 'swarm.request', [req, facts]),
+      /** Promote the caller's own venture's waiting tickets under both. The answer lists the tickets admitted. */
+      promote: () => call<string[]>(env, caller, 'swarm.promote', []),
       settle: (ticketUid: string, measured: Measured, generation?: number) => call<Bill>(env, caller, 'swarm.settle', generation === undefined ? [ticketUid, measured] : [ticketUid, measured, generation]),
       withdraw: (ticketUid: string, venture: Venture) => call<{ state: TicketState }>(env, caller, 'swarm.withdraw', [ticketUid, venture]),
       revoke: (venture: Venture, agentId: number) => call<{ withdrawn: string[]; still_running: string[] }>(env, caller, 'swarm.revoke', [venture, agentId]),

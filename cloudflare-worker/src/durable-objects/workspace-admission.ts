@@ -35,6 +35,7 @@ import type { Env } from '../types';
 import { DurableWorkspaceAdmissionStore } from '../services/agents/workspaceAdmissionStore';
 import { createAdmissionControl, holds, type AdmissionLimits, type AdmissionState, type ProviderStateReader } from '../services/agents/workspaceAdmission';
 import { readPromotePolicies, readSwarmCaps, readVenturePolicy } from '../services/agents/swarmPolicyRecord';
+import { readStorageUsed } from '../services/agents/swarmStorage';
 import { cloudflareProviderReader } from '../services/agents/workspaceProviderReader';
 import { swarmOf, ticketOwnerKey, ventureKey } from '../services/agents/swarmAdmission';
 import { workspaceReference } from '../services/agents/workspaceSpec';
@@ -165,6 +166,8 @@ export class WorkspaceAdmission implements DurableObject {
     const swarm = createAuditedSwarmAdmission({ store, clock, admission, db: this.env.DB });
     const venture = { tenant_id: caller.tenantId, company_id: caller.companyId };
     const own = ventureKey(venture);
+    /** Part 8: null (not read) under a closed policy, which admits nothing whatever the figure. */
+    const used = async (p: { state: string }) => p.state === 'recorded' ? readStorageUsed(this.env, venture) : null;
     /**
      * The stored owner of a uid: its #5570 slot's tenant, and whether a swarm ticket holds it (and whose). A ticket that
      * retention retired (part 4) still names its venture, so its uid stays the swarm's and stays another venture's.
@@ -189,17 +192,16 @@ export class WorkspaceAdmission implements DurableObject {
         if (o.ticket) return clientRefusal('swarm_ticket');
         return op === 'admission.settle' ? admission.release(a, b, c) : admission.cancel(a, b);
       }
-      // D5586-p7: the policy is D1's, read here for the caller's own venture; the caller sends only its facts.
+      // D5586-p7, p8: the policy and the storage use are D1's, read here for the caller's own venture; the caller sends its other facts.
       case 'swarm.request': {
         const read = await readVenturePolicy(this.env, venture);
         if (read.state === 'unavailable') return clientRefusal('policy_unavailable', 503);
-        return swarm.request(a, read.policy, b);
+        return swarm.request(a, read.policy, { ...b, storage_used_bytes: await used(read) });
       }
       case 'swarm.promote': {
         const read = await readVenturePolicy(this.env, venture);
         if (read.state === 'unavailable') return clientRefusal('policy_unavailable', 503);
-        const used = (a as Record<string, { storage_used_bytes: number | null }>)[own].storage_used_bytes;
-        return { ok: true, value: await swarm.promote({ [own]: { policy: read.policy, storage_used_bytes: used } }) };
+        return { ok: true, value: await swarm.promote({ [own]: { policy: read.policy, storage_used_bytes: await used(read) } }) };
       }
       case 'swarm.settle': {
         if ((await ownerOf(a)).ticket !== own) return clientRefusal('ticket_not_found', 403);
