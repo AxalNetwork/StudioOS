@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ADMIN, COMPANY, MEMBER, MODULE, PROJECT, SPONSOR, STRANGER, hex, world } from './_agent_engine_fixture.ts';
+import { roleOf } from '../src/services/agents/catalogue.ts';
 import { agentReadiness, READINESS_STEPS } from '../src/services/teamRoomAgents.ts';
 
 const P = { kind: 'project' as const, id: PROJECT };
@@ -90,17 +91,21 @@ test('permitted: once HQ enforces capabilities, an action whose capability the a
   } finally { w.close(); }
 });
 
-test('configured: a default agent granted a read with no reader stops at configured, as a run would (#9283 Q5)', async () => {
+test('configured: an agent granted a read with no reader stops at configured, as a run would (#9283 Q5)', async () => {
   // D10390 (owner, 2026-12-15) took `research.library` out of the Research agent's default grant, so that agent now
-  // passes this step; the CTO's `github.repos` (#10413) is the gap this case uses until its reader lands.
-  // `agent_role_readers_guard.test.ts` (#10407) compares this refusal with the task engine's for whichever key is missing.
+  // passes this step. Since #10413 every read a default role grants has a reader, so this team saves its own book for
+  // the CTO that adds `research.library`, which has none.
   const w = world();
   try {
     w.agent(67, 'cto');
+    assert.equal((await agentReadiness(w.env, P, uid(67))).steps.configured, true, 'a default CTO still asks for an unbuilt read');
+    const book = roleOf('cto')!.default_rules;
+    w.db.prepare("INSERT INTO team_rulebooks (uid, scope_kind, project_id, role_key, version, rules_json, created_by) VALUES ('book-67', 'project', ?, 'cto', 1, ?, ?)")
+      .run(PROJECT, JSON.stringify({ ...book, reads: [...book.reads, 'research.library'] }), SPONSOR);
     const r = await agentReadiness(w.env, P, uid(67));
     assert.equal(r.stopped?.step, 'configured');
     assert.equal(r.stopped?.code, 'read_unavailable');
-    assert.match(r.stopped!.message, /github\.repos/);
+    assert.match(r.stopped!.message, /research\.library/);
     w.agent(74, 'research_analyst');
     assert.equal((await agentReadiness(w.env, P, uid(74))).steps.configured, true, 'the Research agent still asks for an unbuilt read');
   } finally { w.close(); }
