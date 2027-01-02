@@ -237,6 +237,7 @@ test('Accept on a Block card decides nothing; Block writes, and only then the ca
     assert.equal(m.props(m.by('advisor-block-until')).value, '2026-11-10', 'filled with the card\'s ending day');
     assert.equal(m.props(m.by('advisor-block-end-time')).value, '18:00', 'filled with the card\'s exact end');
     assert.match(m.text(m.by('advisor-block-from-ask')), /exact time range/, 'the form names the exact scope');
+    assert.equal(m.button('Reopen blocked slots'), undefined, 'D11250: a proposal to block offers no reopen');
     assert.equal(m.text(m.by('where')), '/practice/sessions', 'the hand-over is taken out of the address once read');
     assert.deepEqual(closed, ['route'], 'the panel closes as the advisor is sent to the form');
 

@@ -58,7 +58,7 @@ export function branchHitStates(hit) {
 }
 
 /** One account a branch answered with, and the actions HQ may take on it. */
-export function MoveHit({ hit, from, destinations, withheld = [], onMoved, onUnbound, onRetry, viewAs }) {
+export function MoveHit({ hit, from, destinations, withheld = [], onMoved, onUnanswered, onUnbound, onRetry, viewAs }) {
   const [panel, setPanel] = useState(null); // 'support' | 'move' | 'unbind' | null
   const [said, setSaid] = useState('');
   const [done, setDone] = useState(null);
@@ -137,14 +137,14 @@ export function MoveHit({ hit, from, destinations, withheld = [], onMoved, onUnb
           onUnbound={(res) => { setUnbound(true); askFocus('outcome'); onUnbound?.(res); }} />
       )}
       {canMove && panel === 'move' && (
-        <MoveAccountAction hit={hit} from={from} destinations={destinations} withheld={withheld} onCancel={close('move')} onMoved={(res) => { setDone(res); askFocus('outcome'); onMoved?.(res); }} />
+        <MoveAccountAction hit={hit} from={from} destinations={destinations} withheld={withheld} onCancel={close('move')} onUnanswered={onUnanswered} onMoved={(res) => { setDone(res); askFocus('outcome'); onMoved?.(res); }} />
       )}
     </li>
   );
 }
 
 /** The hits one branch answered with. */
-function BranchGroup({ b, data, current, hideHits, viewAs, onRetry, onMoved, onUnbound }) {
+function BranchGroup({ b, data, current, hideHits, viewAs, onRetry, onMoved, onUnanswered, onUnbound }) {
   const branches = Array.isArray(data.branches) ? data.branches : [];
   const dest = moveDestinations(branches, b.code);
   return (
@@ -176,6 +176,7 @@ function BranchGroup({ b, data, current, hideHits, viewAs, onRetry, onMoved, onU
               destinations={dest.offered}
               withheld={dest.withheld}
               onMoved={onMoved}
+              onUnanswered={onUnanswered}
               onUnbound={onUnbound}
               onRetry={onRetry}
               viewAs={viewAs}
@@ -192,7 +193,7 @@ function BranchGroup({ b, data, current, hideHits, viewAs, onRetry, onMoved, onU
  * ready to be asked; after it, the branches that matched or failed each get a group under
  * "On branches", and those that matched nothing share one line.
  */
-export default function BranchAccountSearch({ data, current, hideHits, viewAs, onRetry, onMoved, onUnbound }) {
+export default function BranchAccountSearch({ data, current, hideHits, viewAs, onRetry, onMoved, onUnanswered, onUnbound }) {
   const branches = Array.isArray(data.branches) ? data.branches : [];
   if (branches.length === 0) return null;
   const idle = !viewAs && (!data.searched || branches.every((b) => b.status === 'not_asked'));
@@ -217,7 +218,7 @@ export default function BranchAccountSearch({ data, current, hideHits, viewAs, o
         <span className="text-[11.5px] text-axal-faint">Of {asked} asked, {answered} answered</span>
       </div>
       {shown.map((b) => (
-        <BranchGroup key={b.code} b={b} data={data} current={current} hideHits={hideHits} viewAs={viewAs} onRetry={onRetry} onMoved={onMoved} onUnbound={onUnbound} />
+        <BranchGroup key={b.code} b={b} data={data} current={current} hideHits={hideHits} viewAs={viewAs} onRetry={onRetry} onMoved={onMoved} onUnanswered={onUnanswered} onUnbound={onUnbound} />
       ))}
       {empty.length > 0 && (
         <p className="mt-3 border-t border-axal-hairline pt-3 text-[12px] text-axal-faint" data-testid="hq-team-branch-none">

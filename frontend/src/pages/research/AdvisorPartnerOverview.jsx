@@ -7,7 +7,7 @@ import { researchMarketReadingsApi } from '../../lib/api/researchMarketReadings.
 import ResearchOverviewPanel from './ResearchOverviewPanel';
 import {
   ASK_HISTORY_HREF, ASK_SAVED_HREF, LIBRARY_UPLOAD_HREF, clientPrepHref, clientsCard, companiesCard, continueCard,
-  dayOf, libraryCard, money, openCounts, readingsCard, readsFor, savedCard, storedReadings, whenOf,
+  dayOf, libraryCard, money, openCounts, readingsAbsence, readingsCard, readsFor, savedCard, storedReadings, whenOf,
 } from './advisorPartnerOverviewRead.js';
 
 /**
@@ -278,10 +278,22 @@ function ReadingsCard({ role, list, count }) {
   if (list.state === 'loading') return <Card title={title} testid="overview-card-readings" busy><Loading lines={4} /></Card>;
   if (list.state === 'unreadable') return <Card title={title} testid="overview-card-readings"><Unreadable what="Your market readings could not be read." claim="This is not a sign that you recorded none." onRetry={list.retry} size="block" /></Card>;
   const r = readingsCard(list.data);
-  if (r.state === 'empty') {
-    return <Card title={title} testid="overview-card-readings"><Empty testid="overview-readings-empty">No reading is recorded. Record one on <Link to="/research/markets" className="font-bold text-violet-700 hover:underline dark:text-violet-300">Markets</Link>.</Empty></Card>;
-  }
   const stored = count.state === 'ready' ? storedReadings(count.data) : count;
+  const markets = <Link to="/research/markets" className="font-bold text-violet-700 hover:underline dark:text-violet-300">Markets</Link>;
+  if (r.state === 'empty') {
+    // The list leaves out readings on archived service lines, so the stored count decides what an empty one means.
+    const none = readingsAbsence(stored);
+    if (none.state === 'loading') return <Card title={title} testid="overview-card-readings" busy><Loading lines={2} /></Card>;
+    if (none.state === 'unreadable') return <Card title={title} testid="overview-card-readings"><Unreadable what="Your stored readings could not be counted." claim="This is not a sign that you recorded none." onRetry={count.retry} size="block" /></Card>;
+    if (none.state === 'retired') {
+      return (
+        <Card title={title} testid="overview-card-readings" right={<Link to="/research/markets" className={LINK}>Markets →</Link>}>
+          <Empty testid="overview-readings-retired"><b className={MONO}>{none.n}</b> {none.n === 1 ? 'reading is' : 'readings are'} stored, on service lines that are no longer active. No current service line has one.</Empty>
+        </Card>
+      );
+    }
+    return <Card title={title} testid="overview-card-readings"><Empty testid="overview-readings-empty">No reading is recorded. Record one on {markets}.</Empty></Card>;
+  }
   return (
     <Card title={title} testid="overview-card-readings" right={<Link to="/research/markets" className={LINK}>Markets →</Link>}>
       <div className={BIG} data-testid="overview-readings-stored">
@@ -307,7 +319,7 @@ function ReadingsCard({ role, list, count }) {
           </li>
         ) : null}
       </ul>
-      <p className={RAW}>The 3 newest readings, each the latest for its service line.</p>
+      <p className={RAW}>The 3 newest on your current service lines, each the latest for its line.</p>
     </Card>
   );
 }
@@ -325,7 +337,7 @@ function CompaniesCard({ read }) {
           <li key={a.id} className="flex flex-col gap-0.5" data-testid="overview-company">
             <b className="text-[12.5px] text-axal-ink dark:text-gray-100">{a.title}</b>
             <small className={RAW}>
-              {a.subject?.unreadable ? <span data-testid="overview-company-unreadable">Company name could not be read</span> : a.subject?.name ? `Subject ${a.subject.name}` : 'No subject recorded'}
+              {a.subject?.unreadable ? <span data-testid="overview-company-unreadable">Company name could not be read</span> : a.subject?.gone ? <span data-testid="overview-company-gone">{a.subject.gone}</span> : a.subject?.name ? `Subject ${a.subject.name}` : 'No subject recorded'}
               {' · '}<span className={MONO}>{a.updated ? `Updated ${dayOf(a.updated)}` : 'Update date not recorded'}</span>
             </small>
             <span className="self-start text-[11px] font-bold text-axal-muted dark:text-gray-400">{a.status}</span>

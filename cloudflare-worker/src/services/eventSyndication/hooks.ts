@@ -1,7 +1,10 @@
 /**
  * D1490 (#3904) — the four triggers. Each is one bound UPDATE of the event's
  * syndication rows, then one `event_syndication` job per row that has work,
- * keyed `uid:action:content_hash` so a repeated trigger queues nothing new.
+ * keyed `uid:action:moves`. `moves` counts the times the row was moved to
+ * waiting (D11238): a repeated trigger finds the row already waiting, keeps the
+ * count and queues nothing new, and the same content sent again later is a new
+ * move with a new key.
  *
  *   · Approve (`admin_events.ts`): every `selected` row → `pending`, `post`.
  *   · An edit (`events.ts` PATCH), by the host or an admin: a `posted` row
@@ -22,9 +25,13 @@ import { syndicationChannel } from './channels';
 
 export type SyndicationAction = 'post' | 'update' | 'cancel' | 'withdraw';
 
-/** One queued job for one row. The key makes a repeated trigger a no-op. */
-export async function enqueueSyndication(env: Env, uid: string, action: SyndicationAction, hash: string | null): Promise<void> {
-  await enqueueJob(env, 'event_syndication', { syndication_uid: uid, action }, { idempotency_key: `${uid}:${action}:${hash ?? ''}` });
+/**
+ * One queued job for one move of one row. The count is read from the UPDATE that
+ * moved the row, which adds one only when the row was not already waiting: of two triggers at
+ * once, both name the same job.
+ */
+export async function enqueueSyndication(env: Env, uid: string, action: SyndicationAction, moves: number): Promise<void> {
+  await enqueueJob(env, 'event_syndication', { syndication_uid: uid, action }, { idempotency_key: `${uid}:${action}:${moves}` });
 }
 
 async function runHook(env: Env, name: string, eventId: number, work: () => Promise<void>): Promise<void> {
@@ -50,10 +57,10 @@ export async function onEventApproved(env: Env, event: Record<string, any>): Pro
   await runHook(env, 'approve', Number(event.id), async () => {
     const hash = await contentHash(event);
     const rows = await env.DB.prepare(
-      `UPDATE event_syndications SET status = 'pending', content_hash = ?, last_error = NULL, skip_reason = NULL, updated_at = datetime('now')
-        WHERE event_id = ? AND status = 'selected' RETURNING uid`,
-    ).bind(hash, event.id).all<{ uid: string }>();
-    for (const r of rows.results || []) await enqueueSyndication(env, r.uid, 'post', hash);
+      `UPDATE event_syndications SET status = 'pending', content_hash = ?, last_error = NULL, skip_reason = NULL, moves = moves + 1, updated_at = datetime('now')
+        WHERE event_id = ? AND status = 'selected' RETURNING uid, moves`,
+    ).bind(hash, event.id).all<{ uid: string; moves: number }>();
+    for (const r of rows.results || []) await enqueueSyndication(env, r.uid, 'post', r.moves);
   });
 }
 
@@ -68,11 +75,12 @@ export async function onEventEdited(env: Env, event: Record<string, any>): Promi
     const rows = await env.DB.prepare(
       `UPDATE event_syndications
           SET sync_state = CASE WHEN channel IN (SELECT value FROM json_each(?)) THEN 'pending' ELSE 'unsupported' END,
+              moves = moves + CASE WHEN sync_state = 'pending' AND content_hash = ? THEN 0 ELSE 1 END,
               content_hash = ?, updated_at = datetime('now')
         WHERE event_id = ? AND status = 'posted' AND (pushed_hash IS NULL OR pushed_hash != ?)
-        RETURNING uid, sync_state`,
-    ).bind(channelsThat('updates', posted.results || []), hash, event.id, hash).all<{ uid: string; sync_state: string }>();
-    for (const r of rows.results || []) if (r.sync_state === 'pending') await enqueueSyndication(env, r.uid, 'update', hash);
+        RETURNING uid, sync_state, moves`,
+    ).bind(channelsThat('updates', posted.results || []), hash, hash, event.id, hash).all<{ uid: string; sync_state: string; moves: number }>();
+    for (const r of rows.results || []) if (r.sync_state === 'pending') await enqueueSyndication(env, r.uid, 'update', r.moves);
   });
 }
 
@@ -91,10 +99,10 @@ async function closeListings(env: Env, eventId: number, kind: 'cancel' | 'withdr
     const rows = await env.DB.prepare(
       `UPDATE event_syndications
           SET sync_state = CASE WHEN channel IN (SELECT value FROM json_each(?)) THEN 'pending' ELSE 'unsupported' END,
-              updated_at = datetime('now')
-        WHERE event_id = ? AND status = 'posted' RETURNING uid, sync_state`,
-    ).bind(channelsThat('cancels', posted.results || []), eventId).all<{ uid: string; sync_state: string }>();
-    for (const r of rows.results || []) if (r.sync_state === 'pending') await enqueueSyndication(env, r.uid, kind, null);
+              moves = moves + CASE WHEN sync_state = 'pending' THEN 0 ELSE 1 END, updated_at = datetime('now')
+        WHERE event_id = ? AND status = 'posted' RETURNING uid, sync_state, moves`,
+    ).bind(channelsThat('cancels', posted.results || []), eventId).all<{ uid: string; sync_state: string; moves: number }>();
+    for (const r of rows.results || []) if (r.sync_state === 'pending') await enqueueSyndication(env, r.uid, kind, r.moves);
   });
 }
 

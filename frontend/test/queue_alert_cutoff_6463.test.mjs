@@ -9,6 +9,7 @@
  * Mutation-checked (each fails this file, then passes again once restored):
  *   - `queueAfterCutoff` ignoring runs at or after the cutoff (`<` changed to `<=`): the boundary test fails;
  *   - the unread-run guard removed (`unread ? oldestOf(seen) :` dropped): the 1,000-run window test fails;
+ *   - the short-page rule removed, or its count taken from `total`: the #11497 test fails;
  *   - the CLI reading only the last page with a cutoff set: the CLI test sees 0 ignored and stays open;
  *   - `parseQueueCutoff` accepting any string: the invalid-date test fails.
  */
@@ -64,6 +65,18 @@ test('runs past the API window are counted, and the age stays the oldest run rea
   assert.equal(read.ignored, 200, 'only runs actually read are ignored');
   assert.equal(read.queued, 1_050);
   assert.equal(read.oldestCreatedAt, '2026-11-11T08:00:00Z', 'with runs unread, the age is the oldest run read, old or not');
+});
+
+test('a total above a short page is not an unread run: an ignored run never lends its age (#11497)', () => {
+  const only = queueAfterCutoff({ total: 2, runs: old(1), cutoff });
+  assert.deepEqual([only.queued, only.oldestCreatedAt, only.ignored], [0, null, 1]);
+  assert.equal(state(only, false).active, false, 'an empty queue does not open the alert');
+  const runs = [...fresh(3), ...old(1)];
+  const some = queueAfterCutoff({ total: 5, runs, cutoff });
+  assert.deepEqual([some.queued, some.oldestCreatedAt], [3, runs[2].created_at]);
+  const full = [...fresh(99), ...old(1)];
+  const more = queueAfterCutoff({ total: 101, runs: full, cutoff });
+  assert.deepEqual([more.queued, more.oldestCreatedAt], [100, full.at(-1).created_at], 'a full page may have a run after it');
 });
 
 test('an unset cutoff behaves as before', () => {
