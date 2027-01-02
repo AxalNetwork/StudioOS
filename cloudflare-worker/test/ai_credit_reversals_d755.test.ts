@@ -26,6 +26,11 @@ async function world(opts: { total?: number; bonus?: number } = {}) {
   const pi = { id: PI, status: 'succeeded', currency: 'usd', amount_received: total, metadata: { kind: 'cart_order', order_ref: 'MRD-pack25', user_id: '2' } };
   return { ...f, env, pi, total };
 }
+// D11193: Stripe is asked which invoice a charge that is not a token pack paid. None here paid one; every other call fails.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (url: any) => (String(url?.url ?? url).includes('/v1/invoice_payments?')
+  ? new Response('{"object":"list","data":[]}') : new Response('{}', { status: 500 }))) as typeof fetch;
+process.on('exit', () => { globalThis.fetch = realFetch; });
 async function credit(f: any) { assert.equal(await creditAiTopupFromPayment(f.env, f.pi), true); }
 async function hook(f: any, type: string, object: Record<string, unknown>, secret = f.env.STRIPE_WEBHOOK_SECRET) {
   const body = JSON.stringify({ id: `evt_${Math.random().toString(36).slice(2)}`, livemode: false, type, data: { object } });

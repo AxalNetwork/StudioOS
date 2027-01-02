@@ -11,6 +11,10 @@
  * created, whether the destination's mailer sent it, and the manual next step when it did not. It
  * never says the person was contacted.
  *
+ * D11265 (#11265) — Retry invitation is also offered when the invitation landed but its email did
+ * not leave, or when it ended unused. A move whose source never answered gets Check and finish
+ * instead: the same press, which asks the source what it did before anyone is invited.
+ *
  * D8678 (#8678, HTM07 to HTM07D, HTM10H) — Retry invitation explains itself before it sends: the
  * button opens the shared detail surface (what it needs, what the retry does), and only that
  * detail's Retry invitation asks the destination. It keeps one press after its explanation (no
@@ -34,6 +38,7 @@ const LINE_TONE = {
   not_sent: 'text-amber-800 dark:text-amber-300',
   not_reported: 'text-axal-muted',
   manual: 'text-axal-ink dark:text-gray-100',
+  expired: 'text-amber-800 dark:text-amber-300',
 };
 
 /** One move's outcome: the two legs, the records note, and Retry invitation while the second leg is open. */
@@ -51,7 +56,8 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
 
   const failure = failureLine(current);
   const open = !current.invitation;
-  const canRetry = open && current.recoverable && current.uid && !current.inProgress;
+  const canRetry = Boolean(current.canRetry && current.uid);
+  const verb = current.unconfirmed ? 'Check and finish' : 'Retry invitation';
 
   const retry = async () => {
     setBusy(true);
@@ -69,7 +75,7 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
       askFocus('card');
     }
   };
-  const cancel = () => { if (busy) return; setDetail(false); setSaid(closedLine('Retry invitation')); askFocus('opener'); };
+  const cancel = () => { if (busy) return; setDetail(false); setSaid(closedLine(verb)); askFocus('opener'); };
 
   return (
     <div ref={refs.card} tabIndex={-1} className="grid gap-1.5 rounded-lg border border-axal-hairline bg-axal-ground p-2.5 text-[12px] outline-none dark:bg-gray-900" data-testid="hq-team-move-outcome" data-move={current.uid || ''}>
@@ -77,9 +83,11 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
         {current.who}: {current.from} → {current.to}
       </p>
       <p className="text-axal-muted" data-testid="hq-team-move-source">
-        Closed on {current.from}. Moving them out again would be refused, correctly.
+        {current.unconfirmed
+          ? `Not confirmed as closed on ${current.from}.`
+          : `Closed on ${current.from}. Moving them out again would be refused, correctly.`}
       </p>
-      {open && failure && (
+      {failure && (
         <p className="text-rose-700 dark:text-rose-300" role="status" data-testid="hq-team-move-failure" data-code={current.failure?.code || ''}>
           {failure}
         </p>
@@ -96,13 +104,13 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
           ))}
         </ul>
       )}
-      {(current.inProgress || current.unknown) && onRefresh && (
+      {(current.inProgress || current.unknown || (current.unconfirmed && !canRetry)) && onRefresh && (
         <button type="button" onClick={onRefresh} className="justify-self-start text-[11.5px] font-bold text-axal-violet dark:text-violet-300" data-testid="hq-team-move-refresh">
           Read the moves again
         </button>
       )}
       {current.recordsNote && <p className="text-[11.5px] text-axal-faint">{current.recordsNote}</p>}
-      {open && !current.recoverable && (
+      {open && !current.recoverable && !current.unconfirmed && (
         <p className="text-[11.5px] text-axal-muted" data-testid="hq-team-move-unrecoverable">
           HQ could not record that {current.from} closed this account, so Retry invitation is not offered for it.
           Search for the account on {current.from} before doing anything else.
@@ -113,21 +121,21 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
           type="button"
           ref={refs.opener}
           onClick={() => { setSaid(''); setDetail(true); }}
-          aria-label={rowActionLabel('retry', current.who, current.to)}
+          aria-label={current.unconfirmed ? rowActionLabel('check', current.who, current.from) : rowActionLabel('retry', current.who, current.to)}
           aria-expanded={false}
           data-testid="hq-team-move-retry"
           className="inline-flex min-h-[36px] items-center gap-1 justify-self-start rounded-md bg-axal-violet px-3 text-[12px] font-bold text-white max-sm:min-h-[44px]"
         >
-          <RotateCw size={12} aria-hidden="true" /> Retry invitation
+          <RotateCw size={12} aria-hidden="true" /> {verb}
         </button>
       )}
       {canRetry && detail && (
         <ActionDetail
-          title={`Retry the invitation for ${current.who} on ${current.to}`}
+          title={current.unconfirmed ? `Check the move for ${current.who} on ${current.from}` : `Retry the invitation for ${current.who} on ${current.to}`}
           sub={`Move from ${current.from} to ${current.to}${current.attempts ? ` · attempt ${current.attempts + 1}` : ''}`}
           back={current.who}
           prereqs={retryPrereqs(current)}
-          consTitle="What the retry does"
+          consTitle={current.unconfirmed ? 'What the check does' : 'What the retry does'}
           cons={retryConsequences(current)}
           busy={busy}
           onClose={cancel}
@@ -142,7 +150,7 @@ export function MoveOutcome({ view, onRetried, onRefresh }) {
               className="inline-flex min-h-[36px] items-center gap-1 rounded-md bg-axal-violet px-3.5 text-[12.5px] font-bold text-white disabled:opacity-50 max-sm:min-h-[44px] max-sm:flex-1"
             >
               {busy ? <Loader2 size={12} className="animate-spin" /> : <RotateCw size={12} />}
-              {busy ? 'Retrying…' : 'Retry invitation'}
+              {busy ? 'Asking…' : verb}
             </button>
             <button type="button" onClick={cancel} disabled={busy} className="min-h-[36px] rounded-md px-3 text-[12.5px] font-semibold text-axal-muted hover:text-axal-ink dark:hover:text-gray-100">Cancel</button>
           </div>
@@ -192,8 +200,8 @@ export default function OpenAccountMoves({ reloadKey = 0 }) {
         <span className="text-[11.5px] text-axal-faint">{items.length} open</span>
       </div>
       <p className="text-[11.5px] text-axal-faint">
-        Each account below was closed on its branch and its invitation on the destination did not land,
-        or landed without its email. The records stay where they were.
+        Each account below still has a step left: its invitation did not land, landed without its email
+        or ended unused, or its branch did not confirm that it closed the account. The records stay where they were.
       </p>
       {items.map((item) => (
         <MoveOutcome key={`${item.uid}:${item.updated_at || ''}`} view={moveView(item)} onRefresh={load} />

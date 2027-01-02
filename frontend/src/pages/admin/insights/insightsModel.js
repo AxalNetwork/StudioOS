@@ -55,7 +55,7 @@ export const PROFILE_FILTERS = [
   { label: 'Advisors', role: 'advisor' },
   { label: 'Operating Partners', role: 'partner' },
   { label: 'Explorers', role: 'exploring' },
-  { label: 'Product testers', role: null, waits: 'A Product tester is a sub-account that #2377 has not defined yet, so nothing marks one.' },
+  { label: 'Product testers', role: null, waits: 'Product testers are members of any profile who joined the tester pool, not a profile of their own, so they are counted inside each one.' },
 ];
 
 /**
@@ -253,7 +253,7 @@ export const DEFINITIONS = {
   who: {
     title: 'Who your accounts are',
     body: 'Accounts that are not deactivated, grouped by the profile each one chose. An account has one profile.',
-    more: [['LPs', 'investors with an approved LP application.'], ['Product testers', 'a sub-account any profile can apply for, so they are not added to the total.']],
+    more: [['LPs', 'investors with an approved LP application.'], ['Product testers', 'accounts active in the tester pool. Any profile can apply, so they are not added to the total.']],
   },
   plan: { title: 'Plan', body: 'Accounts on each plan today. Paid is every plan that is not free.' },
   growth: { title: 'Growth', body: 'New accounts per week, deactivated ones included. Weeks run Monday to Sunday in UTC. The current week is to date.' },
@@ -316,13 +316,15 @@ function whoBlock(insights) {
   const rows = mergeProfiles(w.by_profile, (r) => Number(r.count) || 0);
   const top = rows[0];
   const lps = w.lps === null || w.lps === undefined ? `not read: ${w.lps_reason || 'the LP applications could not be read'}` : `${nf(w.lps)} investors with an approved LP application`;
-  const testers = w.product_testers?.recorded === false ? `not recorded: ${w.product_testers.reason}` : '';
+  const t = w.product_testers;
+  const testers = t?.available === true ? `${nf(t.count)} active in the tester pool`
+    : t?.recorded === false ? `not recorded: ${t.reason}` : `not read: ${t?.reason || 'the tester pool could not be read'}`;
   return {
     ...base, ...ready({
       take: top && w.total ? `${top.label} are the largest group, ${pct(top.value, w.total)}% of accounts.` : 'No accounts match these filters.',
       chart: { type: 'hbar', rows: rows.map((r) => ({ label: r.label, value: r.value, tone: r.tone, group: groupKeyOf(r.key) })), axis: 'accounts', clickable: true },
       alt: `Accounts by profile: ${rows.map((r) => `${r.label} ${nf(r.value)}`).join(', ')}. Total ${nf(w.total)}.`,
-      badges: [['LPs', lps], ...(testers ? [['Product testers', testers]] : [])],
+      badges: [['LPs', lps], ['Product testers', testers]],
       foot: `LPs and Product testers sit inside a profile, so they are not added to the total. Total ${nf(w.total)}.`,
     }),
   };

@@ -2,7 +2,7 @@
  * #5310 (D5310) — the founder's Network overview, built to the #4799 canvas (D4799): NW1 populated,
  * NW1.2 first run and NW5's data states. `/network` for a founder; the three zones are one pill away.
  *
- * WHAT IT READS, each on its own so one failure never blanks the page:
+ * WHAT IT READS, in one request (D11056) that answers each on its own, so one failure never blanks the page:
  *   book          GET /api/contacts/book                       the relationship book's total (D1352)
  *   followUps     GET /api/contacts/book/follow-ups-due        overdue follow-ups, oldest due first (#5310, B1)
  *   summary       GET /api/relationships/summary               decisions waiting, made in 90 days, sharing (D4464)
@@ -20,8 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowUpRight, Network, RefreshCw } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { contactsBookApi } from '../../lib/api/contacts';
-import { relationshipsApi } from '../../lib/api/relationships';
+import { NETWORK_SOURCES, networkOverviewApi } from '../../lib/api/networkOverview';
 import { WorkerRail } from '../../ui';
 import { ASSIST_SURFACES } from '../../ui/eadwynConfig';
 import ZoneDraft from '../../workspaces/ZoneDraft';
@@ -35,7 +34,7 @@ import HeaderAsk from '../../ui/HeaderAsk.jsx';
 import WhoKnowsStrip from '../relationships/WhoKnowsStrip.jsx';
 import { reportError } from '../../lib/log';
 import {
-  ACTIVITY_EMPTY, ACTIVITY_LIMIT, ADD_PERSON_UNBUILT, activityView, NOT_RECORDED, READ_LOADING, STRENGTH_NOT_RECORDED, UNREADABLE,
+  ACTIVITY_EMPTY, ADD_PERSON_UNBUILT, activityView, NOT_RECORDED, READ_LOADING, STRENGTH_NOT_RECORDED, UNREADABLE,
   acceptGate, attentionRows, introGroups, isFirstRun, matchesView, minutesAgo, overviewTiles, settle, sharingLine, staleNotice,
 } from './networkOverviewModel';
 
@@ -56,35 +55,26 @@ const SECTIONS = [
 ];
 const ZONE = Object.fromEntries(SECTIONS.map(([label, to]) => [label, to]));
 
-/** Each read, by key. One place, so Retry re-reads exactly the card's own source. */
-export const SOURCES = {
-  book: () => contactsBookApi.book('', 1),
-  followUps: () => contactsBookApi.followUpsDue(3),
-  summary: () => relationshipsApi.summary(),
-  pending: () => relationshipsApi.introRequests({ status: 'pending' }),
-  accepted: () => relationshipsApi.introRequests({ status: 'accepted' }),
-  made: () => relationshipsApi.introRequests({ status: 'made' }),
-  propositions: () => api.introPropositions({ status: 'pending' }),
-  contacts: () => api.contactsList(),
-  activity: () => relationshipsApi.activity(ACTIVITY_LIMIT),
-};
 const STALE_LABELS = { book: 'Connections', followUps: 'Follow-ups', summary: 'Team requests', pending: 'Introductions', accepted: 'Introductions', made: 'Introductions', propositions: 'Curated matches', activity: 'Recent activity' };
 const INTRO_KEYS = ['pending', 'accepted', 'made', 'summary'];
 
 export default function FounderNetworkDesk() {
   const location = useLocation();
   const seed = location.state?.founderNetworkSeed;
-  const [records, setRecords] = useState(() => seed?.records || Object.fromEntries(Object.keys(SOURCES).map((k) => [k, READ_LOADING])));
+  const [records, setRecords] = useState(() => seed?.records || Object.fromEntries(NETWORK_SOURCES.map((k) => [k, READ_LOADING])));
   // THE SWITCH THE TWO BANDS WAIT FOR (D551): re-engagement and intro email draft, never send.
   const [fillsOn] = useAssistMode('Network');
   const ai = useAiSpend({ enabled: fillsOn });
 
-  const load = useCallback((keys = Object.keys(SOURCES)) => {
+  // One request for the reads asked for, each drawn as it answers. A read that never answered could not be read.
+  const load = useCallback((keys = NETWORK_SOURCES) => {
     let live = true;
-    keys.forEach((key) => {
-      SOURCES[key]().then((data) => ({ ok: true, data }), (e) => { reportError(`network:overview:${key}`, e); return { ok: false }; })
-        .then((outcome) => { if (live) setRecords((prev) => ({ ...prev, [key]: settle(prev[key], outcome) })); });
-    });
+    const waiting = new Set(keys);
+    const done = (key, outcome) => { if (waiting.delete(key) && live) setRecords((prev) => ({ ...prev, [key]: settle(prev[key], outcome) })); };
+    networkOverviewApi.read(keys, (key, error, data) => {
+      if (error) reportError(`network:overview:${key}`, error);
+      done(key, error ? { ok: false } : { ok: true, data });
+    }).catch((e) => reportError('network:overview', e)).then(() => [...waiting].forEach((key) => done(key, { ok: false })));
     return () => { live = false; };
   }, []);
   useEffect(() => load(), [load]);

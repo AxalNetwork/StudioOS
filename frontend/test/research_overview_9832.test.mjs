@@ -22,7 +22,7 @@ import AdvisorPartnerOverview from '../src/pages/research/AdvisorPartnerOverview
 import {
   ASK_HISTORY_HREF, ASK_SAVED_HREF, LIBRARY_UPLOAD_HREF, OVERVIEW_READS, askOutcome, askViewFrom, clientPrepHref,
   clientPrepProjectFrom, clientsCard, companiesCard, continueCard, libraryCard, libraryUploadFrom, openCounts,
-  readingsCard, savedCard, storedReadings,
+  readingsAbsence, readingsCard, savedCard, storedReadings,
 } from '../src/pages/research/advisorPartnerOverviewRead.js';
 
 const h = React.createElement;
@@ -52,7 +52,7 @@ const READINGS = {
   ],
 };
 const READINGS_SUMMARY = { summary: { readings: 5 } };
-const COMPANIES = { analyses: [{ id: 7, title: 'Orchard robotics landscape', status: 'complete', updated_at: '2026-11-26', subject_uid: 's-1', subject_name: '[Verdant Rows]', subject_state: 'ok' }], subject_names: 'ok' };
+const COMPANIES = { analyses: [{ id: 7, title: 'Orchard robotics landscape', status: 'complete', updated_at: '2026-11-26', subject_uid: 's-1', subject_name: '[Verdant Rows]', subject_state: 'listed' }], subject_names: 'ok' };
 
 const ok = (body, status = 200) => ({
   ok: status < 400, status, statusText: String(status), headers: { get: () => 'application/json' },
@@ -187,6 +187,23 @@ test('D9832 Companies: an unreadable subject name says so and the analysis still
   assert.equal(c.rows[0].status, 'Running');
 });
 
+test('#10895 Companies: a withdrawn, removed or held subject was recorded, and only a missing one says none', () => {
+  const of = (over) => companiesCard({ analyses: [{ id: 1, title: 'A', status: 'complete', subject_uid: 's', subject_name: null, ...over }] }).rows[0].subject;
+  assert.deepEqual(of({ subject_state: 'withdrawn' }), { gone: 'Subject withdrawn from the directory' });
+  assert.deepEqual(of({ subject_state: 'removed' }), { gone: 'Subject no longer in the directory' });
+  assert.deepEqual(of({ subject_state: 'held', subject_name: '[Verdant Rows]' }), { name: '[Verdant Rows]' });
+  assert.deepEqual(of({ subject_state: 'listed' }), { unreadable: true }, 'a recorded subject with no name is not "none recorded"');
+  assert.equal(of({ subject_uid: null, subject_state: null }), null);
+});
+
+test('#10895 Market readings: only a measured 0 means none; a stored reading or an unread count never does', () => {
+  assert.deepEqual(readingsAbsence({ state: 'ready', n: 0 }), { state: 'none' });
+  assert.deepEqual(readingsAbsence({ state: 'ready', n: 2 }), { state: 'retired', n: 2 });
+  assert.deepEqual(readingsAbsence({ state: 'loading' }), { state: 'loading' });
+  assert.deepEqual(readingsAbsence({ state: 'unreadable' }), { state: 'unreadable' });
+  assert.deepEqual(readingsAbsence(undefined), { state: 'unreadable' });
+});
+
 test('D9832 destinations: the agreed parameters, and nothing else, are read', () => {
   assert.equal(clientPrepHref('p-tern'), '/research/client-prep?project=p-tern');
   assert.equal(ASK_SAVED_HREF, '/research/ask?view=saved');
@@ -294,6 +311,7 @@ test('D9832 RS-25: empty stores say so in a sentence, and a measured zero saved 
       '/research/ask/sessions?scope=all': () => ok({ items: [] }),
       '/research/ask/sessions?scope=saved': () => ok({ items: [], totals: { saved: 0 } }),
       '/research/documents': () => ok({ items: [], answerable: 0, not_answerable: 0 }),
+      '/research/market-readings/summary': () => ok({ summary: { readings: 0 } }),
       '/research/market-readings': () => ok({ items: [] }),
       '/competitors': () => ok({ analyses: [] }),
     }),
@@ -303,6 +321,39 @@ test('D9832 RS-25: empty stores say so in a sentence, and a measured zero saved 
       assert.ok(v.has(id), id);
     }
     assert.ok(!/Unavailable/.test(v.text()), 'an empty store read as a failure');
+  } finally { await v.close(); }
+});
+
+test('#10895 mounted: readings on archived lines are counted, and a subject that left the directory is said to have left', async () => {
+  const v = await mounted(h(AdvisorPartnerOverview, { role: 'advisor' }), {
+    handle: handler({
+      '/research/market-readings/summary': () => ok({ summary: { readings: 2 } }),
+      '/research/market-readings': () => ok({ items: [] }),
+      '/competitors': () => ok({ analyses: [{ id: 1, title: '[Landscape]', status: 'complete', updated_at: '2026-12-01', subject_uid: 's', subject_name: null, subject_state: 'removed' }] }),
+    }),
+  });
+  try {
+    assert.equal(v.textOf('overview-readings-retired'), '2 readings are stored, on service lines that are no longer active. No current service line has one.');
+    assert.ok(!v.has('overview-readings-empty'));
+    assert.match(v.textOf('overview-company'), /Subject no longer in the directory/);
+    assert.ok(!/No subject recorded/.test(v.text()));
+  } finally { await v.close(); }
+});
+
+test('#10895 mounted: an empty list with a failed count claims nothing, and Retry reads the count alone', async () => {
+  const empty = { '/research/market-readings': () => ok({ items: [] }) };
+  const v = await mounted(h(AdvisorPartnerOverview, { role: 'partner' }), {
+    handle: handler({ '/research/market-readings/summary': fail(503, { error: 'down' }), ...empty }),
+  });
+  try {
+    assert.match(v.textOf('overview-card-readings'), /This is not a sign that you recorded none/);
+    assert.ok(!v.has('overview-readings-empty'));
+    const lists = () => v.requests.filter((q) => /market-readings$/.test(q.url)).length;
+    const before = lists();
+    v.answer(handler({ '/research/market-readings/summary': () => ok({ summary: { readings: 1 } }), ...empty }));
+    await v.retryIn('overview-card-readings');
+    assert.match(v.textOf('overview-readings-retired'), /^1 reading is stored/);
+    assert.equal(lists(), before);
   } finally { await v.close(); }
 });
 

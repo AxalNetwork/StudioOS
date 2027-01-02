@@ -37,6 +37,7 @@ on:
       - 'cloudflare-worker/src/services/aiCredits.ts'
       - 'cloudflare-worker/src/services/aiTopups.ts'
       - 'cloudflare-worker/src/services/billingAlerts.ts'
+      - 'cloudflare-worker/src/services/billingForward.ts'
       - 'cloudflare-worker/src/services/billingInvoices.ts'
       - 'cloudflare-worker/src/services/billingRecovery.ts'
       - 'cloudflare-worker/src/services/catalog.ts'

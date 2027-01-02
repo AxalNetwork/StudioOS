@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 // `check-unused-imports` is CodeQL-backed and would have reported all five.
 import {
   Search, Filter, Briefcase, ShieldCheck,
-  AlertCircle, Check, ExternalLink,
+  AlertCircle, Check,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import Sheet from '../ui/Sheet.jsx';
@@ -43,7 +43,8 @@ const CAT_LABEL = {
  * catalogue, My offerings, Stripe Connect behind one tab row) is removed
  * (#2297 §7); `/services` forwards to this zone, or to the founder
  * marketplace for a founder. `FounderMarketplacePage.jsx` still imports
- * `BrowseTab`, `MineTab` and `StripeTab` from this file.
+ * `BrowseTab` and `MineTab` from this file. Its Stripe Connect tab is gone
+ * too (#11286): it drew a fixed answer, and its button could only fail.
  *
  * `zoneActions` is a render prop, and it is deliberately not a role check.
  * The caller decides, this file only renders what it is handed — so the
@@ -103,10 +104,10 @@ export function BrowseTab({ user, isFounder }) {
         <Filter size={14} className="text-gray-500" />
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-2.5 text-gray-400" />
-          <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search title or description"
+          <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search title or description" aria-label="Search the catalogue"
             className="pl-8 border border-gray-300 rounded-md px-3 py-1.5 text-sm dark:border-gray-700" />
         </div>
-        <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })} className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white dark:border-gray-700 dark:bg-gray-900">
+        <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })} aria-label="Category" className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white dark:border-gray-700 dark:bg-gray-900">
           <option value="">All categories</option>
           {CATEGORIES.map((c) => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}
         </select>
@@ -208,7 +209,10 @@ function OfferingDetailModal({ offering, user, isFounder, onClose }) {
         <div className="flex items-center gap-3">
           <span className="text-lg font-semibold text-gray-900 dark:text-gray-100">{priceLabel(offering)}</span>
         </div>
-        <Field label="Description"><p className="text-gray-800 whitespace-pre-line dark:text-gray-200">{offering.summary}</p></Field>
+        <div>
+          <div className={FIELD_LABEL}>Description</div>
+          <p className="text-gray-800 whitespace-pre-line dark:text-gray-200">{offering.summary}</p>
+        </div>
         {/* NO `Deliverables` FIELD: there is no such column, so this rendered an
             empty paragraph under a confident heading on every offering. */}
 
@@ -767,90 +771,16 @@ export function OfferingSheet({ offering, onClose, onSaved, onDelete = null, use
 }
 
 // ---------------------------------------------------------------------------
-// Stripe Connect onboarding tab
-// ---------------------------------------------------------------------------
-export function StripeTab() {
-  const [status, setStatus] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  async function load() {
-    setError(null);
-    try { setStatus(await api.getMyStripeStatus()); } catch (e) { setError(e.message); }
-  }
-  useEffect(() => { load(); }, []);
-
-  async function onboard() {
-    setBusy(true); setError(null);
-    try {
-      const r = await api.startStripeOnboarding();
-      if (r.url) {
-        if (r.simulated) {
-          alert('Stripe is in simulated mode (no STRIPE_SECRET_KEY configured). Pretend onboarding completed — click "Refresh status" next.');
-        } else {
-          window.location.href = r.url;
-          return;
-        }
-      }
-      load();
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-
-  async function refresh() {
-    setBusy(true); setError(null);
-    try { setStatus(await api.refreshStripeStatus()); } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-
-  if (!status) return <div className="text-sm text-gray-500">Loading…</div>;
-
-  return (
-    <div className="space-y-4 max-w-2xl">
-      {error && <ErrorBox message={error} />}
-      <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-3 dark:bg-gray-900 dark:border-gray-800">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className={status.charges_enabled ? 'text-emerald-600' : 'text-gray-400'} size={20} />
-          <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Stripe Connect</h2>
-          <span className={`ml-auto text-xs px-2 py-0.5 rounded-full border ${status.live_mode ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-            {status.live_mode ? 'Live mode' : 'Simulated'}
-          </span>
-        </div>
-        <p className="text-sm text-gray-600">
-          Connect a Stripe account to bill founders directly when an engagement reaches the
-          <strong> delivered</strong> stage. Without this, the invoice button surfaces a
-          simulated invoice URL for testing.
-        </p>
-        <dl className="grid grid-cols-2 gap-y-2 text-sm">
-          <dt className="text-gray-500">Connected account</dt>
-          <dd className="font-mono text-xs text-gray-800 dark:text-gray-200">{status.stripe_account_id || '—'}</dd>
-          <dt className="text-gray-500">Charges enabled</dt>
-          <dd className="text-gray-800 dark:text-gray-200">{status.charges_enabled ? 'Yes' : 'No'}</dd>
-          <dt className="text-gray-500">Payouts enabled</dt>
-          <dd className="text-gray-800 dark:text-gray-200">{status.payouts_enabled ? 'Yes' : 'No'}</dd>
-          <dt className="text-gray-500">Onboarded at</dt>
-          <dd className="text-gray-800 dark:text-gray-200">{status.onboarded_at ? new Date(status.onboarded_at).toLocaleString() : '—'}</dd>
-        </dl>
-        <div className="flex items-center gap-2 pt-2">
-          <button disabled={busy} onClick={onboard} className="bg-violet-600 hover:bg-violet-700 disabled:bg-gray-300 text-white rounded-md px-4 py-1.5 text-sm font-medium flex items-center gap-2">
-            <ExternalLink size={14} /> {status.connected ? 'Re-open Stripe onboarding' : 'Connect Stripe'}
-          </button>
-          <button disabled={busy} onClick={refresh} className="border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md px-4 py-1.5 text-sm dark:border-gray-700 dark:text-gray-300">Refresh status</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Shared bits (small clones of NeedsBoardPage helpers — kept local for clarity)
 // ---------------------------------------------------------------------------
+const FIELD_LABEL = 'block text-[12px] uppercase tracking-wide text-gray-500 mb-1';
+/** One control and its label: the label is the control's name to a screen reader, and a press on it opens the control. */
 function Field({ label, children }) {
   return (
-    <div>
-      <div className="text-[12px] uppercase tracking-wide text-gray-500 mb-1">{label}</div>
+    <label className="block">
+      <span className={FIELD_LABEL}>{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 function ErrorBox({ message }) {

@@ -49,6 +49,7 @@ import { inCompare, withCompare } from '../segmentCompareModel.js';
 
 // D4574 (#4574, H5): Validate's steps, each behind its own lazy boundary.
 const InterviewRecord = lazyStep(() => import('../../founder/InterviewReviewPage'));
+const ChatSessions = lazyStep(() => import('../ChatSessions'));
 const VerdictRecordWithPlan = lazyStep(() => import('../BuildPlan'), 'VerdictRecordWithPlan');
 
 /**
@@ -232,6 +233,8 @@ const validate = {
         <InterviewsSection parts={data?.parts} projectId={ctx.projectId} query={ctx.query} openDialog={ctx.openDialog}
           onLog={(payload) => api.createInterview(ctx.projectId, payload).then(ctx.reload)}
           onExport={() => api.exportValidateInterviews(ctx.projectId)} />
+        {/* D9280 part 2 (#9280): the member's own chat recordings. The read is a writer's, so the section is too. */}
+        {ctx.projectId && data?.parts?.can_write === true ? <ChatSessions key={ctx.projectId} projectId={ctx.projectId} /> : null}
         {/* D6001 (#6001): the customer waitlist's sign-ups, where the card's "Invite the N new waitlist leads" lands. */}
         <WaitlistLeads projectId={ctx.projectId} canWrite={data?.parts?.can_write === true} projectSearch={ctx.projectId ? `?project_id=${encodeURIComponent(ctx.projectId)}` : ''}
           load={() => api.listWaitlistCustomers(ctx.projectId)}

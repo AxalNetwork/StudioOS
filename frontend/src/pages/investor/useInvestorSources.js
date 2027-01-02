@@ -13,6 +13,10 @@
  *     answered but a relevant source inside it did not (a partial answer has no entry
  *     in `failures`); the source that answered stays on the page;
  *   - an admin previewing is withheld (`null`), and reads nothing.
+ *
+ * D11055 (#11055): the first load and a refresh ask for all nine in one request
+ * (`investorStudioSourcesApi`), which hands each answer over as it arrives, so
+ * the rules above hold. A retry still asks the one source's own route.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
@@ -21,6 +25,7 @@ import { fundBookletsApi } from '../../lib/api/fundBooklets.js';
 import { reportError } from '../../lib/log';
 import { dealFlowApi } from '../../lib/api/dealFlow.js';
 import { dealViewsApi } from '../../lib/api/dealViews.js';
+import { investorStudioSourcesApi } from '../../lib/api/investorStudioSources.js';
 import { INVESTOR_AGENDA_KINDS } from '../studio/studioAgenda';
 import { FIT_SHOWN, liveDeals } from './investorHomeModel';
 
@@ -35,7 +40,7 @@ export async function readDeals(flowClient = dealFlowApi, fitClient = dealViewsA
   return { flow, fit };
 }
 
-export function useInvestorSources({ previewing = false, client = api, noticesClient = fundNoticesApi, bookletClient = fundBookletsApi, flowClient = dealFlowApi, fitClient = dealViewsApi } = {}) {
+export function useInvestorSources({ previewing = false, client = api, noticesClient = fundNoticesApi, bookletClient = fundBookletsApi, flowClient = dealFlowApi, fitClient = dealViewsApi, sourcesClient = investorStudioSourcesApi } = {}) {
   const [records, setRecords] = useState({ portfolio: undefined, events: undefined });
   const [failures, setFailures] = useState({});
   const alive = useRef(true);
@@ -56,37 +61,61 @@ export function useInvestorSources({ previewing = false, client = api, noticesCl
     deals: () => readDeals(flowClient, fitClient),
   }), [client, noticesClient, bookletClient, flowClient, fitClient]);
 
-  const read = useCallback((key) => {
+  /** A new read of `key`: what is on the page clears, and `settle` commits its one answer unless a newer read began. */
+  const begin = useCallback((key) => {
     const mine = (sequence.current[key] || 0) + 1;
     sequence.current[key] = mine;
     setRecords((r) => ({ ...r, [key]: undefined }));
     setFailures((f) => { const { [key]: _gone, ...rest } = f; return rest; });
+    return (reason, value) => {
+      if (!alive.current || sequence.current[key] !== mine) return;
+      if (!reason) { setRecords((r) => ({ ...r, [key]: value })); return; }
+      // A plan that leaves the source out is an answer, drawn by its section, and not an error to report.
+      if (reason.status !== 402) reportError(`InvestorStudio:${key}`, reason);
+      setFailures((f) => ({ ...f, [key]: reason?.message || 'Source unavailable' }));
+    };
+  }, []);
+
+  const read = useCallback((key) => {
+    const settle = begin(key);
     let call;
     try { call = Promise.resolve(sources[key]()); } catch (e) { call = Promise.reject(e); }
-    call.then(
-      (value) => { if (alive.current && sequence.current[key] === mine) setRecords((r) => ({ ...r, [key]: value })); },
-      (reason) => {
-        if (!alive.current || sequence.current[key] !== mine) return;
-        reportError(`InvestorStudio:${key}`, reason);
-        setFailures((f) => ({ ...f, [key]: reason?.message || 'Source unavailable' }));
-      },
-    );
-  }, [sources]);
+    call.then((value) => settle(null, value), (reason) => settle(reason || new Error('Source unavailable')));
+  }, [begin, sources]);
+
+  const readTogether = useCallback((signal) => {
+    const waiting = new Map(Object.keys(sources).map((key) => [key, begin(key)]));
+    const answer = (key, reason, value) => {
+      const settle = waiting.get(key);
+      waiting.delete(key);
+      // No booklet yet is an answer, not a failure, as the booklet's own read has it.
+      if (key === 'booklet' && reason?.status === 404) settle?.(null, null);
+      else settle?.(reason, value);
+    };
+    sourcesClient.read(answer, { signal }).then(() => new Error('Source unavailable'), (reason) => reason).then((reason) => {
+      if (signal?.aborted) return;
+      // An ended session is met by the first source's own read, which takes the member to sign in and back.
+      const own = reason?.status === 401 && waiting.keys().next().value;
+      waiting.forEach((settle) => settle(reason));
+      if (own) read(own);
+    });
+  }, [begin, read, sources, sourcesClient]);
 
   useEffect(() => {
     alive.current = true;
+    const leaving = new AbortController();
     if (previewing) {
       const keys = Object.keys(sources);
       keys.forEach(key => { sequence.current[key] = (sequence.current[key] || 0) + 1; });
       setRecords(Object.fromEntries(keys.map(key => [key, null])));
       setFailures({});
     } else {
-      Object.keys(sources).forEach(read);
+      readTogether(leaving.signal);
     }
-    return () => { alive.current = false; };
-  }, [previewing, read, sources]);
+    return () => { alive.current = false; leaving.abort(); };
+  }, [previewing, readTogether, sources]);
 
-  const readAll = useCallback(() => { if (!previewing) Object.keys(sources).forEach(read); }, [previewing, read, sources]);
+  const readAll = useCallback(() => { if (!previewing) readTogether(); }, [previewing, readTogether]);
   /** Ask again only for what failed; `calendarPartial` adds the calendar when it answered incompletely. */
   const retryFailed = useCallback((calendarPartial = false) => {
     const keys = new Set(Object.keys(failures));

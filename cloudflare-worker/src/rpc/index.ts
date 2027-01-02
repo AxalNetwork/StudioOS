@@ -27,8 +27,11 @@ import { branchSegmentOverview } from '../services/personaSegmentScopes';
 import { recordProgramUsage, type ProgramFigure } from '../services/programUsage';
 import type { PromoIssuedReport } from '../services/promoIssuedReport';
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { recordForwardedStripeEvent, type SignedEvent } from '../services/billingForward';
+import { forwardedSales } from '../services/billingForwardGap';
 import { promoCeilingReadback } from '../services/promoCeilingReadback';
 import type { Env } from '../types';
+import { moveInvitationStates, moveOutState, type MoveOutStateRequest } from './moveChecks';
 import type { GameSet } from '../services/gameLibrary';
 import {
   branchHealth, branchOverview, branchSearchAccounts, applyLicenceCopy,
@@ -102,6 +105,9 @@ export class HqEntrypoint extends WorkerEntrypoint<Env> {
 
   promoCeilingReadback() { return promoCeilingReadback(this.env); }
 
+  // D9747 — one Stripe event HQ signed for this branch. The signature is the check; it carries its own secret.
+  recordForwardedStripeEvent(msg: SignedEvent) { return recordForwardedStripeEvent(this.env, msg); }
+
   applyEscalationAnswer(a: EscalationAnswer) { return applyEscalationAnswer(this.env, a); }
 
   // D1003 — HQ's decision on a segment suggestion this subsidiary's Admin
@@ -155,6 +161,16 @@ export class HqEntrypoint extends WorkerEntrypoint<Env> {
 
   inviteAccount(secret: string, req: InviteRequest) {
     return inviteAccount(this.env, secret, req);
+  }
+
+  // D11265 — what became of a move: the source's side, and the destination's.
+  // Reads, and secret first all the same: each names a person's account here.
+  moveOutState(secret: string, req: MoveOutStateRequest) {
+    return moveOutState(this.env, secret, req);
+  }
+
+  moveInvitationStates(secret: string, req: { move_refs: string[] }) {
+    return moveInvitationStates(this.env, secret, req);
   }
 
   // D262 — HQ takes the admin role off an account on this branch, and licence
@@ -212,6 +228,11 @@ export class BranchEntrypoint extends WorkerEntrypoint<Env> {
   // D1156: authenticated, aggregate-only program figures from this branch.
   reportProgramUsage(callerCode: string, secret: string, period: string, reportedAt: string, figures: ProgramFigure[]) {
     return recordProgramUsage(this.env, callerCode, secret, period, reportedAt, figures);
+  }
+
+  // D9747: whether HQ delivered every subscription invoice of a quarter to this branch. Counts, authenticated.
+  forwardedSales(callerCode: string, secret: string, start: string, end: string) {
+    return forwardedSales(this.env, callerCode, secret, start, end);
   }
 
   // D266 — NO `promoCeiling` HERE. The ceiling already travels the other way:

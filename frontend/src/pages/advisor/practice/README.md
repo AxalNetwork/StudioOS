@@ -13,7 +13,7 @@ its `ZONE` map.
 | `OpportunitiesZone.jsx` | PR1 · Opportunities | `/practice/opportunities` | FEED | `advisor_bookings` |
 | `EngagementsZone.jsx` | PR2 · Engagements, with Practice v2 PX-03's chips and cards (D4831) | `/practice/engagements` | WORK BOARD | `advisor_engagements` (migration 238) |
 | `DeliveryZone.jsx` | PR3 · Delivery | `/practice/delivery` | COLLECTION | `advisor_deliverables` + `advisor_deliverable_versions` (migration 239) |
-| `SessionsZone.jsx` | PR4 · Sessions | `/practice/sessions` | FEED | availability rules, session types, booking links (migration 240) + `advisor_bookings` amounts (205). Its emerald header primary "Block a date range" opens the page's own Block form (D1424, replacing D1596's three prompts). A Block card accepted in the Ask panel lands in the same form with its exact start/end shown in the advisor's timezone (`?block=<uid>&from=<instant>&until=<instant>`, D5364); a hand-entered range with no times remains whole-day, and the proposal is decided only after Block writes |
+| `SessionsZone.jsx` | PR4 · Sessions | `/practice/sessions` | FEED | availability rules, session types, booking links (migration 240) + `advisor_bookings` amounts (205). Its emerald header primary "Block a date range" opens the page's own Block form (D1424, replacing D1596's three prompts). A Block card accepted in the Ask panel lands in the same form with its exact start/end shown in the advisor's timezone (`?block=<uid>&from=<instant>&until=<instant>`, D5364); a hand-entered range with no times remains whole-day, and the proposal is decided only after Block writes. A block is undone from the blocked slot's card or, for a range, from the same form (D11250) |
 | `SessionActions.jsx` | PR4 · Sessions | `/practice/sessions` | CONTROLS | Publish a slot and close a confirmed session (held, no-show, cancel); no store of its own (D4687) |
 | `EarningsZone.jsx` | **D4** · Earnings | `/practice/earnings` | LEDGER | the take rate, payout account, payouts and per-line cut (241) + the period note (242) + `advisor_bookings` amounts (205) + `advisor_engagements` retainers (238) |
 | `DeliverableSheet.jsx` | Practice v2 PX-06 B–D · Delivery detail | `/practice/delivery` | SHEET + DIALOGS | One work product's detail sheet (latest version, immutable history with each version's own recipient and receipts), Add version and the send confirmation; no store of its own (D4833) |
@@ -38,7 +38,7 @@ already reads the store for, so each address redirects into that zone
 | --- | --- | --- | --- |
 | `DeliverablesByClient.jsx` | A1 · Deliverables | `/practice/delivery?view=by_client` — the "By client" chip now groups | `updateMyAdvisorDeliverable`, and a link as the next version |
 | `SessionTypesPanel.jsx` | A2 · Session types | `/practice/sessions#session-types` | `createMyAdvisorSessionType`, `updateMyAdvisorSessionType` |
-| `BookingLinksPanel.jsx` | A3 · Booking links | `/practice/sessions#booking-links` | create and toggle booking links |
+| `BookingLinksPanel.jsx` | A3 · Booking links | `/practice/sessions#booking-links` | create, toggle and repair booking links |
 | `ClientAccessLog.jsx` | A4 · Client data access log | `/practice/engagements#access-log`, and the founder's grant panel | nothing: read-only |
 
 `practiceTools.js` holds their derivations, and those of the profile a client

@@ -4,6 +4,7 @@ import OnboardingWizard, { TextField, TextArea, ChoiceField } from '../component
 import { authV2, OnboardingCanvas } from '../components/auth/AuthShell';
 import { useAuth } from '../hooks/useAuthSync';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
+import { SetupAside } from './studio/SetupResume';
 
 // Auth & Onboarding v2 — Founder wizard (A3a–c).
 const STAGE_NOT_FORMED = 'not_formed';
@@ -13,6 +14,16 @@ const ORIGIN_UNIVERSITY = 'university';
 const ORIGIN_CORPORATE = 'corporate';
 
 const IP_STATUSES = ['Disclosed to TTO', 'Licence negotiated', 'Assigned to company', 'Patent filed', 'Not yet disclosed'];
+
+/** ROS-02: what stops step 3, in the order of its fields. The same contradiction the Worker's checklist names. */
+export function companyProblems(v) {
+  return [
+    ...(v.company_name?.trim() ? [] : [{ field: 'company_name', message: 'Add a working name for the venture' }]),
+    ...(v.stage === STAGE_NOT_FORMED && ['Revenue', 'Scaling'].includes(v.stage_detail)
+      ? [{ field: 'stage_detail', message: `Stage “${v.stage_detail}” contradicts step 1, “Not formed yet”`, step: 'stage', action: 'Edit the step 1 answer' }] : []),
+    ...(v.primary_need ? [] : [{ field: 'primary_need', message: 'Pick your primary need' }]),
+  ];
+}
 
 export default function OnboardingFounderPage() {
   useForcedLightTheme();
@@ -151,11 +162,7 @@ export default function OnboardingFounderPage() {
       key: 'company',
       title: 'Set up the company',
       description: 'Four answers — the last decides which workspace opens first. Nothing here is permanent.',
-      validate: (v) => {
-        if (!v.company_name?.trim()) return 'Add a working name for the venture';
-        if (!v.primary_need) return 'Pick your primary need';
-        return null;
-      },
+      problems: companyProblems,
       // The owner (2026-10-21): the company can wait. Skipping drops this
       // step's answers, so no company is made; the band's company pill creates
       // one later.
@@ -163,9 +170,9 @@ export default function OnboardingFounderPage() {
         label: 'Skip for now',
         clears: ['company_name', 'jurisdiction', 'stage_detail', 'first_workspace', 'primary_need', 'problem', 'full_name'],
       },
-      render: ({ values, set }) => (
+      render: ({ values, set, problem }) => (
         <div className="space-y-4">
-          <TextField label="Company name" value={values.company_name} onChange={(x) => set('company_name', x)} placeholder="Meridian Robotics" />
+          <TextField label="Company name" id="onb-company_name" problem={problem('company_name')} value={values.company_name} onChange={(x) => set('company_name', x)} placeholder="Meridian Robotics" />
           <TextField
             label="Jurisdiction"
             value={values.jurisdiction}
@@ -174,6 +181,8 @@ export default function OnboardingFounderPage() {
           />
           <ChoiceField
             label="Stage"
+            id="onb-stage_detail"
+            problem={problem('stage_detail')}
             options={['Idea', 'Prototype', 'MVP', 'Revenue', 'Scaling']}
             value={values.stage_detail}
             onChange={(x) => set('stage_detail', x)}
@@ -186,6 +195,8 @@ export default function OnboardingFounderPage() {
           />
           <ChoiceField
             label="Primary need from Axal VC"
+            id="onb-primary_need"
+            problem={problem('primary_need')}
             options={['Capital', 'Co-founders', 'GTM help', 'Legal & ops', 'Advisorship']}
             value={values.primary_need}
             onChange={(x) => set('primary_need', x)}
@@ -229,7 +240,10 @@ export default function OnboardingFounderPage() {
         onDark
         finishLabel={exploring ? 'Continue while review runs' : 'Continue to Studio'}
         onFinish={handleFinish}
+        savedName="your saved brief"
+        onLeave={exploring ? null : () => navigate('/studio', { replace: true })}
       />
+      <SetupAside />
     </OnboardingCanvas>
   );
 }

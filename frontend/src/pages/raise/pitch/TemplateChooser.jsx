@@ -33,10 +33,10 @@ export default function TemplateChooser({ options, start, onSelect, onUse }) {
   const selected = options.find((op) => op.kind === start.kind && String(op.id) === String(start.id));
   return (
     <>
-      <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 xl:grid-cols-3" data-testid="pitch-new-start-options">
+      <div className="grid grid-cols-2 gap-3 pb-2 xl:grid-cols-3" data-testid="pitch-new-start-options">
         {options.map((op) => (
           <button key={`${op.kind}:${op.id}`} type="button" aria-pressed={op === selected} onClick={() => { onSelect({ kind: op.kind, id: op.id }); setAll(false); }}
-            className={`flex w-[min(80vw,320px)] min-w-0 shrink-0 snap-start flex-col gap-2 sm:w-auto rounded-[8px] border p-2 text-left text-[12px] ${op === selected ? 'border-axal-violet dark:border-violet-400' : 'border-axal-hairline dark:border-gray-700'}`}
+            className={`flex min-w-0 flex-col gap-2 rounded-[8px] border p-2 text-left text-[12px] ${op === selected ? 'border-axal-violet dark:border-violet-400' : 'border-axal-hairline dark:border-gray-700'}`}
             data-testid={`pitch-new-option-${op.kind}-${op.id}`}>
             {op.kind === 'blank' ? <span className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-[6px] border border-dashed border-axal-lavender-edge bg-axal-ground text-axal-muted dark:bg-gray-800"><span aria-hidden="true" className="text-3xl">＋</span><span>Empty deck · your own structure</span></span>
               : op.kind === 'template' ? <DeckPreview templateKey={op.templateKey} />

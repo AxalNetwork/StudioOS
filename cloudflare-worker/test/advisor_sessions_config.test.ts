@@ -302,17 +302,20 @@ test('PATCH can clear a price back to unpriced without renaming the type', async
 
 // ── Booking links ──────────────────────────────────────────────────────────
 
-test('a cohort link without a cohort is refused, because it would admit everyone', async () => {
+// D11249: a link sells a bookable type, so each test below makes one.
+const aType = async (e: any, who = ada) => {
+  const t = await call(e, 'POST', '/me/session-types', who, { name: 'Intro hour', price_cents: 5000 });
+  assert.equal(t.status, 201);
+  return t.body.id as number;
+};
+
+test('a cohort link without a cohort is refused, because it would admit nobody', async () => {
   const e = env(freshDb());
   const r = await call(e, 'POST', '/me/booking-links', ada, {
-    slug: 'ada/cohort-4', audience: 'cohort',
+    slug: 'ada/cohort-4', audience: 'cohort', session_type_id: await aType(e),
   });
   assert.equal(r.status, 400);
-  const ok = await call(e, 'POST', '/me/booking-links', ada, {
-    slug: 'ada/cohort-4', audience: 'cohort', cohort_ref: 'cohort-4',
-  });
-  assert.equal(ok.status, 201, JSON.stringify(ok.body));
-  assert.equal(ok.body.cohort_ref, 'cohort-4');
+  assert.equal(r.body.field, 'cohort_ref');
 });
 
 test('a slug is refused rather than rewritten, and it is unique across advisors', async () => {
@@ -321,11 +324,11 @@ test('a slug is refused rather than rewritten, and it is unique across advisors'
     const r = await call(e, 'POST', '/me/booking-links', ada, { slug: bad });
     assert.equal(r.status, 400, `expected 400 for slug=${JSON.stringify(bad)}`);
   }
-  const first = await call(e, 'POST', '/me/booking-links', ada, { slug: 'ada/intro' });
+  const first = await call(e, 'POST', '/me/booking-links', ada, { slug: 'ada/intro', session_type_id: await aType(e) });
   assert.equal(first.status, 201);
   // A link resolves from the URL alone, so the namespace is global. Grace
   // cannot take a slug Ada holds.
-  const clash = await call(e, 'POST', '/me/booking-links', grace, { slug: 'ada/intro' });
+  const clash = await call(e, 'POST', '/me/booking-links', grace, { slug: 'ada/intro', session_type_id: await aType(e, grace) });
   assert.equal(clash.status, 409);
 });
 

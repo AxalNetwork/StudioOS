@@ -14,10 +14,22 @@ export const NOTES_NOT_RECORDED = 'Not recorded: these notes were saved before w
 export const NOTES_NONE = 'No notes saved yet.';
 export const NOTES_UNREADABLE = 'Who saved these notes could not be read. Try again.';
 
-/** The statement that records a save; it goes in the same batch as the notes themselves. */
+/**
+ * D11270 (#11270) — the save itself, and it lands only on the text the person
+ * was editing. `base` is the notes their page loaded, compared whole:
+ * `saved_at` counts in whole seconds and notes from before migration 639 have
+ * none, so neither could tell two edits apart.
+ */
+export function noteUpdateStatement(env: Env, userId: number, notes: string, base: string) {
+  return env.DB.prepare(
+    `UPDATE users SET admin_notes = ? WHERE id = ? AND COALESCE(admin_notes, '') = ?`,
+  ).bind(notes, userId, base);
+}
+
+/** Records a save. It follows `noteUpdateStatement` in one batch and writes nothing when that changed nothing. */
 export function noteSaveStatement(env: Env, userId: number, savedBy: number, chars: number) {
   return env.DB.prepare(
-    `INSERT INTO account_note_saves (user_id, saved_by, saved_at, chars) VALUES (?, ?, datetime('now'), ?)
+    `INSERT INTO account_note_saves (user_id, saved_by, saved_at, chars) SELECT ?, ?, datetime('now'), ? WHERE changes() = 1
      ON CONFLICT(user_id) DO UPDATE SET saved_by = excluded.saved_by, saved_at = excluded.saved_at, chars = excluded.chars`,
   ).bind(userId, savedBy, chars);
 }

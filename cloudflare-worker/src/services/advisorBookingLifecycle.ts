@@ -43,11 +43,15 @@ export async function transitionBooking(env: Env, user: User, id: number, opts: 
   // cancel by anyone of a session already accepted leaves the accept as it was,
   // and a client withdrawing a request before any answer records no answer, so
   // neither the client's cancellation nor an admin's changes the advisor's rate.
+  //
+  // D11250 (#11250): a session held, or missed by the client, was accepted, even
+  // if Confirm was never pressed. An answer already on record keeps its own time.
   const at = nowIso();
   const cancelledBy = opts.nextStatus === 'cancelled'
     ? (isAdvisor && !adm ? 'advisor' : isOwner && !adm ? 'client' : 'admin') : null;
   const decision = opts.decision
-    ?? (opts.nextStatus === 'cancelled' && b.status === 'pending' && cancelledBy === 'advisor' ? 'declined' : null);
+    ?? (opts.nextStatus === 'cancelled' && b.status === 'pending' && cancelledBy === 'advisor' ? 'declined'
+      : ['completed', 'no_show'].includes(opts.nextStatus) && !b.advisor_decision ? 'accepted' : null);
   const wrote = await env.DB.prepare(
     `UPDATE advisor_bookings SET status = ?, cancel_reason = COALESCE(?, cancel_reason),
             advisor_decision = COALESCE(?, advisor_decision),

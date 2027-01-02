@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { holdsLicence } from '../services/accountLicences';
 import { actsForAdvisor, mayActAsAdvisor, ADVISOR_LICENCE_REQUIRED } from '../services/advisorAccess';
 import { Hono } from 'hono';
@@ -22,6 +23,7 @@ import { ensureNetworkStatesSchema } from '../services/networkStatesSchema';
 import { derivePayoutState } from '../services/advisorMoney';
 import { loadPayoutAccount } from '../services/advisorConnect';
 import { advisorVisibility } from '../services/advisorVisibility';
+import { checkCohort, checkSessionType, linkFacts, typeIsBookable, type TargetRefusal } from '../services/advisorBookingLinks';
 import { canonicalInstant, isBlocked, isPaidType, ruleRefusal, rulesFromRow, weekBounds } from '../services/advisorBookingRules';
 import { pageFacts, pageWindow } from '../services/listPage';
 import {
@@ -324,14 +326,13 @@ advisors.get('/match', async (c) => {
     const advisorIds = allAdvisors.map((m) => m.user_id).filter(Boolean) as number[];
     const advisorVectorsMap = new Map<number, Awaited<ReturnType<typeof loadUserVectors>>>();
     if (advisorIds.length) {
-      const placeholders = advisorIds.map(() => '?').join(',');
       // Values
       const vRes = await c.env.DB.prepare(
         `SELECT uv.user_id, vd.slug, uv.score, uv.confidence
            FROM user_values uv
            JOIN value_dimensions vd ON vd.id = uv.dimension_id
-          WHERE uv.user_id IN (${placeholders})`,
-      ).bind(...advisorIds).all<{ user_id: number; slug: string; score: number; confidence: number }>();
+          WHERE uv.user_id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(advisorIds)).all<{ user_id: number; slug: string; score: number; confidence: number }>();
       for (const r of vRes.results || []) {
         const m = advisorVectorsMap.get(r.user_id) || { values: {}, skills: {} };
         m.values[r.slug] = { score: Number(r.score) || 0, confidence: Number(r.confidence) || 0 };
@@ -343,9 +344,9 @@ advisors.get('/match', async (c) => {
            FROM user_skills us
            JOIN skills s ON s.id = us.skill_id
            JOIN skill_categories sc ON sc.slug = s.category_slug
-          WHERE us.user_id IN (${placeholders})
+          WHERE us.user_id IN (SELECT value FROM json_each(?))
           GROUP BY us.user_id, sc.slug`,
-      ).bind(...advisorIds).all<{ user_id: number; slug: string; level: number }>();
+      ).bind(jsonList(advisorIds)).all<{ user_id: number; slug: string; level: number }>();
       for (const r of sRes.results || []) {
         const m = advisorVectorsMap.get(r.user_id) || { values: {}, skills: {} };
         m.skills[r.slug] = Number(r.level) || 0;
@@ -678,7 +679,7 @@ async function usableBookingLink(c: Context<{ Bindings: Env }>, slug: unknown, u
   const type = await c.env.DB.prepare(
     'SELECT * FROM advisor_session_types WHERE id = ? AND advisor_id = ? AND is_active = 1'
   ).bind(link.session_type_id, advisor.id).first<SessionTypeRow>();
-  if (!type || (!type.is_included && !type.is_free_intro && type.price_cents == null)) {
+  if (!type || !typeIsBookable(type)) {
     throw c.json({ detail: 'This session type is not bookable' }, 409);
   }
   if (link.requires_payout_account) {
@@ -1164,14 +1165,18 @@ advisors.post('/bookings/:id/review', async (c) => {
     const user = await requireAuth(c);
     const id = Number(c.req.param('id'));
     const body = await c.req.json().catch(() => ({} as any));
-    const rating = Math.max(1, Math.min(5, Number(body.rating || 0)));
-    if (!rating) return c.json({ detail: 'rating must be 1..5' }, 400);
+    // D11250: a missing or odd rating is refused, never rounded into a star the
+    // reviewer did not give.
+    const rating = body?.rating;
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return c.json({ detail: 'rating must be a whole number from 1 to 5' }, 400);
     const b = await c.env.DB.prepare('SELECT * FROM advisor_bookings WHERE id = ?').bind(id).first<BookingRow>();
     if (!b) return c.json({ detail: 'Booking not found' }, 404);
     if (b.status !== 'completed') return c.json({ detail: 'Can only review completed bookings' }, 409);
     const isAdvisor = await actsForAdvisor(c.env, user, b.advisor_id);
     const isOwner = b.founder_user_id === user.id;
-    if (!isAdvisor && !isOwner && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    // D11250: a review belongs to one of the two people in the session. An
+    // admin's used to be filed as the founder's and took the founder's place.
+    if (!isAdvisor && !isOwner) return c.json({ detail: 'Forbidden' }, 403);
     const reviewer_role = isAdvisor && !isOwner ? 'advisor' : 'founder';
     const uid = newUid();
     try {
@@ -1665,7 +1670,9 @@ advisors.get('/me/booking-links', async (c) => {
           AND b.status != 'cancelled') AS booking_count FROM advisor_booking_links l WHERE advisor_id = ?
         ORDER BY is_active DESC, id ASC LIMIT 100`
     ).bind(m.id).all<BookingLinkRow>();
-    return c.json({ items: (rows.results || []).map(bookingLinkDto) });
+    // D11249: a link nobody can open says so here, where its advisor can fix it.
+    const facts = await linkFacts(c.env, m.id, rows.results || []);
+    return c.json({ items: (rows.results || []).map((r) => ({ ...bookingLinkDto(r), ...facts.get(r.id) })) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1700,22 +1707,46 @@ advisors.get('/me/access-log', async (c) => {
   } catch (e) { return mapError(c, e); }
 });
 
+/** 400 or 404 for a link target nobody could open, naming the field (D11249). */
+const refuseTarget = (c: Context<{ Bindings: Env }>, r: TargetRefusal) =>
+  refuse(c, r.status, { code: r.code, message: r.message, extra: { field: r.field } });
+
+// D11249: besides the switch, the session type and the cohort can be changed, so an unusable link is repaired in place
+// and keeps the address the advisor has given out.
 advisors.patch('/me/booking-links/:id', async (c) => {
   try {
     const user = await requireAuth(c);
     if (!holdsLicence(user, 'advisor')) return refuse(c, 403, ADVISOR_LICENCE_REQUIRED);
     const m = await requireMyAdvisor(c, user);
     const body = await c.req.json().catch(() => ({} as any));
-    if (typeof body.is_active !== 'boolean') return c.json({ detail: 'is_active must be a boolean' }, 400);
-    const row = await c.env.DB.prepare('SELECT id FROM advisor_booking_links WHERE id = ? AND advisor_id = ?')
-      .bind(Number(c.req.param('id')), m.id).first<{ id: number }>();
+    const retype = body.session_type_id !== undefined;
+    const recohort = body.cohort_ref !== undefined;
+    if (body.is_active === undefined ? !retype && !recohort : typeof body.is_active !== 'boolean') {
+      return c.json({ detail: 'is_active must be a boolean' }, 400);
+    }
+    const row = await c.env.DB.prepare('SELECT * FROM advisor_booking_links WHERE id = ? AND advisor_id = ?')
+      .bind(Number(c.req.param('id')), m.id).first<BookingLinkRow>();
     if (!row) return c.json({ detail: 'Booking link not found' }, 404);
-    await c.env.DB.prepare('UPDATE advisor_booking_links SET is_active = ?, updated_at = ? WHERE id = ? AND advisor_id = ?')
-      .bind(body.is_active ? 1 : 0, nowIso(), row.id, m.id).run();
+    let typeId = row.session_type_id;
+    if (retype) {
+      const t = await checkSessionType(c.env, m.id, body.session_type_id);
+      if ('status' in t) return refuseTarget(c, t);
+      typeId = t.id;
+    }
+    let cohortRef = row.cohort_ref;
+    if (recohort) {
+      if (row.audience !== 'cohort') return refuseTarget(c, { status: 400, code: 'not_a_cohort_link', field: 'cohort_ref', message: 'Only a cohort link names a cohort.' });
+      const k = await checkCohort(c.env, user.id, body.cohort_ref);
+      if ('status' in k) return refuseTarget(c, k);
+      cohortRef = k.ref;
+    }
+    await c.env.DB.prepare('UPDATE advisor_booking_links SET is_active = ?, session_type_id = ?, cohort_ref = ?, updated_at = ? WHERE id = ? AND advisor_id = ?')
+      .bind(body.is_active === undefined ? row.is_active : body.is_active ? 1 : 0, typeId, cohortRef, nowIso(), row.id, m.id).run();
     await logAdminAction(c.env, user.id, user.email, 'advisor_booking_link_updated', { link_id: row.id });
     const fresh = await c.env.DB.prepare('SELECT * FROM advisor_booking_links WHERE id = ? AND advisor_id = ?')
       .bind(row.id, m.id).first<BookingLinkRow>();
-    return c.json(bookingLinkDto(fresh!));
+    const facts = await linkFacts(c.env, m.id, [fresh!]);
+    return c.json({ ...bookingLinkDto(fresh!), ...facts.get(fresh!.id) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1741,20 +1772,17 @@ advisors.post('/me/booking-links', async (c) => {
     if (!LINK_AUDIENCES.includes(audience)) {
       return c.json({ detail: `audience must be one of: ${LINK_AUDIENCES.join(', ')}` }, 400);
     }
-    // A cohort link with no cohort admits everyone, which is the opposite of
-    // what it claims. Refuse rather than quietly widening the audience.
-    const cohortRef = trimOrNull(body.cohort_ref, 100);
-    if (audience === 'cohort' && !cohortRef) {
-      return c.json({ detail: 'A cohort link needs the cohort it admits' }, 400);
-    }
-    let sessionTypeId: number | null = null;
-    if (body.session_type_id != null && body.session_type_id !== '') {
-      const t = await c.env.DB.prepare(
-        'SELECT id FROM advisor_session_types WHERE id = ? AND advisor_id = ?'
-      ).bind(Number(body.session_type_id), m.id).first<{ id: number }>();
-      // Someone else's session type is not an option this advisor may sell.
-      if (!t) return c.json({ detail: 'Session type not found' }, 404);
-      sessionTypeId = t.id;
+    // D11249: a link is created only if someone can open it. Without a bookable
+    // session type it would answer 409 for good, and without a cohort on record
+    // it would admit nobody.
+    const t = await checkSessionType(c.env, m.id, body.session_type_id);
+    if ('status' in t) return refuseTarget(c, t);
+    const sessionTypeId = t.id;
+    let cohortRef: string | null = null;
+    if (audience === 'cohort') {
+      const k = await checkCohort(c.env, user.id, body.cohort_ref);
+      if ('status' in k) return refuseTarget(c, k);
+      cohortRef = k.ref;
     }
     const now = nowIso();
     const uid = newUid();
@@ -1772,7 +1800,8 @@ advisors.post('/me/booking-links', async (c) => {
     ).run();
     const fresh = await c.env.DB.prepare('SELECT * FROM advisor_booking_links WHERE id = ?')
       .bind((r as any).meta?.last_row_id).first<BookingLinkRow>();
-    return c.json(bookingLinkDto(fresh!), 201);
+    const facts = await linkFacts(c.env, m.id, [fresh!]);
+    return c.json({ ...bookingLinkDto(fresh!), ...facts.get(fresh!.id) }, 201);
   } catch (e) { return mapError(c, e); }
 });
 

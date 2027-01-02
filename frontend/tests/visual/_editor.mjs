@@ -52,11 +52,11 @@ export async function manifest(request) {
 /**
  * Everything a spec does before its first navigation. `as: 'security'` signs
  * in as the Super Admin of HQ Security's scenario (`_security_seed.ts`, D4803)
- * instead of the deck matrix's founder.
+ * instead of the deck matrix's founder, and `as: (m) => account` as any other account the manifest names.
  */
 export async function prepare(page, request, { as } = {}) {
   const m = await manifest(request);
-  const who = as === 'security' ? m.security : m;
+  const who = as === 'security' ? m.security : typeof as === 'function' ? as(m) : m;
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(({ token, user, consentVersion }) => {
     try {

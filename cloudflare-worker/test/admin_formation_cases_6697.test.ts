@@ -21,6 +21,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import cases, { formationFilingsRouter, mount } from '../src/routes/admin_formation_cases.ts';
+import { decideScreening, screenFormationCase } from '../src/services/formationScreening.ts';
 import { AGE_BANDS, VIEWS, bandOf, partyClocks } from '../src/services/formationQueue.ts';
 
 const JWT_SECRET = 'synthetic-6697-only-not-a-real-credential'.repeat(2);
@@ -196,6 +197,49 @@ test('the saved views, the filters, and legacy rows marked in the same queue', a
       const r = await q(s);
       assert.deepEqual([r.status, r.body.error], [400, code], s);
     }
+  } finally { mock.timers.reset(); }
+});
+
+test('#11260: a case held by a sanctions match or a restricted place is in screening_review and its count, until HQ decides', async () => {
+  mock.timers.enable({ apis: ['Date'], now: NOW });
+  try {
+    const { db, env } = fixture();
+    // Every sanctions list holds one synthetic name.
+    env.TOKENS = { get: async (key: string) => [{ source: key.split(':').at(-1), name: 'invented subject', aliases: [], ref: 'synthetic', dob: null, nationality: null }] };
+    db.exec(`INSERT INTO formation_case_people (id, case_id, name, ownership_bps, is_entity, notice_email, residence_country)
+      VALUES (71, 1, 'Invented Subject', 6000, 0, 'one@example.test', 'US'), (72, 1, 'Invented Subject', 4000, 0, 'two@example.test', 'US'),
+             (73, 2, 'Invented Subject', 10000, 0, 'three@example.test', 'US')`);
+    const view = async () => {
+      const r = await get(env, '/api/admin/formation/cases?view=screening_review', OTHER_ADMIN);
+      assert.equal(r.body.views.screening_review, r.body.items.length, 'the count is the list\'s');
+      return r.body.items.map((i: any) => i.uid);
+    };
+    const open = (caseId: number) => all(db, `SELECT s.id FROM formation_case_screenings s JOIN formation_case_people p ON p.id = s.person_id
+      WHERE p.case_id = ? AND s.decision IS NULL AND s.severity <> 'none' ORDER BY s.id`, caseId).map((r) => Number(r.id));
+    assert.deepEqual(await view(), []);
+
+    assert.deepEqual(await quiet(() => screenFormationCase(env, 1, 'offer', OWNER)), { held: true });
+    assert.deepEqual(await quiet(() => screenFormationCase(env, 2, 'offer', OWNER)), { held: true });
+    assert.deepEqual(await view(), ['fc_late', 'fc_a']);
+
+    const [first, second] = open(1);
+    assert.equal(await decideScreening(env, 'fc_a', first, OWNER, false, 'clear', 'A different individual'), true);
+    assert.deepEqual(await view(), ['fc_late', 'fc_a'], 'one match is still undecided');
+    assert.equal(await decideScreening(env, 'fc_a', second, OWNER, false, 'clear', 'A different individual'), true);
+    assert.deepEqual(await view(), ['fc_late'], 'cleared');
+    assert.equal(await decideScreening(env, 'fc_late', open(2)[0], SUPER, true, 'decline', 'The listed person'), true);
+    assert.deepEqual(await view(), [], 'declined');
+
+    const hold = (reason: string | null) => db.prepare("UPDATE formation_cases SET hold_reason = ?, waiting_on = 'hq' WHERE id = 1").run(reason);
+    hold('restricted_place');
+    assert.deepEqual(await view(), ['fc_a']);
+    hold('Waiting for a call back');
+    assert.deepEqual(await view(), [], 'another hold HQ placed is not a screening');
+    hold(null);
+    db.exec("UPDATE formation_cases SET stage = 'structure_review' WHERE id = 1");
+    assert.deepEqual(await view(), [], 'a stage alone is not a screening');
+    db.exec("UPDATE formation_cases SET hold_reason = 'restricted_place', closed_at = '2026-11-22 12:00:00' WHERE id = 1");
+    assert.deepEqual(await view(), [], 'a closed case waits for no decision');
   } finally { mock.timers.reset(); }
 });
 

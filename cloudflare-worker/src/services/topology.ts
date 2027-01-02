@@ -199,6 +199,9 @@ export const RPC_SURFACE: { hqCallsBranch: RpcSide; branchCallsHq: RpcSide } = {
       m('applyLicence', true),
       m('applyPromoCeiling', true),
       m('promoCeilingReadback', true),
+      // D9747 — a Stripe event for this branch's customer (billingForward.ts). Off until HQ switches it on. The
+      // message carries its own per-branch signature, so it takes no HQ_RPC_SECRET argument.
+      m('recordForwardedStripeEvent', true),
       m('applyEscalationAnswer', true),
       // D1003 — HQ's decision on a segment suggestion (persona_segments.ts). HQ-authored, no secret.
       m('applySegmentSuggestionAnswer', true),
@@ -209,6 +212,9 @@ export const RPC_SURFACE: { hqCallsBranch: RpcSide; branchCallsHq: RpcSide } = {
       m('openSupportSession', true, true),
       m('moveAccountOut', true, true),
       m('inviteAccount', true, true),
+      // D11265 — HQ asks either side what became of a move (admin_support_sessions.ts, accountMoves.ts).
+      m('moveOutState', true, true),
+      m('moveInvitationStates', true, true),
       // D262 — HQ's unbind route and licence termination both call it.
       m('unbindAdmin', true, true),
       // D4669 part 2 — HQ · Security's sign-out on branch deployments (admin_security.ts), on request.
@@ -228,6 +234,8 @@ export const RPC_SURFACE: { hqCallsBranch: RpcSide; branchCallsHq: RpcSide } = {
       // D5949 — a branch's promo issued and spend, on the 05:10 run (promoIssuedReport.ts).
       m('reportPromoIssued', true, true),
       m('reportProgramUsage', true, true),
+      // D9747 — a branch asks whether HQ delivered every sale of a quarter (billingForwardGap.ts). A count.
+      m('forwardedSales', true, true),
     ],
   },
 };
