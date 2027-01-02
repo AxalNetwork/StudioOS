@@ -38,7 +38,7 @@ import { createJWT, loadSuperAdminFlag, jwtMinIatFloor } from '../auth';
 import { revokeAllGrants } from '../mcp/grants';
 import { likeNeedle } from '../util/likeSearch';
 import { activeAccountsInWeek, weekAxis } from '../services/activeAccounts';
-import { rollUpFundRow, ratioOrNull } from '../services/fundRollup';
+import { dollarsToCents, ratioOrNull } from '../services/fundRollup';
 import {
   applicationAges, DECISION_WINDOW_DAYS, referralAges, type ApplicationAges, type ReferralAges,
 } from '../services/approvalAge';
@@ -1363,9 +1363,10 @@ const readError = (e: unknown) => String((e as Error)?.message || e).slice(0, 20
  * and flags. Never an LP's name, email or per-LP figure, and never the GP's
  * name or email — F10 needs to know THAT `gp_name` is unset, not what it says.
  *
- * COMMITTED IS THE FUNDS PRODUCT'S OWN FIGURE. `rollUpFundRow` already decides
- * it — `fund_size_cents` once set, else the legacy `total_commitment` dollars —
- * so this asks it rather than restating the rule. Both columns default to 0,
+ * COMMITTED IS THE FUND'S OWN COLUMN, and `committed_source` names which:
+ * `fund_size_cents` once set, else the legacy `total_commitment` dollars. The
+ * fund analytics stopped reading either on D11212 and sum the LPs'
+ * commitments instead; this registry keeps its rule until HQ decides. Both columns default to 0,
  * so 0 in both cannot be told apart from "never set": that reads as null, not
  * recorded, rather than as a fund with nothing committed. The unit is minor
  * units of a currency that is NOT recorded: there is no currency column, so
@@ -1401,12 +1402,7 @@ export async function readFundsRegistry(env: Env): Promise<FundsRegistry> {
   const kept = complete ? all : all.slice(0, FUNDS_REGISTRY_CAP);
 
   const funds: RegistryFund[] = kept.map((r) => {
-    const committed = rollUpFundRow({
-      id: r.id, name: r.name, vintage_year: null, status: String(r.status || ''),
-      total_commitment: r.total_commitment, fund_size_cents: r.fund_size_cents,
-      deployed_capital: null, lp_rows: null, called_dollars: null, distributed_cents: null,
-      management_fee: null, carried_interest: null,
-    }).committed_cents;
+    const committed = Number(r.fund_size_cents) > 0 ? Number(r.fund_size_cents) : dollarsToCents(r.total_commitment);
     const source = Number(r.fund_size_cents) > 0
       ? 'fund_size_cents' as const
       : Number(r.total_commitment) > 0 ? 'total_commitment' as const : null;

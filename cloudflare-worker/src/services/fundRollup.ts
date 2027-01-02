@@ -10,7 +10,8 @@ export interface FundRollupRow {
   name: string;
   vintage_year: number | null;
   status: string;
-  total_commitment: number | null;
+  /** Σ commitments of the fund's committed and active LPs, as `readFundCalls` sums them (D11212). */
+  lp_committed_cents: number | null;
   fund_size_cents: number | null;
   deployed_capital: number | null;
   lp_rows: number | null;
@@ -26,7 +27,10 @@ export interface FundRollup {
   vintage_year: number | null;
   status: string;
   lp_count: number;
+  /** What the LPs committed. Never the fund's target size, which is `fund_size_cents` (D11212). */
   committed_cents: number;
+  /** The fund's size as set on the fund; null when none is set. */
+  fund_size_cents: number | null;
   called_cents: number | null;
   paid_in_cents: number;
   collected_cents: number | null;
@@ -65,11 +69,6 @@ export function ratioOrNull(numerator: number, denominator: number): number | nu
 }
 
 export function rollUpFundRow(r: FundRollupRow): FundRollup {
-  // fund_size_cents is authoritative once set; total_commitment is the legacy
-  // dollars column that predates the v2 cents migration.
-  const committed = Number(r.fund_size_cents) > 0
-    ? Number(r.fund_size_cents)
-    : dollarsToCents(r.total_commitment);
   const called = dollarsToCents(r.called_dollars);
   const distributed = Number(r.distributed_cents) || 0;
   return {
@@ -78,7 +77,8 @@ export function rollUpFundRow(r: FundRollupRow): FundRollup {
     vintage_year: r.vintage_year == null ? null : Number(r.vintage_year),
     status: String(r.status || ''),
     lp_count: Number(r.lp_rows) || 0,
-    committed_cents: committed,
+    committed_cents: Number(r.lp_committed_cents) || 0,
+    fund_size_cents: Number(r.fund_size_cents) > 0 ? Number(r.fund_size_cents) : null,
     called_cents: called,
     paid_in_cents: called,
     collected_cents: null,
@@ -139,6 +139,19 @@ export interface LpCapitalRollup {
   limited_partner_id: number; name: string | null;
   called_cents: number | null; collected_cents: number | null; outstanding_cents: number | null;
   capital_state: 'recorded' | 'not_recorded'; capital_reason: string | null;
+}
+
+/**
+ * One fund's committed capital in cents: the same sum the rollup returns and
+ * `readFundCalls` totals. `vc_funds.total_commitment` is not read: only the
+ * legacy POST /api/capital/investors ever moved it (D11212).
+ */
+export async function readCommittedCents(env: Env, fundId: number): Promise<number> {
+  const r = await env.DB.prepare(
+    `SELECT COALESCE(SUM(CAST(ROUND(lp.commitment_amount * 100) AS INTEGER)), 0) AS cents
+       FROM limited_partners lp WHERE lp.fund_id = ? AND lp.status IN ('committed', 'active')`,
+  ).bind(fundId).first<{ cents: number }>();
+  return Number(r?.cents ?? 0);
 }
 
 /** Only called with fund IDs already selected through the GP/admin scope.

@@ -4,7 +4,7 @@ import { makeD1 } from './_d1_sqlite.mjs';
 import { readFundCapital, rollUpFundRow, totalFundRollups, FUND_METRIC_UNAVAILABLE, type FundRollupRow } from '../src/services/fundRollup.ts';
 
 const base = (id = 1) => rollUpFundRow({ id, name: 'Fixture fund', vintage_year: 2025,
-  status: 'active', total_commitment: 1000, fund_size_cents: 100000, deployed_capital: 50,
+  status: 'active', lp_committed_cents: 100000, fund_size_cents: 100000, deployed_capital: 50,
   lp_rows: 2, called_dollars: 90, distributed_cents: 4500, management_fee: 0.02,
   carried_interest: 0.2 } as FundRollupRow);
 const schema = `CREATE TABLE limited_partners(id INTEGER PRIMARY KEY, fund_id INTEGER, name TEXT);
@@ -103,6 +103,8 @@ test('mounted analytics returns receipt totals only for funds run by the authent
   const { SignJWT } = await import('jose');
   const { DB, db } = makeD1(schema + `
     ALTER TABLE limited_partners ADD COLUMN invested_amount REAL DEFAULT 0;
+    ALTER TABLE limited_partners ADD COLUMN commitment_amount REAL DEFAULT 0;
+    ALTER TABLE limited_partners ADD COLUMN status TEXT DEFAULT 'active';
     CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT, name TEXT, role TEXT, is_active INTEGER, investor_tier TEXT, investor_subscription_status TEXT);
     INSERT INTO users VALUES(40,'gp@example.test','Fixture GP','investor',1,'institutional','active');
     CREATE TABLE vc_funds(id INTEGER PRIMARY KEY, name TEXT, vintage_year INTEGER, status TEXT, deployed_capital REAL, total_commitment REAL, management_fee REAL, carried_interest REAL, fund_size_cents INTEGER, gp_user_id INTEGER);

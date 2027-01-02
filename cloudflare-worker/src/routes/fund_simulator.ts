@@ -26,6 +26,7 @@ import { requireAuth, canViewLpData } from '../auth';
 import { isAdmin, mapError, newUid, nowIso, jload } from './_t13t14t15_helpers';
 import { fundManageScope, requireFundGp } from '../services/fundGpAccess';
 import { claimLpRowsByEmail } from '../services/lpClaim';
+import { readCommittedCents } from '../services/fundRollup';
 import { fundGpScope, lpSelfScope } from '../services/tenancyScope';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -320,13 +321,13 @@ function scenarioFor(s: any, manages: boolean): any {
   return manages ? dto : { ...dto, result: { ...dto.result, lp_rows: [] } };
 }
 
-function fundDto(f: any): any {
+function fundDto(f: any, committed: number): any {
   return {
     id: f.id,
     uid: String(f.id), // vc_funds has no uid column; expose id as a stable string
     name: f.name,
     vintage_year: f.vintage_year,
-    total_commitment: f.total_commitment,
+    total_commitment: committed,
     deployed_capital: f.deployed_capital,
     status: f.status,
   };
@@ -383,8 +384,9 @@ async function buildReservesResponse(env: Env, fund: any) {
       updated_at: null,
     };
   });
+  const committed = (await readCommittedCents(env, Number(fund.id))) / 100;
   const sim = simulateReserves({
-    total_commitment: Number(fund.total_commitment || 0),
+    total_commitment: committed,
     allocations: rows.map((r) => ({
       project_id: r.project_id,
       project_name: r.project_name,
@@ -394,7 +396,7 @@ async function buildReservesResponse(env: Env, fund: any) {
       confidence: r.confidence,
     })),
   });
-  return { fund: fundDto(fund), items: rows, summary: sim.summary };
+  return { fund: fundDto(fund, committed), items: rows, summary: sim.summary };
 }
 
 r.get('/funds/:fund_id/reserves', async (c) => {
@@ -500,7 +502,7 @@ r.post('/funds/:fund_id/reserves/simulate', async (c) => {
     }));
     return c.json(
       simulateReserves({
-        total_commitment: Number(fund.total_commitment || 0),
+        total_commitment: (await readCommittedCents(c.env, Number(fund.id))) / 100,
         allocations: payload,
         expected_moic_per_company: expected_moic,
         years_to_exit,
@@ -525,7 +527,7 @@ r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
 
     const mine = lpSelfScope(user, 'lp');
     const lpsRs = await c.env.DB.prepare(
-      `SELECT lp.commitment_amount, lp.invested_amount, COALESCE(u.name, u.email, '—') AS name,
+      `SELECT lp.commitment_amount, lp.invested_amount, COALESCE(u.name, lp.name, u.email, lp.email, '—') AS name,
               CASE WHEN ${mine.sql} THEN 1 ELSE 0 END AS mine
          FROM limited_partners lp
          LEFT JOIN users u ON u.id = lp.user_id
@@ -538,7 +540,7 @@ r.post('/funds/:fund_id/waterfall/simulate', async (c) => {
     const total_committed =
       body?.total_committed != null
         ? Math.max(0, Number(body.total_committed))
-        : (sumCommit || Number(fund.total_commitment || 0));
+        : sumCommit;
     const total_invested =
       body?.total_invested != null
         ? Math.max(0, Number(body.total_invested))

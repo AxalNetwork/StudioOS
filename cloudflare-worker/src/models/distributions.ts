@@ -42,7 +42,7 @@ export const Distributions = {
   },
   async listByFund(env: Env, fundId: number, limit = 100) {
     const r = await env.DB.prepare(
-      `SELECT d.*, lp.user_id, u.email AS lp_email, u.name AS lp_name
+      `SELECT d.*, lp.user_id, COALESCE(u.email, lp.email) AS lp_email, COALESCE(u.name, lp.name) AS lp_name
          FROM fund_distributions d
          JOIN limited_partners lp ON lp.id = d.lp_id
          LEFT JOIN users u ON u.id = lp.user_id

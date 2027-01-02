@@ -503,7 +503,9 @@ funds.get('/distributions', async (c) => {
 // services/fundRollup.ts, including the scoped capital-call receipt read.
 const FUND_ROLLUP_SQL = (where: string) =>
   `SELECT f.id, f.name, f.vintage_year, f.status, f.deployed_capital,
-          f.total_commitment, f.management_fee, f.carried_interest,
+          f.management_fee, f.carried_interest,
+          (SELECT COALESCE(SUM(CAST(ROUND(lp.commitment_amount * 100) AS INTEGER)), 0) FROM limited_partners lp
+            WHERE lp.fund_id = f.id AND lp.status IN ('committed', 'active')) AS lp_committed_cents,
           COALESCE(f.fund_size_cents, 0) AS fund_size_cents,
           (SELECT COUNT(*) FROM limited_partners lp WHERE lp.fund_id = f.id) AS lp_rows,
           (SELECT COALESCE(SUM(lp.invested_amount), 0) FROM limited_partners lp

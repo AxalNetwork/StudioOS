@@ -31,7 +31,7 @@ const row = (over: Partial<FundRollupRow> = {}): FundRollupRow => ({
   name: 'Fund I',
   vintage_year: 2021,
   status: 'active',
-  total_commitment: 0,
+  lp_committed_cents: 0,
   fund_size_cents: 0,
   deployed_capital: 0,
   lp_rows: 0,
@@ -48,7 +48,7 @@ test('NAV, RVPI, TVPI and IRR are null on every fund, however rich the row', () 
   // A fund with money moving through every column it HAS still cannot
   // produce the four metrics that need a valuation or a dated contribution.
   const f = rollUpFundRow(row({
-    total_commitment: 45_000_000, deployed_capital: 40_100_000,
+    lp_committed_cents: 45_000_000_00, deployed_capital: 40_100_000,
     called_dollars: 42_750_000, distributed_cents: 60_705_000_00, lp_rows: 31,
   }));
   assert.equal(f.nav_cents, null, 'no fund-level marks exist');
@@ -74,11 +74,11 @@ test('DPI is distributions over called capital, and null when nothing was called
   assert.equal(ratioOrNull(5, 0), null);
 });
 
-test('committed prefers the cents column and falls back to legacy dollars', () => {
-  assert.equal(rollUpFundRow(row({ fund_size_cents: 85_000_000_00, total_commitment: 1 })).committed_cents,
-    85_000_000_00, 'fund_size_cents wins once set');
-  assert.equal(rollUpFundRow(row({ fund_size_cents: 0, total_commitment: 45_000_000 })).committed_cents,
-    45_000_000_00, 'pre-v2 funds still report their commitment');
+test('D11212: committed is what the LPs committed; the fund size is its own field, null when unset', () => {
+  const f = rollUpFundRow(row({ lp_committed_cents: 2_000_000_00, fund_size_cents: 85_000_000_00 }));
+  assert.deepEqual([f.committed_cents, f.fund_size_cents], [2_000_000_00, 85_000_000_00]);
+  const bare = rollUpFundRow(row({ fund_size_cents: 0 }));
+  assert.deepEqual([bare.committed_cents, bare.fund_size_cents], [0, null]);
 });
 
 test('legacy dollar columns cross the boundary as integer cents', () => {
@@ -130,8 +130,8 @@ test('an empty family reports no funds and no ratios, not zeros', () => {
 
 test('totals sum the cents columns exactly, with no float drift', () => {
   const items = [
-    rollUpFundRow(row({ id: 1, total_commitment: 0.1, called_dollars: 0.1 })),
-    rollUpFundRow(row({ id: 2, total_commitment: 0.2, called_dollars: 0.2 })),
+    rollUpFundRow(row({ id: 1, lp_committed_cents: 10, called_dollars: 0.1 })),
+    rollUpFundRow(row({ id: 2, lp_committed_cents: 20, called_dollars: 0.2 })),
   ];
   const t = totalFundRollups(items);
   assert.equal(t.committed_cents, 30, '10c + 20c = 30c, not 30.000000000000004');
