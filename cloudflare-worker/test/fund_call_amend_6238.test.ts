@@ -341,7 +341,6 @@ test('the amendments are sealed by the database', async () => {
 
 // ── #11211: the ledger and the letter read a call as corrected ───────────
 
-const today = () => new Date().toISOString().slice(0, 10);
 const withdraw = (env: any, id: number) => call(env, GP, `/1/capital-calls/${id}/withdraw`, { method: 'POST', body: { reason: 'Issued in error' } });
 
 test('#11211: the ledger marks a withdrawn call and gives a corrected call its latest purpose and due date', async () => {
@@ -371,7 +370,7 @@ test('#11211: the letter reads no call withdrawn by the period end, and reads a 
   assert.equal((await call(env, GP, `/1/capital-calls/${fixed}/correct`, { method: 'POST', body: { field: 'purpose', value: 'Bridge round' } })).status, 201);
   assert.equal((await call(env, GP, `/1/capital-calls/${fixed}/correct`, { method: 'POST', body: { field: 'due_date', value: '2099-03-15' } })).status, 201);
   assert.equal((await withdraw(env, gone)).status, 201);
-  const { calls } = await periodMovements(env, 1, today(), today());
+  const { calls } = await periodMovements(env, 1, '2000-01-01', '2999-12-31');
   assert.deepEqual(calls.map((c: any) => [c.id, c.purpose, c.due_date]), [[fixed, 'Bridge round', '2099-03-15']]);
 });
 
