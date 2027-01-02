@@ -6,7 +6,8 @@
  * the staged total, and per source what is stored against the newest manifest that names it. The page counts
  * nothing; it only checks that the Worker's figures add up and says so. A figure the Worker did not send reads Not
  * recorded, never 0; a failed read reads Unavailable with Try again. The export holds the summary counts only: no
- * record id, no run id, no label. These are source records, not funds.
+ * record id, no run id, no label. These are source records, not funds. D7755 adds, per source, the columns held
+ * privately and the flag counts (`GET /rules`), and what the run declared it left out on the device.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -17,6 +18,7 @@ import SuperAdminOnlyNotice from '../../hq/SuperAdminOnlyNotice';
 import { KIND_LABEL, SENTENCES, readFailure, reportSources, summaryExport, words } from './mappingModel';
 import ConsoleTabs from './ConsoleTabs';
 import { ConsoleHeader, Crumb, Panel, Table, btn, foot, linkCls, mono } from './consoleKit';
+import { LeftOutOnDevice, SourceHeldAndFlags } from './sourceParts';
 
 const report = () => reportError('researchSourceMappings:report', new Error(SENTENCES.unexpected()));
 const nr = (v) => (v === null || v === undefined ? <Unrecorded /> : v);
@@ -129,24 +131,21 @@ export default function SourceImportReport() {
             <div>
               <h3 className="mb-1 text-[13px] font-extrabold text-axal-ink dark:text-gray-100">Stored against the manifest</h3>
               <Manifest m={s.manifest} />
+              {typeof s.manifest?.run_uid === 'string' ? <LeftOutOnDevice runUid={s.manifest.run_uid} sourceKey={s.source_key} /> : null}
+            </div>
+            <div>
+              <h3 className="mb-1 text-[13px] font-extrabold text-axal-ink dark:text-gray-100">Held privately and flags</h3>
+              <SourceHeldAndFlags sourceKey={s.source_key} />
             </div>
           </div>
         </Panel>
       ))}
 
       {read.state === 'ok' && sources.length ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel title="Held privately and flags">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px] text-axal-ink dark:text-gray-100">
-              <dt className={foot}>Columns held privately</dt><dd><Unrecorded reason="The report route does not count held columns; contact columns are withheld before upload" reasonVisible /></dd>
-              <dt className={foot}>Flags by rule</dt><dd><Unrecorded reason="Flag counts per rule are #7747's, not served yet" reasonVisible /></dd>
-            </dl>
-          </Panel>
-          <Panel title="Decisions without a staged record">
-            <p className={`${mono} text-axal-ink dark:text-gray-100`}>{nr(typeof summary?.links_without_staged_record === 'number' ? summary.links_without_staged_record : null)}</p>
-            <p className={foot}>Decisions whose record was later removed. They stay, with their history.</p>
-          </Panel>
-        </div>
+        <Panel title="Decisions without a staged record">
+          <p className={`${mono} text-axal-ink dark:text-gray-100`}>{nr(typeof summary?.links_without_staged_record === 'number' ? summary.links_without_staged_record : null)}</p>
+          <p className={foot}>Decisions whose record was later removed. They stay, with their history.</p>
+        </Panel>
       ) : null}
       <p className={foot}>The export gives the summary counts only: no record id, no run id, no label.</p>
     </div>
