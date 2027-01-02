@@ -352,7 +352,7 @@ test('the sweep NEVER terminates, whatever the deadline says', async () => {
 test('a frozen admin\'s WRITE refuses 423 and names the notice', async () => {
   const db = freshDb();
   seedNotice(db, { status: 'overdue' });
-  const { status, body } = await call(app, env(db), HOLDER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const { status, body } = await call(app, env(db), HOLDER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.equal(status, 423, 'a frozen admin wrote anyway');
   assert.equal(body?.code, 'admin_frozen');
   assert.equal(body?.notice?.uid, 'n1',
@@ -373,14 +373,14 @@ test('an ISSUED notice inside its window freezes nothing', async () => {
   // notified" meaningless.
   const db = freshDb();
   seedNotice(db, { status: 'issued', dueIn: '+7 days' });
-  const { status } = await call(app, env(db), HOLDER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const { status } = await call(app, env(db), HOLDER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.notEqual(status, 423, 'being notified was treated as being frozen');
 });
 
 test('the super admin is never frozen by the ladder they run', async () => {
   const db = freshDb();
   seedNotice(db, { user: SUPER, status: 'overdue' });
-  const { status } = await call(app, env(db), SUPER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const { status } = await call(app, env(db), SUPER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.notEqual(status, 423, 'HQ froze itself and can now lift nobody');
 });
 
@@ -390,7 +390,7 @@ test('an unreadable admin_notices is NOT a freeze', async () => {
   // the same call for the same reason.
   const db = freshDb();
   db.exec('DROP TABLE admin_notices');
-  const { status } = await call(app, env(db), HOLDER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const { status } = await call(app, env(db), HOLDER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.notEqual(status, 423, 'a missing table froze the whole tier');
 });
 
@@ -442,13 +442,13 @@ test('the addressee can answer, and answering lifts the freeze', async () => {
   const db = freshDb();
   const e = env(db);
   seedNotice(db, { status: 'overdue' });
-  const before = await call(app, e, HOLDER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const before = await call(app, e, HOLDER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.equal(before.status, 423);
   const r = await call(mine, e, HOLDER, '/notices/n1/respond', 'POST',
     { response: 'Paid this morning, reference AX-88213.' });
   assert.equal(r.status, 200, `respond refused: ${JSON.stringify(r.body)}`);
   assert.equal(noticeRow(db, 'n1').status, 'responded');
-  const after = await call(app, e, HOLDER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const after = await call(app, e, HOLDER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.notEqual(after.status, 423,
     'an admin who did what they were asked is still frozen while HQ reads it');
 });
@@ -508,7 +508,7 @@ test('rejecting freezes again, and freezeHoldersForLicence counts it', async () 
   assert.equal(r.status, 200);
   assert.equal(noticeRow(db, 'n1').status, 'rejected');
   assert.equal(await freezeHoldersForLicence(e as any, 1), 1);
-  const w = await call(app, e, HOLDER, WRITE_PROBE(OTHER), 'PATCH', {});
+  const w = await call(app, e, HOLDER, WRITE_PROBE(OTHER), 'PATCH', { is_active: false });
   assert.equal(w.status, 423, 'a rejected response left the account able to write');
 });
 

@@ -27,7 +27,7 @@ export const MOVE_REASON_MIN = 10;
 
 const FIELD = 'mt-1 block w-full rounded-md border border-axal-hairline bg-white px-2 py-1.5 text-[12.5px] text-axal-ink dark:bg-gray-900 dark:text-gray-100';
 
-export default function MoveAccountAction({ hit, from, destinations, withheld = [], onMoved, onCancel }) {
+export default function MoveAccountAction({ hit, from, destinations, withheld = [], onMoved, onUnanswered, onCancel }) {
   const [to, setTo] = useState(destinations[0] || '');
   const [reason, setReason] = useState('');
   const [review, setReview] = useState(false);
@@ -41,6 +41,8 @@ export default function MoveAccountAction({ hit, from, destinations, withheld = 
     setReview(false);
     const out = await move.submit({ destination_code: to, reason: reason.trim() });
     if (out?.ok) onMoved?.(out.res);
+    // D11265: HQ kept the move, and its card under Moves to finish is where the source is asked again.
+    else if (out?.kind === 'unknown') onUnanswered?.();
   };
 
   return (

@@ -167,9 +167,6 @@ export function todayView(today, { now = new Date(), readAt = null, zone } = {})
       detail: gone ? cancelLine(item) : [topic, 'Advisor session', placeOf(item, copy)].filter(Boolean).join(' · '),
       status,
       action,
-      label: gone
-        ? `View cancelled session: ${when.spoken}, ${who}, ${topic}, Cancelled`
-        : `Open session: ${when.spoken}, ${who}, ${topic}, ${status.word}`,
       // What the drawer may show when it cannot read the item itself (SAV05A, SAV05B) and compare against (SAV05C).
       snapshot: { who, time: when.time, day: dayShort, date, readAt: readClock, status: gone ? 'cancelled' : String(item?.status || ''), statusWord: status.word, back: 'Back to Studio' },
       at: startMs,
