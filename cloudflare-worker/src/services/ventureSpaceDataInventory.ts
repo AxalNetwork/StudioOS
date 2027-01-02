@@ -436,6 +436,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['section_83b_operator_assignments', 'p', 'refuses'],
   ['section_83b_operator_reviews', 'p', 'refuses'],
   ['section_83b_trackers', 'p', 'cascade'],
+  ['service_engagements', 'p', 'set_null'], // D11284: the founder's request to a firm; its project_id only names the venture it was for
   ['service_offerings', 'c', 'company'],
   ['service_offerings_orphans_pre200', 'c', 'company'],
   ['solution_design_notes', 'p', 'left'],
