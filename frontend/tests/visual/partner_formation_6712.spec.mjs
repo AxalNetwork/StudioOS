@@ -216,3 +216,31 @@ test('a firm read that fails never turns an empty list into none', async ({ page
   await expect(page.getByTestId('fpw-unreadable')).toBeVisible();
   await expect(page.getByTestId('fpw-unsure')).toBeVisible();
 });
+
+test('a refusal that says the case or the sharing is gone takes the people off the page', async ({ page, request }) => {
+  const hidden = { ...FILE, people: { withheld: 'consent_required', scope: 'people', cross_border: false, count: 1 } };
+  for (const [refusal, after, seen] of [
+    [[403, { error: 'consent_required', message: 'The founder has not consented to share this with your firm.' }], [200, hidden], 'fpw-withheld-people'],
+    [[404, { error: 'case_not_found', message: 'This case is not available.' }], [404, { error: 'case_not_found', message: 'x' }], 'fpw-not-ours'],
+  ]) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    let gone = false;
+    await open(page, request, '/partner/formation/cases/case1', { api: { [CASE]: () => (gone ? after : [200, FILE]), [`${CASE}/people/p1/verification`]: () => { gone = true; return refusal; } } });
+    await expect(page.getByTestId('fpw-people')).toContainText('[Founder B]');
+    await page.getByRole('button', { name: 'Record a check for [Founder B]' }).click();
+    await page.getByTestId('fpw-sheet').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId(seen)).toBeVisible();
+    await expect(page.getByTestId('fpw-people')).toHaveCount(0);
+  }
+});
+
+test('an ended or unverified firm’s lists do not read as none', async ({ page, request }) => {
+  for (const [status, says] of [['ended', 'no longer works with Axal'], ['draft', 'has not verified']]) {
+    for (const path of ['/partner/formation', '/partner/formation/cases']) {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await open(page, request, path, { api: { '/api/partner/formation/firm': [200, { firms: [{ ...FIRM, status }] }], '/api/partner/formation/offers': [200, { offers: [] }], '/api/partner/formation/cases': [200, { cases: [] }] } });
+      await expect(page.getByTestId('fpw'), `${status} ${path}`).not.toContainText(/No offers right now|No cases assigned yet/);
+      await expect(page.getByTestId('fpw-suspended')).toContainText(says);
+    }
+  }
+});

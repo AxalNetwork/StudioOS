@@ -88,7 +88,7 @@ export function submitGate(filing, kase, gates) {
   const incorporation = filing.kind === 'incorporation';
   const checks = incorporation ? [
     { key: 'approval', ok: !!g?.founder_approved_at, word: g?.founder_approved_at ? `Founder approved the filing pack on ${fmtDay(g.founder_approved_at)}` : g?.pack_set ? 'The founder has not approved the filing pack yet' : 'No filing pack is set yet' },
-    { key: 'consent', ok: gates.appointees.without_consent === 0, word: gates.appointees.without_consent === 0
+    { key: 'consent', ok: gates.appointees.without_consent === 0, word: gates.appointees.total === 0 ? 'No appointee is recorded on this case' : gates.appointees.without_consent === 0
       ? `All appointees consented · ${gates.appointees.total} of ${gates.appointees.total}`
       : `${gates.appointees.total - gates.appointees.without_consent} of ${gates.appointees.total} appointees consented to act` },
   ] : [];
@@ -153,12 +153,13 @@ export const readState = (err) => {
 export const NO_ANSWER = 'No answer came back, so this may or may not have been saved.';
 /**
  * A write's failure. `unknown`: no answer, a time-out or a server fault, so it may have been saved and must be read
- * before it is sent again (D4706). Otherwise the Worker refused it, in its own sentence; `conflict` and `gone` ask for a reload.
+ * before it is sent again (D4706). Otherwise the Worker refused it, in its own sentence; `conflict` asks for a reload, and
+ * `gone` (the case, or what the firm may see on it, is no longer open) has the page read again at once.
  */
 export function writeProblem(err) {
   const unknown = outcomeOfError(err) === 'unknown' || err?.status >= 500;
   const text = unknown ? NO_ANSWER : err?.data?.message ?? err?.message ?? 'It could not be saved.';
-  return { text, unknown, conflict: err?.status === 409, gone: err?.status === 404 };
+  return { text, unknown, conflict: err?.status === 409, gone: err?.status === 404 || err?.status === 403 };
 }
 /**
  * After an unknown answer, what a fresh read says about the write: true when it is there, false when it is not, and null

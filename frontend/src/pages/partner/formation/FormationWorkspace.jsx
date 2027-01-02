@@ -32,7 +32,8 @@ function Desk({ tab }) {
   const firm = useRead(partnerFormationApi.firm, 'firm');
   const shut = ['off', 'not_member', 'refused', 'loading'].includes(firm.status);
   const outside = firm.status === 'ready' && firm.data.firms.length === 0;
-  const suspended = (firm.data?.firms ?? []).filter((f) => f.status === 'suspended');
+  // The Worker lists offers and cases for a verified firm only, so any other firm's empty list is not none.
+  const suspended = (firm.data?.firms ?? []).filter((f) => f.status !== 'verified');
   const props = { unread: firm.status !== 'ready', suspended, all: suspended.length > 0 && suspended.length === firm.data.firms.length };
   return (
     <>
@@ -50,7 +51,7 @@ function Desk({ tab }) {
             <>
               <Notices />
               {firm.status === 'unreadable' && <ReadGate read={firm} what="your firm’s record" />}
-              {suspended.length > 0 && <Suspended firms={props.all ? null : suspended} />}
+              {suspended.length > 0 && <Suspended firms={suspended} alone={props.all && suspended.length === 1} />}
               {tab === 'offers' && <Offers {...props} />}
               {tab === 'cases' && <Cases {...props} />}
               {tab === 'firm' && firm.status === 'ready' && <Firm firms={firm.data.firms} />}
@@ -98,7 +99,7 @@ function Offers({ unread, all }) {
       {done && <Notice tone="ok" title={done.answer === 'accept' ? 'Accepted. The case is in My cases.' : 'Declined. The case went back to Axal.'} action={done.answer === 'accept' && <Link className={BTN} to={`/partner/formation/cases/${done.uid}`}>Open the case</Link>} testid="fpw-answered" />}
       <ReadGate read={read} what="your case offers">
         {({ offers }) => (offers.length === 0
-          ? unread ? <Unsure /> : all ? <p className={MUTED}>No case is offered while your firm is suspended.</p> : <Section title="No offers right now" testid="fpw-no-offers"><p className={MUTED}>Axal offers cases for the forms you cover. You are told when one arrives.</p></Section>
+          ? unread ? <Unsure /> : all ? <p className={MUTED}>No case is offered to your firm now. This does not mean there are none.</p> : <Section title="No offers right now" testid="fpw-no-offers"><p className={MUTED}>Axal offers cases for the forms you cover. You are told when one arrives.</p></Section>
           : (
             <>
               <p className="text-[13px] text-axal-ink dark:text-gray-100">{offers.length === 1 ? '1 offer waiting for your answer' : `${offers.length} offers waiting for your answer`}</p>
@@ -184,7 +185,7 @@ function Cases({ unread, suspended, all }) {
     <ReadGate read={read} what="your cases">
       {({ cases }) => {
         if (!cases.length && unread) return <Unsure />;
-        if (!cases.length && all) return <p className={MUTED} data-testid="fpw-cases-suspended">Your firm’s cases are not listed while it is suspended. This does not mean there are none.</p>;
+        if (!cases.length && all) return <p className={MUTED} data-testid="fpw-cases-suspended">Your firm’s cases are not listed now. This does not mean there are none.</p>;
         if (!cases.length) return <Section title="No cases assigned yet" testid="fpw-no-cases"><p className={MUTED}>Cases appear here after you accept an offer.</p><div><Link className={BTN} to="/partner/formation">Case offers</Link></div></Section>;
         const shown = inView(cases, view);
         const oldest = oldestOnUs(cases);
@@ -218,7 +219,7 @@ function Cases({ unread, suspended, all }) {
                 })}
               </ul>
             )}
-            <p className={MUTED}>All {cases.length} open {cases.length === 1 ? 'case' : 'cases'} assigned to your firm. Ages count from when the case entered its stage; a case with the registry has no age band.{suspended.length > 0 ? ' A suspended firm’s cases are not listed.' : ''}</p>
+            <p className={MUTED}>All {cases.length} open {cases.length === 1 ? 'case' : 'cases'} assigned to your firm. Ages count from when the case entered its stage; a case with the registry has no age band.{suspended.length > 0 ? ' Only a verified firm’s cases are listed.' : ''}</p>
           </>
         );
       }}
@@ -226,8 +227,18 @@ function Cases({ unread, suspended, all }) {
   );
 }
 
-const Suspended = ({ firms }) => <Notice tone="warn" title={firms ? `Axal has suspended ${firms.map((f) => f.name).join(' and ')}` : 'Axal has suspended your firm'} testid="fpw-suspended">Accepting, recording and requests are off until Axal resumes {firms ? 'it' : 'your firm'}. {firms ? 'Its' : 'Your'} open cases may be reassigned.</Notice>;
-const STATUS = { verified: ['ok', '✓', 'Verified'], suspended: ['warn', '❚❚', 'Suspended by Axal'] };
+const STOPPED = {
+  suspended: (who, its) => [`Axal has suspended ${who}`, `Accepting, recording and requests are off until Axal resumes it. ${its} open cases may be reassigned.`],
+  ended: (who, its) => [`${who[0].toUpperCase()}${who.slice(1)} no longer works with Axal on formation`, `${its} offers and cases are not listed. Ask Axal if that is wrong.`],
+  draft: (who, its) => [`Axal has not verified ${who} yet`, `${its} offers and cases are listed once it has.`],
+};
+/** One notice per firm the Worker lists nothing for, with the reason. */
+const Suspended = ({ firms, alone }) => (
+  <div className="flex flex-col gap-2" data-testid="fpw-suspended">
+    {firms.map((f) => { const [title, text] = (STOPPED[f.status] ?? STOPPED.draft)(alone ? 'your firm' : f.name, alone ? 'Your' : 'Its'); return <Notice key={f.uid} tone="warn" title={title}>{text}</Notice>; })}
+  </div>
+);
+const STATUS = { verified: ['ok', '✓', 'Verified'], suspended: ['warn', '❚❚', 'Suspended by Axal'], ended: ['muted', '✕', 'Ended'], draft: ['muted', '○', 'Not verified yet'] };
 
 function Firm({ firms }) {
   const now = Date.now();

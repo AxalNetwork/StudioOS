@@ -200,7 +200,7 @@ function WriteSheet({ title: heading, eyebrow, save, problem, run, check, onClos
   const finish = (r) => onDone(typeof doneText === 'function' ? doneText(r) : doneText);
   const send = (again) => (waits && again !== true ? null : once(async () => {
     setError(null);
-    try { finish(await run()); } catch (e) { const p = writeProblem(e); if (p.unknown) unsure.current = true; setError(p); }
+    try { finish(await run()); } catch (e) { const p = writeProblem(e); if (p.unknown) unsure.current = true; setError(p); if (p.gone) onMoved(); }
   }));
   const look = () => once(async () => {
     try {
@@ -254,7 +254,7 @@ function FlagSheet({ uid, ...p }) {
   return (
     <WriteSheet {...p} title="Flag a fact as out of date" save="Send the flag to Axal" doneText="Axal has your flag and will review the fact." problem={!key.trim() ? 'Name the fact.' : !note.trim() ? 'Say what changed.' : null}
       run={() => partnerFormationApi.flagFact(uid, key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), note.trim())}>
-      <Field label="Fact" required hint="Its name on the form’s fact sheet, for example Registry fee."><input maxLength={64} value={key} onChange={(e) => setKey(e.target.value)} /></Field>
+      <Field label="Fact" required hint="Its name on the form’s fact sheet, for example Certificate title."><input maxLength={64} value={key} onChange={(e) => setKey(e.target.value)} /></Field>
       <Field label="What changed, and where you saw it" required><textarea rows={4} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       <p className={MUTED}>The fact stays as published until Axal reviews it.</p>
     </WriteSheet>
