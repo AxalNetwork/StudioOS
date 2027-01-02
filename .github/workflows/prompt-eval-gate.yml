@@ -18,14 +18,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: prompt-eval-gate-${{ github.ref }}
+  # D10425: a label event for any label but prompt-eval-waiver runs nothing, in a group of
+  # its own, so it never cancels the gate under way.
+  group: prompt-eval-gate-${{ github.ref }}${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'prompt-eval-waiver') && format('-label-ignored-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
   gate:
-    name: deck prompts match their eval
+    name: ${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'prompt-eval-waiver') && 'deck prompts match their eval (label event ignored)' || 'deck prompts match their eval' }}
     # #6461: not a required check, so a draft skips it (no runner); marking the PR ready runs it.
-    if: ${{ !github.event.pull_request.draft }}
+    # D10425: and only the gate's own label (prompt-eval-waiver) re-runs it.
+    if: ${{ !github.event.pull_request.draft && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'prompt-eval-waiver') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

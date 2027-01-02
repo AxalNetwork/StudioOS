@@ -24,7 +24,9 @@ permissions:
 # one scan running and only the newest commit waiting; each scan covers the
 # whole tree, so no code goes unscanned. Scheduled runs keep their own group.
 concurrency:
-  group: codeql-${{ github.event_name }}-${{ github.ref }}
+  # D10425: a label event for any label but security-scan scans nothing. It
+  # gets a group of its own, so it never cancels or queues behind a real scan.
+  group: codeql-${{ github.event_name }}-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && format('-label-ignored-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Analyses both the worker (TS) and the FastAPI dev backend (Python) even
@@ -43,7 +45,9 @@ concurrency:
 # Findings never fail the job.
 jobs:
   scope:
-    name: security scan scope
+    # D10425: renamed when skipped, so it never stands in for a real scope check.
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && 'security scan scope (label event ignored)' || 'security scan scope' }}
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'security-scan') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -75,7 +79,7 @@ jobs:
   visibility:
     needs: scope
     if: needs.scope.outputs.scan == 'true'
-    name: code scanning takes uploads?
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && 'code scanning takes uploads? (label event ignored)' || 'code scanning takes uploads?' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -108,7 +112,7 @@ jobs:
           esac
 
   analyze:
-    name: analyze (${{ matrix.language }})
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'security-scan') && 'analyze (label event ignored)' || format('analyze ({0})', matrix.language) }}
     needs: [scope, visibility]
     if: needs.scope.outputs.scan == 'true'
     runs-on: ubuntu-latest

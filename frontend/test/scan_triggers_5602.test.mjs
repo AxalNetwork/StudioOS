@@ -89,7 +89,8 @@ function workflowChecks(codeql, semgrep) {
     assert.match(text, /retention-days: 90/, name);
     assert.equal((text.match(/include-hidden-files: true/g) || []).length, 2, 'snapshot and state folders both begin with a dot');
   }
-  assert.match(semgrep, /group: semgrep-\$\{\{ github.event_name \}\}-\$\{\{ github.ref \}\}\n  cancel-in-progress: \$\{\{ github.event_name == 'pull_request' \}\}/);
+  // D10425: an ignored label event takes a group of its own; label_event_filter.test.mjs evaluates it.
+  assert.match(semgrep, /group: semgrep-\$\{\{ github.event_name \}\}-\$\{\{ github.ref \}\}\$\{\{ \(github.event.action == 'labeled' && github.event.label.name != 'security-scan'\) && format\('-label-ignored-\{0\}', github.run_id\) \|\| '' \}\}\n  cancel-in-progress: \$\{\{ github.event_name == 'pull_request' \}\}/);
 }
 test('both workflow gates preserve main/weekly coverage, PR supersession and main-only serialized alert effects', () => {
   workflowChecks(read('.github/workflows/codeql.yml'), read('.github/workflows/semgrep.yml'));
