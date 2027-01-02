@@ -18,7 +18,7 @@ test('Initialize sends no force; an override is a Worker-side admin act with a r
 
 test('the IP step generates a draft, then records who signed and when', () => {
   assert.match(wizard, /Generate IP licence draft/);
-  assert.match(wizard, /api\.spinoutIpTransfer\(\{ deal_id: deal\.id, signed: sig \}\)/);
+  assert.match(wizard, /api\.spinoutIpTransfer\(\{ deal_id: deal\.id, signed: \{ \.\.\.sig, document_id: ipDraftId \} \}\)/);
   assert.match(wizard, /data-testid="spinout-ip-signature"/);
   assert.doesNotMatch(wizard, /generated and signed/, 'it no longer says a generated licence is signed');
 });

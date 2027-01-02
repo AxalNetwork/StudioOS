@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { X, CheckCircle2, Circle, Loader2, FileText, PieChart, Building2, Rocket, Sparkles, AlertTriangle, ArrowRight } from 'lucide-react';
 import { api } from '../lib/api';
+import { dealDocumentsApi } from '../lib/api/dealDocuments';
+import { saveBlob } from '../lib/saveBlob';
 
 const STEPS = [
   { id: 'ip_transfer', label: 'IP Licensing & Transfer', icon: FileText },
@@ -18,7 +20,6 @@ export default function SpinoutWizard({ deal, onClose, onComplete }) {
   const [allocation, setAllocation] = useState({ studio_pct: 15, founders_pct: 70, option_pool_pct: 13, advisors_pct: 2 });
   const [aiRecommended, setAiRecommended] = useState(false);
   // D4677: signing and incorporation are recorded from their evidence, never assumed.
-  const [ipDraft, setIpDraft] = useState(false);
   const [sig, setSig] = useState({ signed_by_name: '', signed_on: '' });
   const [inc, setInc] = useState({ atlas_id: '', ein: '', incorporation_date: '' });
 
@@ -43,15 +44,15 @@ export default function SpinoutWizard({ deal, onClose, onComplete }) {
 
   const stepIp = async () => {
     setBusy(true); setErr('');
-    try { await api.spinoutIpTransfer({ deal_id: deal.id }); setIpDraft(true); await reload(); }
+    try { await api.spinoutIpTransfer({ deal_id: deal.id }); await reload(); }
     catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   };
 
   const stepIpSigned = async () => {
     setBusy(true); setErr('');
-    try { await api.spinoutIpTransfer({ deal_id: deal.id, signed: sig }); setIpDraft(false); await reload(); }
-    catch (e) { setErr(e.message); }
+    try { await api.spinoutIpTransfer({ deal_id: deal.id, signed: { ...sig, document_id: ipDraftId } }); await reload(); }
+    catch (e) { setErr(e.message); if (e.code === 'ip_draft_changed') await reload(); }
     finally { setBusy(false); }
   };
 
@@ -93,6 +94,7 @@ export default function SpinoutWizard({ deal, onClose, onComplete }) {
   };
 
   const sub = status?.subsidiary;
+  const ipDraftId = status?.ip_draft_doc_id || null;
   const currentStep = STATUS_TO_STEP[status?.status || 'pending'] || 0;
   const total = (allocation.studio_pct || 0) + (allocation.founders_pct || 0) + (allocation.option_pool_pct || 0) + (allocation.advisors_pct || 0);
 
@@ -147,14 +149,18 @@ export default function SpinoutWizard({ deal, onClose, onComplete }) {
               {/* Step 1: IP */}
               <StepCard title="IP Licensing & Transfer" done={!!sub.ip_license_doc_id} active={currentStep === 0}>
                 {sub.ip_license_doc_id ? (
-                  <p className="text-xs text-emerald-700">IP licence signed and recorded (doc #{sub.ip_license_doc_id}).</p>
+                  <>
+                    <p className="text-xs text-emerald-700">IP licence signed and recorded (doc #{sub.ip_license_doc_id}).</p>
+                    <DealDocument key={sub.ip_license_doc_id} dealId={deal.id} docId={sub.ip_license_doc_id} label="Read the signed IP licence" />
+                  </>
                 ) : (
                   <>
                     <p className="text-xs text-gray-700 mb-3 dark:text-gray-300">Generates the IP Assignment & License Agreement transferring the startup's IP from Axal VC Holdings LLC to the new subsidiary. It stays a draft until you record who signed it and when.</p>
                     <button onClick={stepIp} disabled={busy} className="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-sm px-3 py-2 rounded flex items-center gap-1">
                       {busy ? <Loader2 className="animate-spin" size={12} /> : <FileText size={12} />} Generate IP licence draft
                     </button>
-                    {ipDraft && (
+                    {ipDraftId && <DealDocument key={ipDraftId} dealId={deal.id} docId={ipDraftId} label="Read the IP licence draft" />}
+                    {ipDraftId && (
                       <div className="mt-3 grid grid-cols-2 gap-2" data-testid="spinout-ip-signature">
                         <input value={sig.signed_by_name} onChange={e => setSig({ ...sig, signed_by_name: e.target.value })} placeholder="Signed by (name)" maxLength={200} className="border border-gray-300 rounded px-2 py-1 text-sm dark:border-gray-700" />
                         <input type="date" value={sig.signed_on} onChange={e => setSig({ ...sig, signed_on: e.target.value })} className="border border-gray-300 rounded px-2 py-1 text-sm dark:border-gray-700" />
@@ -255,6 +261,36 @@ export default function SpinoutWizard({ deal, onClose, onComplete }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** D11285: one deal document's exact text, read on request and never before it is asked for. */
+export function DealDocument({ dealId, docId, label }) {
+  const [doc, setDoc] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState('');
+
+  const open = async () => {
+    setLoading(true); setFailed('');
+    try { setDoc(await dealDocumentsApi.text(dealId, docId)); }
+    catch (e) { setFailed(e.message); }
+    finally { setLoading(false); }
+  };
+  const linkClass = 'inline-flex items-center gap-1 min-h-[44px] text-xs font-medium text-violet-700 hover:underline disabled:opacity-50 dark:text-violet-300';
+
+  return (
+    <div className="mt-2" data-testid="spinout-document">
+      <button type="button" onClick={doc ? () => setDoc(null) : open} disabled={loading} aria-expanded={!!doc} className={linkClass}>
+        {loading ? <Loader2 className="animate-spin" size={12} /> : <FileText size={12} />} {doc ? 'Hide the document' : failed ? 'Try again' : label}
+      </button>
+      {failed && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{failed}</p>}
+      {doc && (
+        <>
+          <pre tabIndex={0} aria-label={`Document #${docId}`} className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded border border-gray-200 bg-white p-3 font-sans text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">{doc.text}</pre>
+          <button type="button" onClick={() => saveBlob(new Blob([doc.text], { type: 'text/plain;charset=utf-8' }), doc.filename)} className={linkClass}>Download as a text file</button>
+        </>
+      )}
     </div>
   );
 }
