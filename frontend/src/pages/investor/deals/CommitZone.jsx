@@ -265,7 +265,11 @@ export function HowThisWorks({ label = 'How this works' }) {
         <p className="mt-2">
           <strong>Who may vote is the decision’s own roster,</strong> set by the
           person who opened it or an Admin; with none set, eligible voters read
-          Not recorded. No quorum is stored, so no tally is called met or unmet.
+          Not recorded. When a decision’s voting opens, the firm’s quorum rule is
+          copied onto it: more than half of the roster present, unless the firm
+          has set its own. A decision is not recorded below quorum, and Invest
+          needs more Invest than Pass votes. An abstention counts as present; a
+          recusal does not.
           The meeting’s attendees are an invitation, not an entitlement to vote.
         </p>
       </StatedLimit>

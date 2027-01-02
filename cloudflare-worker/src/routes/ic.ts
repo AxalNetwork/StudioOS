@@ -123,6 +123,110 @@ export function rosterSummary(voters: VoterRow[], votes: Array<Pick<VoteRow, 'us
   };
 }
 
+/** D10718: a quorum rule: met when present / roster is MORE than num / den. */
+export type QuorumRule = { num: number; den: number; is_default: boolean; copied_at: string | null };
+type RosterVote = Pick<VoteRow, 'user_id' | 'vote'>;
+
+/** D10400: the owner's rule, for a firm that has set none: more than half of the roster present. */
+export const DEFAULT_QUORUM = { num: 1, den: 2 } as const;
+
+const NO_RULE = 'no quorum rule recorded';
+const NO_ROSTER = 'no roster, quorum not checkable';
+
+/**
+ * D10718 — D10400's rule applied to one decision. Pure, so the arithmetic is
+ * tested without a database.
+ *
+ * PRESENT is a roster member who cast yes, no or abstain; a recusal, no vote
+ * and an off-roster vote are not. VOTES CAST, for approval, are the roster's
+ * yes and no only, so an abstention neither approves nor blocks and a tie
+ * fails. `rule` is the decision's own copy, never the firm's rule today.
+ * Without a rule, or without a roster, nothing is called met or unmet: the
+ * figures that cannot be known are null and `statement` says which is missing.
+ */
+export function quorumSummary(rule: QuorumRule | null, voters: Array<Pick<VoterRow, 'user_id'>>, votes: RosterVote[]): any {
+  const onRoster = new Set(voters.map((m) => Number(m.user_id)));
+  const counted = votes.filter((v) => onRoster.has(Number(v.user_id)));
+  const n = (...kinds: string[]) => counted.filter((v) => kinds.includes(String(v.vote))).length;
+  const size = voters.length;
+  const present = size ? n('yes', 'no', 'abstain') : null;
+  const needed = rule && size ? Math.floor((size * rule.num) / rule.den) + 1 : null;
+  const met = needed == null || present == null ? null : present >= needed;
+  const yes = size ? n('yes') : null;
+  const no = size ? n('no') : null;
+  const share = rule ? (rule.num * 2 === rule.den ? 'half' : `${rule.num}/${rule.den}`) : null;
+  const missing = [rule ? null : NO_RULE, size ? null : NO_ROSTER].filter(Boolean).join('; ');
+  return {
+    available: true,
+    state: !rule ? 'no_rule' : !size ? 'no_roster' : met ? 'met' : 'not_met',
+    rule: rule ? {
+      threshold: { num: rule.num, den: rule.den },
+      text: `More than ${share} of the roster present`,
+      source: rule.is_default ? 'default' : 'firm',
+      copied_at: rule.copied_at,
+    } : null,
+    roster: size || null,
+    present,
+    needed,
+    met,
+    approval: { yes, no, votes_cast: yes == null || no == null ? null : yes + no, majority: yes == null || no == null ? null : yes > no },
+    statement: missing || `${met ? 'Quorum met' : 'Quorum not met'}: ${present} of ${size} present, ${needed} needed. `
+      + `Rule: more than ${share} of the roster present (${rule!.is_default ? 'the default: the firm had set none' : 'set by the firm'}).`,
+  };
+}
+
+/** D10718 — the rule copied onto a decision when its voting opened, or null when none was. A failed read throws. */
+async function copiedQuorumRule(env: Env, decisionId: number): Promise<QuorumRule | null> {
+  const row = await env.DB.prepare(
+    'SELECT threshold_num, threshold_den, is_default, copied_at FROM ic_decision_quorum_rules WHERE ic_decision_id = ?'
+  ).bind(decisionId).first<{ threshold_num: number; threshold_den: number; is_default: number; copied_at: string }>();
+  return row ? {
+    num: Number(row.threshold_num), den: Number(row.threshold_den), is_default: Number(row.is_default) === 1, copied_at: row.copied_at,
+  } : null;
+}
+
+/** D10718 — the rule a firm's decisions get when voting opens now: its own, or the default named as such. */
+async function firmQuorumRule(env: Env, companyId: number): Promise<QuorumRule> {
+  const row = await env.DB.prepare('SELECT threshold_num, threshold_den FROM ic_quorum_rules WHERE company_id = ?')
+    .bind(companyId).first<{ threshold_num: number; threshold_den: number }>();
+  return row
+    ? { num: Number(row.threshold_num), den: Number(row.threshold_den), is_default: false, copied_at: null }
+    : { ...DEFAULT_QUORUM, is_default: true, copied_at: null };
+}
+
+/**
+ * D10718 — copy the firm's rule onto a decision, in the same batch as (and
+ * after) the UPDATE that takes it out of `draft`. A copy already there stays.
+ * A decision with no firm has no firm rule to copy.
+ */
+function copyQuorumRule(env: Env, decisionId: number, at: string) {
+  return env.DB.prepare(
+    `INSERT INTO ic_decision_quorum_rules (ic_decision_id, threshold_num, threshold_den, is_default, copied_at)
+     SELECT d.id, COALESCE(q.threshold_num, ?), COALESCE(q.threshold_den, ?), CASE WHEN q.company_id IS NULL THEN 1 ELSE 0 END, ?
+       FROM ic_decisions d LEFT JOIN ic_quorum_rules q ON q.company_id = d.company_id
+      WHERE d.id = ? AND d.company_id IS NOT NULL AND d.status <> 'draft'
+     ON CONFLICT(ic_decision_id) DO NOTHING`
+  ).bind(DEFAULT_QUORUM.num, DEFAULT_QUORUM.den, at, decisionId);
+}
+
+/** D10718 — the quorum block for one decision. A failed read is `available: false`, never 'no rule recorded'. */
+async function quorumBlock(env: Env, decisionId: number, voters: VoterRow[], votes: RosterVote[]): Promise<any> {
+  try {
+    return quorumSummary(await copiedQuorumRule(env, decisionId), voters, votes);
+  } catch {
+    return { available: false, reason: 'The quorum rule for this decision could not be read. Nothing is known either way.' };
+  }
+}
+
+/** D10718 — the sentence for each refusal the quorum rule sends. */
+export const IC_QUORUM_REFUSALS = {
+  roster_required: 'Voting needs a voting roster first. The person who opened this decision, or an Admin, picks who votes.',
+  quorum_not_met: 'Quorum is not met, so no decision can be recorded. Nothing was changed.',
+  approval_not_reached: 'Invest needs more yes than no among the votes cast; a tie fails. Nothing was changed.',
+  quorum_changed: 'The votes or the roster changed while this was being recorded. Read the decision again: nothing was changed.',
+  roster_closed: 'This decision has been recorded, so its roster no longer changes: its quorum result stands on it.',
+} as const;
+
 /** D6143 — a decision's roster, oldest first. Reached only through a decision already loaded under the scope. */
 async function loadVoters(env: Env, decisionId: number): Promise<VoterRow[]> {
   const rows = await env.DB.prepare(
@@ -675,7 +779,11 @@ async function dto(env: Env, d: DecisionRow, opts: { votes?: boolean; user?: Use
     ).bind(d.id).all<any>();
     base.conditions = conditions.results || [];
     // D6143: eligible, voted, recused, to vote and who has not voted.
-    base.roster = rosterSummary(await loadVoters(env, d.id), base.votes);    // D10465: the versions, oldest first, and the meeting it was taken in.
+    const voters = await loadVoters(env, d.id);
+    base.roster = rosterSummary(voters, base.votes);
+    // D10718: the rule copied when voting opened, who was present and whether quorum was met.
+    base.quorum = await quorumBlock(env, d.id, voters, base.votes);
+    // D10465: the versions, oldest first, and the meeting it was taken in.
     base.versions = await versionsBlock(env, d);
     if (opts.user) base.meeting = await meetingBlock(env, opts.user, d);
   }
@@ -888,9 +996,8 @@ export async function caseSentToIc(env: Env, caseId: number): Promise<boolean> {
 // unavailable-with-reason rather than omitted. D461 (wave 8) built three of
 // the four: `recused` is a vote value with its declaration required as the
 // rationale, conditions are their own table, and minutes live on the meeting.
-// QUORUM is the one that remains unstored: the IC charter states one in
-// prose, and a document body is not a number the product can check a tally
-// against — so it is still reported as a gap rather than rendered.
+// QUORUM is stored since D10718: the firm's rule is copied onto a decision
+// when its voting opens, and each row states that copy and its result.
 //
 // RECUSAL IS THE ONE THAT MUST NOT BE FAKED, and the distinction the
 // artboard's note makes load-bearing survives the build: an abstention is a
@@ -953,6 +1060,8 @@ r.get('/commit-room', async (c) => {
         },
         // D6143: who may vote, from the decision's roster; null with a reason when it has none.
         roster: rosterSummary(d.voters, cast),
+        // D10718: the decision's own copy of the rule, and its result.
+        quorum: await quorumBlock(c.env, d.id, d.voters, cast),
       };
     };
 
@@ -1062,11 +1171,8 @@ r.get('/commit-room', async (c) => {
       },
       minutes,
       later_meetings: laterMeetings,
-      quorum: {
-        available: false,
-        reason: 'No quorum is stored. The IC charter template states one in prose, but that is a document body — '
-          + 'no number the product can check a tally against.',
-      },
+      // D10718: the current decision's, like `room` and `minutes`; each row carries its own.
+      quorum: current?.quorum ?? { available: false, reason: 'No decision is on record here, so there is no quorum to state.' },
       // The correction this artboard is really about, carried in the payload so
       // the page states it from the record rather than from a comment.
       close_vote: {
@@ -1192,9 +1298,56 @@ r.put('/:uid', async (c) => {
         if (cs) ddCaseId = Number(cs.id);
       }
     }
-    await c.env.DB.prepare(
-      `UPDATE ic_decisions SET title=?, memo=?, terms_json=?, status=?, decision=?, outcome=?, decided_at=?, dd_case_id=?, updated_at=? WHERE id=?`
-    ).bind(title, memo, termsJson, status, decision, outcome, decidedAt, ddCaseId, nowIso(), d.id).run();
+    // D10718 — THE QUORUM RULE (D10400). Leaving `draft` opens voting: it needs
+    // a roster, and copies the firm's rule. Reaching `decided`, whether by a
+    // `decision` or by `status` alone, is checked against the decision's copy.
+    // A decision with no copy (its voting opened before the rule, or it has no
+    // firm and so no firm rule) has nothing to check and reads so.
+    const closing = status === 'decided' && d.status !== 'decided';
+    const opening = d.status === 'draft' && status !== 'draft' && d.company_id != null;
+    let checked: { roster: number; present: number; yes: number; no: number } | null = null;
+    if (opening || closing) {
+      const voters = await loadVoters(c.env, d.id);
+      if (opening && !voters.length) return refuse(c, 409, { code: 'roster_required', message: IC_QUORUM_REFUSALS.roster_required });
+      const rule = closing
+        ? await copiedQuorumRule(c.env, d.id) ?? (opening ? await firmQuorumRule(c.env, Number(d.company_id)) : null)
+        : null;
+      if (rule) {
+        const cast = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
+          .bind(d.id).all<{ user_id: number; vote: string }>();
+        const q = quorumSummary(rule, voters, (cast.results || []) as RosterVote[]);
+        if (!q.met) return refuse(c, 409, { code: 'quorum_not_met', message: `${IC_QUORUM_REFUSALS.quorum_not_met} ${q.statement}` });
+        if (decision === 'invest' && !q.approval.majority) {
+          return refuse(c, 409, { code: 'approval_not_reached', message: IC_QUORUM_REFUSALS.approval_not_reached });
+        }
+        checked = { roster: q.roster, present: q.present, yes: q.approval.yes, no: q.approval.no };
+      }
+    }
+    const at = nowIso();
+    const fields = [title, memo, termsJson, status, decision, outcome, decidedAt, ddCaseId, at, d.id];
+    // The write repeats the figures it was checked on, so a vote or a roster
+    // change landing in between stops it rather than being recorded over.
+    const update = checked
+      ? c.env.DB.prepare(
+        `UPDATE ic_decisions SET title=?, memo=?, terms_json=?, status=?, decision=?, outcome=?, decided_at=?, dd_case_id=?, updated_at=?
+          WHERE id=?
+            AND (SELECT COUNT(*) FROM ic_decision_voters dv WHERE dv.ic_decision_id = ic_decisions.id) = ?
+            AND (SELECT COUNT(*) FROM ic_votes v JOIN ic_decision_voters dv ON dv.ic_decision_id = v.ic_decision_id AND dv.user_id = v.user_id
+                  WHERE v.ic_decision_id = ic_decisions.id AND v.vote IN ('yes', 'no', 'abstain')) = ?
+            AND (SELECT COUNT(*) FROM ic_votes v JOIN ic_decision_voters dv ON dv.ic_decision_id = v.ic_decision_id AND dv.user_id = v.user_id
+                  WHERE v.ic_decision_id = ic_decisions.id AND v.vote = 'yes') = ?
+            AND (SELECT COUNT(*) FROM ic_votes v JOIN ic_decision_voters dv ON dv.ic_decision_id = v.ic_decision_id AND dv.user_id = v.user_id
+                  WHERE v.ic_decision_id = ic_decisions.id AND v.vote = 'no') = ?`
+      ).bind(...fields, checked.roster, checked.present, checked.yes, checked.no)
+      : c.env.DB.prepare(
+        `UPDATE ic_decisions SET title=?, memo=?, terms_json=?, status=?, decision=?, outcome=?, decided_at=?, dd_case_id=?, updated_at=? WHERE id=?`
+      ).bind(...fields);
+    if (opening) await c.env.DB.batch([update, copyQuorumRule(c.env, d.id, at)]);
+    else await update.run();
+    if (checked) {
+      const after = await c.env.DB.prepare('SELECT status FROM ic_decisions WHERE id = ?').bind(d.id).first<{ status: string }>();
+      if (after?.status !== 'decided') return refuse(c, 409, { code: 'quorum_changed', message: IC_QUORUM_REFUSALS.quorum_changed });
+    }
     // The meeting is stored once and never replaced: a later meeting for the
     // deal, or a second link, leaves it as it was.
     const meetingToStore = named ?? (recording && d.deal_id != null ? await dealMeetingNow(c.env, Number(d.deal_id)) : null);
@@ -1318,14 +1471,19 @@ r.post('/:uid/vote', async (c) => {
     // denominator, so the rationale is required for this one value.
     if (!['yes', 'no', 'abstain', 'recused'].includes(vote)) return c.json({ detail: 'vote must be yes|no|abstain|recused' }, 400);
     // D6143: WHERE A ROSTER EXISTS, ONLY ITS MEMBERS VOTE OR RECUSE. A
-    // decision with no roster (every one opened before D6143) keeps the rule
-    // it had: anyone who may see it may vote.
+    // decision already in voting with no roster keeps the rule it had: anyone
+    // who may see it may vote.
     const roster = await loadVoters(c.env, d.id);
     if (roster.length && !roster.some((m) => Number(m.user_id) === Number(user.id))) {
       return c.json({
         error: 'not_on_roster',
         message: 'This decision has a voting roster and you are not on it. The person who opened it, or an Admin, picks who votes.',
       }, 403);
+    }
+    // D10718: this vote would open voting, and opening needs a roster. A
+    // decision with no firm can hold no roster and keeps the rule it had.
+    if (d.status === 'draft' && d.company_id != null && !roster.length) {
+      return refuse(c, 409, { code: 'roster_required', message: IC_QUORUM_REFUSALS.roster_required });
     }
     // D7920: scope/roster checks still run first. A decided record accepts no
     // later vote or recusal, including a stale client replay.
@@ -1394,9 +1552,13 @@ r.post('/:uid/vote', async (c) => {
         message: 'You recused yourself from this decision. A recusal is final: it and its declaration stand, and no later vote is recorded.',
       }, 409);
     }
-    // First vote moves a draft into the voting stage.
+    // First vote moves a draft into the voting stage, and copies the firm's
+    // quorum rule onto it in the same transaction (D10718).
     if (d.status === 'draft') {
-      await c.env.DB.prepare("UPDATE ic_decisions SET status='voting', updated_at=? WHERE id=? AND status='draft'").bind(nowIso(), d.id).run();
+      const at = nowIso();
+      const open = c.env.DB.prepare("UPDATE ic_decisions SET status='voting', updated_at=? WHERE id=? AND status='draft'").bind(at, d.id);
+      if (d.company_id != null) await c.env.DB.batch([open, copyQuorumRule(c.env, d.id, at)]);
+      else await open.run();
     }
     // Task #83 — auto-draft a PRIVATE decision-journal entry for the voter, so
     // every IC vote lands in the ledger (audit ⑧) without re-typing. It is a
@@ -1536,6 +1698,10 @@ r.put('/:uid/roster', async (c) => {
     const d = await loadDecision(c.env, user, c.req.param('uid'));
     if (!d) return c.json({ detail: 'Not found' }, 404);
     if (d.created_by !== user.id && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    // D10718: a recorded decision's quorum result is read from its roster, so the roster stands with it.
+    if (d.status === 'decided' && await copiedQuorumRule(c.env, d.id)) {
+      return refuse(c, 409, { code: 'roster_closed', message: IC_QUORUM_REFUSALS.roster_closed });
+    }
     const body = await c.req.json().catch(() => ({} as any));
     const checked = await checkRoster(c.env, d.company_id ?? null, body?.user_ids);
     if (!checked.ok) return c.json(checked.body, checked.status);

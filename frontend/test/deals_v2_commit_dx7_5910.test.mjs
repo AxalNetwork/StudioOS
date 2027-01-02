@@ -205,7 +205,7 @@ test('long method text sits under How this works, not on the record', () => {
   assert.match(how, /<details[^>]*><summary[^>]*>How this works/);
   assert.match(how, /An abstention is a vote cast/);
   const record = html(h(DecisionCard, { decision: OPEN })) + html(h(ConditionsCard, { conditions: [] }));
-  assert.doesNotMatch(record, /An abstention is a vote cast|No quorum is stored/);
+  assert.doesNotMatch(record, /An abstention is a vote cast|quorum rule is copied/);
   assert.match(codeOnly(ZONE), /<MinutesCard minutes=\{minutesBlock\} forDecision=\{sameMeeting\} decisionLabel=\{minutesDecision\}>[\s\S]*?<HowThisWorks \/>/);
 });
 
