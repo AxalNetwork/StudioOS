@@ -2,173 +2,131 @@ import React from 'react';
 import SitePage from '../../components/site/SitePage';
 import { ButtonLink, Eyebrow } from '../../components/site/SiteBlocks';
 import {
-  ADMIN_BLOCKS, ADMIN_FAQ, ADMIN_LICENCES, ADMIN_SETTINGS_CHIPS, ADMIN_SETTINGS_COPY,
-  DNS_RECORDS, LICENCE_REQUEST_PATH,
+  ADMIN_BLOCKS, ADMIN_HERO, ADMIN_KEEPS, ADMIN_STEPS, DNS_RECORDS, LICENCE_REQUEST_PATH,
 } from '../../lib/siteFirm';
 import './firm.css';
 
 /**
- * The Administrators page, `/administrators`, from the ADMINISTRATORS view of
- * the owner's canvas (D677, #1551): the hero, the console's eight places (the
- * Studio sketch, the six blocks, Settings with its DNS records, the Eadwyn
- * note), the two licences, the questions and the closing.
+ * The Administrators page, `/administrators`: boards AXW-05 (1440), AXW-07 (the
+ * opened Technical setup) and AXW-10 (390) of the Public Site Audiences canvas
+ * (D6978), built by #7008 (D7008). The hero, who it is for, the console's eight
+ * places, what Axal VC keeps, how to enquire, then the DNS records in a closed
+ * section.
  *
- * The DNS table is the Worker's: the CNAME target and the ownership record are
- * what `cloudflare-worker/src/services/licenceDomain.ts` asks a white-label to
- * publish and then checks (D197, D449). `firm_platform_admin_d677.test.mjs`
+ * The DNS records are the Worker's: the CNAME target and the ownership record
+ * are what `cloudflare-worker/src/services/licenceDomain.ts` asks a white-label
+ * to publish and then checks (D197, D449). `firm_platform_admin_d677.test.mjs`
  * compares the rows with `recordsFor`, so the page cannot drift from the check.
  */
 
-/** "See the console" moves to the console. The anchor still works without it. */
+/**
+ * "See the console" moves to the console and puts focus on its heading, so the
+ * next Tab goes on from there. The anchor still works without it.
+ */
 function toConsole(e) {
   const el = typeof document !== 'undefined' ? document.getElementById('admin-console') : null;
   if (!el) return;
   e.preventDefault();
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  document.getElementById('fx-console-h')?.focus({ preventScroll: true });
 }
 
-/** The canvas's Studio sketch: Eadwyn beside a ticket. Decorative, as drawn. */
-function StudioSketch() {
-  return (
-    <div className="fx-sketch" aria-hidden="true">
-      <div className="fx-sketch-card">
-        <div className="fx-sketch-who"><span className="fx-e">E</span>Eadwyn</div>
-        <div className="fx-sketch-msg">I drafted a reply and attached the partner&apos;s KYB file to the ticket.</div>
-        <div className="fx-sketch-row"><span className="fx-sketch-chip">Open draft</span><span className="fx-sketch-chip">Show file</span></div>
-      </div>
-      <div className="fx-sketch-card">
-        <div className="fx-sketch-k">Ticket</div>
-        <div className="fx-sketch-t">Partner listing review</div>
-        <div className="fx-sketch-bar" style={{ width: '90%' }} />
-        <div className="fx-sketch-bar" style={{ width: '70%' }} />
-        <div className="fx-sketch-row"><span className="fx-sketch-btn is-primary">Approve</span><span className="fx-sketch-btn">Return</span></div>
-      </div>
-    </div>
-  );
-}
+const token = (r) => r.token && <span className="fx-dns-token">{r.token}</span>;
 
 export default function AdministratorsPage() {
   return (
     <SitePage title="For Administrators">
       <section className="fx-adm-hero" aria-labelledby="fx-adm-h">
-        <div className="ax-wrap fx-w1200 fx-adm-hero-grid">
-          <div>
-            <Eyebrow>For Administrators</Eyebrow>
-            <h1 id="fx-adm-h" className="ax-h1">Run your territory from one console.</h1>
-            <div className="ax-row-btns" style={{ marginTop: 34 }}>
-              <ButtonLink to={LICENCE_REQUEST_PATH}>Request a licence</ButtonLink>
-              <ButtonLink href="#admin-console" variant="quiet" onClick={toConsole}>See the console</ButtonLink>
-            </div>
-            <p className="fx-adm-for">For the person who runs a territory: an Axal VC subsidiary or a white-label operator. Both use the same console.</p>
-          </div>
-          <div className="fx-adm-aside">
-            <p className="ax-display fx-adm-aside-lead">Running a territory means running accounts, approvals, programs, community, contracts, and brand. Here they live in one console.</p>
-            <p className="fx-adm-aside-note">Licence fee and revenue share are agreed with Axal VC, not listed.</p>
+        <div className="ax-wrap fx-adm-hero-in">
+          <Eyebrow>{ADMIN_HERO.eyebrow}</Eyebrow>
+          <h1 id="fx-adm-h" className="ax-h1">{ADMIN_HERO.title}</h1>
+          <p className="fx-adm-copy">{ADMIN_HERO.copy}</p>
+          <div className="ax-row-btns">
+            <ButtonLink to={LICENCE_REQUEST_PATH}>Request a licence →</ButtonLink>
+            <ButtonLink href="#admin-console" variant="quiet" onClick={toConsole}>See the console</ButtonLink>
           </div>
         </div>
       </section>
 
-      <section id="admin-console" className="ax-wrap fx-w1200 fx-console" aria-labelledby="fx-console-h">
-        <Eyebrow>The console</Eyebrow>
-        <h2 id="fx-console-h" className="ax-h2 fx-sec-h">Eight places. One territory.</h2>
+      <section className="ax-wrap fx-adm-sec" aria-labelledby="fx-adm-who-h">
+        <Eyebrow>Who this is for</Eyebrow>
+        <h2 id="fx-adm-who-h" className="ax-h2">Organisations that support founders.</h2>
+        <ul className="fx-adm-list">
+          <li>Organisations that support founders in one country or region.</li>
+          <li>You run the programme locally; Axal VC provides the software.</li>
+          <li>For the person who runs a territory: an Axal VC subsidiary or a white-label operator. Both use the same console.</li>
+        </ul>
+      </section>
 
-        <div className="fx-studio">
-          <div>
-            <div className="fx-place-n">01</div>
-            <h3 className="fx-place-t">Studio</h3>
-            <p className="fx-place-p">Eadwyn, a ticket, and the work in front of the admin. Eadwyn drafts and organises; the ticket carries the request; the administrator decides.</p>
-          </div>
-          <StudioSketch />
-        </div>
-
-        <ul className="fx-blocks">
+      <section id="admin-console" className="ax-wrap fx-adm-sec fx-adm-console" aria-labelledby="fx-console-h">
+        <Eyebrow>What you run</Eyebrow>
+        <h2 id="fx-console-h" className="ax-h2" tabIndex={-1}>The console’s eight areas.</h2>
+        <p className="fx-adm-sub">Run your territory from one console.</p>
+        <ol className="fx-adm-places">
           {ADMIN_BLOCKS.map((b) => (
-            <li key={b.n} className="fx-block">
-              <div className="fx-place-n">{b.n}</div>
-              <h3 className="fx-block-t">{b.t}</h3>
-              <p className="fx-block-d">{b.d}</p>
+            <li key={b.n} className="fx-adm-card">
+              <span className="fx-adm-n" aria-hidden="true">{b.n}</span>
+              <h3>{b.t}</h3>
+              <p>{b.d}</p>
             </li>
           ))}
-        </ul>
-
-        <div className="fx-settings" id="fx-settings">
-          <div>
-            <div className="fx-place-n">08</div>
-            <h3 className="fx-place-t">Settings</h3>
-            <p className="fx-settings-p">{ADMIN_SETTINGS_COPY}</p>
-            <ul className="fx-chips">
-              {ADMIN_SETTINGS_CHIPS.map((c) => <li key={c}>{c}</li>)}
-            </ul>
-          </div>
-          <div>
-            <div className="fx-dns-k" id="fx-dns-k">DNS · prefer an app. subdomain</div>
-            <table className="fx-dns" aria-labelledby="fx-dns-k" data-testid="dns-records">
-              <colgroup><col className="fx-dns-type" /><col /><col /></colgroup>
-              <thead>
-                <tr><th scope="col">Type</th><th scope="col">Host</th><th scope="col">Value</th></tr>
-              </thead>
-              <tbody>
-                {DNS_RECORDS.map((r) => (
-                  <tr key={r.type}>
-                    <td>{r.type}</td>
-                    <td>{r.host}</td>
-                    <td>{r.value}{r.token && <span className="fx-dns-token">{r.token}</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="fx-dns-note">Two records. Your nameservers stay where they are.</p>
-          </div>
-        </div>
-
-        <div className="fx-eadwyn">
-          <span className="fx-e fx-e-lg" aria-hidden="true">E</span>
-          <div>
-            <div className="fx-eadwyn-t">Eadwyn, the assistant inside the console</div>
-            <p className="fx-eadwyn-p">Eadwyn drafts, organises, and attaches what a decision needs. The administrator makes the decision.</p>
-          </div>
-        </div>
+        </ol>
       </section>
 
-      <section id="fx-licence" className="ax-wrap fx-w1200 fx-licence-sec" aria-labelledby="fx-licence-h">
-        <Eyebrow>Licence</Eyebrow>
-        <h2 id="fx-licence-h" className="ax-h2 fx-sec-h">One console, two kinds of licence.</h2>
-        <p className="fx-lede">White-label is a kind of licence, not a second product and not a job title.</p>
-        <ul className="fx-licences">
-          {ADMIN_LICENCES.map((l) => (
-            <li key={l.t} className="fx-licence">
-              <h3>{l.t}</h3>
-              <dl>
-                {l.rows.map((r) => (
-                  <div key={r.k} className="fx-licence-row"><dt>{r.k}</dt><dd>{r.v}</dd></div>
-                ))}
-              </dl>
+      <section className="ax-wrap fx-adm-sec" aria-labelledby="fx-adm-keeps-h">
+        <Eyebrow>What Axal VC keeps</Eyebrow>
+        <h2 id="fx-adm-keeps-h" className="ax-h2">Three things stay with Axal VC.</h2>
+        <ul className="fx-adm-list">
+          {ADMIN_KEEPS.map((k) => <li key={k}>{k}</li>)}
+        </ul>
+      </section>
+
+      <section className="ax-wrap fx-adm-sec" aria-labelledby="fx-adm-steps-h">
+        <Eyebrow>How to enquire</Eyebrow>
+        <h2 id="fx-adm-steps-h" className="ax-h2">Three steps.</h2>
+        <ol className="fx-adm-places fx-adm-steps">
+          {ADMIN_STEPS.map((t, i) => (
+            <li key={t} className="fx-adm-card">
+              <span className="fx-adm-n" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <h3>{t}</h3>
             </li>
           ))}
-        </ul>
-        <p className="fx-note">Super Admin stays on axal.vc and app.axal.vc and is not offered on this page.</p>
+        </ol>
+        <div className="fx-adm-ask"><ButtonLink to={LICENCE_REQUEST_PATH}>Request a licence →</ButtonLink></div>
       </section>
 
-      <section id="fx-faq" className="fx-faq-band" aria-labelledby="fx-faq-h">
-        <div className="ax-wrap fx-w1200 ax-section">
-          <h2 id="fx-faq-h">Questions</h2>
-          <ul className="fx-qs">
-            {ADMIN_FAQ.map((q) => (
-              <li key={q.q} className="fx-q">
-                <h3>{q.q}</h3>
-                <p>{q.a}</p>
+      <section className="ax-wrap fx-adm-sec fx-adm-last" aria-labelledby="fx-dns-h">
+        <details className="fx-dns-box">
+          <summary><h2 id="fx-dns-h">Technical setup</h2></summary>
+          <p className="fx-dns-p">Add these two records at your DNS host to point your own hostname at your console.</p>
+          <table className="fx-dns" aria-labelledby="fx-dns-h" data-testid="dns-records">
+            <thead>
+              <tr><th scope="col">Type</th><th scope="col">Host</th><th scope="col">Value</th></tr>
+            </thead>
+            <tbody>
+              {DNS_RECORDS.map((r) => (
+                <tr key={r.type}>
+                  <td>{r.type}</td>
+                  <td>{r.host}</td>
+                  <td>{r.value}{token(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {/* The same rows as cards, for a phone: CSS shows one or the other. */}
+          <ul className="fx-dns-cards">
+            {DNS_RECORDS.map((r) => (
+              <li key={r.type} className="fx-dns-card">
+                <h3>{r.type}</h3>
+                <dl>
+                  <dt>Host</dt><dd>{r.host}</dd>
+                  <dt>Value</dt><dd>{r.value}{token(r)}</dd>
+                </dl>
               </li>
             ))}
           </ul>
-        </div>
-      </section>
-
-      <section id="fx-adm-close" className="ax-wrap fx-w1200 fx-closing" aria-labelledby="fx-adm-close-h">
-        <div className="fx-closing-box">
-          <h2 id="fx-adm-close-h">One territory. One console.</h2>
-          <ButtonLink to={LICENCE_REQUEST_PATH}>Request a licence</ButtonLink>
-        </div>
+        </details>
       </section>
     </SitePage>
   );
