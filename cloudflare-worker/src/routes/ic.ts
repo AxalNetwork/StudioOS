@@ -182,6 +182,31 @@ function candidateFields(found: { rows: Array<{ user_id: number; name: string | 
   return { candidates: found.rows, candidates_total: found.total, candidates_cut: found.total > found.rows.length };
 }
 
+/** D6143, D10464: which of these users are active members of the firm who hold the Investor licence now, asked by id. */
+async function eligibleVoters(env: Env, companyId: number, ids: number[]): Promise<Set<number>> {
+  const allowed = new Set<number>();
+  if (!ids.length) return allowed;
+  const members = await env.DB.prepare(
+    `SELECT u.id, u.role FROM users u
+      WHERE u.id IN (SELECT value FROM json_each(?)) AND COALESCE(u.is_active, 1) = 1
+        AND EXISTS (SELECT 1 FROM user_company_links ucl WHERE ucl.user_id = u.id AND ucl.company_id = ?)`
+  ).bind(JSON.stringify(ids), companyId).all<{ id: number; role: string }>();
+  for (const u of (members.results || []) as Array<{ id: number; role: string }>) {
+    if ((await heldLicences(env.DB, { id: Number(u.id), role: u.role })).includes('investor')) allowed.add(Number(u.id));
+  }
+  return allowed;
+}
+
+/**
+ * D10798: the roster members who are no longer eligible: since being picked they left the firm, lost the Investor
+ * licence or were deactivated. Read only for whoever may set the roster, beside the candidates.
+ */
+async function noLongerEligible(env: Env, companyId: number, voters: VoterRow[]): Promise<number[]> {
+  const ids = voters.map((m) => Number(m.user_id));
+  const allowed = await eligibleVoters(env, companyId, ids);
+  return ids.filter((n) => !allowed.has(n));
+}
+
 type RosterCheck = { ok: true; ids: number[] } | { ok: false; status: 400 | 409; body: Record<string, unknown> };
 
 /**
@@ -190,8 +215,11 @@ type RosterCheck = { ok: true; ids: number[] } | { ok: false; status: 400 | 409;
  * page: one read finds which of the (at most fifty) ids are active members of
  * the decision's firm, and `heldLicences` answers the Investor licence for
  * each of them, so a member the offer cut is still accepted.
+ *
+ * D10798: `voted` is who has already voted or recused. They stay on the roster whatever they hold now, so they are
+ * not asked: refusing them here while `roster_omits_voter` refuses leaving them out would leave nothing to save.
  */
-async function checkRoster(env: Env, companyId: number | null, raw: unknown): Promise<RosterCheck> {
+async function checkRoster(env: Env, companyId: number | null, raw: unknown, voted: ReadonlySet<number> = new Set()): Promise<RosterCheck> {
   const list = Array.isArray(raw) ? raw : null;
   const ids = list ? [...new Set(list.map((x) => Number(x)))] : [];
   if (!list || !ids.length || ids.length > 50 || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
@@ -206,16 +234,9 @@ async function checkRoster(env: Env, companyId: number | null, raw: unknown): Pr
       message: 'This decision belongs to no firm, so there are no Investor licence holders to pick voters from.',
     } };
   }
-  const members = await env.DB.prepare(
-    `SELECT u.id, u.role FROM users u
-      WHERE u.id IN (SELECT value FROM json_each(?)) AND COALESCE(u.is_active, 1) = 1
-        AND EXISTS (SELECT 1 FROM user_company_links ucl WHERE ucl.user_id = u.id AND ucl.company_id = ?)`
-  ).bind(JSON.stringify(ids), companyId).all<{ id: number; role: string }>();
-  const allowed = new Set<number>();
-  for (const u of (members.results || []) as Array<{ id: number; role: string }>) {
-    if ((await heldLicences(env.DB, { id: Number(u.id), role: u.role })).includes('investor')) allowed.add(Number(u.id));
-  }
-  const refused = ids.filter((n) => !allowed.has(n));
+  const asked = ids.filter((n) => !voted.has(n));
+  const allowed = await eligibleVoters(env, companyId, asked);
+  const refused = asked.filter((n) => !allowed.has(n));
   if (refused.length) {
     return { ok: false, status: 400, body: {
       error: 'roster_voter_not_eligible',
@@ -1518,10 +1539,13 @@ r.get('/:uid/roster', async (c) => {
       .bind(d.id).all<{ user_id: number; vote: string }>();
     const mayEdit = d.created_by === user.id || isAdmin(user);
     const companyId = d.company_id ?? null;
+    const voters = await loadVoters(c.env, d.id);
+    const pick = mayEdit && companyId != null;
     return c.json({
-      roster: rosterSummary(await loadVoters(c.env, d.id), (votes.results || []) as any[]),
+      roster: rosterSummary(voters, (votes.results || []) as any[]),
       may_edit: mayEdit,
-      ...candidateFields(mayEdit && companyId != null ? await rosterCandidates(c.env, Number(companyId)) : null),
+      no_longer_eligible: pick ? await noLongerEligible(c.env, Number(companyId), voters) : null,
+      ...candidateFields(pick ? await rosterCandidates(c.env, Number(companyId)) : null),
     });
   } catch (e) { return mapError(c, e); }
 });
@@ -1537,13 +1561,13 @@ r.put('/:uid/roster', async (c) => {
     if (!d) return c.json({ detail: 'Not found' }, 404);
     if (d.created_by !== user.id && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
     const body = await c.req.json().catch(() => ({} as any));
-    const checked = await checkRoster(c.env, d.company_id ?? null, body?.user_ids);
-    if (!checked.ok) return c.json(checked.body, checked.status);
-    // A member who has voted or recused stays on the roster: removing them
-    // would leave a vote in the tally from someone the roster says may not vote.
     const votes = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
       .bind(d.id).all<{ user_id: number; vote: string }>();
     const voteRows = (votes.results || []) as Array<{ user_id: number; vote: string }>;
+    const checked = await checkRoster(c.env, d.company_id ?? null, body?.user_ids, new Set(voteRows.map((v) => Number(v.user_id))));
+    if (!checked.ok) return c.json(checked.body, checked.status);
+    // A member who has voted or recused stays on the roster: removing them
+    // would leave a vote in the tally from someone the roster says may not vote.
     const wanted = new Set(checked.ids);
     const omitted = voteRows.map((v) => Number(v.user_id)).filter((n) => !wanted.has(n));
     if (omitted.length) {
@@ -1558,16 +1582,22 @@ r.put('/:uid/roster', async (c) => {
     const at = nowIso();
     const stmts = [
       ...current.filter((m) => !wanted.has(Number(m.user_id))).map((m) => c.env.DB.prepare(
-        'DELETE FROM ic_decision_voters WHERE ic_decision_id = ? AND user_id = ?'
-      ).bind(d.id, m.user_id)),
+        // The votes were read before the eligibility checks, so a vote cast since then keeps its member here too.
+        `DELETE FROM ic_decision_voters WHERE ic_decision_id = ? AND user_id = ?
+            AND NOT EXISTS (SELECT 1 FROM ic_votes v WHERE v.ic_decision_id = ? AND v.user_id = ?)`
+      ).bind(d.id, m.user_id, d.id, m.user_id)),
       ...checked.ids.filter((n) => !have.has(n)).map((n) => c.env.DB.prepare(
         'INSERT OR IGNORE INTO ic_decision_voters (ic_decision_id, user_id, added_by, added_at) VALUES (?, ?, ?, ?)'
       ).bind(d.id, n, user.id, at)),
     ];
     if (stmts.length) await c.env.DB.batch(stmts);
+    const saved = await loadVoters(c.env, d.id);
+    const cast = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
+      .bind(d.id).all<{ user_id: number; vote: string }>();
     return c.json({
-      roster: rosterSummary(await loadVoters(c.env, d.id), voteRows),
+      roster: rosterSummary(saved, (cast.results || []) as Array<{ user_id: number; vote: string }>),
       may_edit: true,
+      no_longer_eligible: await noLongerEligible(c.env, Number(d.company_id), saved),
       ...candidateFields(await rosterCandidates(c.env, Number(d.company_id))),
     });
   } catch (e) { return mapError(c, e); }
