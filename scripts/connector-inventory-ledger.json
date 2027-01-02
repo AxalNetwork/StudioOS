@@ -40,7 +40,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 407,
+     "line": 408,
      "call": "decryptCredentials(",
      "in": "listMine"
     },
@@ -78,7 +78,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 383,
+     "line": 384,
      "call": "user_id = ${",
      "in": "listMine"
     },
@@ -147,25 +147,25 @@
    "check": [
     {
      "file": "routes/integrations.ts",
-     "line": 855,
+     "line": 858,
      "call": "loadRow(",
      "in": "delete /:uid"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 160,
+     "line": 161,
      "call": "signInRefusal(",
      "in": "createMcpOauthRouter.get /:key/start"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 219,
+     "line": 220,
      "call": "consumeOauthState(",
      "in": "createMcpOauthRouter.get /:key/callback"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 242,
+     "line": 243,
      "call": "signInRefusal(",
      "in": "createMcpOauthRouter.get /:key/callback"
     }
@@ -182,13 +182,13 @@
    "audit": [
     {
      "file": "routes/integrations.ts",
-     "line": 885,
+     "line": 888,
      "call": "logEvent(",
      "in": "delete /:uid"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 303,
+     "line": 309,
      "call": "activity(",
      "in": "createMcpOauthRouter.get /:key/callback"
     }
@@ -206,7 +206,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 407,
+     "line": 408,
      "call": "decryptCredentials(",
      "in": "listMine"
     },
@@ -220,31 +220,31 @@
    "check": [
     {
      "file": "routes/integrations.ts",
-     "line": 855,
+     "line": 858,
      "call": "loadRow(",
      "in": "delete /:uid"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 160,
+     "line": 161,
      "call": "signInRefusal(",
      "in": "createMcpOauthRouter.get /:key/start"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 219,
+     "line": 220,
      "call": "consumeOauthState(",
      "in": "createMcpOauthRouter.get /:key/callback"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 242,
+     "line": 243,
      "call": "signInRefusal(",
      "in": "createMcpOauthRouter.get /:key/callback"
     },
     {
      "file": "routes/integrations.ts",
-     "line": 383,
+     "line": 384,
      "call": "user_id = ${",
      "in": "listMine"
     },
@@ -260,19 +260,19 @@
    "audit": [
     {
      "file": "routes/integrations.ts",
-     "line": 885,
+     "line": 888,
      "call": "logEvent(",
      "in": "delete /:uid"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 224,
+     "line": 225,
      "call": "activity(",
      "in": "createMcpOauthRouter.get /:key/callback.fail"
     },
     {
      "file": "routes/connector_mcp_oauth.ts",
-     "line": 303,
+     "line": 309,
      "call": "activity(",
      "in": "createMcpOauthRouter.get /:key/callback"
     },
@@ -323,7 +323,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 407,
+     "line": 408,
      "call": "decryptCredentials(",
      "in": "listMine"
     },
@@ -343,7 +343,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 855,
+     "line": 858,
      "call": "loadRow(",
      "in": "delete /:uid"
     },
@@ -355,7 +355,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 383,
+     "line": 384,
      "call": "user_id = ${",
      "in": "listMine"
     }
@@ -373,7 +373,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 885,
+     "line": 888,
      "call": "logEvent(",
      "in": "delete /:uid"
     },
@@ -442,7 +442,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 407,
+     "line": 408,
      "call": "decryptCredentials(",
      "in": "listMine"
     },
@@ -456,25 +456,25 @@
    "check": [
     {
      "file": "routes/integrations.ts",
-     "line": 855,
+     "line": 858,
      "call": "loadRow(",
      "in": "delete /:uid"
     },
     {
      "file": "routes/integrations.ts",
-     "line": 1202,
+     "line": 1205,
      "call": "loadRow(",
      "in": "patch /:uid/config"
     },
     {
      "file": "routes/mercury_oauth.ts",
-     "line": 101,
+     "line": 102,
      "call": "signInRefusal(",
      "in": "get /start"
     },
     {
      "file": "routes/mercury_oauth.ts",
-     "line": 157,
+     "line": 158,
      "call": "signInRefusal(",
      "in": "get /callback"
     },
@@ -552,7 +552,7 @@
     },
     {
      "file": "routes/integrations.ts",
-     "line": 383,
+     "line": 384,
      "call": "user_id = ${",
      "in": "listMine"
     },
@@ -571,19 +571,19 @@
    "audit": [
     {
      "file": "routes/integrations.ts",
-     "line": 885,
+     "line": 888,
      "call": "logEvent(",
      "in": "delete /:uid"
     },
     {
      "file": "routes/integrations.ts",
-     "line": 1228,
+     "line": 1231,
      "call": "logEvent(",
      "in": "patch /:uid/config"
     },
     {
      "file": "routes/mercury_oauth.ts",
-     "line": 225,
+     "line": 228,
      "call": "activity(",
      "in": "get /callback"
     },
@@ -710,6 +710,9 @@
    "status": "unreviewed"
   },
   "quickbooksOAuth.ts": {
+   "status": "unreviewed"
+  },
+  "reconnectConfig.ts": {
    "status": "unreviewed"
   },
   "searchConsoleOAuth.ts": {

@@ -60,6 +60,7 @@ import {
   authorizeMcpUrl, discoverMcp, exchangeMcpCode, issuerAccepted, mcpClientFor, McpOauthError, MCP_AUTH_TYPE, resolveMcpClient, revokeMcpTokens,
   type McpCredentials, type McpFetch, type McpPreregistered,
 } from '../integrations/mcpClient';
+import { reconnectConfig } from '../integrations/reconnectConfig';
 import { genericMcpProvider, mcpCallbackPath, mcpCimdUrl, mcpPreregisteredFor, mcpReadiness } from '../integrations/mcpSignIn';
 
 type C = Context<{ Bindings: Env }>;
@@ -272,7 +273,12 @@ export function createMcpOauthRouter(deps: McpOauthDeps = {}) {
         .bind(user.id, record.key).first<IntegrationRow>();
       const uid = existing?.uid || newUid();
       const enc = await encryptCredentials(c.env, uid, creds as unknown as CredentialBlob);
-      const config = JSON.stringify({ via: MCP_AUTH_TYPE, resource: server.resource });
+      const facts = { via: MCP_AUTH_TYPE, resource: server.resource };
+      // D11226: signing in again keeps what the member chose.
+      const settings = existing
+        ? await reconnectConfig(record.key, existing, { credentials: {}, config: facts, external_account_id: account.id })
+        : { config: facts, note: null };
+      const config = JSON.stringify(settings.config);
       const caps = JSON.stringify(desc.capabilities);
       const scopes = JSON.stringify(creds.scopes);
       if (existing) {
@@ -298,7 +304,7 @@ export function createMcpOauthRouter(deps: McpOauthDeps = {}) {
         await c.env.DB.prepare(
           'INSERT INTO integration_logs (integration_id, user_id, provider_key, direction, event_type, status, response_summary, external_id) ' +
           "VALUES (?, ?, ?, 'inbound', 'oauth_callback', 'ok', ?, ?)",
-        ).bind(row.id, user.id, record.key, existing ? `Signed in with ${desc.display_name} again.` : `Signed in with ${desc.display_name}; connection established.`, account.id).run();
+        ).bind(row.id, user.id, record.key, existing ? [`Signed in with ${desc.display_name} again.`, settings.note].filter(Boolean).join(' ') : `Signed in with ${desc.display_name}; connection established.`, account.id).run();
       }
       await activity(c.env, user, record.key, existing ? 'integration_reconnected' : 'integration_connected', {});
     } catch {

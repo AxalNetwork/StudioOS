@@ -23,6 +23,7 @@ import { _clearOauthCredsCache } from '../src/services/providerOauthKeys.ts';
 import { tableFromBaseline } from './_baseline.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { addMvpStores } from './_github_mvp_stores.mjs';
+import '../src/integrations/providers/calendly.ts';
 
 const JWT_SECRET = 'z'.repeat(64); // synthetic fixture key
 const CLIENT_ID = 'Iv1.flow-fixture';
@@ -449,4 +450,84 @@ for (const [budget, expected] of [[30, 400], [40, 500]] as const) test(`#1906 de
     assert.equal(Number(third.counts?.issues), 1000, 'with no cursor a run reads everything again');
     assert.equal(Number(third.counts?.roadmap_items_created), 0);
   } finally { gh.restore(); }
+});
+
+test('#11226 signing in again keeps the repositories, their venture, the marks and the settings; the token is the new one', async () => {
+  const w = world();
+  const repos = { 'acme/app': appRepo(), 'acme/web': appRepo() };
+  let gh = fakeGithub({ repos });
+  let uid = '';
+  const chosen = { repositories: ['acme/app', 'acme/web'], project_id: 100, synced_with: { 'acme/app': 'lovable', 'acme/web': 'lovable' }, sync_frequency: 'daily' };
+  try {
+    uid = await connected(w, repos);
+    const set = await call(w.env, 'PATCH', `/api/integrations/${uid}/config`, { sync_frequency: 'daily', synced_with: { 'acme/app': 'lovable', 'acme/web': 'lovable' } });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    const before = rowOf(w).credentials_enc;
+    const { cb } = await signIn(w);
+    assert.equal(cb.location, '/integrations?oauth=ok&provider=github');
+    assert.deepEqual(JSON.parse(rowOf(w).config_json), { ...chosen, installations: [7] });
+    assert.notEqual(rowOf(w).credentials_enc, before, 'the credentials are the new ones');
+    assert.equal(w.one("SELECT response_summary FROM integration_logs ORDER BY id DESC LIMIT 1").response_summary, 'OAuth re-consent succeeded.');
+    const r = await call(w.env, 'POST', `/api/integrations/${uid}/sync`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  } finally { gh.restore(); }
+
+  // GitHub now grants one of the two, under another capitalisation: the other goes, with its mark, and the log names it.
+  gh = fakeGithub({ repos, reach: ['Acme/App'] });
+  try {
+    await signIn(w);
+    const cfg = JSON.parse(rowOf(w).config_json);
+    assert.deepEqual([cfg.repositories, cfg.project_id, cfg.sync_frequency], [['Acme/App'], 100, 'daily']);
+    assert.deepEqual(cfg.synced_with, { 'Acme/App': 'lovable' }, 'a repository that is gone keeps no mark');
+    assert.equal(w.one("SELECT response_summary FROM integration_logs WHERE event_type = 'oauth_callback' ORDER BY id DESC LIMIT 1")?.response_summary,
+      'OAuth re-consent succeeded. GitHub no longer grants acme/web, so it was removed from the repositories to sync.');
+    await signIn(w);
+    assert.deepEqual(JSON.parse(rowOf(w).config_json).repositories, ['Acme/App']);
+    assert.deepEqual(JSON.parse(rowOf(w).config_json).synced_with, { 'Acme/App': 'lovable' });
+  } finally { gh.restore(); }
+});
+
+test('#11226 a GitHub that does not list its repositories on the way back keeps the choice', async () => {
+  const w = world();
+  const repos = { 'acme/app': appRepo() };
+  const gh = fakeGithub({ repos });
+  try {
+    await connected(w, repos);
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: any, init: any) => (new URL(String(input)).pathname === '/user/installations/7/repositories'
+      ? new Response('{}', { status: 502 }) : real(input, init))) as any;
+    const { cb } = await signIn(w);
+    assert.equal(cb.location, '/integrations?oauth=ok&provider=github');
+    assert.deepEqual(JSON.parse(rowOf(w).config_json), { repositories: ['acme/app'], installations: [7], project_id: 100 });
+  } finally { gh.restore(); }
+});
+
+test('#11226 a provider connected with a key: pasting a new one keeps the settings', async () => {
+  const w = world();
+  const real = globalThis.fetch;
+  let account = 'https://api.calendly.com/users/U1';
+  globalThis.fetch = (async (input: any) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/users/me') return new Response(JSON.stringify({ resource: { uri: account, name: 'Fay', email: 'fay@example.test', scheduling_url: 'https://calendly.com/fay', current_organization: 'https://api.calendly.com/organizations/O1' } }), { headers: { 'content-type': 'application/json' } });
+    return new Response('{}', { status: 404 });
+  }) as any;
+  const connect = (api_key: string) => call(w.env, 'POST', '/api/integrations/connect', { provider_key: 'calendly', api_key });
+  const row = () => w.one("SELECT * FROM integrations WHERE provider_key = 'calendly'");
+  try {
+    const first = await connect('fixture-key-one');
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const set = await call(w.env, 'PATCH', `/api/integrations/${row().uid}/config`, { sync_frequency: 'manual', booking_url: 'https://calendly.com/fay/intro', default_event_type_name: 'Intro' });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    const was = row();
+    const second = await connect('fixture-key-two');
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.deepEqual(JSON.parse(row().config_json), JSON.parse(was.config_json));
+    assert.notEqual(row().credentials_enc, was.credentials_enc);
+    account = 'https://api.calendly.com/users/U2';
+    await connect('fixture-key-three');
+    const moved = JSON.parse(row().config_json);
+    assert.deepEqual([moved.sync_frequency, moved.booking_url, moved.default_event_type_name], ['manual', 'https://calendly.com/fay', undefined]);
+    assert.equal(w.one("SELECT response_summary AS s FROM integration_logs WHERE event_type = 'reconnect' ORDER BY id DESC LIMIT 1").s,
+      'Credentials updated. This is a different account, so the settings that belonged to the last one were not kept.');
+  } finally { globalThis.fetch = real; }
 });

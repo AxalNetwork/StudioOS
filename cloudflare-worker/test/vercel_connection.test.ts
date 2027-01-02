@@ -464,3 +464,22 @@ test('D1096: the rules, unit by unit', () => {
   assert.deepEqual(liveOf({ readyState: 'QUEUED', createdAt: 1792886000000 }), { state: 'building', since: new Date(1792886000000).toISOString() });
   assert.deepEqual(liveOf({ readyState: 'CANCELED' }), { state: 'not_deployed', since: null });
 });
+
+test('#11226: installing again keeps the venture, the settings and the projects it still reaches, and says which are gone', async () => {
+  const { env, db } = fixture();
+  await signIn(env);
+  const uid = one(db, "SELECT uid FROM integrations WHERE provider_key = 'vercel'").uid;
+  const config = () => JSON.parse(one(db, 'SELECT config_json FROM integrations WHERE uid = ?', uid).config_json);
+  const said = () => one(db, "SELECT response_summary AS s FROM integration_logs WHERE event_type = 'oauth_callback' ORDER BY id DESC LIMIT 1").s;
+  await call(env, 'GET', `/api/connectors/${uid}/action/projects`);
+  await call(env, 'PATCH', `/api/connectors/${uid}/config`, FOUNDER, { projects: ['prj_web', 'prj_docs'], project_id: 100, sync_frequency: 'hourly' });
+  await signIn(env);
+  assert.deepEqual(config(), { account_kind: 'team', project_id: 100, projects: ['prj_web', 'prj_docs'], known_projects: PROJECTS.map((p) => p.id), sync_frequency: 'hourly' });
+  assert.equal(said(), 'OAuth re-consent succeeded.');
+  await signIn(env, fakeVercel({ allowAccountWrites: true, projects: PROJECTS, domains: DOMAINS, selection: 'selected', selected: ['prj_docs'] }));
+  assert.deepEqual(config(), { account_kind: 'team', project_id: 100, projects: ['prj_docs'], known_projects: ['prj_docs'], sync_frequency: 'hourly' });
+  assert.equal(said(), 'OAuth re-consent succeeded. Vercel no longer grants 1 of the chosen projects, so it was removed.');
+  // Vercel not listing its projects is not proof that one is gone.
+  await signIn(env, fakeVercel({ allowAccountWrites: true, projects: PROJECTS, domains: DOMAINS, rateLimited: (p: string) => /^\/v\d+\/projects$/.test(p) }));
+  assert.deepEqual([config().projects, config().known_projects], [['prj_docs'], ['prj_docs']]);
+});

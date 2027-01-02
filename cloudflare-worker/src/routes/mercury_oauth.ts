@@ -43,6 +43,7 @@ import { activeCompanyFor } from '../middleware/activeCompany';
 import { refuse } from '../util/refusal';
 import { buildPkce, consumeOauthState, issueOauthState } from '../integrations/oauth';
 import { audienceFor, ensureIntegrationsSchema, getDescriptor, personalHqOnlyOffHq, personalHqOnlySentence, personalMercuryFor, type IntegrationRow } from '../integrations/registry';
+import { reconnectConfig } from '../integrations/reconnectConfig';
 import { encryptCredentials, type CredentialBlob } from '../integrations/secrets';
 import { entityAccountRefusal, isSupportSession, readOnlyRefusal } from '../integrations/providers/mercury';
 import { canHoldValidateSource } from './_founder_validate_helpers';
@@ -194,7 +195,9 @@ router.get('/callback', async (c) => {
     .bind(user.id).first<IntegrationRow>();
   const uid = existing?.uid || newUid();
   const enc = await encryptCredentials(c.env, uid, creds as unknown as CredentialBlob);
-  const config = JSON.stringify({ read_only: 'reported', via: MERCURY_AUTH_TYPE });
+  const facts = { read_only: 'reported', via: MERCURY_AUTH_TYPE };
+  // D11226: signing in again keeps what the member chose.
+  const config = JSON.stringify(existing ? (await reconnectConfig('mercury', existing, { credentials: {}, config: facts, external_account_id: read.org.id })).config : facts);
   if (existing) {
     await c.env.DB.prepare(
       "UPDATE integrations SET status = 'active', auth_type = ?, credentials_enc = ?, config_json = ?, capabilities_json = ?, scopes_json = ?, " +
