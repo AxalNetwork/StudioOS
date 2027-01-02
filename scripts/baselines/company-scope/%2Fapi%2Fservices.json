@@ -8,6 +8,9 @@
   "GET /api/services/offerings/:id": {
     "kind": "target"
   },
+  "GET /api/services/requests": {
+    "kind": "filter"
+  },
   "POST /api/services/offerings": {
     "kind": "target"
   },
