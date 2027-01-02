@@ -46,7 +46,7 @@ function reader({removed=false,unreadable=false}={}) {
   if(unreadable) throw new Error('synthetic API unavailable');
   return {total_count:2,check_runs:run().checks};
  };
- return {rest,graph,repo:'AxalNetwork/StudioOS'};
+ return {rest,graph,repo:'AxalNetwork/StudioOS',sleep:async()=>{}};
 }
 test('collector rechecks native membership after reading checks and preserves a failed read',async()=>{
  const e=await readDeadlineEvidence(reader({removed:true}));assert.equal(state(e).active,false);
