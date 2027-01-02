@@ -157,6 +157,77 @@ test('RMC-03: compared peers first, each other one with what differs, and a medi
   try { assert.match(empty.one('estimate-drawer-median'), /No comparable peers/); assert.doesNotMatch(empty.one('estimate-drawer-median'), /60|0 %/); } finally { await empty.unmount(); }
 });
 
+const linked = (state, o = {}) => ({ state, reason: null, withdrawn_on: null, cited: { version: 1, read_at: '2026-11-02T09:00:00Z' }, current: { version: 2, read_at: '2026-12-10T09:00:00Z' }, ...o });
+const withSource = (source_state, o = {}) => { const i = inputs(); i.terms[1] = { ...i.terms[1], source: { label: 'Survey S2', url: null, library: { document_uid: 'd1', version: 1, data_room: true } }, source_state, ...o }; return scenarioOf(i); };
+const DOCS = { items: [{ uid: 'd1', title: 'Survey S2.pdf', source: 'own', room: { project_name: 'Example', lost_at: null } }, { uid: 'd2', title: 'Own note', source: 'own', room: null }, { uid: 'd3', title: 'Lapsed file', source: 'own', room: { lost_at: '2026-12-01', lost_reason: 'revoked' } }, { uid: 'd4', title: 'A client file', source: 'client', room: null }] };
+
+test('part 4: only a linked source is Current or Stale, and each other answer has its own words', () => {
+  const words = (x, o = {}) => m.termState({ ...inputs().terms[1], ...(x ? { source_state: x } : {}), ...o }).word;
+  assert.equal(words(null), 'As read');
+  assert.equal(words(linked('current')), 'Current');
+  assert.equal(words(linked('stale')), 'Stale · newer edition · read 2026-12-10');
+  assert.equal(words(linked('stale', { current: null })), 'Stale · newer edition');
+  assert.deepEqual(['not_recorded', 'not_read', 'unreadable'].map((k) => words(linked(k))), ['Edition not recorded', 'File not read yet', 'Edition not checked']);
+  assert.equal(words(linked('stale'), { disputed: true }), 'Disputed');
+  assert.equal(words(linked('withdrawn', { withdrawn_on: '2026-12-20' })), 'Withdrawn 2026-12-20');
+  assert.equal(words(linked('withdrawn')), 'Withdrawn', 'a day nobody recorded is not made up');
+  assert.deepEqual(m.linkable(DOCS.items), [{ uid: 'd1', title: 'Survey S2.pdf' }, { uid: 'd2', title: 'Own note' }]);
+});
+
+test('RMC-05: a stale source keeps its figure, and New scenario starts from the same document', async () => {
+  const s = stub({ scenario: (_p, _e, u) => ({ scenario: u === 's2' ? S2 : withSource(linked('stale')) }), library: DOCS }), ui = await show(SHEET, s);
+  try {
+    assert.match(ui.one('estimate-source-notices'), /Stale · a newer edition of Survey S2 exists\. S-1 read its edition on 2026-11-02 and keeps the edition it cites\. Create a scenario to use the newer one\./);
+    assert.match(textOf(ui.all('estimate-term')[1]), /18 %.*Stale · newer edition · read 2026-12-10/); assert.equal(ui.all('estimate-hold').length, 0);
+    assert.match(textOf(ui.all('estimate-term')[0]), /As read/);
+    await ui.press('estimate-renew-adoption'); await ui.settle();
+    assert.equal(propsOf(ui.all('estimate-change-source')[0]).value, 'Survey S2'); assert.equal(propsOf(ui.all('estimate-change-doc')[0]).value, 'd1');
+    assert.equal(textOf(ui.all('estimate-change-doc')[0]), 'Not linkedSurvey S2.pdfOwn note');
+    assert.equal(propsOf(ui.all('estimate-change-value')[0]).value, '', 'the new figure is still the analyst’s to give');
+    await ui.type('estimate-change-value', '18'); await ui.type('estimate-change-read', '2026-12-11'); await ui.type('estimate-change-why', 'Newer edition'); await ui.press('estimate-change-save');
+    assert.deepEqual(s.of('addScenario')[0][4], { term: 'adoption', value: '18', source: { label: 'Survey S2', document_uid: 'd1' }, read_on: '2026-12-11', rationale: 'Newer edition' });
+  } finally { await ui.unmount(); }
+  const shut = await show(SHEET, stub({ scenario: () => ({ scenario: withSource(linked('stale')) }) }), { archived: true });
+  try { assert.equal(shut.all('estimate-source-notices').length, 1); assert.equal(shut.all('estimate-renew-adoption').length, 0); } finally { await shut.unmount(); }
+});
+
+test('RMC-04: a withdrawn source leaves no figure, says why, and a new scenario starts without it', async () => {
+  const gone = (o) => stub({ scenario: () => ({ scenario: withSource(linked('withdrawn', { cited: null, current: null, ...o })) }), library: DOCS });
+  const ui = await show(SHEET, gone({ reason: 'revoked', withdrawn_on: '2026-12-20' }));
+  try {
+    assert.match(ui.one('estimate-source-notices'), /Withdrawn on 2026-12-20 · Survey S2\. The founder ended your access to this room\. The value of Adoption is not used\./);
+    assert.match(ui.one('estimate-base'), /Withdrawn/); assert.doesNotMatch(ui.one('estimate-base'), /\d/); assert.doesNotMatch(textOf(ui.all('estimate-term')[1]), /18 %/); assert.match(ui.one('estimate-hold'), /Adoption rests on a source you can no longer read\. Resolve/);
+    await ui.press('estimate-renew-adoption');
+    assert.deepEqual([propsOf(ui.all('estimate-change-source')[0]).value, propsOf(ui.all('estimate-change-doc')[0]).value], ['', '']);
+  } finally { await ui.unmount(); }
+  for (const [reason, say] of [['removed_from_library', /Withdrawn · Survey S2\. It is no longer in your Library/], ['source_unconfirmed', /can no longer be confirmed/]]) {
+    const x = await show(SHEET, gone({ reason })); try { assert.match(x.one('estimate-source-notices'), say); } finally { await x.unmount(); }
+  }
+});
+
+test('a Library that cannot be read never blocks a save, keeps the linked document, and is not called empty', async () => {
+  let fail = true;
+  const s = stub({ scenario: () => ({ scenario: withSource(linked('stale')) }), library: () => { if (fail) throw new Error('Offline'); return DOCS; } }), ui = await show(SHEET, s);
+  try {
+    await ui.press('estimate-renew-adoption'); await ui.settle();
+    assert.match(ui.one('estimate-change-doc-failed'), /could not be read.*You can still save/); assert.doesNotMatch(ui.text(), /holds no document/);
+    assert.equal(textOf(ui.all('estimate-change-doc')[0]), 'Not linkedThe document linked now');
+    await ui.type('estimate-change-value', '19');
+    fail = false; await act(async () => { await propsOf(ui.button('Try again')).onClick(); }); await ui.settle();
+    assert.equal(ui.all('estimate-change-doc-failed').length, 0); assert.match(textOf(ui.all('estimate-change-doc')[0]), /Survey S2\.pdf/); assert.equal(propsOf(ui.all('estimate-change-value')[0]).value, '19');
+  } finally { await ui.unmount(); }
+  for (const [library, empty] of [[{ items: [] }, true], [{}, false]]) {
+    const x = await show(SHEET, stub({ library })); try { await x.press('estimate-change-adoption'); await x.settle(); assert.equal(/holds no document you can link/.test(x.text()), empty); assert.equal(x.all('estimate-change-doc-failed').length, empty ? 0 : 1); } finally { await x.unmount(); }
+  }
+});
+
+test('a new estimate links an assumption to a document only when one is chosen', async () => {
+  const f = m.blankEstimate(); f.terms = [{ ...m.blankTerm(), label: 'A', source: 'S', doc: 'd2' }, { ...m.blankTerm(), label: 'B', source: 'S' }];
+  assert.deepEqual(m.estimateBody(f).inputs.terms.map((t) => t.source), [{ label: 'S', document_uid: 'd2' }, { label: 'S' }]);
+  const s = stub({ library: DOCS }), ui = await show('/x', s);
+  try { await ui.press('estimate-new-open'); await ui.settle(); assert.match(textOf(ui.all('estimate-term-doc-0')[0]), /Own note/); await ui.type('estimate-term-doc-0', 'd2'); assert.equal(propsOf(ui.all('estimate-term-doc-0')[0]).value, 'd2'); } finally { await ui.unmount(); }
+});
+
 test('a new estimate and a new comparison wait for every dated source, then open what was saved', async () => {
   const s = stub(), ui = await show('/x', s);
   try {

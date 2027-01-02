@@ -4,6 +4,7 @@
  * text, and is only grouped here: nothing is rounded, converted or filled in.
  */
 import { studyHref } from './studyModel.js';
+import { LAPSE_REASONS, roomOf, rowTitle } from '../roomLibraryModel.js';
 
 /** The sheet, one scenario of it, and one comparison over it, all under Size and scenarios: no new route. */
 export function estimateHref(project, uid, { scenario = null, peers = null } = {}) {
@@ -32,19 +33,44 @@ export function resultText(r, unit = '') {
   if (v != null && (r.kind === 'value' || r.kind === 'zero')) return unit === '%' ? `${v} %` : unit ? `${v} ${unit}` : v;
   return (RESULTS[r?.kind] ?? RESULTS.not_recorded).word;
 }
-export const termValue = (t, i = t.values.length - 1) => (t.withdrawn_on ? { kind: 'withdrawn', value: null } : t.values[i] == null ? { kind: 'not_recorded', value: null } : { kind: /^0+(\.0+)?$/.test(t.values[i]) ? 'zero' : 'value', value: t.values[i] });
+/** Recorded as withdrawn, or its Library document can no longer be read (part 4). The Worker leaves its value out either way. */
+export const isWithdrawn = (t) => Boolean(t.withdrawn_on) || t.source_state?.state === 'withdrawn';
+export const termValue = (t, i = t.values.length - 1) => (isWithdrawn(t) ? { kind: 'withdrawn', value: null } : t.values[i] == null ? { kind: 'not_recorded', value: null } : { kind: /^0+(\.0+)?$/.test(t.values[i]) ? 'zero' : 'value', value: t.values[i] });
+const SOURCE = {
+  current: { key: 'current', glyph: '✓', word: 'Current' },
+  not_recorded: { key: 'none', glyph: '○', word: 'Edition not recorded' },
+  not_read: { key: 'none', glyph: '○', word: 'File not read yet' },
+  unreadable: { key: 'none', glyph: '○', word: 'Edition not checked' },
+};
+/** An assumption's state. Only a source linked to the Library is ever Current or Stale: nothing watches any other. */
 export function termState(t) {
-  if (t.withdrawn_on) return { key: 'withdrawn', glyph: '⊖', word: `Withdrawn ${t.withdrawn_on}` };
+  const x = t.source_state, on = t.withdrawn_on ?? x?.withdrawn_on;
+  if (isWithdrawn(t)) return { key: 'withdrawn', glyph: '⊖', word: on ? `Withdrawn ${on}` : 'Withdrawn' };
   if (t.disputed) return { key: 'disputed', glyph: '!', word: 'Disputed' };
-  return { key: 'current', glyph: '✓', word: 'As read' };
+  if (x?.state === 'stale') return { key: 'change', glyph: '◷', word: `Stale · newer edition${x.current ? ` · read ${x.current.read_at.slice(0, 10)}` : ''}` };
+  return SOURCE[x?.state] ?? { key: 'current', glyph: '✓', word: 'As read' };
 }
+/** RMC-04 and RMC-05: one notice for each linked source that has changed or been withdrawn since this scenario read it. */
+export function sourceNotices(s) {
+  return s.inputs.terms.flatMap((t) => {
+    const x = t.source_state, name = t.source.label;
+    if (x?.state === 'stale') return [{ key: t.key, term: t, kind: 'stale', lead: `Stale · a newer edition of ${name} exists.`, text: `S-${s.number} read its edition on ${t.read_on} and keeps the edition it cites. Create a scenario to use the newer one.` }];
+    if (x?.state !== 'withdrawn') return [];
+    const why = LAPSE_REASONS[x.reason] ?? (x.reason === 'removed_from_library' ? 'It is no longer in your Library.' : 'It can no longer be confirmed in your Library.');
+    return [{ key: t.key, term: t, kind: 'withdrawn', lead: `Withdrawn${x.withdrawn_on ? ` on ${x.withdrawn_on}` : ''} · ${name}.`, text: `${why} The value of ${t.label} is not used. Create a scenario with a source you can read.` }];
+  });
+}
+/** The Library documents a source may name: the member's own rows whose file can still be read. */
+export const linkable = (items) => (items ?? []).filter((d) => d.source === 'own' && !roomOf(d)?.lost).map((d) => ({ uid: d.uid, title: rowTitle(d) }));
 const WHY = { disputed: 'is Disputed', withdrawn: 'was withdrawn by its source' };
 /** Why this scenario may not go in a report, in words, or null. */
 export function reportHold(s) {
   const b = s?.calculation?.report_blocked_by?.[0];
   if (!b) return null;
-  const label = s.inputs.terms.find((t) => t.key === b.term)?.label ?? 'An assumption';
-  return `Not ready for a report: ${label} ${WHY[b.reason] ?? 'needs review'}. Resolve it first.`;
+  const t = s.inputs.terms.find((x) => x.key === b.term);
+  // The owner may have taken the document out of their own Library, so a linked source is not said to have withdrawn it.
+  const why = t?.source_state?.state === 'withdrawn' ? 'rests on a source you can no longer read' : WHY[b.reason] ?? 'needs review';
+  return `Not ready for a report: ${t?.label ?? 'An assumption'} ${why}. Resolve it first.`;
 }
 export const scenarioName = (s, terms = null) => {
   if (!s.change) return `S-${s.number} · Original`;
@@ -91,7 +117,7 @@ export function readBetween(b) {
 
 const text = (v) => String(v ?? '').trim();
 const orNull = (v) => text(v) || null;
-const source = (label, url) => ({ label: text(label), ...(text(url) ? { url: text(url) } : {}) });
+const source = (label, url, doc) => ({ label: text(label), ...(text(url) ? { url: text(url) } : {}), ...(doc ? { document_uid: doc } : {}) });
 /** A figure typed with separators, as the plain decimal the Worker takes; what cannot be read is sent as typed, and refused there. */
 export const plain = (v) => { const t = text(v); return t === '' ? null : /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t; };
 const keyOf = (label, taken) => {
@@ -99,7 +125,7 @@ const keyOf = (label, taken) => {
   let k = base; for (let i = 2; taken.has(k); i += 1) k = `${base}_${i}`;
   taken.add(k); return k;
 };
-export const blankTerm = (n = 3) => ({ label: '', unit: '', percent: false, grain: '', geography: '', window: '', source: '', url: '', read_on: '', rationale: '', values: Array(n).fill(''), low: '', high: '', disputed: false });
+export const blankTerm = (n = 3) => ({ label: '', unit: '', percent: false, grain: '', geography: '', window: '', source: '', url: '', doc: '', read_on: '', rationale: '', values: Array(n).fill(''), low: '', high: '', disputed: false });
 export const blankEstimate = () => ({ title: '', currency: 'EUR', unit: '', periods: ['', '', ''], terms: [blankTerm()], top: Array.from({ length: 3 }, () => ({ total: '', share: '', source: '', url: '', read_on: '' })) });
 /** The body of a new estimate. The Worker checks every field; only an empty period of the cross-check is decided here, as null. */
 export function estimateBody(f) {
@@ -108,13 +134,15 @@ export function estimateBody(f) {
     title: text(f.title), currency: text(f.currency), unit: text(f.unit),
     inputs: {
       periods: f.periods.map(text),
-      terms: f.terms.map((t) => ({ key: keyOf(text(t.label), taken), label: text(t.label), unit: text(t.unit), percent: t.percent, grain: text(t.grain), geography: text(t.geography), window: text(t.window), source: source(t.source, t.url), read_on: text(t.read_on), rationale: text(t.rationale), values: t.values.map(plain), low: plain(t.low), high: plain(t.high), disputed: t.disputed })),
+      terms: f.terms.map((t) => ({ key: keyOf(text(t.label), taken), label: text(t.label), unit: text(t.unit), percent: t.percent, grain: text(t.grain), geography: text(t.geography), window: text(t.window), source: source(t.source, t.url, t.doc), read_on: text(t.read_on), rationale: text(t.rationale), values: t.values.map(plain), low: plain(t.low), high: plain(t.high), disputed: t.disputed })),
       top_down: f.top.map((x) => (text(x.total) || text(x.share) || text(x.source) ? { total: plain(x.total), share_percent: plain(x.share), source: source(x.source, x.url), read_on: text(x.read_on) } : null)),
     },
   };
 }
-export const blankChange = () => ({ value: '', low: '', high: '', source: '', url: '', read_on: '', rationale: '' });
-export const changeBody = (term, f) => ({ term, value: plain(f.value), ...(text(f.low) || text(f.high) ? { low: plain(f.low), high: plain(f.high) } : {}), source: source(f.source, f.url), read_on: text(f.read_on), rationale: text(f.rationale) });
+export const blankChange = () => ({ value: '', low: '', high: '', source: '', url: '', doc: '', read_on: '', rationale: '' });
+/** A change that starts from a stale source: the same document, whose newer edition is read. The figure and its day are still asked for. */
+export const newerEdition = (t) => ({ source: t.source.label, url: t.source.url ?? '', doc: t.source.library?.document_uid ?? '' });
+export const changeBody = (term, f) => ({ term, value: plain(f.value), ...(text(f.low) || text(f.high) ? { low: plain(f.low), high: plain(f.high) } : {}), source: source(f.source, f.url, f.doc), read_on: text(f.read_on), rationale: text(f.rationale) });
 export function changeHold(f) {
   if (!text(f.value)) return 'Give the new value.';
   return !text(f.source) || !text(f.read_on) || !text(f.rationale) ? 'A changed value needs a source, the day it was read and a rationale.' : null;

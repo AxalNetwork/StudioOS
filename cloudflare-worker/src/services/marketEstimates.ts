@@ -4,20 +4,25 @@
  * Every input version, scenario and benchmark is written once and never edited (the tables refuse an update), with the
  * SHA-256 of its canonical JSON. A read checks that fingerprint and calculates again from the stored inputs, so a
  * scenario is reproduced each time it is opened, not remembered. The caller has already shown the study is theirs.
+ *
+ * Part 4: a source may name one of the caller's Library documents. The edition it cites is stored with it; whether that
+ * document has changed or been withdrawn since (#10614) is asked on each read and laid over the figures, never saved.
  */
 import type { Env } from '../types';
 import { canonical, fingerprintOf } from './runwayBridge/assumptions';
+import { citedSources, sourceVersion, withheldReason } from './citedPassages';
+import { reconcileRoomRefs } from './roomLibrary';
 import {
-  FACTS, FORMULA, applyChange, calculate, compareBenchmark, compareText, isDecimal, reportRows,
-  type Benchmark, type Change, type Facts, type Inputs, type Peer, type Source, type Term, type TopDown,
+  FACTS, FORMULA, applyChange, calculate, compareBenchmark, compareText, isDecimal, isWithdrawn, reportRows,
+  type Benchmark, type Change, type Facts, type Inputs, type Peer, type Source, type SourceState, type Term, type TopDown,
 } from './marketEstimateMath';
 
 export class EstimateRefusal extends Error {
-  readonly status: 400 | 404 | 409;
+  readonly status: 400 | 404 | 409 | 503;
   readonly code: string;
-  constructor(status: 400 | 404 | 409, code: string, message: string) { super(message); this.status = status; this.code = code; }
+  constructor(status: 400 | 404 | 409 | 503, code: string, message: string) { super(message); this.status = status; this.code = code; }
 }
-const no = (status: 400 | 404 | 409, code: string, message: string) => new EstimateRefusal(status, code, message);
+const no = (status: 400 | 404 | 409 | 503, code: string, message: string) => new EstimateRefusal(status, code, message);
 const bad = (message: string) => no(400, 'invalid_estimate', message);
 export const LIMITS = { estimates: 50, inputs: 50, scenarios: 200, benchmarks: 50, terms: 8, periods: 6, peers: 200 } as const;
 
@@ -37,11 +42,13 @@ const day = (v: unknown, what: string, today: string): string => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`)) || new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) !== v || v > today) throw bad(`${what} is a day up to today, like 2026-10-02.`);
   return v;
 };
-function source(v: unknown, what: string): Source {
-  const o = obj(v, what, ['label', 'url']);
+/** `linkable` sources may name a Library document. Its edition is not the caller's to say: `linkSources` records it. */
+function source(v: unknown, what: string, linkable = false): Source {
+  const o = obj(v, what, linkable ? ['label', 'url', 'document_uid'] : ['label', 'url']);
   const url = maybe(o.url, `${what} address`, 2000);
   if (url) { let u: URL; try { u = new URL(url); } catch { throw bad(`${what} needs a web address, or none.`); } if (u.protocol !== 'https:' || u.username || u.password) throw bad(`${what} needs an https address, or none.`); }
-  return { label: text(o.label, what, 300), url };
+  const document_uid = maybe(o.document_uid, `${what}’s Library document`, 100);
+  return { label: text(o.label, what, 300), url, ...(document_uid ? { library: { document_uid, version: null, data_room: false } } : {}) };
 }
 function range(low: string | null, high: string | null, value: string | null, what: string) {
   if ((low === null) !== (high === null)) throw bad(`${what} needs both ends of its range, or neither.`);
@@ -62,7 +69,7 @@ export function readInputs(v: unknown, today: string): Inputs {
     const values = t.values.map((n) => number(n, label)), low = number(t.low, `${label}’s low`), high = number(t.high, `${label}’s high`);
     range(low, high, values.at(-1)!, label);
     return { key: t.key, label, unit: text(t.unit, `${label}’s unit`, 80), percent: flag(t.percent, 'Percent'), grain: text(t.grain, `${label}’s grain`, 80), geography: text(t.geography, `${label}’s geography`, 120),
-      window: text(t.window, `${label}’s window`, 80), source: source(t.source, `${label}’s source`), read_on: day(t.read_on, `${label}’s read date`, today), rationale: text(t.rationale, `${label}’s rationale`, 1000),
+      window: text(t.window, `${label}’s window`, 80), source: source(t.source, `${label}’s source`, true), read_on: day(t.read_on, `${label}’s read date`, today), rationale: text(t.rationale, `${label}’s rationale`, 1000),
       values, low, high, disputed: flag(t.disputed, 'Disputed'), withdrawn_on: t.withdrawn_on == null ? null : day(t.withdrawn_on, 'The day it was withdrawn', today) };
   });
   if (new Set(terms.map((t) => t.key)).size !== terms.length) throw bad('Two assumptions have the same key.');
@@ -86,9 +93,7 @@ export function readChange(v: unknown, parent: Inputs, today: string): Change {
   if (o.source == null || o.rationale == null || o.read_on == null) throw no(400, 'change_needs_source', 'A changed value needs a source, the day it was read and a rationale.');
   const low = number(o.low, 'The low'), high = number(o.high, 'The high');
   range(low, high, value, term.label);
-  const old = term.values.at(-1)!;
-  if (old !== null && compareText(old, value) === 0 && !term.withdrawn_on) throw no(409, 'nothing_changed', 'That is the value this scenario already has.');
-  return { term: term.key, old, value, low, high, source: source(o.source, 'The source'), read_on: day(o.read_on, 'The read date', today), rationale: text(o.rationale, 'The rationale', 1000) };
+  return { term: term.key, old: term.values.at(-1)!, value, low, high, source: source(o.source, 'The source', true), read_on: day(o.read_on, 'The read date', today), rationale: text(o.rationale, 'The rationale', 1000) };
 }
 export function readBenchmark(v: unknown, today: string): Benchmark {
   const o = obj(v, 'The comparison', ['metric', 'unit', 'terms', 'peers']);
@@ -110,6 +115,45 @@ export function readBenchmark(v: unknown, today: string): Benchmark {
 // ─────────────────────────────────────────────────────────────── rows
 
 export type Scope = { projectId: number; userId: number };
+
+/** Records on each source that names a Library document the edition the Library holds now. Refuses one the caller cannot read. */
+async function linkSources(env: Env, s: Scope, sources: Source[]) {
+  const links = sources.flatMap((x) => (x.library ? [x.library] : []));
+  if (!links.length) return;
+  await reconcileRoomRefs(env, s.userId).catch(() => 0);
+  const held = await citedSources(env, s.userId, links);
+  for (const link of links) {
+    const d = held?.get(link.document_uid);
+    if (!held || d?.withheld === 'unreadable' || (d && !d.versions)) throw no(503, 'source_unreadable', 'Your Library could not be checked, so nothing was saved. Try again in a moment.');
+    if (!d) throw no(404, 'document_not_found', 'There is no such document in your Library.');
+    if (d.withheld) throw no(409, 'document_withdrawn', 'You can no longer read that document, so it cannot be a source.');
+    // A file the Library has not read as it stands now has no edition to name yet.
+    link.version = d.read ? d.versions!.at(-1)?.version_no ?? null : null;
+    link.data_room = d.room;
+  }
+}
+/**
+ * The terms with what each linked source is now. #10614 decides both questions: a passage it would withhold is a figure not
+ * used here, and a document that holds other content is stale. If the check itself fails nothing is shown, because a
+ * withdrawn figure must not come back during an outage.
+ */
+async function withSourceStates(env: Env, s: Scope, terms: Term[]): Promise<Term[]> {
+  const links = terms.flatMap((t) => (t.source.library ? [t.source.library] : []));
+  if (!links.length) return terms;
+  if (links.some((l) => l.data_room)) await reconcileRoomRefs(env, s.userId).catch(() => 0);
+  const held = await citedSources(env, s.userId, links);
+  return terms.map((t) => {
+    const link = t.source.library;
+    if (!link) return t;
+    const reason = withheldReason(link, held);
+    if (reason === 'unreadable') throw no(503, 'source_unreadable', `The source of ${t.label} could not be checked, so these figures are not shown. Try again in a moment.`);
+    if (reason) return { ...t, source_state: { state: 'withdrawn', reason, withdrawn_on: held?.get(link.document_uid)?.withdrawn_at?.slice(0, 10) ?? null, cited: null, current: null } };
+    // The caller's own upload, since deleted: its file was written once, so what was read did not change (D10614).
+    const v = sourceVersion(link, held) ?? { state: 'same' as const, cited: null, current: null };
+    const state: SourceState['state'] = v.state === 'same' ? 'current' : v.state === 'changed' ? 'stale' : v.state;
+    return { ...t, source_state: { state, reason: null, withdrawn_on: null, cited: v.cited, current: v.current } };
+  });
+}
 type Estimate = { id: number; uid: string; title: string; currency: string; unit: string; created_at: string };
 type Stored = { id: number; uid: string; fingerprint: string; body_json: string };
 type InputRow = Stored & { version: number; formula: string; frozen_at: string };
@@ -154,6 +198,7 @@ export async function createEstimate(env: Env, s: Scope, v: Body, today: string)
   const o = obj(v, 'The estimate', ['title', 'currency', 'unit', 'inputs']);
   if (typeof o.currency !== 'string' || !/^[A-Z]{3}$/.test(o.currency)) throw bad('The currency is three capital letters.');
   const title = text(o.title, 'The title', 200), unit = text(o.unit, 'The unit', 120), inputs = readInputs(o.inputs, today);
+  await linkSources(env, s, inputs.terms.map((t) => t.source));
   if (await count(env, 'estimates', s.projectId) >= LIMITS.estimates) throw full('estimates', LIMITS.estimates);
   const u = uid();
   const scenario = await freeze(env, s, u, inputs, [env.DB.prepare('INSERT INTO research_market_estimates (uid, project_id, title, currency, unit, created_by) VALUES (?, ?, ?, ?, ?, ?)').bind(u, s.projectId, title, o.currency, unit, s.userId)]);
@@ -162,6 +207,7 @@ export async function createEstimate(env: Env, s: Scope, v: Body, today: string)
 export async function addInputs(env: Env, s: Scope, estimateUid: string, v: Body, today: string) {
   const e = await estimateOf(env, s, estimateUid);
   const inputs = readInputs(obj(v, 'The inputs', ['inputs']).inputs, today);
+  await linkSources(env, s, inputs.terms.map((t) => t.source));
   const print = await fingerprintOf(canonical(inputs));
   if (await env.DB.prepare('SELECT 1 AS yes FROM research_estimate_inputs WHERE estimate_id = ? AND fingerprint = ?').bind(e.id, print).first()) throw no(409, 'nothing_changed', 'An input version already holds exactly these assumptions.');
   if (await count(env, 'inputs', e.id) >= LIMITS.inputs) throw full('input versions', LIMITS.inputs);
@@ -181,6 +227,11 @@ export async function addScenario(env: Env, s: Scope, estimateUid: string, v: Bo
   const parent = await scenarioOf(env, e, o.parent_uid);
   const from = await body<Inputs>(parent, `S-${parent.number}`);
   const change = readChange(o.change, from, today);
+  await linkSources(env, s, [change.source]);
+  // The same figure is a change only when it now rests on another edition, or its old source was withdrawn.
+  const term = from.terms.find((t) => t.key === change.term)!, link = change.source.library, was = term.source.library;
+  if (change.old !== null && compareText(change.old, change.value) === 0 && !(link && (link.document_uid !== was?.document_uid || link.version !== was.version))
+    && !isWithdrawn((await withSourceStates(env, s, [term]))[0])) throw no(409, 'nothing_changed', 'That is the value this scenario already has.');
   if (await count(env, 'scenarios', e.id) >= LIMITS.scenarios) throw full('scenarios', LIMITS.scenarios);
   const json = canonical(applyChange(from, change)), u = uid();
   await env.DB.prepare(`INSERT INTO research_estimate_scenarios (uid, estimate_id, input_id, number, parent_id, change_json, fingerprint, body_json, created_by)
@@ -210,11 +261,12 @@ export async function readEstimate(env: Env, s: Scope, u: string) {
 export async function readScenario(env: Env, s: Scope, estimateUid: string, u: string) {
   const e = await estimateOf(env, s, estimateUid);
   const r = await scenarioOf(env, e, u);
-  const inputs = await body<Inputs>(r, `S-${r.number}`);
+  const stored = await body<Inputs>(r, `S-${r.number}`);
   const from = await env.DB.prepare(r.parent_id ? 'SELECT id, uid, fingerprint, body_json FROM research_estimate_scenarios WHERE id = ?' : 'SELECT id, uid, fingerprint, body_json FROM research_estimate_inputs WHERE id = ?').bind(r.parent_id ?? r.input_id).first<Stored>();
   const origin = await body<Inputs>(from!, r.parent_id ? 'Its parent' : 'Its input version');
   const again = canonical(r.change_json ? applyChange(origin, JSON.parse(r.change_json) as Change) : origin);
   if ((await fingerprintOf(again)) !== r.fingerprint) throw no(409, 'not_reproduced', `S-${r.number} does not follow from the inputs and the change it records, so its figures are not shown.`);
+  const inputs = { ...stored, terms: await withSourceStates(env, s, stored.terms) };
   const calculation = calculate(inputs);
   return { estimate: { uid: e.uid, title: e.title, currency: e.currency, unit: e.unit }, ...head(r), inputs, calculation, reproduced: true as const, rows: reportRows(inputs, calculation, e.unit, await benchmarksOf(env, e)) };
 }
