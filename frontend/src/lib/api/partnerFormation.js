@@ -13,6 +13,9 @@ export const partnerFormationApi = {
   getCase: (uid) => request(`/partner/formation/cases/${encodeURIComponent(uid)}`),
   // Part 2 (D6711-p2).
   setVerification: (uid, personUid, body) => request(`/partner/formation/cases/${c(uid)}/people/${c(personUid)}/verification`, { method: 'POST', body: JSON.stringify(body || {}) }),
+  // D11252: the form's document set, and an appointee's signed consent that is already a file of the case.
+  generateDocuments: (uid) => request(`/partner/formation/cases/${c(uid)}/documents/generate`, { method: 'POST', body: '{}' }),
+  recordConsent: (uid, personUid, documentUid) => request(`/partner/formation/cases/${c(uid)}/people/${c(personUid)}/consent-to-act`, { method: 'POST', body: JSON.stringify({ document_uid: documentUid }) }),
   requestFromFounder: (uid, body) => request(`/partner/formation/cases/${c(uid)}/requests`, { method: 'POST', body: JSON.stringify(body || {}) }),
   noteToHq: (uid, text) => request(`/partner/formation/cases/${c(uid)}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
   flagFact: (uid, factKey, note) => request(`/partner/formation/cases/${c(uid)}/fact-flags`, { method: 'POST', body: JSON.stringify({ fact_key: factKey, note }) }),

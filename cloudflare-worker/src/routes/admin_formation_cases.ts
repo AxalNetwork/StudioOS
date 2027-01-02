@@ -10,6 +10,9 @@
  *                                                   assigned HQ owner and Super Admins (counts for any other admin),
  *                                                   and each such read is written to formation_case_access_log
  *   GET /api/admin/formation/filings                every filing by state, with days since it was submitted
+ *   POST /api/admin/formation/cases/:uid/<action>   D6698: one of HQ_ACTIONS (services/formationHqActions.ts). D11252 adds
+ *                                                   `generate-documents` (the form's document set) and `consent-to-act`
+ *                                                   (`person_uid`, `document_uid`: a signed consent already on the case)
  *   GET  /api/admin/formation/cases/:uid/eligible-partners  D6710: firms covering the case's form and a service, each
  *                                                   with why it may not be offered, ranked (services/formationAssignments.ts)
  *   POST /api/admin/formation/cases/:uid/offer      D6710: offer a service on the case to an eligible firm, after a re-screen
@@ -263,6 +266,16 @@ const HQ_REFUSALS: Record<string, string> = {
   founder_approval_required: 'The founder must approve the current filing pack first.',
   registration_not_pending: 'This case has no partner registration awaiting confirmation.',
   document_not_on_case: 'Choose a document belonging to this case.',
+  // D11252: the document set and a consent to act.
+  case_not_v2: 'Documents are generated here for new cases only, not for a legacy order.',
+  case_has_no_form: 'The case has no chosen company form yet, so it has no document set.',
+  case_has_no_order: 'The case has no order yet. Its documents are filled from the order.',
+  person_required: 'Choose the person who consented.',
+  person_not_found: 'That person is not on this case.',
+  person_moved: 'This case or person changed. Reload it before trying again.',
+  not_an_appointee: 'Only a director, secretary or legal representative gives a consent to act.',
+  consent_already_recorded: 'This person’s consent to act is already recorded.',
+  consent_not_an_upload: 'Choose the uploaded file of the signed consent, not a document this case made.',
   // D6710: offer and reassign.
   legacy_case: 'A legacy case is not offered to a partner here.',
   case_on_hold: 'This case is on hold. Resolve the hold first.',

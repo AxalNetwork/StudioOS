@@ -2,7 +2,8 @@
  * D6711 part 2 (#6711, P3 of #6680) — what a partner firm's member records on
  * a formation case its firm has accepted: a person's verification state and
  * reference, a request to the founder, a note to HQ, a flag that a fact is out
- * of date, and the case's filings (create, pack, state moves); plus the firm's
+ * of date, the case's documents and an appointee's signed consent to act
+ * (D11252), and the case's filings (create, pack, state moves); plus the firm's
  * own coverage and licences, and the deletion or return requests sent to it.
  * The route is routes/partner_formation.ts; reads are formationPartnerActions.ts.
  *
@@ -37,7 +38,7 @@ import { holdsLicence } from './accountLicences';
 import { logAdminAction } from './adminAudit';
 import { canReadFormationPeople } from './formationAssignments';
 import type { Actor } from './formationCase';
-import { setPackForApproval } from './formationDocuments';
+import { generateCaseDocuments, recordConsentUpload, setPackForApproval } from './formationDocuments';
 import {
   acceptFiling, answerQuery, createFiling, markReadyToFile, queryFiling, rejectFiling, submitFiling, withdrawFiling,
   type FilingResult, type FilingRow,
@@ -209,6 +210,37 @@ export async function flagStaleFact(env: Env, user: User, kase: PartnerCase, bod
   return { ok: true as const, fact_key: key };
 }
 
+// ── The document set and a consent to act (D11252) ──────────────────────────
+
+/** The form's document set, generated from the case. Its texts name the people, so it needs both of the founder's consents. */
+export async function partnerGenerateDocuments(env: Env, user: User, kase: PartnerCase) {
+  const actor = await filingWriter(env, user, kase);
+  if ('ok' in actor) return actor;
+  for (const scope of [PARTNER_READ_SCOPES.people, PARTNER_READ_SCOPES.documents]) {
+    if (!(await consented(env, user, kase, scope))) return fail(403, 'consent_required');
+  }
+  const r = await generateCaseDocuments(env, Number(kase.id), actor);
+  if (!r.ok) return r;
+  await logged(env, user, 'formation_partner_documents_generated', { case_uid: kase.uid, documents: r.documents.filter((d) => !d.reused).map((d) => d.uid) });
+  return { ...r };
+}
+
+/** An appointee's signed consent to act, from a file already on the case that the firm can see. */
+export async function partnerRecordConsent(env: Env, user: User, kase: PartnerCase, personUid: string, body: Record<string, unknown>) {
+  const actor = await filingWriter(env, user, kase);
+  if ('ok' in actor) return actor;
+  if (!(await consented(env, user, kase, PARTNER_READ_SCOPES.people))) return fail(403, 'consent_required');
+  const person = UID.test(personUid) ? await env.DB.prepare('SELECT id FROM formation_case_people WHERE uid = ? AND case_id = ?')
+    .bind(personUid, Number(kase.id)).first<{ id: number }>() : null;
+  if (!person) return fail(404, 'person_not_found');
+  const documentId = await caseDocument(env, user, kase, body.document_uid);
+  if (typeof documentId !== 'number') return documentId;
+  const r = await guarded(() => recordConsentUpload(env, Number(kase.id), Number(person.id), { documentId }, actor));
+  if (!r.ok) return r;
+  await logged(env, user, 'formation_partner_consent_to_act', { case_uid: kase.uid, person_uid: personUid, document_uid: body.document_uid });
+  return { ok: true as const, person: personUid };
+}
+
 // ── Filings ─────────────────────────────────────────────────────────────────
 
 /** A case document by its case-document uid, visible to partners; it needs the documents consent. */
@@ -239,7 +271,7 @@ const filingView = (f: Pick<FilingRow, 'uid' | 'kind' | 'state' | 'attempt' | 's
   founder_approved: !!f.pack_sha256 && f.founder_approved_sha256 === f.pack_sha256,
 });
 
-/** The case's firm and an open, unheld case: the precondition of every filing write. */
+/** The case's firm and an open, unheld case: the precondition of every filing and document write. */
 async function filingWriter(env: Env, user: User, kase: PartnerCase) {
   const firm = await formationFirm(env, user, Number(kase.id));
   if (!firm) return fail(403, 'formation_firm_only');

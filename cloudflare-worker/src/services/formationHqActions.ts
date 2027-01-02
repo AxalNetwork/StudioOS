@@ -6,6 +6,7 @@ import { assignmentStatements, formationOwnerStatements } from './approvalAssign
 import { caseWriteBatch, type Actor } from './formationCase';
 import { readCaseByUid, PARTIES } from './formationQueue';
 import { addNote, notifyCaseStage, openRequest } from './formationRequests';
+import { generateCaseDocuments, recordConsentUpload } from './formationDocuments';
 import { acceptFiling, answerQuery, confirmPartnerRegistration, queryFiling, recordLegacyRegistration, rejectFiling, submitFiling, withdrawFiling } from './formationFilings';
 import type { RegisteredAddress } from './incorporationCompany';
 import { caseClosedNotices } from './formationPartnerNoticeProducers';
@@ -13,12 +14,12 @@ import { caseClosedNotices } from './formationPartnerNoticeProducers';
 type Body = Record<string, unknown>;
 type Case = NonNullable<Awaited<ReturnType<typeof readCaseByUid>>>;
 type Writer = Actor & { userId: number; hqWrite: NonNullable<Actor['hqWrite']> };
-type Refusal = { ok: false; status: 400 | 403 | 404 | 409; error: string };
+type Refusal = { ok: false; status: 400 | 403 | 404 | 409 | 502 | 503; error: string };
 type Result = { ok: true; [key: string]: unknown } | Refusal;
 const fail = (status: Refusal['status'], error: string): Refusal => ({ ok: false, status, error });
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const reasonOf = (v: unknown) => typeof v === 'string' && v.trim().length <= 2000 ? v.trim() : '';
-export const HQ_ACTIONS = ['assign', 'requests', 'notes', 'filing-events', 'confirm-registration', 'hold', 'release', 'cancel', 'refund-review', 'legacy-correction'] as const;
+export const HQ_ACTIONS = ['assign', 'requests', 'notes', 'filing-events', 'confirm-registration', 'hold', 'release', 'cancel', 'refund-review', 'legacy-correction', 'generate-documents', 'consent-to-act'] as const;
 export type HqAction = typeof HQ_ACTIONS[number];
 
 function receipt(env: Env, kase: Case, writer: Writer, kind: string, detail: Body = {}) {
@@ -85,6 +86,21 @@ async function caseAction(env: Env, kase: Case, action: HqAction, b: Body, actor
       const r = await openRequest(env, kase.id, { askedOf: b.asked_of, askedOfUserId: b.asked_of_user_id, kind: b.kind, title: b.title,
         body: b.body, dueOn: b.due_on, filingId: b.filing_id, boundSha256: b.bound_sha256 }, actor);
       return r.ok ? { ok: true, request_uid: r.request.uid } : r;
+    }
+    // D11252: the form's document set, and an appointee's signed consent that is already a document of the case.
+    case 'generate-documents': {
+      const r = await generateCaseDocuments(env, kase.id, actor);
+      return r.ok ? { ...r } : r;
+    }
+    case 'consent-to-act': {
+      if (typeof b.person_uid !== 'string') return fail(400, 'person_required');
+      if (typeof b.document_uid !== 'string') return fail(400, 'document_not_on_case');
+      const person = await db.prepare('SELECT id FROM formation_case_people WHERE uid = ? AND case_id = ?').bind(b.person_uid, kase.id).first<{ id: number }>();
+      if (!person) return fail(404, 'person_not_found');
+      const doc = await db.prepare('SELECT document_id FROM formation_case_documents WHERE uid = ? AND case_id = ?').bind(b.document_uid, kase.id).first<{ document_id: number }>();
+      if (!doc) return fail(400, 'document_not_on_case');
+      const r = await recordConsentUpload(env, kase.id, person.id, { documentId: doc.document_id }, actor);
+      return r.ok ? { ok: true, person_uid: b.person_uid } : r;
     }
     case 'notes': return addNote(env, kase.id, { text: b.text, visibility: b.visibility }, actor);
     case 'legacy-correction':
@@ -163,7 +179,7 @@ export async function writeHqCase(env: Env, admin: User, uid: string, action: Hq
   if (!isSuperAdmin(admin) && kase.hq_owner_user_id !== admin.id && !(action === 'assign' && kase.hq_owner_user_id == null)) return fail(403, 'case_owner_required');
   if (kase.closed_at && !(action === 'refund-review' && ['cancelled', 'rejected'].includes(kase.close_reason ?? ''))) return fail(409, 'case_closed');
   if (body.expected_revision !== undefined && body.expected_revision !== kase.revision) return fail(409, 'case_moved');
-  if (kase.hold_reason && ['filing-events','confirm-registration'].includes(action)) return fail(409, 'case_on_hold');
+  if (kase.hold_reason && ['filing-events','confirm-registration','generate-documents','consent-to-act'].includes(action)) return fail(409, 'case_on_hold');
   const reason = reasonOf(body.reason);
   if (action === 'assign' && body.recorded_for_partner_id != null) return fail(400, 'owner_assigned_by_hq');
   const onBehalf = action === 'filing-events' || action === 'confirm-registration';
@@ -176,7 +192,8 @@ export async function writeHqCase(env: Env, admin: User, uid: string, action: Hq
     THEN 1 ELSE abs(-9223372036854775808) END`).bind(kase.id, kase.stage, kase.revision, kase.closed_at, kase.partner_id, kase.hq_owner_user_id, kase.hold_reason, kase.waiting_on);
   const name = 'formation_hq_' + action.replaceAll('-', '_');
   const details = { case_uid: kase.uid, ...attribution, ...(typeof body.filing_uid === 'string' ? { filing_uid: body.filing_uid } : {}),
-    ...(action === 'assign' ? { owner_user_id: body.owner_user_id } : {}), ...(action === 'filing-events' ? { event: body.event } : {}) };
+    ...(action === 'assign' ? { owner_user_id: body.owner_user_id } : {}), ...(action === 'filing-events' ? { event: body.event } : {}),
+    ...(action === 'consent-to-act' ? { person_uid: body.person_uid, document_uid: body.document_uid } : {}) };
   const actor: Writer = { party: 'hq', userId: admin.id, email: admin.email, hqWrite: {
     attribution, guards: [guard], receipts: [adminAuditStatement(env, admin.id, name, details)],
   } };

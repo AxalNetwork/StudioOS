@@ -41,6 +41,9 @@ export const adminFormationCasesApi = {
   cancel: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/cancel`, post(body)),
   refundReview: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/refund-review`, post(body)),
   recordRegistryFacts: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/legacy-correction`, post(body)),
+  // D11252. `recordConsent`: `{ person_uid, document_uid }`, a signed consent already on the case.
+  generateDocuments: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/generate-documents`, post(body)),
+  recordConsent: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/consent-to-act`, post(body)),
   eligiblePartners: (uid, service = 'formation') => request(`/admin/formation/cases/${encodeURIComponent(uid)}/eligible-partners?service=${encodeURIComponent(service)}`),
   offer: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/offer`, post(body)),
   reassign: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/reassign`, post(body)),

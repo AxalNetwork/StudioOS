@@ -19,8 +19,8 @@
  *                                     person of the case; `purpose:
  *                                     'consent_to_act'` for an appointee's consent.
  *
- * Generation, consent uploads and pack approvals are HQ's and partners'
- * routes' (they call services/formationDocuments.ts).
+ * Generation and consent uploads are HQ's (admin_formation_cases.ts) and the
+ * partner firm's (partner_formation.ts), which also sets the pack (D11252).
  */
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
