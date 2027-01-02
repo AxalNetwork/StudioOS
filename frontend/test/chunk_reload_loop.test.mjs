@@ -111,7 +111,7 @@ test('the service-worker reload is bounded by something that outlives a reload',
   assert.match(pwa, /MAX_SW_RELOADS = \d+/, 'the SW reload must be bounded by a number');
   // D685 §5.6.8: the reload may wait for a running recording (`whenIdle`, the
   // budget's own `before` hook); it still goes through the shared budget.
-  assert.match(pwa, /reloadWithinBudget\(SW_RELOAD_KEY, SW_RELOAD_PARAM, MAX_SW_RELOADS(, whenIdle)?\)/,
+  assert.match(pwa, /reloadWithinBudget\(SW_RELOAD_KEY, SW_RELOAD_PARAM, MAX_SW_RELOADS, whenQuiet\)/,
     'the SW reload must go through the shared budget');
   assert.doesNotMatch(pwa, /addEventListener\('controllerchange'[\s\S]{0,200}?window\.location\.reload\(\)/,
     'controllerchange must not reload directly, without reading a budget');

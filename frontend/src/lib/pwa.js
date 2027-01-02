@@ -8,6 +8,7 @@
 import { api } from './api';
 import { reloadWithinBudget } from './reloadGuard';
 import { whenIdle } from './captureGuard';
+import { hasUnsavedTyping, watchTyping } from './typingGuard';
 import { reportWarn } from './log';
 
 // The service-worker update reload's budget. One is the whole intent — "reload
@@ -18,6 +19,8 @@ const SW_RELOAD_PARAM = '__swreload';
 const MAX_SW_RELOADS = 1;
 // How long to wait before asking the network again whether the worker is stale.
 const UPDATE_THROTTLE_MS = 5 * 60 * 1000;
+
+const whenQuiet = (reload) => whenIdle(reload, { alsoBusy: hasUnsavedTyping });
 
 let _deferredInstall = null;
 const _installListeners = new Set();
@@ -89,9 +92,11 @@ export function registerServiceWorker() {
   // on (`lib/reloadGuard.js`), so the bound survives both the reload and a
   // browser that refuses `sessionStorage` writes.
   if (navigator.serviceWorker.controller) {
+    watchTyping();
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      // Never under a running recording (D685 §5.6.8): the reload waits until it ends.
-      reloadWithinBudget(SW_RELOAD_KEY, SW_RELOAD_PARAM, MAX_SW_RELOADS, whenIdle);
+      // Never under a running recording (D685 §5.6.8), and never while a field
+      // holds unsaved typing (D10249): the reload waits until both are over.
+      reloadWithinBudget(SW_RELOAD_KEY, SW_RELOAD_PARAM, MAX_SW_RELOADS, whenQuiet);
     });
   }
   // Register after first paint to avoid blocking LCP.

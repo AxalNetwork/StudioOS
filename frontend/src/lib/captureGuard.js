@@ -16,8 +16,11 @@ export function isCapturing() {
   try { return !!probe(); } catch { return false; }
 }
 
-/** Run `cb` now, or once the capture ends (checked every `every` ms). */
-export function whenIdle(cb, { every = 2000, setTimer = (f, ms) => setTimeout(f, ms) } = {}) {
-  if (!isCapturing()) { cb(); return; }
-  setTimer(() => whenIdle(cb, { every, setTimer }), every);
+/**
+ * Run `cb` now, or once the capture ends (checked every `every` ms). `alsoBusy`
+ * is a second reason to wait: the update reload passes unsaved typing (D10249).
+ */
+export function whenIdle(cb, { every = 2000, setTimer = (f, ms) => setTimeout(f, ms), alsoBusy = () => false } = {}) {
+  if (!isCapturing() && !alsoBusy()) { cb(); return; }
+  setTimer(() => whenIdle(cb, { every, setTimer, alsoBusy }), every);
 }
