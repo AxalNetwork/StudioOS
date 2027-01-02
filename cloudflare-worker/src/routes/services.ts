@@ -9,12 +9,16 @@
  *   PUT    /offerings/:id         — update (owner/admin)
  *   DELETE /offerings/:id         — delete (owner/admin)
  *   POST   /offerings/:id/engage  — founder requests this offering
+ *   GET    /requests?side=        — the requests I sent, or the ones made to me (#11284)
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { offeringOwned } from '../services/profileWriteGates';
+import { canAccessProject } from '../services/projectAccess';
+import { notify } from '../services/notify';
+import { refuse } from '../util/refusal';
 import { isAdmin, isPartner } from './_t13t14t15_helpers';
 import {
   REQUEST_MEASURE_BASIS, REQUEST_MEASURE_NOTE, REQUEST_VALUE_NOTE,
@@ -321,17 +325,86 @@ services.post('/offerings/:id/engage', async (c) => {
   if (!offering || !offering.is_active) return c.json({ detail: 'Offering not available' }, 404);
   if (offering.owner_user_id === user.id) return c.json({ detail: 'cannot engage own offering' }, 400);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
-  const note = body?.note ? String(body.note).slice(0, 2000) : null;
+  // The booking form sends `notes`; older callers send `note` (#11284).
+  const given = body?.note ?? body?.notes;
+  const note = given ? String(given).trim().slice(0, 2000) || null : null;
+  // Somebody else's venture, one in Trash and one that does not exist answer alike. An advisor on a venture reads
+  // it and does not book for it, so this asks for write access.
+  let project: { id: number; founder_id: number | null; name: string | null } | null = null;
+  if (body?.project_id != null && body.project_id !== '') {
+    const projectId = Number(body.project_id);
+    project = Number.isSafeInteger(projectId)
+      ? await c.env.DB.prepare('SELECT id, founder_id, name FROM projects WHERE id = ? AND deleted_at IS NULL')
+        .bind(projectId).first<{ id: number; founder_id: number | null; name: string | null }>()
+      : null;
+    if (!project || !(await canAccessProject(c.env, user, project, { write: true }))) {
+      return refuse(c, 404, { code: 'project_not_found', message: 'That venture is not one you can book for. Choose another and try again.' });
+    }
+  }
   const uid = crypto.randomUUID();
   const inserted = await c.env.DB.prepare(
-    `INSERT INTO service_engagements (uid, offering_id, requester_user_id, owner_user_id, note, status, created_at, updated_at, quoted_price_cents, quoted_currency)
-     SELECT ?, id, ?, owner_user_id, ?, 'pending', datetime('now'), datetime('now'),
+    `INSERT INTO service_engagements (uid, offering_id, requester_user_id, owner_user_id, note, project_id, status, created_at, updated_at, quoted_price_cents, quoted_currency)
+     SELECT ?, id, ?, owner_user_id, ?, ?, 'pending', datetime('now'), datetime('now'),
             COALESCE(price_cents, CAST(ROUND(price_usd * 100) AS INTEGER)),
             CASE WHEN price_cents IS NOT NULL OR price_usd IS NOT NULL THEN 'USD' END
        FROM service_offerings WHERE id = ? AND is_active = 1 AND owner_user_id <> ?`,
-  ).bind(uid, user.id, note, id, user.id).run();
+  ).bind(uid, user.id, note, project?.id ?? null, id, user.id).run();
   if (!inserted.meta.changes) return c.json({ detail: 'Offering not available' }, 404);
-  return c.json({ ok: true, uid });
+  await tellOwner(c.env, offering, user, project?.name ?? null, uid);
+  return c.json({ ok: true, uid, status: 'pending', project_id: project?.id ?? null });
+});
+
+/** The firm hears of a request once it is stored. The note stays on the page; `notify` never throws. */
+async function tellOwner(env: Env, offering: Offering, from: User, venture: string | null, uid: string): Promise<void> {
+  const owner = await env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(offering.owner_user_id)
+    .first<{ role: string }>().catch(() => null);
+  await notify(env, {
+    userId: offering.owner_user_id, type: 'service_requested', category: 'deals', channels: ['in_app', 'email'],
+    title: `New service request: ${offering.title}`,
+    body: `${from.name || 'A founder'} asked for this service${venture ? ` for ${venture}` : ''}. Open your catalog to read the request.`,
+    // The partner's own catalog, or the same list in the marketplace for an admin who publishes one.
+    link: owner?.role === 'admin' ? '/build/marketplace?tab=offerings' : '/offers/catalog',
+    payload: { request_uid: uid, offering_id: offering.id },
+  });
+}
+
+/**
+ * Both ends of a catalogue request (#11284). `side=sent` is what the caller asked for; `side=received` is what was
+ * asked of them, narrowed to the agency they act for exactly as `?mine=1` narrows the catalog, so the two agree.
+ * Each arm is keyed on the caller's own id, so nobody reads a request they are not part of, an admin included.
+ */
+services.get('/requests', async (c) => {
+  const user = await requireAuth(c);
+  const side = c.req.query('side');
+  if (side !== 'sent' && side !== 'received') {
+    return refuse(c, 400, { code: 'side_required', message: 'Ask for the requests you sent or the ones you received.' });
+  }
+  const page = Number(c.req.query('page') ?? 1);
+  const pageSize = 50;
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000) {
+    return refuse(c, 400, { code: 'invalid_page', message: 'That page does not exist.' });
+  }
+  const companyId = side === 'received' ? await activeCompanyFor(c, user) : null;
+  const mine = [side, user.id, side, user.id, companyId, companyId];
+  const total = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM service_engagements se JOIN service_offerings o ON o.id = se.offering_id
+      WHERE ((? = 'sent' AND se.requester_user_id = ?) OR (? = 'received' AND se.owner_user_id = ?))
+        AND (? IS NULL OR o.company_id IS NULL OR o.company_id = ?)`,
+  ).bind(...mine).first<{ n: number }>();
+  const rows = await c.env.DB.prepare(
+    `SELECT se.uid, se.status, se.note, se.created_at, se.quoted_price_cents, se.quoted_currency,
+            o.id AS offering_id, o.title AS offering_title, p.id AS project_id, p.name AS project_name,
+            requester.name AS requester_name, owner.name AS owner_name
+       FROM service_engagements se JOIN service_offerings o ON o.id = se.offering_id
+       LEFT JOIN projects p ON p.id = se.project_id
+       LEFT JOIN users requester ON requester.id = se.requester_user_id
+       LEFT JOIN users owner ON owner.id = se.owner_user_id
+      WHERE ((? = 'sent' AND se.requester_user_id = ?) OR (? = 'received' AND se.owner_user_id = ?))
+        AND (? IS NULL OR o.company_id IS NULL OR o.company_id = ?)
+      ORDER BY se.created_at DESC, se.id DESC LIMIT ? OFFSET ?`,
+  ).bind(...mine, pageSize, (page - 1) * pageSize).all();
+  const n = Number(total?.n ?? 0);
+  return c.json({ items: rows.results ?? [], page, page_size: pageSize, total: n, has_more: page * pageSize < n });
 });
 
 export default services;

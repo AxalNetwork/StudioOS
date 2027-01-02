@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, MessageSquare, Inbox, Package, FileText, Handshake } from 'lucide-react';
+import { Search, MessageSquare, Inbox, Package, FileText, Handshake, Send } from 'lucide-react';
 import IncomingLeadsStrip from '../components/IncomingLeadsStrip';
+import ServiceRequests from '../components/ServiceRequests.jsx';
 import {
   BrowseTab as ServicesBrowseTab,
   MineTab as OfferingsTab,
@@ -17,8 +18,8 @@ import {
 // the two halves of the partner-services marketplace — the Service Catalogue
 // (supply: browse productised offerings and book them) and the Needs Board
 // (demand: post needs/RFPs and collect quotes) — into one role-aware tab bar.
-// Both source pages already funnel accepted work into the same Engagements
-// lifecycle, so that tab is deduplicated to a single "Engagements" here.
+// An accepted quote becomes an engagement. A booked service is a request to the
+// firm (D8684, #11284), listed under "My requests" and never as an engagement.
 //
 // The individual tab bodies are the *exact* components from NeedsBoardPage and
 // ServiceCatalogPage (reused via named exports, not re-implemented), so every
@@ -39,7 +40,7 @@ export default function FounderMarketplacePage({ user }) {
   const tabs = [
     { key: 'services', label: 'Services', icon: Package },
     { key: 'needs', label: 'Needs', icon: Search },
-    ...(isFounder ? [{ key: 'mine', label: 'My needs', icon: Inbox }] : []),
+    ...(isFounder ? [{ key: 'requests', label: 'My requests', icon: Send }, { key: 'mine', label: 'My needs', icon: Inbox }] : []),
     ...(isPartner || isAdmin ? [{ key: 'offerings', label: 'My offerings', icon: MessageSquare }] : []),
     ...(isPartner ? [{ key: 'quotes', label: 'My quotes', icon: FileText }] : []),
     { key: 'engagements', label: 'Engagements', icon: Handshake },
@@ -53,8 +54,8 @@ export default function FounderMarketplacePage({ user }) {
         <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">Marketplace</h1>
         <p className="text-sm text-gray-500 mt-1">
           Browse ready-made partner services with fixed price, scope and SLA — or post a need
-          and collect quotes. Booked services and accepted quotes both run through the same
-          engagements lifecycle.
+          and collect quotes. Booking a service sends the firm a request; accepting a quote
+          starts an engagement.
         </p>
       </div>
 
@@ -81,7 +82,8 @@ export default function FounderMarketplacePage({ user }) {
         })}
       </div>
 
-      {shown === 'services' && <ServicesBrowseTab user={user} isFounder={isFounder} />}
+      {shown === 'services' && <ServicesBrowseTab user={user} isFounder={isFounder} onSeeRequests={() => setTab('requests')} />}
+      {shown === 'requests' && isFounder && <ServiceRequests side="sent" />}
       {shown === 'needs' && <NeedsBrowseTab user={user} />}
       {shown === 'mine' && isFounder && <MyNeedsTab user={user} />}
       {shown === 'offerings' && (isPartner || isAdmin) && <OfferingsTab user={user} />}
