@@ -24,6 +24,7 @@ import { FORMS } from '../src/pages/cycles/forms.js';
 import { PHONE_QUERY } from '../src/workspaces/lens.jsx';
 import { installDocument } from './_contracts_dom.mjs';
 import { card } from './_cycle_fixtures.mjs';
+import { waitForAct } from './_waitUntil.mjs';
 
 const h = React.createElement;
 const Q = '?project_id=3';
@@ -65,9 +66,15 @@ async function mount(entry, { phone = true, state } = {}) {
   }
   const initial = state ? { pathname: entry.split('?')[0], search: entry.includes('?') ? `?${entry.split('?')[1]}` : '', state } : entry;
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [initial] }, h(Address), h(Routes, null, ...routes))));
-  await settle();
   const nodes = () => walk(container);
   const all = (id) => nodes().filter((n) => pr(n)['data-testid'] === id);
+  // Returning from an action can mount a lazy cycle overview. Give its real
+  // loading marker time to clear inside act, even when the import is slow.
+  const ready = async () => {
+    await settle();
+    await waitForAct(() => all('cycle-step-loading').length === 0, { label: `cycle content at ${at.path}` });
+  };
+  await ready();
   /** The mounted components of `type`, read from the fiber tree. */
   const fibers = (type) => {
     const key = Object.keys(container).find((k) => k.startsWith('__reactContainer$'));
@@ -79,7 +86,7 @@ async function mount(entry, { phone = true, state } = {}) {
     at, nodes, all, by: (id) => all(id)[0], fibers,
     classes: () => nodes().map((n) => String(pr(n).className || '')),
     barBack: () => walk(all('cycle-bar')[0] || {}).find((n) => n.tagName === 'BUTTON' || n.tagName === 'A'),
-    act: async (fn) => { await act(async () => { await fn(); }); await settle(); },
+    act: async (fn) => { await act(async () => { await fn(); }); await ready(); },
     async unmount() { await act(async () => root.unmount()); globalThis.fetch = fetchBefore; globalThis.matchMedia = media; restore(); },
   };
 }
