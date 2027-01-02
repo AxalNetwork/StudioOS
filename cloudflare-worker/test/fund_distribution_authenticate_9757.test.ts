@@ -365,6 +365,51 @@ test('D10900: Execute refuses a fund whose carry records cannot answer and recor
   assert.equal(snapshot(env), before);
 });
 
+// ── #11213: a distribution with nobody to pay ───────────────────────────
+
+test('#11213: Execute with no LP holding a commitment is refused with its own code and records nothing, for the GP and the Super Admin', async () => {
+  // Fund 2 has no earlier distribution: with one, a redeemed LP is refused as recorded_investor_missing, as before.
+  const cases: Array<[fund: number, gp: number, change: string]> = [
+    [1, GP, 'UPDATE limited_partners SET commitment_amount = 0 WHERE fund_id = 1'],
+    [2, OTHER_GP, "INSERT INTO limited_partners (id, fund_id, name, commitment_amount, invested_amount, status) VALUES (200, 2, 'LP Cedar', 500, 0, 'redeemed')"],
+    [2, OTHER_GP, 'DELETE FROM limited_partners WHERE fund_id = 2'],
+  ];
+  for (const [fund, gp, change] of cases) {
+    const env = makeEnv();
+    env.__db.exec(change);
+    const before = snapshot(env);
+    for (const who of [gp, SUPER]) {
+      for (const named of [{}, { liquidity_event_id: 88 }]) {
+        const r = await execute(env, who, { ...REQ, fund_id: fund, ...named });
+        assert.deepEqual([r.status, r.body.error], [409, 'nothing_to_distribute'], `${change}: ${JSON.stringify(r.body)}`);
+      }
+    }
+    assert.equal(snapshot(env), before, change);
+    assert.equal(count(env, 'admin_audit_log') + count(env, 'activity_logs'), 0);
+  }
+});
+
+test('#11213: once an LP can be paid the same confirmation goes through, and its retry still replays after the LPs are gone', async () => {
+  const env = makeEnv();
+  env.__db.exec('UPDATE limited_partners SET commitment_amount = 0 WHERE fund_id = 1');
+  assert.equal((await execute(env, GP, REQ)).status, 409);
+  env.__db.exec('UPDATE limited_partners SET commitment_amount = 500 WHERE fund_id = 1');
+  const first = await execute(env, GP, REQ);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  env.__db.exec('UPDATE limited_partners SET commitment_amount = 0 WHERE fund_id = 1');
+  const retry = await execute(env, GP, REQ);
+  assert.deepEqual([retry.status, retry.body.replayed, retry.body.receipt], [200, true, first.body.receipt]);
+});
+
+test('#11213: naming an event already distributed answers as before when its LPs have since left, and its job writes nothing more', async () => {
+  const env = makeEnv();
+  env.__db.exec('UPDATE limited_partners SET commitment_amount = 0 WHERE fund_id = 1');
+  const r = await execute(env, GP, { fund_id: 1, proceeds_cents: 5000, liquidity_event_id: 70, idempotency_key: `${KEY}-again` });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await drainJobs(env);
+  assert.equal(count(env, 'fund_distributions'), 1);
+});
+
 // ── Admin permissions and the preview and mark-paid contracts stay ──────
 
 test('D9854: the Super Admin needs a key when no event is named; naming an event, a keyless repeat pays each LP once; with a key, a retry replays', async () => {
@@ -393,7 +438,8 @@ test('D9854: the Super Admin needs a key when no event is named; naming an event
   await drainJobs(env);
   const perLp = q(env, 'SELECT lp_id, COUNT(*) AS n FROM fund_distributions WHERE source_liquidity_event_id = 88 GROUP BY lp_id ORDER BY lp_id');
   assert.deepEqual(perLp.map((l: any) => [Number(l.lp_id), Number(l.n)]), [[100, 1], [101, 1]], 'one line per LP for one event');
-  // With a key, a retry replays the first receipt.
+  // With a key, a retry replays the first receipt. Fund 2 needs an LP to pay (#11213).
+  env.__db.exec("INSERT INTO limited_partners (id, fund_id, name, commitment_amount, invested_amount, status) VALUES (200, 2, 'LP Cedar', 100, 100, 'active')");
   const keyed = { fund_id: 2, proceeds_cents: 10_000, idempotency_key: `${KEY}-super` };
   const a = await execute(env, SUPER, keyed);
   const b = await execute(env, SUPER, keyed);

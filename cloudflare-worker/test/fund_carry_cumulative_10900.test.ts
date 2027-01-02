@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
 import funds from '../src/routes/funds.ts';
 import { handleJob } from '../src/services/queueWorker.ts';
-import { fundPosition, rebuildHistory, recordDistributionEvent } from '../src/services/fundCarryRecords.ts';
+import { fundPosition, rebuildHistory, recordDistributionEvent, refuseNewEvent } from '../src/services/fundCarryRecords.ts';
 import { NO_CARRY_RECORDS, splitDistribution, type DistributionLp, type DistributionSplit, type FundCarryRecords } from '../src/services/fundDistributionSplit.ts';
 import { makeD1 } from './_d1_sqlite.mjs';
 import { tableFromBaseline, stripForeignKeys } from './_baseline.mjs';
@@ -350,6 +350,8 @@ test('rebuilt: carry made up later never passes an event\'s profit, and never co
   const w = world();
   old(w, 5, 90_000_000, [[A, 54_000_000], [B, 36_000_000]]);
   old(w, 6, 60_000_000, [[A, 36_000_000], [B, 24_000_000]]);
+  // #11213: Execute accepts an event withheld whole as carry; it has investors, and its record is written.
+  assert.equal(await refuseNewEvent(w.env, { fundId: 1, carriedInterest: 0.2, liquidityEventId: null, proceedsCents: 5_000_000 }), null);
   await w.job(7, 5_000_000); // supports 11 million; there are only 5 to withhold
   await w.job(8, 10_000_000); // supports 13 million
   assert.deepEqual(stored(w).slice(2).map((r) => r[5]), [5_000_000, 8_000_000]);
@@ -491,4 +493,15 @@ test('rebuilt: whatever the old split paid, later events conserve every cent and
       else if (proceeds === 1_000_000_000) assert.equal(sum(records.lps.map((l) => l.carry_cents)), s.cumulative.carry_supported_cents, `round ${round}: settled`);
     }
   }
+});
+
+test('#11213: the job fails when no LP can be paid or the fund is gone, and writes nothing; a redelivery of a paid event still completes', async () => {
+  const w = world();
+  await w.job(8, 20_000, 2);
+  w.db.exec('UPDATE limited_partners SET commitment_amount = 0 WHERE fund_id = 2');
+  const before = w.all();
+  await assert.rejects(() => w.job(9, 20_000, 2), /nothing_to_distribute/);
+  await assert.rejects(() => w.job(9, 20_000, 77), /fund 77 was not found/);
+  await w.job(8, 20_000, 2);
+  assert.equal(w.all(), before);
 });
