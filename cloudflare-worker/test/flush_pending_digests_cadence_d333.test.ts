@@ -39,7 +39,7 @@ function fixture(digest: 'daily' | 'weekly') {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL, type TEXT, title TEXT, body TEXT, link TEXT,
       payload TEXT, category TEXT, reason TEXT,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, flushed_at TIMESTAMP, flushed_digest_id TEXT
+      created_at TIMESTAMP DEFAULT '2026-10-01 12:00:00', flushed_at TIMESTAMP, flushed_digest_id TEXT
     );
   `);
   db.prepare(`INSERT INTO users (id, email) VALUES (?, 'rae@axal.example')`).run(ME);

@@ -30,6 +30,8 @@ import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
 import { stripTrailingSlashes } from '../util/url';
 import { escapeHtml } from './email';
+import { isSuppressed } from './newsletter';
+import { digestTimeZone, openDigestSlot, waitedForSlot } from './digestSlot';
 import { getUserSettings, isInQuietHours } from './userSettings';
 import { effectiveChannels } from './notificationPolicy';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
@@ -258,8 +260,7 @@ async function postSlackBlocks(webhook: string, payload: Record<string, unknown>
 async function sendEmail(env: Env, to: string, subject: string, body: string, html?: string): Promise<boolean> {
   try {
     const { sendNotificationEmail } = await import('./email');
-    await sendNotificationEmail(env, to, subject, body, html ? { html } : undefined);
-    return true;
+    return await sendNotificationEmail(env, to, subject, body, html ? { html } : undefined);
   } catch (e) {
     console.warn('[notify] email failed', e);
     return false;
@@ -463,7 +464,7 @@ export async function notify(env: Env, args: NotifyArgs): Promise<number | null>
         // does (`enqueueOutbox(..., 'quiet_hours')`), which the existing
         // digest cadence flush (`flushPendingDigests`, defaulting to daily
         // when digest is 'off') already drains at the user's next 09:00
-        // local slot. Paused and later delivered, never vanished — which
+        // local slot, or once the window ends if it covers 09:00 (D11236). Paused and later delivered, never vanished — which
         // is the actual promise, not "delivered the instant quiet hours
         // technically allow a digest-less user through."
         await enqueueOutbox(env, args, 'quiet_hours');
@@ -525,26 +526,6 @@ interface OutboxRow {
   category: string | null;
   reason: string;
   created_at: string;
-}
-
-/** Returns true if `now` (UTC) corresponds to 09:00 in `tz`, on a day
- *  that matches the cadence (`daily` = every day, `weekly` = Monday). */
-function isDigestSendTime(tz: string, cadence: 'daily' | 'weekly', now: Date): boolean {
-  let hour = '00', minute = '00', weekday = 'Mon';
-  try {
-    const fmt = new Intl.DateTimeFormat('en-GB', {
-      timeZone: tz || 'UTC',
-      hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
-    });
-    for (const p of fmt.formatToParts(now)) {
-      if (p.type === 'hour') hour = p.value;
-      else if (p.type === 'minute') minute = p.value;
-      else if (p.type === 'weekday') weekday = p.value;
-    }
-  } catch { return false; }
-  if (hour !== '09' || minute !== '00') return false;
-  if (cadence === 'weekly' && weekday !== 'Mon') return false;
-  return true;
 }
 
 function renderDigestEmail(rows: OutboxRow[], cadence: 'daily' | 'weekly', root: string): { subject: string; body: string } {
@@ -642,97 +623,109 @@ function renderDigestSlackBlocks(
  */
 const WEEKLY_CARDS = 20;
 
-/** Walk every user with at least one pending outbox row, and — when
- *  their local time is the digest send slot — assemble + send a single
- *  email and mark the rows flushed. Idempotent: rows already flushed
- *  (flushed_at NOT NULL) are skipped.
- *
- *  Designed for the every-minute cron in index.ts (so we hit each user's
- *  09:00 once per day without expensive scheduling math). Returns a
- *  small summary for logging. */
-export async function flushPendingDigests(env: Env, now: Date = new Date()): Promise<{ scanned: number; sent: number; rows: number }> {
-  if (!(await ensureInbox(env))) return { scanned: 0, sent: 0, rows: 0 };
+/** The most digests one tick sends. A slot stays open all day, so the rest go out on the next ticks. */
+const DIGESTS_PER_TICK = 100;
+/** Sends that fail in a row before a tick gives up: the mailer is down, not one address. */
+const DIGEST_FAILURES_PER_TICK = 5;
+/** How many waiting members one read of the scan takes. */
+const DIGEST_SCAN_PAGE = 500;
 
-  // Pull users with pending rows, joined to their settings. Cap at
-  // 500/tick — anything beyond that should batch over multiple ticks.
-  let users: Array<{
-    user_id: number; tz: string; digest: 'daily' | 'weekly';
-    quiet_hours_start: string | null; quiet_hours_end: string | null;
-  }> = [];
-  try {
-    const res: any = await env.DB.prepare(
-      `SELECT o.user_id AS user_id,
-              COALESCE(s.quiet_hours_tz, s.timezone, 'UTC') AS tz,
-              COALESCE(s.digest_frequency, 'off') AS digest,
-              s.quiet_hours_start AS quiet_hours_start,
-              s.quiet_hours_end AS quiet_hours_end
+interface DigestUser {
+  user_id: number; tz: string; cadence: 'daily' | 'weekly'; slot: string;
+  quiet_hours_start: string | null; quiet_hours_end: string | null; quiet_hours_tz: string | null;
+}
+
+/** Every member with rows that were waiting when their open slot opened, by user id. */
+async function dueDigests(env: Env, now: Date): Promise<DigestUser[]> {
+  const due: DigestUser[] = [];
+  for (let after = 0; ;) {
+    const res = await env.DB.prepare(
+      // A member with no settings row has the defaults `notify()` buffered by, a weekly digest. One whose digest is
+      // off is still flushed daily: a row held by quiet hours, or buffered before they turned it off.
+      `SELECT o.user_id AS user_id, MIN(o.created_at) AS oldest, s.timezone AS timezone,
+              CASE WHEN s.user_id IS NULL THEN 'weekly' ELSE s.digest_frequency END AS digest,
+              s.quiet_hours_start AS quiet_hours_start, s.quiet_hours_end AS quiet_hours_end, s.quiet_hours_tz AS quiet_hours_tz
          FROM notification_outbox o
          LEFT JOIN user_settings s ON s.user_id = o.user_id
-        WHERE o.flushed_at IS NULL
+        WHERE o.flushed_at IS NULL AND o.user_id > ?
         GROUP BY o.user_id
-        LIMIT 500`,
-    ).all();
-    users = (res?.results || []).map((r: any) => ({
-      user_id: Number(r.user_id),
-      tz: String(r.tz || 'UTC'),
-      digest: (r.digest === 'daily' || r.digest === 'weekly') ? r.digest : 'daily',
-      quiet_hours_start: r.quiet_hours_start ?? null,
-      quiet_hours_end: r.quiet_hours_end ?? null,
-    }));
-  } catch (e) {
+        ORDER BY o.user_id
+        LIMIT ?`,
+    ).bind(after, DIGEST_SCAN_PAGE).all<any>();
+    const page = res?.results || [];
+    for (const r of page) {
+      const cadence = r.digest === 'weekly' ? 'weekly' : 'daily';
+      const tz = digestTimeZone(r);
+      const slot = openDigestSlot(tz, cadence, now);
+      if (slot && waitedForSlot(tz, slot, String(r.oldest))) {
+        due.push({
+          user_id: Number(r.user_id), tz, cadence, slot,
+          quiet_hours_start: r.quiet_hours_start, quiet_hours_end: r.quiet_hours_end, quiet_hours_tz: r.quiet_hours_tz,
+        });
+      }
+    }
+    if (page.length < DIGEST_SCAN_PAGE) return due;
+    after = Number(page[page.length - 1].user_id);
+  }
+}
+
+/**
+ * Sends each member one digest per slot: 09:00 on their own clock, every day or on Mondays (`digestSlot.ts`,
+ * D11236). The every-minute cron in index.ts calls it with the tick's scheduled time. A slot stays open until
+ * midnight, so a late tick sends it and a failed send is tried again on the next tick.
+ *
+ * Rows are claimed before the send: `flushed_digest_id` starts with the slot's date, and no second digest can be
+ * claimed for a slot that holds one. So two ticks that overlap, or a send whose record was lost, never mail twice in
+ * one slot; the second is tried again in the next one. `flushed_at` is set only once the email went.
+ */
+export async function flushPendingDigests(env: Env, now: Date = new Date()): Promise<{ scanned: number; sent: number; rows: number }> {
+  if (!(await ensureInbox(env))) return { scanned: 0, sent: 0, rows: 0 };
+  let users: DigestUser[];
+  try { users = await dueDigests(env, now); } catch (e) {
     console.warn('[notify] flushPendingDigests scan failed', e);
     return { scanned: 0, sent: 0, rows: 0 };
   }
 
-  let sent = 0, totalRows = 0;
-  for (const u of users) {
-    // Users whose digest flipped to 'off' AFTER an enqueue: still flush
-    // their backlog daily so it doesn't grow forever.
-    const cadence: 'daily' | 'weekly' = u.digest === 'weekly' ? 'weekly' : 'daily';
-    if (!isDigestSendTime(u.tz, cadence, now)) continue;
-
+  let sent = 0, totalRows = 0, failedInARow = 0;
+  // Each tick starts one member further on, so members whose send keeps failing never hold back the rest.
+  const first = Math.floor(now.getTime() / 60_000) % (users.length || 1);
+  for (const u of [...users.slice(first), ...users.slice(0, first)]) {
+    if (sent >= DIGESTS_PER_TICK || failedInARow >= DIGEST_FAILURES_PER_TICK) break;
+    const { cadence } = u;
+    const digestId = `${u.slot}/${crypto.randomUUID()}`;
     let rows: OutboxRow[] = [];
-    try {
-      const r: any = await env.DB.prepare(
-        `SELECT id, user_id, type, title, body, link, category, reason, created_at
-           FROM notification_outbox
-          WHERE user_id = ? AND flushed_at IS NULL
-          ORDER BY id ASC
-          LIMIT 100`,
-      ).bind(u.user_id).all();
-      rows = (r?.results || []) as OutboxRow[];
-    } catch (e) { console.warn('[notify] outbox load failed', e); continue; }
-
-    // P2 (Codex, D333): a fixed 09:00-local send slot isn't the same thing
-    // as "the quiet window that buffered this row has ended" — a window
-    // like 22:00–10:00 is still active at 09:00. `reason: 'digest'` rows
-    // were always meant to go out at the cadence slot regardless; only
-    // `reason: 'quiet_hours'` rows are the ones the window itself must
-    // clear first, so re-check it right here instead of trusting the fixed
-    // time this loop already matched on.
-    if (u.quiet_hours_start && u.quiet_hours_end &&
-        isInQuietHours({ quiet_hours_start: u.quiet_hours_start, quiet_hours_end: u.quiet_hours_end, quiet_hours_tz: u.tz }, now)) {
-      rows = rows.filter((r) => r.reason !== 'quiet_hours');
-    }
-    if (rows.length === 0) continue;
-
-    const digestId = crypto.randomUUID();
     let userEmail: string | null = null;
     try {
       const r: any = await env.DB.prepare(`SELECT email FROM users WHERE id = ?`).bind(u.user_id).first();
       userEmail = r?.email || null;
-    } catch { /* noop */ }
+      // No address, or one that bounced or complained: no later send can work, so the rows are settled, not kept.
+      const undeliverable = !userEmail ? 'no_email' : await isSuppressed(env, userEmail, 'transactional') ? 'suppressed' : null;
+      if (undeliverable) {
+        await env.DB.prepare(
+          'UPDATE notification_outbox SET flushed_at = CURRENT_TIMESTAMP, flushed_digest_id = ? WHERE user_id = ? AND flushed_at IS NULL',
+        ).bind(undeliverable, u.user_id).run();
+        continue;
+      }
+      // P2 (Codex, D333): a row held by quiet hours waits for the window to end, and a window such as 22:00–10:00 is
+      // still on at 09:00. A `digest` row goes at the slot regardless.
+      const quiet = isInQuietHours(u, now) ? 1 : 0;
+      const claim = await env.DB.prepare(
+        `UPDATE notification_outbox SET flushed_digest_id = ?
+          WHERE id IN (SELECT id FROM notification_outbox
+                        WHERE user_id = ? AND flushed_at IS NULL AND (? = 0 OR reason <> 'quiet_hours')
+                        ORDER BY id LIMIT 100)
+            AND NOT EXISTS (SELECT 1 FROM notification_outbox d
+                             WHERE d.user_id = ? AND d.flushed_digest_id > ? AND d.flushed_digest_id < ?)`,
+      ).bind(digestId, u.user_id, quiet, u.user_id, `${u.slot}/`, `${u.slot}0`).run();
+      if (!claim.meta.changes) continue;
+      const r2 = await env.DB.prepare(
+        `SELECT id, user_id, type, title, body, link, category, reason, created_at
+           FROM notification_outbox WHERE user_id = ? AND flushed_digest_id = ? ORDER BY id`,
+      ).bind(u.user_id, digestId).all<OutboxRow>();
+      rows = r2.results || [];
+    } catch (e) { console.warn('[notify] digest claim failed', e); continue; }
+    if (!userEmail || rows.length === 0) continue;
 
-    // Architect blocking-fix: only mark rows flushed on confirmed
-    // delivery. If we have no email on file OR sendEmail() reports a
-    // failure, leave the rows pending so the next cron tick (or
-    // tomorrow's window) retries them rather than silently dropping
-    // the user's digest. The 09:00 send-slot check throttles retries
-    // to one attempt per minute over the user's local 09:00 hour.
-    if (!userEmail) {
-      console.warn('[notify] digest skipped — no email for user', u.user_id);
-      continue;
-    }
     // D333: the WEEKLY digest email renders through the Emails canvas's M4
     // (`renderWeeklyDigest`) instead of the plain-text bullet list this used
     // to build by hand. Codex review on this PR caught that the first cut
@@ -766,20 +759,22 @@ export async function flushPendingDigests(env: Env, now: Date = new Date()): Pro
       unsubscribeUrl: `${root}/account/notifications`,
     }).html : plainHtml(body);
     const ok = await sendEmail(env, userEmail, subject, body, html);
+    try {
+      await env.DB.prepare(
+        ok
+          ? 'UPDATE notification_outbox SET flushed_at = CURRENT_TIMESTAMP WHERE user_id = ? AND flushed_digest_id = ?'
+          // Not sent: give the rows back, and the next tick tries again.
+          : 'UPDATE notification_outbox SET flushed_digest_id = NULL WHERE user_id = ? AND flushed_digest_id = ?',
+      ).bind(u.user_id, digestId).run();
+    } catch (e) { console.warn('[notify] digest outcome not recorded', e); }
     if (!ok) {
-      console.warn('[notify] digest email failed; leaving outbox rows pending for retry', { user_id: u.user_id });
+      console.warn('[notify] digest email failed; the next tick tries again', { user_id: u.user_id });
+      failedInARow += 1;
       continue;
     }
-    try {
-      const ids = rows.map(r => r.id).join(',');
-      await env.DB.prepare(
-        `UPDATE notification_outbox
-            SET flushed_at = CURRENT_TIMESTAMP, flushed_digest_id = ?
-          WHERE id IN (${ids})`,
-      ).bind(digestId).run();
-      sent += 1;
-      totalRows += rows.length;
-    } catch (e) { console.warn('[notify] outbox flush UPDATE failed', e); }
+    failedInARow = 0;
+    sent += 1;
+    totalRows += rows.length;
 
     // Task #8 (Slack digest, 2026-05-10) — best-effort fan-out to the
     // user's connected Slack webhook AFTER the email succeeds + rows

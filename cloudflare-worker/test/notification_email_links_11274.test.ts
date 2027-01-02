@@ -20,7 +20,7 @@ function world(digest: 'off' | 'daily' | 'weekly', extra: Record<string, unknown
     CREATE TABLE activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, details TEXT, actor TEXT, user_id INTEGER);
     CREATE TABLE user_settings (user_id INTEGER PRIMARY KEY, digest_frequency TEXT, quiet_hours_start TEXT, quiet_hours_end TEXT, quiet_hours_tz TEXT DEFAULT 'UTC', timezone TEXT);
     CREATE TABLE notification_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, type TEXT, title TEXT, body TEXT, link TEXT,
-      payload TEXT, category TEXT, reason TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, flushed_at TIMESTAMP, flushed_digest_id TEXT);
+      payload TEXT, category TEXT, reason TEXT, created_at TIMESTAMP DEFAULT '2026-10-01 12:00:00', flushed_at TIMESTAMP, flushed_digest_id TEXT);
     INSERT INTO users (id, email) VALUES (${ME}, 'member@example.test');`);
   db.prepare('INSERT INTO user_settings (user_id, digest_frequency) VALUES (?, ?)').run(ME, digest);
   const env: any = { ENVIRONMENT: 'development', DB: d1Over(db), GMAIL_CLIENT_ID: 'x', GMAIL_CLIENT_SECRET: 'x', GMAIL_REFRESH_TOKEN: 'x', ...extra };

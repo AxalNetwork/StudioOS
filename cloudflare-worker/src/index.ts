@@ -3527,12 +3527,11 @@ const studioos = {
         // Mondays and a monthly one on the 1st, 09:00 UTC) is retired with the
         // /market-intel page. Nothing here sends it any more.
         // Task #14 — flush pending digest emails. Cheap on idle ticks
-        // (single GROUP BY query) and only sends to users whose local
-        // time is currently 09:00 with cadence-matched weekday. The
-        // every-minute cron means each user's slot fires once per day.
+        // (single GROUP BY query); each member gets one digest per slot,
+        // from 09:00 on their own clock (D11236).
         try {
           const { flushPendingDigests } = await import('./services/notify');
-          const r = await flushPendingDigests(env);
+          const r = await flushPendingDigests(env, now);
           if (r.sent > 0) {
             console.info(`[cron] notification digest sent users=${r.sent} rows=${r.rows}`);
           }

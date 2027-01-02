@@ -48,7 +48,7 @@ function schema(db: InstanceType<typeof DatabaseSync>) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL, type TEXT, title TEXT, body TEXT, link TEXT,
       payload TEXT, category TEXT, reason TEXT,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, flushed_at TIMESTAMP, flushed_digest_id TEXT
+      created_at TIMESTAMP DEFAULT '2026-10-01 12:00:00', flushed_at TIMESTAMP, flushed_digest_id TEXT
     );
   `);
 }
@@ -133,7 +133,7 @@ test('a quiet-hours-buffered row is not released while the window is still open'
   assert.equal(Number(pending?.n ?? 0), 1, 'the row must stay pending, not get dropped');
 });
 
-test('a quiet-hours-buffered row DOES flush once the window has ended', async () => {
+test('a quiet-hours-buffered row DOES flush once the window has ended', async (t) => {
   const db = new DatabaseSync(':memory:');
   schema(db);
   const ME = 34;
@@ -147,7 +147,10 @@ test('a quiet-hours-buffered row DOES flush once the window has ended', async ()
     `INSERT INTO notification_outbox (user_id, type, title, body, reason) VALUES (?, 'score_generated', 'New score', 'a body', 'quiet_hours')`,
   ).run(ME);
 
-  const env: any = { ENVIRONMENT: 'development', DB: d1Over(db) };
+  const originalFetch = globalThis.fetch;
+  t.after(() => { (globalThis as any).fetch = originalFetch; });
+  (globalThis as any).fetch = async () => new Response(JSON.stringify({ access_token: 'fake', id: 'fake' }), { status: 200 });
+  const env: any = { ENVIRONMENT: 'development', DB: d1Over(db), GMAIL_CLIENT_ID: 'x', GMAIL_CLIENT_SECRET: 'x', GMAIL_REFRESH_TOKEN: 'x' };
   const result = await flushPendingDigests(env, new Date('2026-10-05T09:00:00Z'));
   assert.equal(result.sent, 1, 'a closed quiet window must not block the regular 09:00 digest flush');
 });
