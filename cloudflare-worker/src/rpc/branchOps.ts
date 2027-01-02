@@ -2111,6 +2111,10 @@ export const MOVE_REASON_MIN = SUPPORT_REASON_MIN;
 
 const newInvitationUid = () => `inv_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
 
+/** The source's own record of one move. `moveChecks.ts` matches on it, so both build it here (D11265). */
+export const moveOutDetail = (destination: string, actor: string, reason: string) =>
+  `Moved to ${destination} by ${actor}: ${reason}`;
+
 export type MoveOutRequest = {
   hq_actor_name: string;
   target_user_id: number;
@@ -2204,7 +2208,7 @@ export async function moveAccountOut(
 
   // TWO ROWS, the shape `admin.ts:1770-1771` already uses: one for what the
   // operator did, one addressed to the person it happened to.
-  const detail = `Moved to ${destination} by ${actor}: ${reason}`;
+  const detail = moveOutDetail(destination, actor, reason);
   try {
     await env.DB.prepare(
       `INSERT INTO activity_logs (action, details, actor, user_id) VALUES (?, ?, ?, ?)`,
