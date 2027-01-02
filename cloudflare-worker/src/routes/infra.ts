@@ -7,6 +7,7 @@ import type { Env } from '../types';
 import { requireAdmin, selectJwt } from '../auth';
 import { Jobs, type JobType } from '../models/jobs';
 import { cfQueueEnabled, enqueueJob } from '../services/queue';
+import { OPERATOR_KEY_PREFIX } from '../services/jobClaimPrune';
 import { processQueueBatch } from '../services/queueWorker';
 import { getRealtimeStats } from '../services/realtime';
 import { doNamespace } from '../util/doNamespace';
@@ -205,14 +206,19 @@ infra.post('/enqueue', async (c) => {
   if (!idempotency_key) {
     return c.json({ error: 'idempotency_key required (non-empty string)' }, 400);
   }
+  // D10898: an operator's claim is marked, so the 30-day prune keeps it. A key already in use without the mark (sent
+  // before the mark existed, or taken by the platform) is used as typed, so it still stops a second run.
+  const used = await c.env.DB.prepare(
+    'SELECT 1 AS n WHERE EXISTS (SELECT 1 FROM job_idempotency WHERE idempotency_key = ?1) OR EXISTS (SELECT 1 FROM queue_jobs WHERE idempotency_key = ?1)',
+  ).bind(idempotency_key).first();
   const result = await enqueueJob(c.env, body.job_type, body.payload ?? {}, {
     max_retries: body.max_retries,
-    idempotency_key,
+    idempotency_key: used ? idempotency_key : OPERATOR_KEY_PREFIX + idempotency_key,
   });
   if (result.outcome === 'conflict') {
     return c.json({ error: 'idempotency_key_conflict', message: 'This idempotency key was already used for a different job. Nothing was queued. Use a new key.' }, 409);
   }
-  return c.json({ ok: true, outcome: result.outcome, job: result.job, transport: result.transport, idempotency_key: result.idempotency_key });
+  return c.json({ ok: true, outcome: result.outcome, job: result.job, transport: result.transport, idempotency_key });
 });
 
 // POST /api/infra/cleanup — purge old completed/failed jobs (>7 days) and old DLQ (>30 days)
