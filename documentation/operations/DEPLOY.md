@@ -399,6 +399,27 @@ main Worker's date is older than the oldest sibling Worker's
 so it cannot turn red on its own. It turns red in the PR that moves the oldest
 sibling past the main Worker, and the fix is this refresh in the same PR.
 
+### 2.5 The release manifest: one digest of what is being released (D10492, #10492)
+
+**Takes effect when the owner lands the workflow lines from the #10492 pull request.** Until then nothing in a release writes or checks a manifest.
+
+- **Before the review.** The admission job records the candidate: the commit, the hash of both lockfiles, the Node version, the Wrangler version the lockfile resolves, and every migration file with its hash, in apply order. It holds no credential. The run summary shows the digest, so whoever approves can see which candidate the review covers.
+- **Before the first write.** The deploy job computes the same record from its own checkout. It stops with `identity unproven: <fields>` if anything differs, if the installed Wrangler is not the resolved one, if a pending migration is not in the candidate with the same hash, or if the migration plan cannot be read.
+- **In the evidence.** `release-manifest.json` adds what only the deploy job knows: the installed Wrangler, a digest of the built assets, the pending migrations, the previous Worker version, the rollback class, and the run. A second digest covers all of it. The published version id is added after the upload and changes neither digest.
+- **Not recorded.** A field nobody could read is `null` and is named in `notRecorded`. The module inventory is always there until #10277 builds one.
+
+To read an `identity unproven` failure, look at the field it names:
+
+| Field | Meaning |
+| --- | --- |
+| `sourceSha`, `lockfiles.<file>`, `migrations.<file>`, `migrations.order` | The deploy job's checkout is not the one admission recorded. |
+| `nodeVersion`, `wranglerResolved`, `wranglerInstalled` | The tools differ from the recorded ones. |
+| `pendingMigrations.<file>` | The plan would apply a file the candidate does not carry, or one with other contents. |
+| `pendingMigrations` | The migration plan is missing or unreadable. |
+| `candidateDigest`, `release-candidate.json` | The recorded candidate is missing, or is not the one whose digest admission handed over. |
+
+Nothing has been written to production at that point. Run the workflow again from the start, so that admission records the candidate afresh. Compute a digest by hand with `node scripts/release-manifest.mjs candidate <file>`.
+
 ---
 
 ## 3. Capture a rollback point first
