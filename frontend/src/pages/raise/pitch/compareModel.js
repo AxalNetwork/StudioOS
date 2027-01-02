@@ -57,6 +57,42 @@ export function compareSummary(older, newer) {
   return { added, removed, changed };
 }
 
+const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * #6058 (PS-04 recovery, PS-08d): what the unsaved copy holds that the opened version does not. `cards` is each card
+ * that differs, with both sides (`saved` null when it was added, `draft` null when it was removed) and its place;
+ * `line` is "Cards 1 and 3, the order of cards and the theme". Cards match by uid, as `compareSummary` matches them.
+ */
+export function draftCompare(version, draft) {
+  const key = (c, i) => (typeof c?.uid === 'string' && c.uid ? `u:${c.uid}` : `p:${i}`);
+  const a = (version?.cards || []).map((c, i) => [key(c, i), c, i]);
+  const b = (draft?.cards || []).map((c, i) => [key(c, i), c, i]);
+  const olds = new Map(a.map(([k, c, i]) => [k, { c, i }]));
+  const news = new Map(b.map(([k, c, i]) => [k, { c, i }]));
+  const cards = [];
+  for (const [k, c, i] of b) {
+    const o = olds.get(k);
+    if (!o) cards.push({ key: k, kind: 'added', at: i, saved: null, draft: c });
+    else if (!same(o.c, c)) cards.push({ key: k, kind: 'changed', at: o.i, saved: o.c, draft: c });
+  }
+  for (const [k, c, i] of a) if (!news.has(k)) cards.push({ key: k, kind: 'removed', at: i, saved: c, draft: null });
+  const moved = !same(a.map(([k]) => k).filter((k) => news.has(k)), b.map(([k]) => k).filter((k) => olds.has(k)));
+  const of = (kind) => cards.filter((c) => c.kind === kind);
+  const changed = of('changed').map((c) => c.at + 1).sort((x, y) => x - y);
+  const plural = (n, word) => `${n} ${n === 1 ? 'card' : 'cards'} ${word}`;
+  const parts = [
+    changed.length ? `${changed.length === 1 ? 'card' : 'cards'} ${list(changed.map(String))}` : null,
+    of('added').length ? plural(of('added').length, 'added') : null,
+    of('removed').length ? plural(of('removed').length, 'removed') : null,
+    moved ? 'the order of cards' : null,
+    same(version?.theme, draft?.theme) ? null : 'the theme',
+    same(version?.audience, draft?.audience) ? null : 'the audience',
+  ].filter(Boolean);
+  const line = list(parts);
+  return { cards, moved, line: line ? line[0].toUpperCase() + line.slice(1) : '' };
+}
+
 /** "v6 → v7 · Added: Use of funds · Changed: Traction, Team, The ask" (ps3). */
 export function compareLine(older, newer) {
   const s = compareSummary(older, newer);
