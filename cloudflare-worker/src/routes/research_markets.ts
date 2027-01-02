@@ -19,6 +19,10 @@
  * placed in a market or a country by rule or by hand override, never guessed.
  * What the crosswalk cannot place is counted as unmapped, not dropped silently.
  *
+ * D7834: the company lists and counts of the four Markets and Geographies reads are over the counted served rows
+ * (a held, excluded or withdrawn company is in none). Names, countries and counts go to every signed-in account; a
+ * company's record-level fields go only to an account the Companies rule admits.
+ *
  * D7713 counts companies by raw sector/country groups. Detail pages read member
  * sort keys and fetch up to 50 company records. Fund and signal counts use their full sets.
  *
@@ -40,6 +44,7 @@ import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { likeNeedle, likePrefix } from '../util/likeSearch';
 import { companyGroups, companyPage, directoryNameOrder as byName, type CompanyGroup, type CompanyRow } from '../services/researchDirectoryReads';
+import { admitsCompanies } from '../services/researchCompanyReadAccess';
 import { euroSizeCents, NO_SIZE_CURRENCY, SERVED_FUNDS } from '../services/researchFundDirectory';
 import { distinctObservationsSql, liveIndexSql, liveRowSql, NO_LIVE_SOURCE_REASON, retrievedAtSql } from '../services/market_intel/liveRows';
 import { periodKey, storedWindow, WINDOW_DAYS } from '../services/market_intel/scoring';
@@ -118,6 +123,22 @@ const companyDto = (c: CompanyRow, ov: Overrides) => ({
   country: c.country, country_code: mapCompanyCountry(c.country, ov).targets[0] ?? null,
   sector: c.sector, market: mapCompanySector(c.sector, ov).targets[0] ?? null,
 });
+
+/** D7834: the record-level fields of a company row on a market page, and those a country page adds. */
+export const MARKET_RECORD_FIELDS = ['uid', 'website', 'founded_year', 'sector', 'market'] as const;
+export const COUNTRY_RECORD_FIELDS = [...MARKET_RECORD_FIELDS, 'employee_count', 'employee_as_of', 'last_round'] as const;
+
+/**
+ * D7834, the Sector pages' rule (D7824, Q5 A): an account the Companies rule does not admit reads each company's name
+ * and country only. The fields left out are named in `withheld`, never sent empty.
+ */
+function companiesFor(admitted: boolean, rows: ReturnType<typeof companyDto>[], fields: readonly string[]) {
+  if (admitted) return { companies: rows };
+  return {
+    companies: rows.map(({ name, country, country_code }) => ({ name, country, country_code })),
+    withheld: fields.map((f) => `companies[].${f}`),
+  };
+}
 
 /**
  * THE CURRENCY RULE (D533; D7744). These pages compare and print sizes in
@@ -655,7 +676,7 @@ researchMarkets.get('/markets', async (c) => {
 });
 
 researchMarkets.get('/markets/:slug', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   const slug = c.req.param('slug');
   const market = await c.env.DB.prepare(
     `SELECT slug, name, company_count AS supplied_count, as_of FROM research_market_directory WHERE slug = ?`,
@@ -696,7 +717,7 @@ researchMarkets.get('/markets/:slug', async (c) => {
     sector: sector ? { mi_sector: sector.mi_sector, method: sector.method, note: sector.note } : { mi_sector: null, method: null, note: null },
     index,
     company_count: inMarket.reduce((n, g) => n + g.count, 0),
-    companies: page.rows.map((co) => companyDto(co, ov)),
+    ...companiesFor(admitsCompanies(user), page.rows.map((co) => companyDto(co, ov)), MARKET_RECORD_FIELDS),
     companies_by_country: countList(byCountry, 'code').map((r) => ({
       code: r.code || null,
       name: r.code ? (countryName.get(r.code as string)?.name ?? null) : null,
@@ -806,7 +827,7 @@ const maxOf = (vals: Array<string | null | undefined>) =>
   vals.reduce<string | null>((m, v) => (v && (!m || v > m) ? v : m), null);
 
 researchMarkets.get('/geographies/:code', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   const code = c.req.param('code').toUpperCase();
   const country = await c.env.DB.prepare(
     `SELECT code, name, region FROM research_countries WHERE code = ?`,
@@ -853,7 +874,7 @@ researchMarkets.get('/geographies/:code', async (c) => {
     })),
     companies_by_label: countList(byLabel, 'label'),
     companies_without_label: noLabel,
-    companies: page.rows.map((co) => ({
+    ...companiesFor(admitsCompanies(user), page.rows.map((co) => ({
       ...companyDto(co, ov),
       employee_count: co.employee_count ?? null,
       employee_as_of: co.employee_as_of ?? null,
@@ -861,7 +882,7 @@ researchMarkets.get('/geographies/:code', async (c) => {
         ? { amount: co.last_funding_amount ?? null, currency: co.last_funding_currency ?? null,
             date: co.last_funding_date ?? null, type: co.last_funding_type ?? null }
         : null,
-    })),
+    })), COUNTRY_RECORD_FIELDS),
     fund_count: hqHere.length,
     fund_aggregates: fundAggregates(hqHere),
     funds: hqHere.slice(0, LIST_CAP).map((f) => fundDto(f, ov)),

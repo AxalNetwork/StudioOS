@@ -42,6 +42,9 @@ function freshDb() {
   db.prepare('INSERT INTO users (id, role) VALUES (1, ?)').run('founder');
   db.exec(tableFrom('228', 'research_company_directory'));
   db.exec(migration('375'));
+  // D7834: the served rows read the review ledger (D7819) and two columns later migrations add (405, D7175).
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT; ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT;');
+  db.exec(migration('202611200052_7819'));
   db.exec(tableFrom('229', 'research_market_directory'));
   db.exec(tableFrom('365', 'research_fund_directory'));
   // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.

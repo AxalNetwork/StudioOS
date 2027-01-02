@@ -7,13 +7,7 @@ import { createRequire } from 'node:module';
 const { transformSync } = createRequire(
   new URL('../package.json', import.meta.url),
 )('esbuild');
-const RESERVED = [
-  'services/researchDirectoryReads.ts',
-  'routes/research_markets.ts',
-  'routes/research_sectors.ts',
-];
 const PENDING_READERS = [
-  ...RESERVED,
   // D7823 (#7823): every read in this file goes through researchCompanyRead. What is left is the evidence_key label
   // 'company_id = research_company_directory.id', a response field CompanyEvidence.jsx prints and the D534 test pins.
   'services/researchCompanyDirectory.ts',
@@ -55,12 +49,9 @@ function checkReaders(
         `New physical directory reference; add a reviewed pending-reader or maintenance-writer entry: '${path}'`,
     );
   for (const path of [...pending, ...writers])
-    if (
-      !RESERVED.some((p) => path === `cloudflare-worker/src/${p}`) &&
-      !references.includes(path)
-    )
+    if (!references.includes(path))
       errors.push(`Missing or stale entry: '${path}'`);
   return errors;
 }
 
-export { RESERVED, PENDING_READERS, MAINTENANCE_WRITERS, OWN, withoutComments, checkReaders };
+export { PENDING_READERS, MAINTENANCE_WRITERS, OWN, withoutComments, checkReaders };

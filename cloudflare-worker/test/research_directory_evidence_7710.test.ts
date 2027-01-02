@@ -39,6 +39,9 @@ function db() {
   d.prepare('INSERT INTO users (id, role) VALUES (1, ?)').run('founder');
   d.exec(tableFrom('228', 'research_company_directory'));
   d.exec(file('375'));
+  // D7834: the served rows read the review ledger (D7819) and two columns later migrations add (405, D7175).
+  d.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT; ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT;');
+  d.exec(file('202611200052_7819'));
   d.exec(tableFrom('229', 'research_market_directory'));
   d.exec(tableFrom('136', 'signals'));
   d.exec(tableFrom('136', 'signal_evidence'));

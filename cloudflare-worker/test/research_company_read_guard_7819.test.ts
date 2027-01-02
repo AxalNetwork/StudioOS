@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { RESERVED, checkReaders } from './_research_company_read_guard_7819.ts';
+import { PENDING_READERS, checkReaders } from './_research_company_read_guard_7819.ts';
 function tree(dir: string): Record<string, string> {
   return Object.assign(
     {},
@@ -56,20 +56,23 @@ test('pure checker rejects new reads, stale and missing entries, and ignores com
   assert.match(checkReaders({}, [path], [])[0], /Missing or stale/);
   assert.deepEqual(
     checkReaders(
-      {},
-      RESERVED.map((p) => `cloudflare-worker/src/${p}`),
-      [],
-    ),
-    [],
-  );
-  assert.deepEqual(
-    checkReaders(
       { [path]: '`UPDATE research_company_directory SET name=?`' },
       [],
       [path],
     ),
     [],
   );
+});
+test('D7834: the Markets, Geographies and Sector readers are no longer pending, so a raw read in one fails', () => {
+  for (const file of ['services/researchDirectoryReads.ts', 'routes/research_markets.ts', 'routes/research_sectors.ts']) {
+    const path = `cloudflare-worker/src/${file}`;
+    assert.ok(!PENDING_READERS.includes(path), path);
+    assert.match(
+      checkReaders({ [path]: 'DB.prepare(`SELECT * FROM research_company_directory`)' })
+        .join('\n'),
+      new RegExp(`New physical directory reference.*${path}`),
+    );
+  }
 });
 test('every real physical directory reader is explicitly pending or the reviewed read service', () => {
   assert.deepEqual(

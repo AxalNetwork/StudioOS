@@ -190,6 +190,8 @@ test('D531: the decision\'s command records 375 under its real checksum', () => 
 // research_companies_pages_d534.test.mjs) pin an absent value as Not recorded,
 // never zero. Every other template is still held to reading none of the 24.
 // D7713 splits that geography read into member headcount keys and the capped UID page.
+// RE-AIMED BY D7834: those two reads name the counted served rows (`COUNTED_COMPANIES`), not the table, so the scan
+// takes every template of that file that names them. The columns each may read are unchanged.
 const FIRST_READER = 'cloudflare-worker/src/services/researchDirectoryReads.ts';
 const FIRST_READER_PIN = 'frontend/test/research_markets_pages_d533.test.mjs';
 const D534_READER = 'cloudflare-worker/src/services/researchCompanyDirectory.ts';
@@ -216,13 +218,16 @@ test('D531: only the D533 and D534 readers read the 24 columns, and they show an
       templates.push({ f, sql: m[0] });
     }
   }
+  for (const m of read(FIRST_READER).matchAll(/`[^`]*\$\{COUNTED_COMPANIES\}[^`]*`/g)) {
+    templates.push({ f: resolve(ROOT, FIRST_READER), sql: m[0] });
+  }
   assert.ok(templates.length >= 2, 'the two directory reads in routes/research.ts were not found');
   let sortReaders = 0;
   let pageReaders = 0;
   for (const { f, sql } of templates) {
     if (f === resolve(ROOT, D534_READER)) continue;
     let allowed = [];
-    if (f.endsWith(FIRST_READER) && /CROSS JOIN research_company_directory AS d/.test(sql) && /\bemployee_count\b/.test(sql)) {
+    if (f.endsWith(FIRST_READER) && /CROSS JOIN \$\{COUNTED_COMPANIES\} AS d/.test(sql) && /\bemployee_count\b/.test(sql)) {
       if (/SELECT uid, name, employee_count, labels\.key AS group_index/.test(sql)) {
         sortReaders += 1;
         allowed = ['employee_count'];
