@@ -24,6 +24,8 @@ import { DEFAULT_SETTINGS, eligibility, SKIP } from '../src/services/eventSyndic
 import { contentHash, listingLink, trimSlashes } from '../src/services/eventSyndication/content.ts';
 import { markSyndicationDead, runSyndicationJob } from '../src/services/eventSyndication/jobs.ts';
 import { encryptChannelCredentials } from '../src/integrations/secrets.ts';
+import { queueConsumer } from '../src/queue-consumer.ts';
+import { onEventCancelled, onEventEdited } from '../src/services/eventSyndication/hooks.ts';
 
 test.after(() => removeMigratedDatabases());
 
@@ -445,4 +447,168 @@ test('the link back: https origin only, trailing slashes trimmed without a regex
   const started = Date.now();
   assert.equal(trimSlashes('https://a' + '/'.repeat(200_000)), 'https://a');
   assert.ok(Date.now() - started < 200, 'linear');
+});
+
+// ─────────────────────────────────────── D11238: one queue key per move ──
+
+/** The same fixture on the production transport: a captured queue, read by the real consumer. */
+async function onQueue() {
+  const f = await fixture();
+  const sent: any[] = [];
+  Object.assign(f.env, { USE_CF_QUEUE: 'true', JOB_QUEUE: { send: async (body: any) => { sent.push(body); } } });
+  const deliver = async (bodies: any[]) => {
+    const messages = bodies.map((body, i) => ({ id: `m${i}`, body, attempts: 1, timestamp: new Date('2026-12-01T09:00:00Z'), ack() {}, retry() {} }));
+    await queueConsumer({ queue: 'studioos-job-queue', messages } as any, f.env, { waitUntil() {}, passThroughOnException() {} } as any);
+  };
+  const run = async () => { const bodies = sent.splice(0); await deliver(bodies); return bodies; };
+  const tick = (account_uid: string, on = true) => f.call(HOST, 'PUT', `/api/events/${EVENT}/syndication`, { channels: [{ account_uid, on }] });
+  const act = async (action: string) => { const r = await f.call(HOST, 'POST', `/api/events/${EVENT}/syndication/${f.rows()[0].uid}/${action}`, {}); assert.equal(r.status, 200, r.text); };
+  const ops = () => f.luma!.calls.map((c) => c.op);
+  return { ...f, sent, deliver, run, tick, act, ops };
+}
+
+test('D11238: a listing posted, withdrawn and ticked again with the event unchanged posts again', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  await f.run();
+  for (let i = 0; i < 2; i++) {
+    await f.act('withdraw');
+    await f.run();
+    assert.equal(f.rows()[0].status, 'withdrawn');
+    assert.equal((await f.tick(luma)).status, 200);
+    await f.run();
+    assert.equal(f.rows()[0].status, 'posted', `round ${i + 1}`);
+  }
+  assert.deepEqual(f.ops(), ['create', 'cancel', 'create', 'cancel', 'create']);
+});
+
+test('D11238: a skipped listing ticked again posts once its channel is back', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  f.db.prepare("UPDATE event_channel_accounts SET status = 'expired'").run();
+  await f.run();
+  assert.equal(f.rows()[0].status, 'skipped');
+  f.db.prepare("UPDATE event_channel_accounts SET status = 'active'").run();
+  await f.tick(luma);
+  await f.run();
+  assert.equal(f.rows()[0].status, 'posted');
+});
+
+test('D11238: an edit to B, back to A and to B again sends the last one', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  await f.run();
+  const titles = ['Evening B', 'Founders evening', 'Evening B'];
+  for (const title of titles) {
+    assert.equal((await f.call(HOST, 'PATCH', `/api/events/${EVENT}`, { title })).status, 200);
+    await f.run();
+    assert.deepEqual([f.rows()[0].sync_state, f.rows()[0].pushed_hash], ['in_sync', await contentHash(f.ev())], title);
+  }
+  assert.deepEqual(f.luma!.calls.filter((c) => c.op === 'update').map((c) => c.title), titles);
+});
+
+test('D11238: a second unpublish still takes the listing down', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  await f.run();
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await f.call(ADMIN, 'POST', `/api/admin/events/${EVENT}/unpublish`, {})).status, 200);
+    await f.run();
+    assert.equal(f.rows()[0].status, 'withdrawn', `unpublish ${i + 1}`);
+    f.db.prepare("UPDATE events SET status = 'published', admin_published = 1 WHERE id = ?").run(EVENT);
+    await f.tick(luma);
+    await f.run();
+    assert.equal(f.rows()[0].status, 'posted');
+  }
+  assert.equal(f.ops().filter((o) => o === 'cancel').length, 2);
+});
+
+test('D11238: a failed listing retried twice runs each time, and so does a failed edit', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  const keys = new Set(f.sent.splice(0).map((m) => m.idempotency_key));
+  for (let i = 0; i < 2; i++) {
+    f.db.prepare("UPDATE event_syndications SET status = 'failed'").run();
+    await f.act('retry');
+    keys.add(f.sent.splice(0)[0].idempotency_key);
+  }
+  f.db.prepare("UPDATE event_syndications SET status = 'posted', sync_state = 'pending'").run();
+  for (let i = 0; i < 2; i++) {
+    f.db.prepare("UPDATE event_syndications SET sync_state = 'failed'").run();
+    await f.act('retry');
+    keys.add(f.sent.splice(0)[0].idempotency_key);
+  }
+  assert.equal(keys.size, 5, 'every move has its own key');
+});
+
+test('D11238: the same trigger twice before its job runs names one job, and two deliveries call the channel once', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  const [post] = await f.run();
+  await f.deliver([post, post]);
+  assert.deepEqual(f.ops(), ['create']);
+
+  const same = async (trigger: () => Promise<unknown>) => {
+    await trigger(); await trigger();
+    const bodies = f.sent.splice(0);
+    assert.equal(bodies.length, 2, 'both triggers sent a message');
+    assert.equal(bodies[0].idempotency_key, bodies[1].idempotency_key, 'one key');
+    await f.deliver(bodies);
+  };
+  f.db.prepare("UPDATE events SET title = 'Evening B' WHERE id = ?").run(EVENT);
+  await same(() => onEventEdited(f.env, f.ev()));
+  await same(() => f.act('withdraw'));
+  // Two ticks that both read the withdrawn row: the second finds the row already moved.
+  const both = await Promise.all([f.tick(luma), f.tick(luma)]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  assert.equal(new Set(f.sent.map((m) => m.idempotency_key)).size, 1);
+  await f.run();
+  await same(() => onEventCancelled(f.env, EVENT));
+  assert.deepEqual(f.ops(), ['create', 'update', 'cancel', 'create', 'cancel']);
+});
+
+test('D11238: the D1 queue runs the second post too', async () => {
+  const f = await fixture();
+  const luma = await f.account('luma');
+  await selectAndApprove(f, [luma]);
+  await f.drain();
+  await f.call(HOST, 'POST', `/api/events/${EVENT}/syndication/${f.rows()[0].uid}/withdraw`, {});
+  await f.drain();
+  await f.call(HOST, 'PUT', `/api/events/${EVENT}/syndication`, { channels: [{ account_uid: luma, on: true }] });
+  assert.equal(f.queued().length, 1);
+  await f.drain();
+  assert.equal(f.rows()[0].status, 'posted');
+});
+
+test('D11238: each move adds exactly one to the count, and a tick that moves nothing adds none', async () => {
+  const f = await onQueue();
+  const luma = await f.account('luma');
+  const moves = () => f.rows()[0].moves;
+  const live = () => f.db.prepare("UPDATE events SET status = 'published', admin_published = 1 WHERE id = ?").run(EVENT);
+  await f.tick(luma);
+  assert.equal(moves(), 0, 'ticked, waiting for the approval');
+  await f.call(ADMIN, 'POST', `/api/admin/events/${EVENT}/approve`, {});
+  assert.equal(moves(), 1, 'approved');
+  await f.run();
+  await f.tick(luma);
+  assert.equal(moves(), 1, 'already posted');
+  await f.act('withdraw');
+  assert.equal(moves(), 2, 'withdrawn by the host');
+  await f.run();
+  await f.tick(luma);
+  assert.equal(moves(), 3, 'ticked again');
+  await f.run();
+  await f.call(ADMIN, 'POST', `/api/admin/events/${EVENT}/cancel`, {});
+  assert.equal(moves(), 4, 'cancelled with the event');
+  await f.run();
+  assert.equal(f.rows()[0].status, 'cancelled');
+  live();
+  await f.tick(luma);
+  assert.equal(moves(), 5, 'ticked again after the cancel');
 });
