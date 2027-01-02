@@ -75,6 +75,20 @@ export function broaderTerms(query, fuse) {
   return words.filter((w) => fuse.search(w, { limit: 1 }).length > 0).slice(0, 3);
 }
 
+/** At most this many guides are read for one "Ask Eadwyn" (D7514; the Worker's own limit). */
+export const ASK_GUIDES_MAX = 3;
+
+/**
+ * D7514: the guides "Ask Eadwyn" reads: the first results, or, when a whole question matched no guide as typed, the
+ * first guide each of its broader terms finds, then the next.
+ */
+export function guidesForSearch(results, query, fuse) {
+  if (results.length) return results.slice(0, ASK_GUIDES_MAX).map((r) => r.anchor);
+  const per = broaderTerms(query, fuse).map((t) => fuse.search(t, { limit: ASK_GUIDES_MAX }).map((h) => h.item.anchor));
+  const inTurn = Array.from({ length: ASK_GUIDES_MAX }, (_, i) => per.map((anchors) => anchors[i])).flat().filter(Boolean);
+  return [...new Set(inTurn)].slice(0, ASK_GUIDES_MAX);
+}
+
 /** "Browse an area": the areas the broader terms' first guides sit in, at most two. */
 export function areasForTerms(terms, fuse) {
   const out = [];
@@ -88,7 +102,8 @@ export function areasForTerms(terms, fuse) {
   return out;
 }
 
-const QUESTION = /^(how|what|why|where|when|who|can|does|do|is|are|should|which)\b/i;
+/** A search written as a question. */
+export const QUESTION = /^(how|what|why|where|when|who|can|does|do|is|are|should|which)\b/i;
 
 /** A ticket from a search that found nothing carries the search, as an editable title. */
 export function ticketTitleFromSearch(query) {

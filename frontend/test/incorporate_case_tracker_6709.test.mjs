@@ -282,7 +282,8 @@ test('phone: the subject first, disclosure rows, and the primary action pinned',
   assert.match(t, /Steps 5 of 8 · Being prepared/);
   assert.match(t, /Filings Not recorded/);
   assert.match(t, /Timeline 3 events/);
-  assert.match(html, /fixed inset-x-0 bottom-0[^"]*"><button[^>]*h-12 w-full[^>]*data-testid="tracker-primary"/);
+  // Pinned above the tab bar, which covered it at `bottom-0` (D10958).
+  assert.match(html, /<div style="bottom:var\(--mobile-tabbar-h, 0px\)" class="fixed inset-x-0 z-20[^"]*"><button[^>]*h-12 w-full[^>]*data-testid="tracker-primary"/);
   assert.equal((html.match(/data-testid="tracker-primary"/g) || []).length, 1);
   const sheet = raw(kase('ready_to_file', { waiting_on: 'founder' }), { requests: [REQ.approval], openSheet: 'fr_pack', phone: true });
   assert.match(sheet, /rounded-t-2xl/, 'a bottom sheet on a phone');

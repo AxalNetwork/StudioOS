@@ -7,6 +7,8 @@ import { usePhoneWidth } from '../../ui/phone/usePhoneWidth';
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT } from '../team/teamUi.jsx';
 import ApprovePackSheet from './ApprovePackSheet.jsx';
 import CaseClosed from './CaseClosed.jsx';
+import CaseEadwyn from './CaseEadwyn.jsx';
+import { caseSpace } from './caseEadwynModel.js';
 import { AfterRegistration, OpenCompany, RegistrationCards, registeredTitle } from './CaseRegistered.jsx';
 import RequestSheet, { Pill } from './RequestSheet.jsx';
 import {
@@ -24,6 +26,9 @@ import {
  *
  * `CaseTrackerView` draws from reads it is given (tests and screenshots);
  * `CaseTracker` reads them from the Worker.
+ *
+ * D10958 (#10958, INC19E): under the top line, `CaseEadwyn` offers "Tell me
+ * where my case is". It is drawn once the read names the case and its space.
  */
 
 const CARD = 'rounded-axal-lg border border-axal-hairline bg-white px-[18px] py-4 dark:border-gray-700 dark:bg-gray-900';
@@ -214,6 +219,7 @@ export function CaseTrackerView({
   const ended = closed && !kase.closed?.case_open;
   const primary = !ended && !registered && requests.read === 'ready' ? needed.primary : null;
   const companyName = shown?.case?.registration?.legal_name || null;
+  const space = caseSpace(kase);
   const title = registered ? registeredTitle(companyName) : 'Your company · in formation';
 
   if (view.read === 'unread') {
@@ -243,6 +249,10 @@ export function CaseTrackerView({
 
       {state ? <CaseClosed state={state} onAction={state.key === 'answers_changed' ? onStateAction : null} actionLabel="Review my options" />
         : registered ? null : <TopLine line={line} duration={recordedDuration(kase.expected_days)} />}
+
+      {space && Number.isSafeInteger(kase.id) ? (
+        <CaseEadwyn key={kase.id} kase={kase} space={space} open={requests.read === 'ready' ? needed.rows.map((r) => r.uid) : null} />
+      ) : null}
 
       {registered || ended ? null : <Needs read={requests.read} needed={needed} onOpen={pick} onRetry={() => onRetry('requests')} phone={phone} />}
 
@@ -283,7 +293,7 @@ export function CaseTrackerView({
       )}
 
       {phone && primary ? (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-axal-hairline bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
+        <div style={{ bottom: 'var(--mobile-tabbar-h, 0px)' }} className="fixed inset-x-0 z-20 border-t border-axal-hairline bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
           <button type="button" className={`${BTN_PRIMARY} h-12 w-full`} onClick={() => pick(primary)} data-testid="tracker-primary">{primaryLabel(primary)}</button>
         </div>
       ) : null}

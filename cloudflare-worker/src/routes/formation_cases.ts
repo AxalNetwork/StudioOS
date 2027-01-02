@@ -28,7 +28,7 @@ async function view(env: Env, row: Case, prefill?: FormationPrefill) {
     'SELECT uid, answers_json, prefill_json, created_at FROM formation_case_answers WHERE case_id = ? ORDER BY id DESC LIMIT 1',
   ).bind(row.id).first<{ uid: string; answers_json: string; prefill_json: string; created_at: string }>();
   const held = row.hold_reason != null;
-  return { case: { uid: row.uid, project_id: row.project_id, company_id: row.company_id, stage: row.stage, revision: row.revision,
+  return { case: { id: row.id, uid: row.uid, project_id: row.project_id, company_id: row.company_id, stage: row.stage, revision: row.revision,
     waiting_on: row.waiting_on, held, message: held ? 'We are checking your details' : null, ...await founderCaseFacts(env, row) },
     answers: answers ? { uid: answers.uid, values: JSON.parse(answers.answers_json), prefill: JSON.parse(answers.prefill_json), created_at: answers.created_at } : null,
     prefill: prefill ?? await formationPrefill(env, row), options: [] };
