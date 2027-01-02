@@ -42,6 +42,7 @@ import { acquireRefreshLease } from '../refreshLease';
 import { runSystemMove } from '../../services/dealTransitions';
 import { dealHiddenFrom, hiddenDealIds, hiddenJson } from '../../services/dealPreparation';
 import { ownerDealsChangedSinceSql, ownerDealByCrmIdSql } from '../crmDealScope';
+import { recordSyncFailure } from '../syncFailure';
 
 const HS_API = 'https://api.hubapi.com';
 const HS_AUTH = 'https://app.hubspot.com';
@@ -914,9 +915,7 @@ export async function syncAllHubspotIntegrations(env: Env): Promise<{ scanned: n
       failed++;
       const msg = (e as Error).message?.slice(0, 500) || 'sync failed';
       try {
-        await env.DB.prepare(
-          'UPDATE integrations SET last_error = ?, last_error_at = CURRENT_TIMESTAMP, status = CASE WHEN ? LIKE \'%refresh%\' THEN \'error\' ELSE status END WHERE id = ?',
-        ).bind(msg, msg, row.id).run();
+        await recordSyncFailure(env, row, e);
       } catch { /* non-fatal */ }
       console.error(`[hubspot] cron sync failed integration=${row.id}: ${msg}`);
     }

@@ -48,6 +48,7 @@ import {
   type CredentialBlob,
 } from '../secrets';
 import { acquireLease, acquireRefreshLease } from '../refreshLease';
+import { recordSyncFailure } from '../syncFailure';
 
 const PROVIDER_KEY = 'calendly';
 const CL_API = 'https://api.calendly.com';
@@ -741,9 +742,7 @@ export async function syncAllCalendlyIntegrations(env: Env): Promise<{ scanned: 
       failed++;
       const msg = (e as Error).message?.slice(0, 500) || 'sync failed';
       try {
-        await env.DB.prepare(
-          "UPDATE integrations SET last_error = ?, last_error_at = CURRENT_TIMESTAMP, status = CASE WHEN ? LIKE '%refresh%' THEN 'error' ELSE status END WHERE id = ?",
-        ).bind(msg, msg, row.id).run();
+        await recordSyncFailure(env, row, e);
       } catch { /* non-fatal */ }
       console.error(`[calendly] cron sync failed integration=${row.id}: ${msg}`);
     }

@@ -33,7 +33,7 @@ import { FED_REFUSAL, KEY_RESULTS_CHANGED, keyResultsSource, keyResultsToken, ke
 import { refusalBody } from '../util/refusal';
 import { isKpiKey, CUSTOM_PREFIX } from '../services/growKpis';
 import { SYSTEM_STATE_LABEL, SYSTEM_STATE_ORDER, systemNeedsReconnect, systemStateOf } from '../services/systemsState';
-import { connectionAction, connectionWhy, notConnectedTools, systemsPart, systemsWithoutCompany, toolSyncLines, withLastFailures } from '../services/operatingSystemsView';
+import { connectionAction, connectionWhy, latestSyncFailed, notConnectedTools, systemsPart, systemsWithoutCompany, toolSyncLines, withLastFailures } from '../services/operatingSystemsView';
 import { NO_COMPANY_REASON, lastGoodReads, projectBinding } from '../services/connectorBinding';
 import { pageBuildRows, unreadableBuildCard, type BuildFigure, type BuildRecords, type Cell, type ChartSpec, type RecordRow } from '../services/buildCycleRecords';
 import { mvpVercel, roadmapVercel } from '../services/vercel/buildReads';
@@ -1411,7 +1411,7 @@ async function codeSystems(env: Env, p: Project, viewer: Viewer, viewerMember: b
     // Every row here is enabled for the venture's company (the JOIN above), so the company scope holds;
     // the venture scope and the read decide whether it feeds this venture.
     const binding = projectBinding({
-      providerKey: 'github', status: g.status, companyId: p.company_id, companyEnabled: true, projectId: p.id, configJson: g.config_json,
+      providerKey: 'github', status: g.status, latestSyncFailed: latestSyncFailed(g), companyId: p.company_id, companyEnabled: true, projectId: p.id, configJson: g.config_json,
       lastGoodRead: reads.get(Number(g.id)) ?? null, fedTotal: counted.reduce((n, m) => n + (m.count ?? 0), 0), sees: sees(g.user_id),
     });
     return {

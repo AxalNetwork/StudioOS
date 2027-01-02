@@ -142,7 +142,7 @@ const checks:Check[]=[
  registry.registerProvider({key:'carta',async connect(){return {credentials:{}};},async sync(){calls++;return {summary:'fixture'};}});
  const a=appFor(m),sync=await req(a,env,'/api/connectors/paid-existing/sync','POST',{},2),connect=await req(a,env,'/api/connectors/connect','POST',{provider_key:'carta'},2);
  snap([sync.status,connect.status,calls],[200,402,1]);db.close();}},
- {name:'Manual sync stores failure time, exposes it and clears it on success',module:'route',before:"last_error = ?, last_error_at = CURRENT_TIMESTAMP",after:"last_error = ?",run:async m=>{
+ {name:'Manual sync stores failure time, exposes it and clears it on success',module:'route',before:"await recordSyncFailure(c.env, row, e)",after:"void 0",run:async m=>{
  const {db,env}=fixture();let fail=true;db.exec("INSERT INTO integrations(id,uid,user_id,provider_key,auth_type) VALUES(11,'own-sync',1,'slack','oauth2')");
  registry.registerProvider({key:'slack',async connect(){return {credentials:{}};},async sync(){if(fail)throw new Error('fixture_sync_failed');return {summary:'fixture'};}});
  const a=appFor(m),first=await req(a,env,'/api/connectors/own-sync/sync','POST',{});

@@ -74,12 +74,19 @@ export function failureWords(raw: unknown): string {
 }
 
 /**
+ * D11227: a connection in use whose latest sync failed. A failed sync keeps the connection (and its schedule)
+ * on, so the failure is read from `last_error_at`, which a good sync clears, not from `status`.
+ */
+export const latestSyncFailed = (c: Pick<ConnectionRow, 'status' | 'last_error_at'>): boolean =>
+  systemStateOf(c, c.status) === 'connected' && c.last_error_at != null;
+
+/**
  * Each failing connection's latest failed sync words, set on its row as
  * `last_error` (one statement, none when no row is failing). A store that
  * cannot be read leaves the words out: the row then says only that it failed.
  */
 export async function withLastFailures(env: Env, connections: ConnectionRow[]): Promise<void> {
-  const failing = connections.filter(c => c.id != null && systemStateOf(c, c.status) === 'failing');
+  const failing = connections.filter(c => c.id != null && (systemStateOf(c, c.status) === 'failing' || latestSyncFailed(c)));
   if (!failing.length) return;
   try {
     const logs = (await env.DB.prepare(
@@ -116,10 +123,10 @@ export function connectionAction(c: ConnectionRow, state: SystemState, viewerId:
 /**
  * Why a connection is not connected, in words: a failure's stored words (to
  * the owner and members; anyone else reads that it failed), or a disconnected
- * connection's reason. Null for a healthy one.
+ * connection's reason. A connection in use whose latest sync failed says so too. Null for a healthy one.
  */
 export function connectionWhy(c: ConnectionRow, state: SystemState, sees: boolean): string | null {
-  if (state === 'failing') return sees && c.last_error != null ? failureWords(c.last_error) : 'The last sync did not complete.';
+  if (state === 'failing' || (state === 'connected' && latestSyncFailed(c))) return sees && c.last_error != null ? failureWords(c.last_error) : 'The last sync did not complete.';
   if (state === 'disconnected') return `Reconnect required: ${disconnectedReason(c.status)}.`;
   return null;
 }
@@ -172,6 +179,7 @@ export function systemsPart(kinds: SystemKindRow[], viewerId: number, viewerMemb
     const synced = shortDate(c?.last_synced_at);
     const line = state === 'not_connected' ? 'Connect a provider to start'
       : workspace ? 'Connected · a workspace connection records no sync'
+        : state === 'connected' && c && latestSyncFailed(c) ? ['Connected', shortDate(c.last_error_at) ? `the last sync failed ${shortDate(c.last_error_at)}` : 'the last sync failed', synced ? `last good sync ${synced}` : 'no good sync recorded'].join(' · ')
         : state === 'connected' ? (synced ? `Last good sync ${synced}` : 'Connected · no sync recorded yet')
           : state === 'failing' ? [shortDate(c?.last_error_at) ? `Failing since ${shortDate(c?.last_error_at)}` : 'Failing', synced ? `last good sync ${synced}` : 'no good sync recorded'].join(' · ')
             : `Reconnect required · ${disconnectedReason(c?.status)}`;
