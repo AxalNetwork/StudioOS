@@ -143,7 +143,7 @@ jobs:
         run: node scripts/claude-code-admission.mjs --verify-head
 
       - name: Run Claude Code
-        uses: anthropics/claude-code-action@ec7c223ff45a0763d3d5e530c74403d14f8ddd10 # v1
+        uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # v1
         with:
           # Workload identity federation: the action exchanges the job's OIDC
           # token (audience https://api.anthropic.com) per run. No stored key.
