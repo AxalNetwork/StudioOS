@@ -24,7 +24,8 @@ import { linkBootstrapFailureFor } from '../lib/pendingNext';
 
 const THROTTLE_MS = 5 * 60 * 1000;
 
-const AuthCtx = createContext({
+/** Exported for tests, which supply a signed-in member without the provider's reads. */
+export const AuthCtx = createContext({
   user: null,
   role: null,
   loading: false,

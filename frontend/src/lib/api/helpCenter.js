@@ -20,6 +20,10 @@ export const helpCenterApi = {
   // D6861: a search that found no guide. The Worker keeps the query with no
   // member, withholds one that looks like an email address or an account number.
   recordSearchMiss: (query) => request('/help/search-misses', { method: 'POST', body: JSON.stringify({ query }) }),
+  // D7514: stores the search a "with Eadwyn" control is about to run on, and returns its id. Runs nothing.
+  ask: ({ query, cameFrom = null, guides = [] }) => request('/help/asks', {
+    method: 'POST', body: JSON.stringify({ query, guides, ...(cameFrom ? { came_from: cameFrom } : {}) }),
+  }),
   // Admin: the searches that found nothing over the last N days, most searched first.
   adminSearchMisses: ({ days = 30 } = {}) => request(`/admin/help/search-misses?days=${encodeURIComponent(days)}`),
 };
