@@ -24,7 +24,7 @@ import FormationCase from '../src/pages/admin/formation/FormationCase.jsx';
 import FormationFilings from '../src/pages/admin/formation/FormationFilings.jsx';
 import {
   BANDS, PLAYBOOK, VIEWS, boardColumns, caseActions, checkedLine, confirmPending, daysText, eventBody, eventChoices, eventProblem, factsProblem,
-  legacyFactsMissing, matchLines, saveProblem, showing, stageGrid, stageLine, viewCount,
+  caseName, legacyFactsMissing, matchLines, partnerText, shareText, saveProblem, showing, stageGrid, stageLine, viewCount,
 } from '../src/pages/admin/formation/formationConsoleModel.js';
 import { AGE_BANDS, VIEWS as WORKER_VIEWS } from '../../cloudflare-worker/src/services/formationQueue.ts';
 import { STAGES } from '../../cloudflare-worker/src/services/formationCase.ts';
@@ -966,4 +966,75 @@ test('HQI-10: Approvals and the Lab each hold one literal door to the queue, and
   const routes = read('frontend/src/routes/formation.jsx');
   assert.ok(!/hqOnly\(/.test(routes));
   for (const p of ['/admin/formation', '/admin/formation/cases/:uid', '/admin/formation/filings']) assert.ok(routes.includes(`path="${p}" element={guard(['admin'],`), p);
+});
+
+// ── D11177: names and participants ──────────────────────────────────────────
+
+const NAMES = { project_name: 'Sample Project', company_name: 'Sample Company Two', partner_name: 'Sample Firm A' };
+const NO_NAMES = { project_name: null, company_name: null, partner_name: null };
+
+test('D11177: a name is the name, not recorded, or unavailable; a share of 0 is 0%', () => {
+  assert.deepEqual(caseName(NAMES, 'company', ['company']), { name: 'Sample Company Two' });
+  assert.deepEqual(caseName(NO_NAMES, 'company', []), { state: 'not_recorded' });
+  assert.deepEqual(caseName(NO_NAMES, 'company', ['project', 'company']), { state: 'unavailable' });
+  assert.deepEqual([partnerText({ partner_id: 12, partner_name: 'Sample Firm A' }), partnerText({ partner_id: 12 }), partnerText({})], ['Sample Firm A · Partner #12', 'Partner #12', null]);
+  assert.deepEqual([shareText(0), shareText(3333), shareText(10000), shareText(undefined)], ['0%', '33.33%', '100%', null]);
+});
+
+test('D11177: the queue names each case, keeps its reference, and tells an unrecorded name from an unread one', async () => {
+  const items = [row('fc_one', NAMES), row('fc_two', { ...NO_NAMES, partner_id: 13 })];
+  let v = await mounted('/admin/formation', { over: [['GET', /\/admin\/formation\/cases\?/, () => response(queue(items, { names_unreadable: [] }))]] });
+  try {
+    assert.match(v.textOf('formation-row-fc_one'), /Sample Company Two.*Project: Sample Project.*fc_one.*Sample Firm A.*Partner #12/s);
+    assert.match(v.textOf('formation-row-fc_two'), /Company name not recorded.*Project name not recorded.*fc_two.*Firm name not recorded.*Partner #13/s);
+    assert.match(v.textOf('formation-filter-partner'), /Sample Firm A · Partner #12.*Partner #13/s);
+  } finally { await v.close(); }
+  v = await mounted('/admin/formation', { over: [['GET', /\/admin\/formation\/cases\?/, () => response(queue([row('fc_one', { ...NAMES, company_name: null })], { names_unreadable: ['company'] }))]] });
+  try {
+    assert.match(v.textOf('formation-row-fc_one'), /Company name unavailable.*Sample Project/s);
+    assert.ok(!v.textOf('formation-row-fc_one').includes('not recorded'));
+  } finally { await v.close(); }
+});
+
+test('D11177: the filings board names each filing’s company, project and firm', async () => {
+  const board = (over, names_unreadable = []) => ({ ...BOARD, names_unreadable, by_state: { ...BOARD.by_state, accepted: [], submitted: [{ ...filing(), case_uid: 'fc_one', legacy: false, partner_id: 12, ...NAMES, ...over }] } });
+  for (const [reply, re] of [
+    [board({}), /Sample Company Two.*Project: Sample Project.*Incorporation.*Sample Firm A/s],
+    [board({ partner_id: null, partner_name: null }), /No partner yet/],
+    [board({ partner_name: null }, ['partner']), /Firm name unavailable/],
+  ]) {
+    const v = await mounted('/admin/formation/filings', { over: [['GET', /\/admin\/formation\/filings/, () => response(reply)]] });
+    try { assert.match(v.textOf('formation-filing-f1'), re); } finally { await v.close(); }
+  }
+});
+
+test('D11177: the people tab lists the directors and owners; none, a count and a failed part are three different things', async () => {
+  const participants = [
+    { uid: 'p1', name: 'Sample Director', is_entity: false, roles: ['director', 'beneficial_owner'], ownership_bps: 6000, verification_state: 'verified', consent_to_act_at: '2026-11-19 10:00:00' },
+    { uid: 'p2', name: 'Sample Holding', is_entity: true, roles: [], ownership_bps: 0, verification_state: 'unverified', consent_to_act_at: null },
+  ];
+  let v = await mounted(CASE, { over: [caseIs(kase(NAMES, { participants, names_unreadable: [] }))] });
+  try {
+    assert.match(v.textOf('formation-case-facts'), /Sample Company Two.*Sample Project.*Sample Firm A · Partner #12/s);
+    assert.match(v.textOf('formation-case-head'), /Sample Company Two/, 'the case’s own company, not the name on its order');
+    assert.match(v.textOf('formation-column-partner'), /Sample Firm A · Partner #12/);
+    await v.click('formation-case-tab-people');
+    assert.match(v.textOf('formation-people'), /Sample Founder/);
+    assert.match(v.textOf('formation-participant-p1'), /Sample Director.*Person.*Director, beneficial owner.*60%.*Verified.*19 Nov 2026/s);
+    assert.match(v.textOf('formation-participant-p2'), /Sample Holding.*Entity.*No role recorded.*0%.*Not verified.*No consent recorded/s);
+  } finally { await v.close(); }
+  v = await mounted(CASE, { over: [caseIs(kase({}, { participants: [] }))] });
+  try { await v.click('formation-case-tab-people'); assert.match(v.textOf('formation-participants-empty'), /No director or owner is recorded.*measured 0/); } finally { await v.close(); }
+  v = await mounted(CASE, { over: [caseIs(kase())] });
+  try {
+    await v.click('formation-case-tab-people');
+    assert.match(v.textOf('formation-participants-unavailable'), /not a claim that none is recorded.*Try again/s);
+    assert.ok(v.has('formation-people'), 'the people beside it stay');
+  } finally { await v.close(); }
+  v = await mounted(CASE, { user: OTHER, over: [caseIs({ ...counts(), participants: { count: 2 } })] });
+  try {
+    await v.click('formation-case-tab-people');
+    assert.match(v.textOf('formation-participants-count'), /2 directors and owners.*Only the case’s HQ owner/s);
+    assert.ok(!v.has('formation-participants'));
+  } finally { await v.close(); }
 });

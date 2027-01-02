@@ -1,7 +1,7 @@
 import React from 'react';
 import { DataState, StateChip } from '../../../ui';
-import { CARD, H2, Pill } from './formationEditorParts';
-import { BANDS, PARTIES } from './formationConsoleModel';
+import { CARD, H2, Pill, SUB } from './formationEditorParts';
+import { BANDS, PARTIES, caseName } from './formationConsoleModel';
 
 /** D6701 (#6701) — the small parts the formation queue, case and board share: the party glyph, the age band, and a block that fails alone. */
 
@@ -19,6 +19,25 @@ export function Glyph({ party, children }) {
 export function Band({ band }) {
   const b = BANDS[band];
   return b ? <Pill tone={b.tone} glyph={b.glyph}>{b.label}</Pill> : <StateChip kind="not_recorded" label="Not banded" />;
+}
+
+const NAME_LABEL = { company: 'Company', project: 'Project', partner: 'Firm' };
+
+/** D11177: one of a case's names, or "not recorded" or "unavailable" said in words. */
+export function CaseName({ row, kind, unreadable, className }) {
+  const n = caseName(row, kind, unreadable);
+  return n.name ? <span className={className}>{n.name}</span>
+    : <StateChip kind={n.state} label={`${NAME_LABEL[kind]} ${n.state === 'unavailable' ? 'name unavailable' : 'name not recorded'}`} />;
+}
+
+/** The company over the project, as the queue and the board both draw it. */
+export function CaseNames({ row, unreadable, testId }) {
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-0.5 break-words" data-testid={testId}>
+      <CaseName row={row} kind="company" unreadable={unreadable} className="font-bold" />
+      <span className={SUB}>{row.project_name ? 'Project: ' : null}<CaseName row={row} kind="project" unreadable={unreadable} /></span>
+    </span>
+  );
 }
 
 /**

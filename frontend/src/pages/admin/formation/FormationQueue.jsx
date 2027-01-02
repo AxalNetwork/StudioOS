@@ -7,9 +7,9 @@ import { Chip, Pill, Select, useRead } from '../lab/labParts';
 import { dataOf, isFailed, isLoading, isStale } from '../lab/labDesksModel';
 import FormationShell, { FormationRefused, useBranchRefusal } from './FormationShell';
 import { BTN, BTN_P, CARD, MONO, Rows, SUB } from './formationEditorParts';
-import { Band, Glyph } from './formationConsoleParts';
+import { Band, CaseName, CaseNames, Glyph } from './formationConsoleParts';
 import {
-  INTENTS, ROUTES, TRACKS, VIEWS, countryText, daysText, filterChoices, formName, isRefused, ownerState, partyLabel,
+  INTENTS, ROUTES, TRACKS, VIEWS, countryText, daysText, filterChoices, formName, isRefused, ownerState, partnerText, partyLabel,
   queueParams, showing, stageLine, viewCount, viewLabel, words,
 } from './formationConsoleModel';
 
@@ -117,7 +117,7 @@ function Filters({ filters, rows, forms, onChange }) {
       <Select label="Country" value={filters.country} onChange={(v) => onChange({ country: v })} testId="formation-filter-country"
         options={any('Country', countries.map((c) => ({ value: c, label: countryText(c) })))} />
       <Select label="Partner" value={filters.partner} onChange={(v) => onChange({ partner: v })} testId="formation-filter-partner"
-        options={any('Partner', partners.map((p) => ({ value: p, label: `Partner #${p}` })))} />
+        options={any('Partner', partners.map((p) => ({ value: p, label: partnerText(rows.find((r) => String(r.partner_id) === p) || { partner_id: p }) })))} />
       <Select label="Route" value={filters.route} onChange={(v) => onChange({ route: v })} testId="formation-filter-route"
         options={any('Route', Object.entries(ROUTES).map(([value, label]) => ({ value, label })))} />
       <Select label="Track" value={filters.track} onChange={(v) => onChange({ track: v })} testId="formation-filter-track"
@@ -165,7 +165,7 @@ function QueueBody({ rows, view, filtered, forms, phone, onRetry, onPage }) {
         </p>
       ) : null}
       <div className="lg:overflow-x-auto">
-        <Rows cols={COLS} rows={items.map((r) => ({ key: r.uid, testId: `formation-row-${r.uid}`, cells: cells(r, forms) }))} phone={phone}
+        <Rows cols={COLS} rows={items.map((r) => ({ key: r.uid, testId: `formation-row-${r.uid}`, cells: cells(r, forms, reply.names_unreadable) }))} phone={phone}
           caption={`Formation cases · ${viewLabel(view)}`} testId="formation-queue-rows" />
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-axal-hairline px-4 py-2.5 dark:border-gray-700">
@@ -187,13 +187,14 @@ function QueueBody({ rows, view, filtered, forms, phone, onRetry, onPage }) {
 
 const OWNER = { you: ['violet', '●', 'You'], assigned: ['muted', '●', 'Assigned'], unassigned: ['amber', '▲', 'Unassigned'] };
 
-function cells(r, forms) {
+function cells(r, forms, unreadable) {
   const s = stageLine(r);
   const [tone, glyph, word] = OWNER[ownerState(r)];
   return {
     case: (
       <span className="flex flex-col gap-0.5">
-        <Link to={`/admin/formation/cases/${encodeURIComponent(r.uid)}`} className="break-all font-bold text-axal-violet hover:underline dark:text-violet-300">{r.uid}</Link>
+        <CaseNames row={r} unreadable={unreadable} testId={`formation-names-${r.uid}`} />
+        <Link to={`/admin/formation/cases/${encodeURIComponent(r.uid)}`} className="break-all text-[12.5px] font-semibold text-axal-violet hover:underline dark:text-violet-300">{r.uid}</Link>
         <span className={SUB}>{INTENTS[r.intent] || words(r.intent) || 'Subject not recorded'}</span>
         {r.legacy ? <span><Pill testId={`formation-legacy-${r.uid}`}>Legacy order</Pill></span> : null}
       </span>
@@ -210,7 +211,7 @@ function cells(r, forms) {
       : <StateChip kind="not_recorded" />,
     owner: <Pill tone={tone} glyph={glyph}>{word}</Pill>,
     partner: r.legacy ? <StateChip kind="not_applicable" />
-      : r.partner_id != null ? <span>Partner #{r.partner_id}</span>
+      : r.partner_id != null ? <span className="flex flex-col items-start gap-0.5"><CaseName row={r} kind="partner" unreadable={unreadable} /><span className={SUB}>Partner #{r.partner_id}</span></span>
         : r.partner_offer_returned ? <Pill tone="amber" glyph="↩">Offer returned</Pill> : <StateChip kind="not_recorded" label="None yet" />,
     open: <Link to={`/admin/formation/cases/${encodeURIComponent(r.uid)}`} aria-label={`Open case ${r.uid}`} className={BTN}>Open</Link>,
   };
