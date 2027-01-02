@@ -83,7 +83,7 @@ test('the firm reads each request under its catalog, and a firm with no services
   await page(h(MineTab, { user }), { 'GET services/offerings*': list([OFFER]), [RECEIVED]: list([ROW]) }, async ({ v, keys }) => {
     assert.equal(keys().filter((k) => k === RECEIVED).length, 1);
     const text = v.textOf(v.byTestId(`service-request-${UID}`));
-    for (const part of ['Synthetic sprint', 'Waiting for the firm', 'From Person Four · For Synthetic Orchard', 'We launch in May.', '$1,200.50 when requested']) assert.ok(text.includes(part), part);
+    for (const part of ['Synthetic sprint', 'Waiting for your firm', 'From Person Four · For Synthetic Orchard', 'We launch in May.', '$1,200.50 when requested']) assert.ok(text.includes(part), part);
   });
   await page(h(MineTab, { user }), { 'GET services/offerings*': list([]) }, async ({ v, keys }) => {
     assert.ok(!keys().includes(RECEIVED));
@@ -97,7 +97,7 @@ test('what was never recorded says so, and the date is read as UTC', async () =>
     for (const part of ['From a founder with no name recorded', 'Venture not recorded', 'No note recorded.', 'No price was listed', 'Date not recorded', 'Status not recorded']) assert.ok(v.text().includes(part), part);
   });
   await page(h(ServiceRequests, { side: 'sent' }), { [SENT]: list([ROW]) }, async ({ v }) => {
-    assert.ok(v.text().includes('To Synthetic Firm · For Synthetic Orchard'));
+    assert.ok(v.text().includes('To Synthetic Firm · For Synthetic Orchard') && v.text().includes('Waiting for the firm'));
     assert.ok(v.text().includes(new Date('2027-01-01T02:30:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })));
   });
   assert.equal(requestReference(null), '');

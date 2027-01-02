@@ -68,7 +68,7 @@ export default function ServiceRequests({ side }) {
             <li key={r.uid} className="space-y-1 p-3 text-sm" data-testid={`service-request-${r.uid}`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <b className="break-words text-gray-900 dark:text-gray-100">{r.offering_title}</b>
-                <span className="text-[13px] text-gray-700 dark:text-gray-300">{requestStatus(r.status)}</span>
+                <span className="text-[13px] text-gray-700 dark:text-gray-300">{received && r.status === 'pending' ? 'Waiting for your firm' : requestStatus(r.status)}</span>
               </div>
               <p className="text-[13px] text-gray-700 dark:text-gray-300">
                 {received ? `From ${r.requester_name || 'a founder with no name recorded'}` : `To ${r.owner_name || 'a firm with no name recorded'}`}
