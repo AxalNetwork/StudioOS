@@ -1,13 +1,14 @@
 /**
  * D674 (#1548) — the public front page, nav and footer, built to the owner's
  * canvas `design/canvases/integrated/Axal VC Website.dc.html` (HOME, NAV,
- * FOOTER).
+ * FOOTER). D7006 (#7006) replaced the page's body with the canvas
+ * `design/incoming/public-site-home/`; `home_body_7006.test.mjs` pins that body
+ * in detail.
  *
  * This pins:
  *   - the page's sections, in the canvas's order;
- *   - every figure is read, never typed: the hero draws only what
- *     `/api/public/stats` returns, and the canvas's sample numbers and cohort
- *     never appear in source;
+ *   - no figure is typed: the canvas's sample numbers and cohort never appear
+ *     in source, and the cohort and the essay are read (D7006);
  *   - one list of site links feeds the nav and the footer, and every path in it
  *     is a route `App.jsx` serves, so the shell never links to a 404;
  *   - every image the page asks for ships in `frontend/public/site/`.
@@ -31,8 +32,7 @@ const LANDING_SRC = read('frontend/src/pages/LandingPage.jsx');
 // #4105: a route can live in a module under frontend/src/routes/; the shell's links are checked against both.
 const ROUTES = readRoutesSource();
 
-const { default: LandingPage, heroFigures, figure } = await import('../src/pages/LandingPage.jsx');
-const { PLATFORM_MODULE_COUNT } = await import('../src/lib/siteModules.js');
+const { default: LandingPage } = await import('../src/pages/LandingPage.jsx');
 const { default: PublicNav } = await import('../src/components/PublicNav.jsx');
 const { default: PublicFooter } = await import('../src/components/PublicFooter.jsx');
 const links = await import('../src/lib/siteLinks.js');
@@ -40,42 +40,27 @@ const links = await import('../src/lib/siteLinks.js');
 const render = (el) => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/'] }, el));
 
 test('the page renders the canvas sections in order', () => {
+  // D7006 (#7006): the sections of board HP-01, which replaced the HOME view's.
   const html = render(React.createElement(LandingPage));
-  const ids = ['ax-hero-h', 'ax-pillars-h', 'ax-lanes-h', 'ax-how-h', 'ax-lab-h', 'ax-platform-h', 'ax-net-h', 'ax-close-h'];
+  const ids = ['ax-hero-h', 'ax-demo-h', 'ax-how-h', 'ax-roles-h', 'ax-lab-h', 'ax-own-h', 'ax-close-h', 'ax-nl-block-h'];
   let at = -1;
   for (const id of ids) {
     const i = html.indexOf(`id="${id}"`);
     assert.ok(i > at, `section ${id} is missing or out of order`);
     at = i;
   }
-  assert.match(html, /Where we <em>build<\/em> the rails for the next generation of ventures/);
-  // Before the stats read lands there is no figure row at all, not a row of zeros.
-  assert.doesNotMatch(html, /class="ax-stats"/, 'no figures are drawn before the stats read answers');
-});
-
-test('the hero draws the module count and the figures the endpoint returns, in the canvas order', () => {
-  assert.deepEqual(heroFigures(null), [], 'nothing is drawn before the stats read answers');
-  assert.deepEqual(heroFigures({ partners: 200, deals_scored: 900 }).map((f) => f.key), ['modules'],
-    'old fields are not hero figures; the module count is the platform\'s own');
-  const got = heroFigures({ funds: 4, users: '640', companies: 0, modules: 9999 });
-  assert.deepEqual(got.map((f) => [f.key, f.value]), [['modules', PLATFORM_MODULE_COUNT], ['users', 640], ['funds', 4]],
-    'a zero or missing count is not drawn, and the endpoint cannot replace the derived module count');
-  assert.deepEqual(heroFigures({ users: 640, companies: 410, funds: 4 }).map((f) => f.label),
-    ['Modules', 'Users', 'Companies', 'Active funds']);
-  assert.equal(heroFigures({ funds: 1 }).find((f) => f.key === 'funds').label, 'Active fund', 'one fund reads singular');
-  assert.equal(figure({ users: 151.6 }, 'users'), 152);
+  assert.match(html, /<h1 id="ax-hero-h" class="ax-h1">Turn <em>customer interviews<\/em>/);
+  assert.doesNotMatch(html, /class="ax-stats"/, 'the counts row is gone');
 });
 
 test('no figure or cohort from the canvas is typed into the page', () => {
   const src = code(LANDING_SRC);
-  for (const literal of [/488/, /\b656\b/, /\b412\b/, /Cohort 5/, /September 12/, /Twelve places/i, /FALLBACK_STATS/]) {
+  for (const literal of [/488/, /\b656\b/, /\b412\b/, /Cohort \d/, /September 12/, /Twelve places/i, /FALLBACK_STATS/, /public\/stats/]) {
     assert.doesNotMatch(src, literal, `the canvas sample ${literal} must not ship as copy`);
   }
-  assert.match(src, /fetch\('\/api\/public\/stats'/, 'the figures come from the stats endpoint');
-  assert.match(src, /openCohortCopy\(\)/, 'the cohort number and deadline come from the Lab cohort rule');
-  assert.match(src, /useCohortPlaces\(\)/, 'the places come from the cohort record');
-  assert.match(src, /articles\.list\(/, 'the articles are the live list');
-  assert.match(src, /eventsPublic\.list\(/, 'the events are the live list');
+  assert.match(src, /useCohortRecord\(\)/, 'the cohort, its dates and its places come from the public cohort record');
+  assert.doesNotMatch(src, /openCohortCopy|useCohortPlaces/, 'the browser does not work out a cohort of its own');
+  assert.match(src, /articles\.list\(/, 'the essay is the live list');
 });
 
 test('every link the shell draws is a route App.jsx serves', () => {
@@ -105,7 +90,7 @@ test('the nav and the footer draw the same lists', () => {
 
 test('every image the page asks for ships in frontend/public/site', () => {
   const names = [...LANDING_SRC.matchAll(/img(?:\(|: )'([a-z0-9-]+)'/g)].map((m) => m[1]);
-  assert.ok(names.length >= 14, `the page names its images (${names.length})`);
+  assert.ok(names.length >= 7, `the page names its images (${names.length})`);
   for (const n of names) {
     assert.ok(existsSync(resolve(ROOT, `frontend/public/site/${n}.webp`)), `frontend/public/site/${n}.webp is missing`);
   }
@@ -119,23 +104,23 @@ test('#6988 the homepage, its title and its share cards say nothing untrue', asy
     const text = read(f);
     for (const re of UNTRUE) assert.doesNotMatch(text, re, `${f} says ${re}`);
   }
-  // No homepage button opens /directory, which may list nobody; the hero's second button is the platform page.
+  // No homepage button opens /directory, which may list nobody; the hero's button is the founders page (D7006).
   // The site-wide nav's Directory link (lib/siteLinks.js) is not a homepage button; the page's own <main> is checked.
   const html = render(React.createElement(LandingPage));
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
   assert.ok(main.length > 0, 'the page has a <main>');
   assert.doesNotMatch(main, /href="\/directory"/);
-  assert.match(html, /<a class="ax-btn ax-btn-lg ax-btn-quiet" href="\/platform"[^>]*>See the platform</);
-  assert.match(html, /Create an account\. Your membership is reviewed after you sign up\./);
-  assert.match(html, /Founder, partner, investor or advisor: create an account and choose your role\./);
+  assert.match(html, /<a class="ax-btn ax-hm-btn ax-btn-primary" href="\/for-founders"[^>]*>See StudioOS for founders →</);
+  assert.match(html, /Creating an account is free\. Your membership is reviewed after you sign up\./);
   // The prerendered home card (scripts/prerender-og.mjs writes ogTagsFor('/')) carries the new title and description.
   const { ogTagsFor } = await import('../src/lib/ogRegistry.js');
   const home = ogTagsFor('/');
   assert.equal(home.title, 'StudioOS, the founder workspace — Axal VC StudioOS');
-  assert.match(home.description, /^Axal VC is a venture studio platform: founders validate an idea with customer interviews/);
+  assert.match(home.description, /^StudioOS, Axal VC’s founder workspace, helps you record what customers say, build your pitch from it/);
   const index = read('frontend/index.html');
   assert.match(index, /<title>Axal VC — StudioOS, the founder workspace<\/title>/);
   const meta = (attr) => [...index.matchAll(/<meta (?:name|property)="([^"]*)" content="([^"]*)"/g)].find((m) => m[1] === attr)[2];
+  assert.equal(meta('description'), home.description, 'the shell and the prerender say one thing');
   assert.equal(meta('og:description'), meta('description'), 'og:description takes the meta description');
   assert.equal(meta('twitter:description'), meta('description'), 'twitter:description takes the meta description');
 });

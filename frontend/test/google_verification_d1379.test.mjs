@@ -4,6 +4,7 @@
 //   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/google_verification_d1379.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { HOME_DESCRIPTION } from '../src/lib/siteHome.js';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -32,7 +33,7 @@ test('D1379 the homepage shell names Axal VC and says what it does before the ap
   // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
   const root = index.slice(index.indexOf('<div id="root">'), index.indexOf('<script', index.indexOf('<div id="root">')));
   assert.match(root, /<h1[^>]*>Axal VC<\/h1>/);
-  assert.match(root, /founders validate an idea with customer interviews/i);
+  assert.match(root, /StudioOS, Axal VC’s founder workspace, helps you record what customers say, build your pitch from it/);
   assert.match(root, /href="\/privacy"/);
   assert.match(root, /href="\/terms"/);
   // #6988 (X6): the title no longer promises funding.
@@ -43,5 +44,7 @@ test('D1379 the homepage shell names Axal VC and says what it does before the ap
 test('D1379 the prerendered homepage description says what the app does', () => {
   const registry = src('frontend/src/lib/ogRegistry.js');
   const home = registry.slice(registry.indexOf("path: '/',"), registry.indexOf("path: '/spinout-lab'"));
-  assert.match(home, /Axal VC is a venture studio platform: founders validate an idea with customer interviews/);
+  assert.match(home, /description: HOME_DESCRIPTION,/);
+  // D7006: still the app's name and what it does, in the owner's words.
+  assert.match(HOME_DESCRIPTION, /^StudioOS, Axal VC’s founder workspace, helps you record what customers say, build your pitch from it/);
 });

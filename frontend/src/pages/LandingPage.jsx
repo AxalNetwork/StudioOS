@@ -2,257 +2,104 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicNav from '../components/PublicNav';
 import PublicFooter from '../components/PublicFooter';
+import NewsletterSignup from '../components/site/NewsletterSignup';
 import useForcedLightTheme from '../hooks/useForcedLightTheme';
 import { arrivalTarget, useArrivalFocus } from '../hooks/useFocusRequest';
 import { track } from '../lib/funnel';
-import { DOOR_LINKS } from '../lib/siteLinks';
-import { HOME_HEADLINE, HOME_OFFER, HOME_PRIMARY } from '../lib/siteHome';
-import { LAB_WEEKS, openCohortCopy, useCohortPlaces } from '../lib/spinoutLab';
-import { numberWordCap } from '../lib/numberWords';
-import { DIMENSIONS } from '../lib/scoringViewModel';
-import { SLIDE_META } from '../lib/pitchDeckViewModel';
-import { PLATFORM_MODULE_COUNT } from '../lib/siteModules';
+import { DOOR_LINKS, SITE_ACTIONS } from '../lib/siteLinks';
+import {
+  HOME_DEMO, HOME_HEADLINE, HOME_HEADLINE_TEXT, HOME_OFFER, HOME_PRIMARY, HOME_STEPS, INVESTOR_EVIDENCE_ROUTE, isLive,
+} from '../lib/siteHome';
+import { COHORT_WEEKS, useCohortRecord } from '../lib/spinoutLab';
+import { numberWord } from '../lib/numberWords';
+import { StateChip } from '../ui/Honesty';
 import '../components/site/site.css';
+import './landingPage.css';
 
 /**
- * The public front page, from the HOME view of the owner's canvas (D674, #1548):
- * `design/canvases/integrated/Axal VC Website.dc.html`.
+ * The public front page (D7006, #7006), built to boards HP-01, HP-02, HP-04,
+ * HP-05 and HP-07 of `design/incoming/public-site-home/` (D6977). It replaces
+ * the HOME view D674 built. Light only, as the canvas says.
  *
- * The copy is the owner's. Every figure is read live, never typed:
- *   - the hero's figures come from `GET /api/public/stats`, and a figure the
- *     endpoint does not return (or returns as 0) is not drawn. D675 (#1549)
- *     adds `users` and `companies`; `funds` counts every fund still open or
- *     investing. The module count is the platform's own, derived from the
- *     registries that serve each module (`lib/siteModules.js`), and is drawn
- *     beside them once the read answers;
- *   - the Lab band's cohort number, deadline and places come from the same
- *     cohort rule and record the Lab's own pages use;
- *   - the articles and events are the live published lists.
- * The canvas's own numbers ("488+", "656", "Cohort 5 · September 12") are
- * examples. `landing_home_d674.test.mjs` refuses them in this file.
+ * Nothing here is counted, dated or priced by hand:
+ *   - "Live" and "Coming soon" come from the route each step names
+ *     (`lib/siteHome.js`);
+ *   - the cohort card reads the public cohort record (`useCohortRecord`,
+ *     `GET /api/spinout-lab/brief`), the one the Lab's own page reads;
+ *   - the programme's length is the Lab's `COHORT_WEEKS`;
+ *   - the essay is the newest published article, and there is no card without one.
+ * The demonstration is fictional, and its chip says so.
  */
-
-const HERO_FIGURES = [
-  { key: 'modules', label: 'Modules' },
-  { key: 'users', label: 'Users' },
-  { key: 'companies', label: 'Companies' },
-  { key: 'funds', label: 'Active funds', one: 'Active fund' },
-];
-
-// Story ranking, in order: build, collaborate, then capital. Capital takes the
-// neutral rule, so nothing violet points at it.
-const PILLARS = [
-  { eyebrow: 'Build', title: 'Venture tools', capital: false,
-    desc: 'Spin-Out Lab, discovery, scoring, cap table, incorporation — the work that makes a company real.' },
-  { eyebrow: 'Collaborate', title: 'Global partner network', capital: false,
-    desc: 'Partners, advisors, and operators working with founders across borders, each approved before they are listed, not a vendor directory.' },
-  { eyebrow: 'Capital', title: 'When the record is ready', capital: true,
-    desc: 'Fund I and the LP workspace see the same evidence the company was built on.' },
-];
-
-// Four doors, every one first-class. Each goes to its door page.
-const LANES = [
-  { title: 'Founders', img: 'lane-founders', cta: 'Start free',
-    desc: 'Enter with an idea or an operating company. Leave with one that survives diligence.',
-    items: [
-      'The Spin-Out Lab is a 28-day programme from idea to an incorporation order; when the company is registered depends on eligibility and the jurisdiction',
-      'Pitch deck, cap table, and fundraise in one workspace for existing companies',
-      'Introductions are earned and proceed under a three-way NDA',
-    ] },
-  { title: 'Investors & LPs', img: 'lane-investors', cta: 'Create an investor account',
-    desc: 'Back companies whose formation you can read, on a record the founder built.',
-    items: [
-      'A curated pipeline instead of cold inbound',
-      // D676: ", numbers verified via Stripe and Plaid" is cut, as on the
-      // investors' door: there is no Plaid integration.
-      'Venture-readiness score with the evidence behind it',
-      'Pipeline, relationships, and notes are the CRM',
-    ] },
-  { title: 'Operating Partners', img: 'lane-partners', cta: 'List your services',
-    desc: 'Get in front of funded founders who need what you do.',
-    items: [
-      'A provider profile in the marketplace and the public directory',
-      'Founders post needs; you answer live requests',
-      // D676: "KYB, conflicts, and contracts handled; payouts through Stripe
-      // Connect" is dropped, as on the partners' door: none of it runs.
-    ] },
-  { title: 'Advisors', img: 'lane-advisors', cta: 'Create an account',
-    desc: 'Work with the founders you were built to help.',
-    items: [
-      'A public profile with expertise and availability',
-      'Matching by sector, expertise, and availability',
-      'Office hours and one-off sessions in one workspace',
-    ] },
-].map((lane, i) => ({ ...lane, to: DOOR_LINKS[i].to }));
-
-// Step two is "get matched", not "get verified": people browse on email first.
-const STEPS = [
-  { n: '01', title: 'Join', desc: 'Create an account. Your membership is reviewed after you sign up.' }, // #6988 (X6): what MEMBERSHIP_STEPS says happens
-  { n: '02', title: 'Get matched', desc: 'The record routes you to the founders, partners, or advisors your profile actually fits.' },
-  { n: '03', title: 'Unlock the network', desc: 'Collaborate from one workspace. Capital reads the same record when the work is ready.' },
-];
-
-// The canvas's card copy, corrected where the code says otherwise (D677's
-// checks on the Platform page): the scoring engine's dimension count and the
-// deck's slide count are read from the engines, not typed, and the capital
-// card names only what runs (no warm-intro routing, no SAFE generation).
-const TOOLS = [
-  { img: 'tool-profiling', title: 'Profiling', desc: 'Skills, values, and archetype assessment that drives every downstream match.' },
-  { img: 'tool-discovery', title: 'Customer Discovery', desc: 'Structured interview logs, pain severity, ICP fit, deck-eligible quotes.' },
-  { img: 'tool-scoring', title: 'Scoring Engine', desc: `${numberWordCap(DIMENSIONS.length)} weighted dimensions, each with the evidence behind its score.` },
-  { img: 'tool-market', title: 'Market Intel', desc: 'TAM/SAM/SOM with methodology, sources, and competitive positioning.' },
-  { img: 'tool-captable', title: 'Cap Table', desc: 'Founder stock, vesting, SAFEs, option pool, and dilution modelling.' },
-  { img: 'tool-incorporate', title: 'Incorporate', desc: 'Entity recommendation with rationale, formation docs, filing tracker, EIN.' },
-  { img: 'tool-capital', title: 'Capital', desc: 'Investor pipeline and data room.' },
-  { img: 'tool-pitch', title: 'Pitch Deck Builder', desc: `${numberWordCap(SLIDE_META.length)} slides assembled from your own recorded data, not a template.` },
-];
 
 const img = (name) => `/site/${name}.webp`;
 
-/** The figures `/api/public/stats` returns, or null while loading or on failure. */
-function useSiteStats() {
-  const [stats, setStats] = useState(null);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetch('/api/public/stats', { signal: ctrl.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setStats(data && typeof data === 'object' ? data : null))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, []);
-  return stats;
+const LAB_WEEKS_WORD = numberWord(COHORT_WEEKS);
+
+/** The four roles, in the order of the header's links, each opening its own page. */
+const ROLES = [
+  { key: 'founders', img: 'lane-founders', cta: 'For founders', desc: 'Record customer interviews, build your pitch from them, and prepare to raise.' },
+  { key: 'investors', img: 'lane-investors', cta: 'For investors', desc: 'See the customer evidence behind a pitch, not only the deck.', soon: !INVESTOR_EVIDENCE_ROUTE },
+  { key: 'partners', img: 'lane-partners', cta: 'For operating partners', desc: 'List your services for founders building on StudioOS.' },
+  { key: 'advisors', img: 'lane-advisors', cta: 'For advisors', desc: 'Advise founders in office hours or one-off sessions.' },
+].map((role, i) => ({ ...role, name: DOOR_LINKS[i].label, to: DOOR_LINKS[i].to }));
+
+/** A state in words, with a glyph for "Live" so the violet is not the only sign. */
+export function LiveTag({ live }) {
+  return live
+    ? <span className="ax-hm-tag is-live"><span aria-hidden="true">✓</span>Live</span>
+    : <span className="ax-hm-tag is-soon">Coming soon</span>;
 }
 
-/** A count the endpoint returned, as a positive integer, or null. */
-export function figure(stats, key) {
-  const n = Number(stats?.[key]);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
-}
-
-/**
- * The hero's figures that have a real value, in the canvas's order: the
- * platform's module count, then the stats read's counts. Nothing is drawn
- * until the read answers, so the row appears whole.
- */
-export function heroFigures(stats) {
-  if (!stats) return [];
-  const counts = { ...stats, modules: PLATFORM_MODULE_COUNT };
-  return HERO_FIGURES
-    .map((f) => {
-      const value = figure(counts, f.key);
-      return { key: f.key, label: value === 1 && f.one ? f.one : f.label, value };
-    })
-    .filter((f) => f.value != null);
-}
-
-function useLiveList(load) {
-  const [items, setItems] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    load().then((list) => { if (alive) setItems(list); }).catch(() => { if (alive) setItems([]); });
-    return () => { alive = false; };
-  }, [load]);
-  return items;
-}
-
-const loadArticles = () => import('../lib/api').then(({ articles }) => articles.list({ limit: 3 }))
-  .then((r) => (Array.isArray(r?.items) ? r.items : []));
-const loadEvents = () => import('../lib/api').then(({ eventsPublic }) => eventsPublic.list({ limit: 3 }))
-  .then((r) => (Array.isArray(r) ? r : Array.isArray(r?.events) ? r.events : Array.isArray(r?.items) ? r.items : []));
-
-const words = (s) => String(s || '').replace(/_/g, ' ');
-
-function dateParts(iso, timeZone) {
-  const d = new Date(iso);
-  if (!iso || Number.isNaN(d.getTime())) return null;
-  const fmt = (opts) => {
-    try { return new Intl.DateTimeFormat('en-US', { ...opts, timeZone: timeZone || 'UTC' }).format(d); } catch {
-      return new Intl.DateTimeFormat('en-US', opts).format(d);
-    }
-  };
-  return {
-    day: fmt({ day: '2-digit' }),
-    mon: fmt({ month: 'short' }),
-    time: fmt({ hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }),
-    long: fmt({ month: 'short', day: 'numeric', year: 'numeric' }),
-  };
-}
-
-function Hero({ stats }) {
-  const figures = heroFigures(stats);
+function Hero() {
   return (
     <section className="ax-hero" aria-labelledby="ax-hero-h">
+      <div className="ax-wrap ax-hero-body">
+        <div className="ax-lbl">Axal VC · StudioOS<span className="ax-hm-wide">, the founder workspace</span></div>
+        {/* D6995: the same words the prerender writes into / before JavaScript runs (lib/siteHome.js). */}
+        <h1 id="ax-hero-h" className="ax-h1">
+          {HOME_HEADLINE.lead}<em>{HOME_HEADLINE.em}</em>
+          {HOME_HEADLINE.groups.map((g) => <React.Fragment key={g}> <span className="ax-hm-keep">{g}</span></React.Fragment>)}
+        </h1>
+        <p className="ax-hero-copy">{HOME_OFFER}</p>
+        <div className="ax-hm-btns">
+          <Link to={HOME_PRIMARY.to} className="ax-btn ax-hm-btn ax-btn-primary">{HOME_PRIMARY.label} →</Link>
+          <a href="#how" className="ax-btn ax-hm-btn ax-btn-quiet">See how it works</a>
+        </div>
+        <a href="#roles" className="ax-link ax-hm-link">Not a founder? Find your role</a>
+        <p className="ax-hm-fine">Creating an account is free. Your membership is reviewed after you sign up.</p>
+      </div>
       <img className="ax-hero-img" src={img('home-hero')} alt="" />
       <div className="ax-hero-veil" aria-hidden="true" />
-      <div className="ax-wrap ax-hero-body">
-        <div className="ax-lbl">The global venture creation network</div>
-        {/* D6995: the same words the prerender writes into / before JavaScript runs (lib/siteHome.js). */}
-        <h1 id="ax-hero-h" className="ax-h1">{HOME_HEADLINE.lead}<em>{HOME_HEADLINE.em}</em>{HOME_HEADLINE.tail}</h1>
-        <p className="ax-hero-copy">{HOME_OFFER}</p>
-        <div className="ax-row-btns" style={{ marginTop: 34 }}>
-          <Link to={HOME_PRIMARY.to} className="ax-btn ax-btn-lg ax-btn-primary">{HOME_PRIMARY.label} →</Link>
-          {/* #6988 (X6): not /directory, which may list nobody; the platform page until #7006 (B2). */}
-          <Link to="/platform" className="ax-btn ax-btn-lg ax-btn-quiet">See the platform</Link>
+    </section>
+  );
+}
+
+function Demonstration() {
+  return (
+    <section className="ax-band ax-hm-sec" aria-labelledby="ax-demo-h">
+      <div className="ax-wrap">
+        <div className="ax-hm-head">
+          <h2 id="ax-demo-h" className="ax-hm-h2">From one interview to one slide.</h2>
+          <span className="ax-hm-tag">{HOME_DEMO.chip}</span>
         </div>
-        {figures.length > 0 && (
-          <ul className="ax-stats" style={{ listStyle: 'none', paddingLeft: 0, paddingRight: 0, marginBottom: 0 }}>
-            {figures.map((f) => (
-              <li key={f.key}>
-                <div className="ax-mono ax-stat-v">{f.value.toLocaleString('en-US')}</div>
-                <div className="ax-lbl-q ax-stat-k">{f.label}</div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Pillars() {
-  return (
-    <section className="ax-wrap ax-section" aria-labelledby="ax-pillars-h">
-      <div className="ax-lbl">What Axal VC is</div>
-      <h2 id="ax-pillars-h" className="ax-h2" style={{ margin: '16px 0 10px' }}>Build. Collaborate. Scale.</h2>
-      <p className="ax-lede" style={{ margin: 0 }}>Make the earliest stage of company-building legible — to founders first, and to capital second.</p>
-      <div className="ax-pillars">
-        {PILLARS.map((p) => (
-          <div key={p.eyebrow} className={`ax-pillar${p.capital ? ' is-capital' : ''}`}>
-            <div className="ax-lbl-q">{p.eyebrow}</div>
-            <h3 className="ax-pillar-t">{p.title}</h3>
-            <p className="ax-pillar-d" style={{ marginBottom: 0 }}>{p.desc}</p>
-          </div>
-        ))}
-      </div>
-      <p className="ax-aside">
-        Axal VC is a venture firm and an operating platform. The firm’s underwriting view is on
-        the <Link to="/about" className="ax-link">Firm</Link> and <Link to="/for-investors" className="ax-link">Investors</Link> pages.
-      </p>
-    </section>
-  );
-}
-
-function Lanes() {
-  return (
-    <section className="ax-band" aria-labelledby="ax-lanes-h">
-      <div className="ax-wrap" style={{ paddingTop: 88, paddingBottom: 88 }}>
-        <div className="ax-lbl">Where you fit</div>
-        <h2 id="ax-lanes-h" className="ax-h2" style={{ margin: '16px 0 8px', maxWidth: 620 }}>Four doors into the same system.</h2>
-        <p className="ax-lede" style={{ margin: 0, maxWidth: 560 }}>
-          Each door has a defined entry point, a defined decision, and a defined outcome. Nothing here is a mailing list.
-        </p>
-        <div className="ax-lanes">
-          {LANES.map((l) => (
-            <Link key={l.title} to={l.to} className="ax-card ax-lane">
-              <div className="ax-lane-img" role="img" aria-hidden="true" style={{ backgroundImage: `url("${img(l.img)}")` }} />
-              <h3 className="ax-lane-t">{l.title}</h3>
-              <p className="ax-lane-d" style={{ marginBottom: 0 }}>{l.desc}</p>
-              <ul className="ax-lane-items">
-                {l.items.map((it) => <li key={it}>{it}</li>)}
-              </ul>
-              <span className="ax-lane-cta">{l.cta} →</span>
-            </Link>
-          ))}
+        <div className="ax-hm-demo">
+          <article className="ax-card ax-hm-card">
+            <h3 className="ax-hm-h3">What the customer said</h3>
+            <div className="ax-mono ax-hm-who">{HOME_DEMO.who}</div>
+            <blockquote className="ax-hm-quote">{HOME_DEMO.quote}</blockquote>
+          </article>
+          <article className="ax-card ax-hm-card">
+            <h3 className="ax-hm-h3">The slide built from it</h3>
+            <div className="ax-hm-slide">
+              <div className="ax-lbl-q">Problem</div>
+              <div className="ax-display ax-hm-slide-t">{HOME_DEMO.slide}</div>
+              <div className="ax-hm-slide-src">Source: {HOME_DEMO.quote}</div>
+            </div>
+          </article>
+          <article className="ax-card ax-hm-card">
+            <h3 className="ax-hm-h3">What this example does not show</h3>
+            <p className="ax-hm-p">{HOME_DEMO.limits}</p>
+          </article>
         </div>
       </div>
     </section>
@@ -261,205 +108,216 @@ function Lanes() {
 
 function HowItWorks() {
   return (
-    <section className="ax-wrap" style={{ paddingTop: 88, paddingBottom: 88 }} aria-labelledby="ax-how-h">
-      <div className="ax-split">
-        <div>
-          <div className="ax-lbl">How it works</div>
-          <h2 id="ax-how-h" className="ax-h2" style={{ marginTop: 16, fontSize: 31 }}>Three steps: join, get matched, unlock the network.</h2>
-        </div>
-        <ol className="ax-steps">
-          {STEPS.map((s) => (
-            <li key={s.n} className="ax-card ax-step">
-              <div className="ax-mono ax-step-n">{s.n}</div>
-              <h3 className="ax-step-t">{s.title}</h3>
-              <p className="ax-step-d" style={{ marginBottom: 0 }}>{s.desc}</p>
+    <section id="how" className="ax-hm-sec" aria-labelledby="ax-how-h">
+      <div className="ax-wrap">
+        <h2 id="ax-how-h" className="ax-hm-h2">How it works</h2>
+        <ol className="ax-hm-steps">
+          {HOME_STEPS.map((s, i) => (
+            <li key={s.title} className="ax-card ax-hm-card">
+              <div className="ax-hm-step-top">
+                <span className="ax-mono ax-hm-n">{i + 1}</span>
+                <LiveTag live={isLive(s)} />
+              </div>
+              <h3 className="ax-hm-h3 ax-hm-step-t">{s.title}</h3>
+              <p className="ax-hm-p">{s.desc}</p>
             </li>
           ))}
         </ol>
+        <p className="ax-hm-p">Eadwyn, the assistant inside StudioOS, drafts and checks. You make the calls.</p>
       </div>
     </section>
   );
+}
+
+function Roles() {
+  return (
+    <section id="roles" className="ax-hm-sec ax-hm-roles-sec" aria-labelledby="ax-roles-h">
+      <div className="ax-wrap">
+        <h2 id="ax-roles-h" className="ax-hm-h2">Find your role.</h2>
+        <div className="ax-hm-roles">
+          {ROLES.map((r) => (
+            <article key={r.key} className="ax-card ax-hm-role">
+              <img className="ax-hm-role-img" src={img(r.img)} alt="" loading="lazy" />
+              <div className="ax-hm-role-body">
+                <div className="ax-hm-chips">
+                  <h3 className={`ax-hm-chip is-${r.key}`}><i aria-hidden="true" />{r.name}</h3>
+                  {r.soon && <LiveTag live={false} />}
+                </div>
+                <p className="ax-hm-p">{r.desc}</p>
+                <Link to={r.to} className="ax-link ax-hm-role-link">{r.cta} →</Link>
+              </div>
+            </article>
+          ))}
+        </div>
+        <ul className="ax-hm-quietlinks">
+          <li>Already an LP in an Axal VC fund? <Link to={SITE_ACTIONS.lpLogin} className="ax-link">LP sign in</Link></li>
+          <li><Link to="/administrators" className="ax-link">Run StudioOS in your territory</Link></li>
+          <li><Link to="/influencers" className="ax-link">Influencer programme</Link></li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+const COHORT_ROWS = ['Cohort', 'Starts', 'Apply by', 'Places'];
+
+/** One value of the open cohort: what the record holds, or the state's own word. Never 0. */
+function cohortValue(cohort, row) {
+  if (row === 'Places') {
+    if (cohort.placesUnreadable) return <StateChip kind="unavailable" />;
+    return cohort.places > 0 ? cohort.places : <StateChip kind="not_recorded" />;
+  }
+  return { Cohort: cohort.name, Starts: cohort.startLabel, 'Apply by': cohort.deadlineLabel }[row] || <StateChip kind="not_recorded" />;
 }
 
 /**
- * The cohort strip under the Lab band. The cohort number and deadline come from
- * the Lab's cohort rule (`openCohortCopy`), the places from the cohort record
- * (`useCohortPlaces`). A value it could not read is left out, never guessed.
+ * The cohort card in the states HP-02 draws. `read` is `useCohortRecord()`'s
+ * value. A failed read never says applications are closed, and a closed
+ * programme is not a failed read. It sits on the dark band, so it carries a
+ * `.dark` scope for the shared state chips.
  */
-function CohortStrip() {
-  const cohort = openCohortCopy();
-  const places = useCohortPlaces();
-  const parts = [];
-  if (places.status === 'ok' && places.places > 0) parts.push(`${numberWordCap(places.places)} places.`);
-  if (cohort?.deadlineLabel) parts.push(`Applications close ${cohort.deadlineLabel}.`);
-  return (
-    <div className="ax-cohort">
-      <div className="ax-cohort-text">
-        <div className="ax-cohort-k">{cohort ? `Cohort ${cohort.cohortNum} · Open` : 'Next cohort · Open'}</div>
-        {parts.length > 0 && <div className="ax-cohort-v">{parts.join(' ')}</div>}
-        <div className="ax-cohort-n">No equity for access.</div>
+export function CohortCard({ read }) {
+  const box = useRef(null);
+  let body;
+  if (read.status === 'loading') {
+    body = (
+      <div aria-busy="true" data-testid="home-cohort-loading">
+        <span className="ax-hm-sr">Loading the cohort dates</span>
+        <dl className="ax-hm-dl" aria-hidden="true">
+          {COHORT_ROWS.map((k) => <React.Fragment key={k}><dt>{k}</dt><dd><span className="ax-hm-skel" /></dd></React.Fragment>)}
+        </dl>
       </div>
-      <div className="ax-row-btns" style={{ gap: 10 }}>
-        <Link to="/spinout-lab/apply" className="ax-btn ax-btn-md ax-btn-bright">
-          {cohort ? `Apply to Cohort ${cohort.cohortNum} →` : 'Apply to the next cohort →'}
-        </Link>
-        <Link to="/for-founders" className="ax-btn ax-btn-md ax-btn-ghost">Founder overview</Link>
+    );
+  } else if (read.status !== 'ok' || !read.cohort) {
+    // The button leaves with this state, so focus moves to the card, which stays.
+    const again = () => { box.current?.focus?.(); read.retry?.(); };
+    body = (
+      <div className="ax-hm-coh-msg" role="status" data-testid="home-cohort-unavailable">
+        <StateChip kind="unavailable" />
+        <p>We could not load the cohort dates. This is not a statement that applications are closed.</p>
+        <button type="button" className="ax-btn ax-hm-btn ax-btn-ghost" onClick={again}><span aria-hidden="true">↻</span> Try again</button>
       </div>
-    </div>
-  );
+    );
+  } else if (!read.cohort.open) {
+    body = (
+      <div className="ax-hm-coh-msg" data-testid="home-cohort-closed">
+        <strong><span aria-hidden="true">– </span>Applications are closed.</strong>
+        <p>The next cohort date is not set yet.</p>
+      </div>
+    );
+  } else {
+    body = (
+      <dl className="ax-hm-dl" data-testid="home-cohort-open">
+        {COHORT_ROWS.map((k) => <React.Fragment key={k}><dt>{k}</dt><dd>{cohortValue(read.cohort, k)}</dd></React.Fragment>)}
+      </dl>
+    );
+  }
+  const failed = read.status !== 'loading' && (read.status !== 'ok' || !read.cohort);
+  return <div ref={box} tabIndex={-1} className={`ax-hm-coh dark${failed ? ' is-failed' : ''}`}>{body}</div>;
 }
 
 function LabBand() {
+  const read = useCohortRecord();
   return (
-    <section className="ax-lab" aria-labelledby="ax-lab-h">
-      <img className="ax-lab-img" src={img('lab-band')} alt="" loading="lazy" />
-      <div className="ax-lab-veil" aria-hidden="true" />
-      <div className="ax-lab-glow" aria-hidden="true" />
-      <div className="ax-wrap ax-lab-body">
-        <div className="ax-lab-split">
-          <div>
-            <div className="ax-lab-eyebrow">Flagship · The Spin-Out Lab</div>
-            <h2 id="ax-lab-h">Spin-Out Lab<br />28-day venture sprint.</h2>
-            <p className="ax-lab-copy">
-              Founders arrive with a thesis and work through to an incorporation order, a cap table, the 83(b)
-              election, evidenced discovery and a deck built from their own data. When the company is registered
-              depends on eligibility and the jurisdiction.
-            </p>
-            <div className="ax-row-btns" style={{ marginTop: 22 }}>
-              <Link to="/spinout-lab" className="ax-btn ax-btn-md ax-btn-bright">See the full Lab →</Link>
-            </div>
-          </div>
-          <ol className="ax-weeks">
-            {LAB_WEEKS.map((w) => (
-              <li key={w.n} className="ax-week">
-                <div className="ax-mono ax-week-n">{w.n}</div>
-                <div className="ax-week-t">{w.name}</div>
-                <div className="ax-week-d">{w.desc}</div>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <CohortStrip />
-      </div>
-    </section>
-  );
-}
-
-function Platform() {
-  return (
-    <section className="ax-wrap ax-section" aria-labelledby="ax-platform-h">
-      <div style={{ maxWidth: 640 }}>
-        <div className="ax-lbl">The platform</div>
-        <h2 id="ax-platform-h" className="ax-h2" style={{ margin: '16px 0 8px' }}>Everything you need, in one place</h2>
-        <p className="ax-lede" style={{ margin: 0, maxWidth: 'none' }}>
-          The tools to form a company, the network to build it with, capital when you’re ready. The data model is the
-          product: every tool writes into one shared record, nothing is re-entered.
-        </p>
-      </div>
-      <div className="ax-tools-k">
-        {`A sample of the ${PLATFORM_MODULE_COUNT.toLocaleString('en-US')} modules inside`}
-      </div>
-      <div className="ax-tools">
-        {TOOLS.map((t) => (
-          <Link key={t.title} to="/platform" className="ax-card ax-tool">
-            <div className="ax-tool-art"><img src={img(t.img)} alt="" loading="lazy" /></div>
-            <h3 className="ax-tool-t">{t.title}</h3>
-            <p className="ax-tool-d" style={{ marginBottom: 0 }}>{t.desc}</p>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function NetworkTeaser() {
-  const articles = useLiveList(loadArticles);
-  const events = useLiveList(loadEvents);
-  return (
-    <section className="ax-band" aria-labelledby="ax-net-h">
-      <div className="ax-wrap" style={{ paddingTop: 84, paddingBottom: 84 }}>
-        <div className="ax-net-head">
-          <div>
-            <div className="ax-lbl">The network</div>
-            <h2 id="ax-net-h" className="ax-h2" style={{ marginTop: 14, fontSize: 34 }}>What we are writing, and what is on the calendar.</h2>
-          </div>
-          <Link to="/articles" className="ax-link" style={{ fontSize: 13.5 }}>All articles →</Link>
-        </div>
-        <div className="ax-net-grid">
-          <div className="ax-articles">
-            {articles === null && <p className="ax-meta">Loading the latest writing…</p>}
-            {articles !== null && articles.length === 0 && (
-              <p className="ax-meta">No articles are published yet.</p>
-            )}
-            {(articles || []).map((a) => {
-              const when = dateParts(a.published_at, 'UTC');
-              const meta = [when?.long, a.read_minutes ? `${a.read_minutes} min read` : null].filter(Boolean).join(' · ');
-              return (
-                <Link key={a.id || a.slug} to={`/articles/${a.slug}`} className="ax-card ax-article">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {a.sector && <span className="ax-chip">{words(a.sector)}</span>}
-                    {meta && <span className="ax-meta">{meta}</span>}
-                  </div>
-                  <h3 className="ax-article-t">{a.title}</h3>
-                  {a.subtitle && <p className="ax-article-d" style={{ marginBottom: 0 }}>{a.subtitle}</p>}
-                </Link>
-              );
-            })}
-          </div>
-          <div className="ax-cal">
-            <div className="ax-cal-head">
-              <div className="ax-cal-k">Next on the calendar</div>
-              <Link to="/events" className="ax-link" style={{ fontSize: 12 }}>All events →</Link>
-            </div>
-            {events === null && <div className="ax-cal-empty">Loading the calendar…</div>}
-            {events !== null && events.length === 0 && (
-              <div className="ax-cal-empty">Nothing is scheduled right now. Check back soon.</div>
-            )}
-            {(events || []).map((ev) => {
-              const when = dateParts(ev.starts_at, ev.timezone);
-              return (
-                <Link key={ev.id || ev.slug} to={`/events/${ev.slug || ev.id}`} className="ax-cal-row">
-                  <div className="ax-cal-date">
-                    <div className="ax-cal-day">{when?.day || '—'}</div>
-                    <div className="ax-cal-mon">{when?.mon || ''}</div>
-                  </div>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="ax-cal-t">{ev.title}</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 5 }}>
-                      {ev.type && <span className="ax-chip ax-chip-quiet">{words(ev.type)}</span>}
-                      {when?.time && <span className="ax-meta">{when.time}</span>}
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-            <div className="ax-cal-foot">
-              <div className="ax-meta" style={{ fontSize: 12.5, color: 'var(--ax-body)', maxWidth: 240, lineHeight: 1.55 }}>
-                Circles meet on a fixed cadence, capped so the room stays useful.
-              </div>
-              <Link to="/circles" className="ax-link" style={{ fontSize: 12.5 }}>Circles →</Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ClosingCta() {
-  return (
-    <section className="ax-wrap" style={{ paddingTop: 64, paddingBottom: 96 }} aria-labelledby="ax-close-h">
-      <div className="ax-close" style={{ backgroundImage: `url("${img('door-founders')}")` }}>
-        <div className="ax-close-veil" aria-hidden="true" />
-        <div style={{ position: 'relative', maxWidth: 560 }}>
-          <h2 id="ax-close-h">Join the network building what’s next.</h2>
-          <p className="ax-close-copy" style={{ margin: 0 }}>
-            Founder, partner, investor or advisor: create an account and choose your role.
+    <section className="ax-hm-lab" aria-labelledby="ax-lab-h">
+      <img className="ax-hm-art" src={img('lab-band')} alt="" loading="lazy" />
+      <div className="ax-hm-veil" aria-hidden="true" />
+      <div className="ax-wrap ax-hm-lab-body">
+        <div className="ax-hm-lab-copy">
+          <div className="ax-lbl ax-lbl-light">Spin-Out Lab · a separate programme, by application</div>
+          <h2 id="ax-lab-h" className="ax-hm-h2">A {LAB_WEEKS_WORD}-week programme for founders.</h2>
+          <p>
+            You spend {LAB_WEEKS_WORD} weeks testing demand, building your pitch and preparing for investor
+            conversations, alongside other founders.
           </p>
         </div>
-        <div className="ax-row-btns" style={{ position: 'relative' }}>
-          <Link to="/register" className="ax-btn ax-btn-lg ax-btn-bright">Join Axal VC →</Link>
-          <Link to="/contact" className="ax-btn ax-btn-lg ax-btn-ghost">Talk to us</Link>
+        <CohortCard read={read} />
+        <Link to="/spinout-lab" className="ax-btn ax-hm-btn ax-btn-bright ax-hm-lab-cta">See the programme →</Link>
+      </div>
+    </section>
+  );
+}
+
+function OnYourOwn() {
+  return (
+    <section className="ax-hm-own" aria-labelledby="ax-own-h">
+      <div className="ax-wrap ax-hm-own-in">
+        <h2 id="ax-own-h">Not joining a cohort? Use StudioOS on your own.</h2>
+        <ul className="ax-hm-own-list">
+          <li className="ax-hm-tag">Testing a first idea</li>
+          <li className="ax-hm-tag">Preparing a raise</li>
+        </ul>
+        <Link to={DOOR_LINKS[0].to} className="ax-link ax-hm-link">For founders →</Link>
+      </div>
+    </section>
+  );
+}
+
+/** The newest published essay, or null: while it loads, when none is published, and when the read fails. */
+function useLatestEssay() {
+  const [essay, setEssay] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    import('../lib/api')
+      .then(({ articles }) => articles.list({ limit: 1 }))
+      .then((r) => {
+        const first = Array.isArray(r?.items) ? r.items[0] : null;
+        if (alive && first?.slug && first.title) setEssay(first);
+      })
+      .catch(() => {}); // HP-02: no essay card, and no error for a visitor
+    return () => { alive = false; };
+  }, []);
+  return essay;
+}
+
+function essayDate(iso) {
+  const d = new Date(iso || NaN);
+  return Number.isNaN(d.getTime())
+    ? 'Date not recorded'
+    : new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(d);
+}
+
+export function FirmAndProduct({ essay }) {
+  return (
+    <section className="ax-hm-sec" aria-label="The firm, the software and an essay">
+      <div className={`ax-wrap ax-hm-firm${essay ? ' has-essay' : ''}`}>
+        <div className="ax-card ax-hm-card">
+          <h2 className="ax-hm-h2s">Axal VC is the firm.</h2>
+          <p className="ax-hm-p">Axal VC is a Geneva-based venture firm investing at pre-seed.</p>
+          <Link to="/about" className="ax-link ax-hm-link">About the firm →</Link>
+        </div>
+        <div className="ax-card ax-hm-card">
+          <h2 className="ax-hm-h2s">StudioOS is the software.</h2>
+          <p className="ax-hm-p">StudioOS is the workspace Axal VC built for founders and the people who work with them.</p>
+          <div className="ax-hm-links">
+            <Link to="/platform" className="ax-link ax-hm-link">See the platform →</Link>
+            <Link to="/pricing" className="ax-link ax-hm-link">Pricing →</Link>
+          </div>
+          <p className="ax-hm-fine">Creating an account is free. Paid plans are listed on Pricing.</p>
+        </div>
+        {essay && (
+          <article className="ax-card ax-hm-card ax-hm-essay" data-testid="home-essay">
+            <div className="ax-lbl-q">Essay</div>
+            <h3 className="ax-hm-h3 ax-hm-step-t">{essay.title}</h3>
+            <div className="ax-mono ax-hm-who">{essay.author || 'Author not recorded'} · {essayDate(essay.published_at)}</div>
+            <Link to={`/articles/${essay.slug}`} className="ax-link ax-hm-link">Read the essay →</Link>
+          </article>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ClosingBand() {
+  return (
+    <section className="ax-hm-close" aria-labelledby="ax-close-h">
+      <img className="ax-hm-art" src={img('door-founders')} alt="" loading="lazy" />
+      <div className="ax-hm-veil" aria-hidden="true" />
+      <div className="ax-wrap ax-hm-close-in">
+        <h2 id="ax-close-h">{HOME_HEADLINE_TEXT}</h2>
+        <div className="ax-hm-btns">
+          <Link to={HOME_PRIMARY.to} className="ax-btn ax-hm-btn ax-btn-bright">{HOME_PRIMARY.label} →</Link>
+          <Link to="/contact" className="ax-btn ax-hm-btn ax-btn-ghost">Talk to us</Link>
         </div>
       </div>
     </section>
@@ -468,7 +326,7 @@ function ClosingCta() {
 
 export default function LandingPage() {
   useForcedLightTheme();
-  const stats = useSiteStats();
+  const essay = useLatestEssay();
   // Task #2 — funnel: top of the signup funnel. First-touch attribution
   // (utm_*, ref, lane…) is captured by the tracker itself on page load.
   useEffect(() => {
@@ -481,14 +339,15 @@ export default function LandingPage() {
     <div className="ax-site">
       <PublicNav />
       <main ref={mainRef} className="ax-home ax-in">
-        <Hero stats={stats} />
-        <Pillars />
-        <Lanes />
+        <Hero />
+        <Demonstration />
         <HowItWorks />
+        <Roles />
         <LabBand />
-        <Platform />
-        <NetworkTeaser />
-        <ClosingCta />
+        <OnYourOwn />
+        <FirmAndProduct essay={essay} />
+        <ClosingBand />
+        <NewsletterSignup />
       </main>
       <PublicFooter />
     </div>

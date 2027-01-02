@@ -25,7 +25,7 @@ export const OG_MANIFEST = {
   "content": "8c8ea435",
   "default": "ef323c4c",
   "event": "6fa3f14d",
-  "home": "3283f3d5",
+  "home": "ff33025b",
   "jobs": "54a75533",
   "pricing": "21ab152f",
   "pricing-investor": "29cb8816",

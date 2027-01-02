@@ -1,6 +1,6 @@
-/** #5512: computed homepage contrast and real keyboard focus through the public Network disclosure.
+/** #5512: computed homepage small-text contrast and real keyboard focus through the public Network disclosure.
  *
- * From frontend/tests/visual/README.md (moved by #6472): #5512: computed module-label contrast,
+ * From frontend/tests/visual/README.md (moved by #6472): #5512: computed small-label contrast,
  * Network Escape focus and Tab order, pointer/native-link behavior and mobile navigation.
  */
 import { test, expect } from '@playwright/test';
@@ -13,7 +13,7 @@ async function visit(page, request, width = 1440) {
   await page.addInitScript(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); });
   await page.setViewportSize({ width, height: 900 });
   await page.goto('/');
-  await expect(page.locator('#ax-platform-h')).toBeAttached();
+  await expect(page.locator('#ax-how-h')).toBeAttached();
 }
 
 const network = (page) => page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('button', { name: 'Network', exact: true });
@@ -21,13 +21,16 @@ const overview = (page) => page.locator('.ax-netmenu a[href="/resources"]');
 const luminance = (rgb) => rgb.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
+// D7006 took the module counts off the front page; its smallest text on the light sections holds the same rule.
+const SMALL_TEXT = '.ax-hm-who, .ax-hm-slide-src, .ax-hm-slide .ax-lbl-q, .ax-hm-firm .ax-hm-fine, .ax-hm-card .ax-hm-p';
+
 for (const width of [1440, 390]) {
-  test(`every module-count label meets 4.5:1 on its rendered background at ${width}px`, async ({ page, request }, testInfo) => {
+  test(`every small label on a card meets 4.5:1 on its rendered background at ${width}px`, async ({ page, request }, testInfo) => {
     await visit(page, request, width);
     const evidence = [];
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
-      const readings = await page.locator('.ax-tools-k').evaluateAll((labels) => labels.map((label) => {
+      const readings = await page.locator(SMALL_TEXT).evaluateAll((labels) => labels.map((label) => {
         const rgba = (value) => { const values = value.match(/[\d.]+/g).map(Number); return [...values.slice(0, 3), values[3] ?? 1]; };
         const style = getComputedStyle(label);
         for (let node = label; node; node = node.parentElement) {
@@ -37,7 +40,7 @@ for (const width of [1440, 390]) {
           if (background[3] === 1) return { text: label.textContent.trim(), foreground: rgba(style.color), background, fontSize: style.fontSize };
           if (background[3] !== 0) throw new Error('Contrast needs an alpha-composited background measurement');
         }
-        throw new Error('No opaque background found for module-count label');
+        throw new Error('No opaque background found for a small label');
       }));
       expect(readings.length).toBeGreaterThan(0);
       for (const reading of readings) {
@@ -48,7 +51,7 @@ for (const width of [1440, 390]) {
       }
     }
     await testInfo.attach('computed-contrast', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
-    await page.locator('.ax-tools-k').first().screenshot({ path: testInfo.outputPath(`module-label-${width}.png`) });
+    await page.locator(SMALL_TEXT).first().screenshot({ path: testInfo.outputPath(`small-label-${width}.png`) });
   });
 }
 

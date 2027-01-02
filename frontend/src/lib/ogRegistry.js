@@ -28,7 +28,7 @@
 import { OG_MANIFEST } from './ogManifest.js';
 // D6995 (#6995): the static body's page words, where a page keeps them in a plain module. Both load in plain
 // Node (no React, explicit `.js` specifiers), which `frontend/test/initial_html_6995.test.mjs` checks.
-import { HOME_HEADLINE_TEXT, HOME_OFFER, HOME_PRIMARY } from './siteHome.js';
+import { HOME_DESCRIPTION, HOME_HEADLINE_TEXT, HOME_OFFER, HOME_PRIMARY } from './siteHome.js';
 import { DOORS } from './siteDoors.js';
 
 /** A door page's primary action, as the page draws it. */
@@ -119,8 +119,8 @@ const ROUTES = [
     primaryLink: HOME_PRIMARY,
     title: 'StudioOS, the founder workspace', // #6988 (X6): the page title's words
     // D1379: says what the app does, for Google's OAuth verification as much as for a link preview.
-    description:
-      'Axal VC is a venture studio platform: founders validate an idea with customer interviews, form the company and raise, with partners and investors in one network.',
+    // D7006: the value proposition in one sentence, for the meta description and the share cards.
+    description: HOME_DESCRIPTION,
     key: 'home',
     type: 'website',
     section: 'home',

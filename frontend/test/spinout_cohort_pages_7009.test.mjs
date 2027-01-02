@@ -61,7 +61,7 @@ test('a page that prints week names prints all four, in the programme\'s order',
 
 test('a failed or blank read prints no cohort date or place count on a page that reads the record', () => {
   for (const state of ['unavailable', 'blank']) {
-    for (const name of NAMES.filter((n) => n !== 'home')) {
+    for (const name of NAMES) {
       assert.deepEqual(datesIn(texts[state][name]).filter((d) => cohortDays.includes(d.day)), [], `${name} (${state}) prints a cohort date`);
       assert.deepEqual(placesIn(texts[state][name]), [], `${name} (${state}) prints a place count`);
     }
@@ -94,11 +94,11 @@ test('D7009: blank cohort fields say Not recorded, and places the Worker could n
   assert.match(texts.placesUnreadable.lab, /Places\s+\S*\s*Unavailable/);
 });
 
-test('every page names the cohort as the record does', { todo: 'home prints "Cohort 54" (openCohortCopy counts from COHORT_BASE); the other four print "March 2031"' }, () => {
+test('every page names the cohort as the record does', () => {
   for (const name of NAMES) assert.deepEqual(cohortNamesIn(open[name]), [COHORT_NAME], `${name} names the cohort`);
 });
 
-test('every page prints the start, the deadline and the places', { todo: 'home prints no start date (the Lab page prints all three since D7009)' }, () => {
+test('every page prints the start, the deadline and the places', () => {
   for (const name of NAMES) {
     const days = datesIn(open[name]).map((d) => d.day);
     assert.ok(days.includes(DAYS.start), `${name} prints the start`);
@@ -112,9 +112,10 @@ test('every page prints a date in one style', () => {
   assert.equal(styles.size, 1, `date styles: ${[...styles].join(', ')}`);
 });
 
-/* D7009 part 2 settles the week names: WB-04 draws the programme card with none and links the page that has all four. */
-test('home, the Lab page and the brief print the four week names; the Events and Resources card prints none and links the programme', () => {
-  for (const name of ['home', 'lab', 'brief']) assert.deepEqual(weekNamesIn(open[name]), WEEK_NAMES, `${name}'s week names`);
+/* D7009 part 2 settles the week names: WB-04 draws the programme card with none and links the page that has all four. D7006: home prints none either, by its canvas. */
+test('the Lab page and the brief print the four week names; home prints none, and the Events and Resources card prints none and links the programme', () => {
+  assert.deepEqual(weekNamesIn(open.home), [], 'home prints no week names');
+  for (const name of ['lab', 'brief']) assert.deepEqual(weekNamesIn(open[name]), WEEK_NAMES, `${name}'s week names`);
   for (const name of ['events', 'resources']) {
     assert.deepEqual(weekNamesIn(open[name]), [], `${name} prints week names the card does not carry`);
     assert.match(open[name], /See the programme →/, `${name} links the page that names the weeks`);
@@ -145,8 +146,17 @@ test('D7009 part 2: the Lab page, the brief, Events and Resources name the cohor
   }
 });
 
-test('home prints no cohort date while the cohort read fails', { todo: 'home prints the deadline from its own browser calculation even when GET /spinout-lab/brief fails' }, () => {
+test('home prints no cohort date while the cohort read fails', () => {
   assert.deepEqual(datesIn(texts.unavailable.home).filter((d) => cohortDays.includes(d.day)), []);
+});
+
+test('D7006: home says closed, unavailable and not recorded apart, as the Lab page does', () => {
+  assert.match(texts.closed.home, /Applications are closed\. The next cohort date is not set yet\./);
+  assert.doesNotMatch(texts.closed.home, /Unavailable|Not recorded/);
+  assert.match(texts.unavailable.home, /Unavailable.*not a statement that applications are closed/);
+  assert.doesNotMatch(texts.unavailable.home, /Applications are closed\./);
+  assert.match(texts.blank.home, /Apply by\s+—?\s*Not recorded/);
+  assert.match(texts.placesUnreadable.home, /Places\s+\S*\s*Unavailable/);
 });
 
 test('signed out, the Lab page says neither "arsenal" nor "gates"', () => {

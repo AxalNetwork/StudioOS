@@ -34,6 +34,25 @@
 .ax-nl-sent-d { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--ax-body); }
 .ax-nl-again { margin-top: 8px; font-size: 12.5px; background: none; border: 0; padding: 0; cursor: pointer; }
 
+/* D7006 (#7006), board HP-07: the block's field, and its Sending, Sent and Failed states. */
+.ax-nl-block .ax-nl-input { min-height: 44px; border-color: #8f8a9b; }
+.ax-nl-block .ax-nl-input::placeholder { color: var(--ax-muted); }
+.ax-nl-block .ax-nl-input:focus { border-color: var(--ax-violet); }
+.ax-nl-block .ax-nl-input:disabled { background: #f7f6fa; color: var(--ax-body); }
+.ax-nl-block .ax-nl-input[aria-invalid='true'] { border-color: #b91c1c; box-shadow: inset 0 0 0 1px #b91c1c; }
+.ax-site .ax-nl-block .ax-nl-send { min-height: 44px; }
+.ax-site .ax-nl-block .ax-nl-send:has(.ax-nl-spin) { opacity: 1; }
+/* The board's glyph, so red is not the only sign; a screen reader hears the sentence alone. */
+.ax-nl-block .ax-nl-error::before { content: '! ' / ''; font-weight: 800; }
+.ax-nl-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: axSpin .8s linear infinite; }
+@keyframes axSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ax-nl-spin { animation: none; } }
+.ax-nl-block .ax-nl-sent { border-color: #a7f3d0; background: #ecfdf5; }
+.ax-nl-block .ax-nl-sent-t, .ax-nl-block .ax-nl-sent-d { color: #065f46; }
+.ax-nl-block .ax-nl-sent-t::before { content: '✓ ' / ''; }
+.ax-nl-block .ax-nl-again { min-height: 44px; font-size: 13.5px; }
+@media (max-width: 1060px) { .ax-nl-block .ax-nl-more { min-height: 44px; display: inline-flex; align-items: center; } }
+
 .ax-nl-topics { list-style: none; margin: 0 0 6px; padding: 0; border: 1px solid var(--ax-line-2); border-radius: 12px; }
 .ax-nl-topic { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
 .ax-nl-topic + .ax-nl-topic { border-top: 1px solid var(--ax-line-2); }

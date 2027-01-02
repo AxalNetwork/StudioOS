@@ -22,6 +22,9 @@ import './newsletter.css';
  * answer is the same for every address, so the sent state is too: it never
  * says whether this one is already subscribed (`SENT_NOTE`).
  *
+ * D7006 (#7006), board HP-07: the block's Sending, Sent and Failed looks. A
+ * request that failed keeps the address in the field and reads "Try again".
+ *
  * TURNSTILE LOADS ON INTENT. The block is on every public page, so its widget
  * (and the script behind it) mounts only once the email field is focused; the
  * `/newsletter` page mounts it at once.
@@ -86,11 +89,13 @@ export default function NewsletterSignup({ variant = 'block', turnstileOptions }
   const [intent, setIntent] = useState(page);
   const turnstile = useTurnstile(intent && status.state !== 'sent', turnstileOptions);
 
-  const fail = (error) => setStatus({ state: 'error', error });
+  // `kind`: 'email' for an address refused here; 'send' for a request that went out and did not land, which the
+  // button offers again (D7006, board HP-07). Both mark the field; a missing topic or challenge does not.
+  const fail = (error, kind = null) => setStatus({ state: 'error', error, kind });
 
   async function submit(e) {
     e.preventDefault();
-    if (!looksLikeEmail(email)) { fail('Enter a valid email address.'); return; }
+    if (!looksLikeEmail(email)) { fail('Enter a valid email address.', 'email'); return; }
     const body = signupBody({ email, picked: page ? picked : { brief: true }, turnstileToken: turnstile.token, hp });
     if (!body.topics.length) { fail('Pick at least one newsletter.'); return; }
     // D9176: never ask for a challenge the page could not show.
@@ -101,13 +106,14 @@ export default function NewsletterSignup({ variant = 'block', turnstileOptions }
       setStatus({ state: 'sent', error: '' });
       setEmail('');
     } catch (err) {
-      fail(signupError(err));
+      fail(signupError(err), 'send');
       if (turnstile.required) turnstile.reset();
     }
   }
 
   const id = page ? 'ax-nl-page-email' : 'ax-nl-block-email';
   const sending = status.state === 'sending';
+  const errored = status.state === 'error';
   const form = status.state === 'sent'
     ? <SentNote onAgain={() => setStatus({ state: 'idle', error: '' })} />
     : (
@@ -127,16 +133,19 @@ export default function NewsletterSignup({ variant = 'block', turnstileOptions }
             onFocus={() => setIntent(true)}
             onChange={(e) => setEmail(e.target.value)}
             disabled={sending}
+            aria-invalid={errored && status.kind ? 'true' : undefined}
+            aria-describedby={errored ? `${id}-error` : undefined}
           />
           <button type="submit" className="ax-btn ax-btn-md ax-btn-primary ax-nl-send" disabled={sending || turnstile.failed}
             aria-describedby={turnstile.failed ? `${id}-verify` : undefined}>
-            {sending ? 'Sending…' : 'Subscribe'}
+            {sending && <span className="ax-nl-spin" aria-hidden="true" />}
+            {sending ? 'Sending…' : errored && status.kind === 'send' ? 'Try again' : 'Subscribe'}
           </button>
         </div>
         {/* Honeypot: hidden from people; a bot fills every field. */}
         <input type="text" name="hp" value={hp} onChange={(e) => setHp(e.target.value)}
           tabIndex={-1} autoComplete="off" aria-hidden="true" className="ax-nl-hp" />
-        {status.state === 'error' && <p className="ax-nl-error" role="alert">{status.error}</p>}
+        {errored && <p id={`${id}-error`} className="ax-nl-error" role="alert">{status.error}</p>}
         {turnstile.required && intent && <div ref={turnstile.ref} className="ax-nl-turnstile" />}
         {turnstile.failed && <VerificationUnavailable id={`${id}-verify`} what="the address you want subscribed" subject="Newsletter" />}
         <p className="ax-nl-fine">

@@ -172,6 +172,37 @@ test('the error state: a bad address is refused before the request, a refusal sa
   }
 });
 
+test('D7006: a failed send keeps the address, marks the field and offers Try again', async (t) => {
+  let answer = async () => { throw refusal(500, 'x'); };
+  const v = await mountSignup(t, 'block', () => answer());
+  const field = () => { const n = v.find((x, p) => x.tagName === 'INPUT' && p.type === 'email'); return v.props(n); };
+  assert.equal(field()['aria-invalid'], undefined);
+  await v.type('not-an-email');
+  await v.submit();
+  assert.equal(field()['aria-invalid'], 'true');
+  assert.doesNotMatch(v.text(), /Try again/, 'nothing was sent, so there is nothing to try again');
+  await v.type('person@example.com');
+  await v.submit();
+  assert.equal(field().value, 'person@example.com');
+  assert.equal(field()['aria-invalid'], 'true');
+  const said = v.find((n, p) => p.id === field()['aria-describedby']);
+  assert.match(v.props(said).children, /Your signup could not be sent\. Try again\./);
+  assert.ok(v.find((n, p) => n.tagName === 'BUTTON' && p.type === 'submit' && [].concat(p.children).includes('Try again')), 'the button offers the send again');
+  answer = async () => ({ ok: true });
+  await v.submit();
+  assert.match(v.text(), /Check your inbox to confirm\./);
+});
+
+test('D7006: a missing topic marks nothing: the address is not what is wrong', async (t) => {
+  const page = await mountSignup(t, 'page', async () => ({}));
+  const brief = page.find((n, p) => p.role === 'switch' && p['aria-label'] === 'The Axal VC Brief');
+  await act(async () => { page.props(brief).onClick(); });
+  await page.type('person@example.com');
+  await page.submit();
+  assert.match(page.text(), /Pick at least one newsletter\./);
+  assert.equal(page.props(page.find((n, p) => n.tagName === 'INPUT' && p.type === 'email'))['aria-invalid'], undefined);
+});
+
 test('the page refuses an empty topic list before the request', async (t) => {
   let calls = 0;
   const v = await mountSignup(t, 'page', async () => { calls += 1; return {}; });
