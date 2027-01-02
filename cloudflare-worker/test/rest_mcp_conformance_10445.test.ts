@@ -98,21 +98,6 @@ function refusedAlike(pair: { rest: Side; mcp: Side }, code: string, label: stri
   assert.equal(pair.rest.status, status, `${label}: REST status for ${code}`);
 }
 
-/**
- * THE ONE KNOWN DIFFERENCE (D10445, filed as #10539). A tool the principal may not use (its scope is missing, or
- * its source is not connected) is not listed on `/mcp`, and `/mcp`'s `tools/call` gate (`gateCalls`, `mcp/server.ts`)
- * answers it with a sentence and no code, before `callTool` runs. REST runs `callTool`, which answers the coded
- * refusal. Both refuse; only REST gives a code to branch on. The fix is in `server.ts`, outside this issue's files.
- * When it lands, the MCP side carries the code and this check fails: turn the row into `refusedAlike`.
- */
-const UNLISTED = 'That tool is not available on this connection.';
-function refusedUnlisted(pair: { rest: Side; mcp: Side }, code: string, label: string) {
-  assert.equal(pair.rest.ok || pair.mcp.ok, false, `${label}: neither side is a success`);
-  assert.deepEqual([pair.rest.code, pair.rest.status], [code, CONNECTOR_STATUS[code]], `${label}: REST`);
-  assert.deepEqual([pair.mcp.code, pair.mcp.data?.error], [null, UNLISTED],
-    `${label}: MCP now answers ${JSON.stringify(pair.mcp.data)}; if it carries ${code}, the gap is closed: use refusedAlike`);
-}
-
 /** Answer every minute's counter under `prefix` as already at `n`, so no minute boundary and no clock read matter. */
 async function exhaust(env: any, prefix: string, n: number) {
   const get = env.RATE_LIMITS.get.bind(env.RATE_LIMITS);
@@ -160,11 +145,16 @@ test('a company that does not exist, and one not on the key: refused alike for e
   }
 });
 
-test('a key without the scope: refused on both, insufficient_scope on REST; MCP\'s gate answers without a code (the known difference)', async () => {
+test('a key without the scope is insufficient_scope alike, and both name the scope to ask for (#10539)', async () => {
   const { env, db } = fixture();
   connect(db);
   const { secret } = await key(env, { scopes: ['connectors:read'] });
-  for (const op of OPS) refusedUnlisted(await both(env, secret, op), 'insufficient_scope', op.tool);
+  for (const op of OPS) {
+    const pair = await both(env, secret, op);
+    refusedAlike(pair, 'insufficient_scope', op.tool);
+    assert.match(pair.mcp.data.error, new RegExp(`^This key needs (validate|build):read for ${op.tool}\\.`), `${op.tool}: MCP names the scope`);
+    assert.ok(JSON.stringify(pair.rest.data).includes(pair.mcp.data.error), `${op.tool}: REST gives the same sentence`);
+  }
 });
 
 test('rate limits: the key\'s own rate and the member\'s rate are rate_limited alike', async () => {
@@ -197,7 +187,7 @@ test('a tool that times out is timeout alike; one that throws is unavailable ali
 test('a source that is not connected is refused alike, never invented data; a revoked key is refused alike', async () => {
   const { env } = fixture();
   const { row, secret } = await key(env);
-  refusedUnlisted(await both(env, secret, OPS[3]), 'refused', 'build progress without GitHub');
+  refusedAlike(await both(env, secret, OPS[3]), 'refused', 'build progress without GitHub');
   assert.equal((await both(env, secret, OPS[3])).rest.data?.product_roadmap, undefined, 'no invented figures');
   await revokeKey(env, FOUNDER, row.uid);
   for (const op of OPS) {
