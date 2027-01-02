@@ -219,6 +219,7 @@ These answer a file, but the file is not a data export, so the matrix lists them
 | `GET /api/legal/esign/sign/:token/document` | stored file | pdf | router middleware or a helper (see file) | — | unsupported | `cloudflare-worker/src/routes/esign.ts` |
 | `GET /api/files/dl/:token` | stored file | octet-stream | verifyAndConsumeToken | — | unsupported | `cloudflare-worker/src/routes/files.ts` |
 | `GET /api/funds/:id/lpa/download` | stored file | file | requireAuth | — | unsupported | `cloudflare-worker/src/routes/funds.ts` |
+| `GET /api/legalcap/legal/docs/:dealId/:docId/text` | stored file | file | requireAuth, role and deal access | — | unsupported | `cloudflare-worker/src/routes/legalcap.ts` |
 | `GET /api/influencer/:uid/tax-form/file / /api/admin/influencers/:uid/tax-form/file` | stored file | file | router middleware or a helper (see file) | cap 1 | unsupported | `cloudflare-worker/src/routes/influencer_payouts.ts` |
 | `GET /api/mark-requests/:uid/evidence` | stored file | octet-stream | requireAuth canRequesterOrHqRead | — | unsupported | `cloudflare-worker/src/routes/mark_requests.ts` |
 | `GET /api/market-intel-public/publications/download/:token` | stored file | file | verifyPublicationToken | — | unsupported | `cloudflare-worker/src/routes/market_intel_public.ts` |
