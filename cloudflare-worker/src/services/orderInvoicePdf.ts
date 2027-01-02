@@ -62,7 +62,7 @@ export interface InvoiceLayoutInput {
   sellerName: string;
   sellerDescriptor: string;
   date: string;
-  /** Lines under "Date", each drawn as given (one today: `Billed to: …`). Empty when there is no buyer. */
+  /** Lines under "Date", each drawn as given: `Billed to: …`, then the company and VAT number when the order has them (D10438). Empty when there is no buyer. */
   billedTo: string[];
   status: string;
   lines: Array<{ label: string; quantity: string; amount: string }>;

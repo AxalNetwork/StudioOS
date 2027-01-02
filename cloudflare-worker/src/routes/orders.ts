@@ -26,6 +26,8 @@ import {
   makeOrderRef,
   sha1Hex,
   upsertPendingOrder,
+  BILLING_TEXT_MAX,
+  cleanBillingText,
   insertPaidFreeOrder,
   fulfilOrder,
   getOrderForUser,
@@ -86,6 +88,9 @@ orders.post('/intent', async (c) => {
     items?: unknown;
     promo_code?: string;
     billing_country?: string;
+    billing_name?: unknown;
+    billing_company?: unknown;
+    billing_vat_number?: unknown;
     nonce?: string;
   };
   const items = normItems(body.items);
@@ -107,6 +112,13 @@ orders.post('/intent', async (c) => {
       ? body.billing_country.trim()
       : null;
   const nonce = safeNonce(body.nonce);
+  // D10438: who the invoice names. Not part of the order's signature below, so sending it again
+  // refreshes the same order and the same PaymentIntent. A field left out is cleared.
+  const billing = {
+    name: cleanBillingText(body.billing_name, BILLING_TEXT_MAX.name),
+    company: cleanBillingText(body.billing_company, BILLING_TEXT_MAX.company),
+    vatNumber: cleanBillingText(body.billing_vat_number, BILLING_TEXT_MAX.vatNumber),
+  };
 
   // 1–2. Price the cart from the catalog (rejects non-one_time / inactive).
   const priced = await priceCart(c.env, items);
@@ -181,6 +193,7 @@ orders.post('/intent', async (c) => {
       billingCountry,
       paymentIntentId: null,
       items: cart.lines,
+      billing,
     });
     await fulfilOrder(c.env, orderRef);
     // D4855: no payment webhook follows a free order, so its discount counts now.
@@ -247,6 +260,7 @@ orders.post('/intent', async (c) => {
     billingCountry,
     paymentIntentId: intent.id,
     items: cart.lines,
+    billing,
   });
 
   await recordAiTopupPurchase(c.env, {paymentIntentId:intent.id,orderRef,userId:user.id,totalCents:total,currency:cart.currency,quote:aiQuote});
