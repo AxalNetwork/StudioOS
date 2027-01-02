@@ -63,8 +63,11 @@ test('assigning founder/investor resets the onboarding row so the wizard can fir
   // flow already completed the single per-user row, so App.jsx's wizard gate
   // (`!onboardingComplete && flow === role`) only fires if assignment rewrites
   // the row. Assert the reset's two load-bearing halves.
-  assert.match(src, /flow = excluded\.flow/, 'assign-role no longer rewrites onboarding_progress.flow');
-  assert.match(src, /completed_at = NULL/, 'assign-role no longer clears completed_at — the wizard gate can never fire');
+  // D10629: both admin paths write it through `openRoleSetup`.
+  assert.match(src, /await c\.env\.DB\.batch\(openRoleSetup\(c\.env, target\.id, role\)\)/, 'assign-role no longer reopens the role\'s setup');
+  const opened = repo('cloudflare-worker/src/services/onboardingDrafts.ts').split('export function openRoleSetup(')[1].split('\n}\n')[0];
+  assert.match(opened, /flow = excluded\.flow/, 'assign-role no longer rewrites onboarding_progress.flow');
+  assert.match(opened, /completed_at = NULL/, 'assign-role no longer clears completed_at — the wizard gate can never fire');
 });
 
 test('the founder signup lane promises nothing the system does not enforce', () => {

@@ -18,7 +18,7 @@ async function fixture({ step = 7, data = answers, readFails = false, saveFails 
   const progress = [], entities = [];
   let completes = 0, reads = 0;
   api.getMe = async () => ({ id: 6131, role: 'investor' });
-  api.onboardingGetProgress = async () => { reads++; if (state.readFails) throw Error('Synthetic read failed'); return { flow: 'investor', step, total_steps: 8, data: structuredClone(data) }; };
+  api.onboardingGetProgress = async () => { reads++; if (state.readFails) throw Error('Synthetic read failed'); return { flow: 'investor', step, total_steps: 8, data: structuredClone(data), saved_at: '2026-12-01 09:00:00' }; };
   api.onboardingSaveProgress = async v => { progress.push(v); if (state.saveFails) throw Error('Synthetic save failed'); };
   api.onboardingComplete = async () => { completes++; };
   api.saveInvestorProfile = async () => ({});
@@ -139,12 +139,13 @@ test('Start over requires confirmation and a successful save before clearing ans
   try {
     await m.click('Start over'); await m.settle();
     assert.equal(m.progress.length, 0);
-    await m.click('Keep my answers'); await m.settle(); assert.match(m.text(), /Synthetic office/);
+    await m.click('Keep my answers'); await m.settle(); assert.match(m.text(), /Synthetic office/); assert.match(m.text(), /Restored/);
     await m.click('Start over'); await m.settle();
     await m.click('Confirm start over'); await m.settle(); assert.match(m.text(), /Synthetic office/);
     m.state.saveFails = false;
     await m.click('Confirm start over'); await m.settle();
     assert.match(m.text(), /Step 1 of 7/);
+    assert.doesNotMatch(m.text(), /Restored/, 'an empty form restored nothing');
     assert.deepEqual(m.progress.at(-1).data, { _investor_onboarding_version: 2 });
   } finally { await m.close(); }
 });

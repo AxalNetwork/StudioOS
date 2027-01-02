@@ -13,6 +13,7 @@ with the answer, and when to stop.
 | `no_write_allowlist.json` | Answers that are deliberately not persisted. |
 | `guardrails.ts` | What the model may not do. |
 | `tools.ts` | Tool definitions for the model. |
+| `setupNote.ts` | What Eadwyn says about a member's setup, for the `readSetup` tool and Studio (D10629 part 6). |
 | `studioRail.ts` | The option each profile's Studio Send and Explain name on their runs (D778 part 12). |
 | `explainPrompt.ts` | What Explain tells the model about the question pressed: its own options only, and its page (D9286). |
 | `profilingModules.ts` | Module definitions. |

@@ -9,7 +9,9 @@ import { mountContracts } from './_contracts_dom.mjs';
 import { api } from '../src/lib/api.js';
 import OnboardingWizard from '../src/components/OnboardingWizard.jsx';
 import { companyProblems } from '../src/pages/OnboardingFounderPage.jsx';
-import SetupResume from '../src/pages/studio/SetupResume.jsx';
+import SetupResume, { SetupNote } from '../src/pages/studio/SetupResume.jsx';
+import { readToolMessage, toolEnvelopeText, toolPreviewModel, toolReceiptText } from '../src/lib/advisor/transcript.js';
+import { ToolPreview } from '../src/components/advisor/transcriptPieces.jsx';
 import { chipOf, draftLine, outcomeText, setupLeads, setupOpen, setupRows, setupTitle } from '../src/pages/studio/setupModel.js';
 import { briefStarted, savedAtWords } from '../src/lib/onboarding.js';
 import { contradictions } from '../../cloudflare-worker/src/services/onboardingDrafts.ts';
@@ -247,4 +249,30 @@ test('both homes ask for their own role, below their heading, and never in an HQ
     assert.ok(at > s.indexOf('</header>') && at < s.indexOf('data-testid="module-eadwyn"'), file);
     assert.ok(s.indexOf('if (previewing) return <RolePreviewStudio') < at, file);
   }
+});
+
+/* part 6: what Eadwyn says about it */
+const said = (read) => renderToStaticMarkup(h(MemoryRouter, null, h(SetupNote, { read })));
+
+test('Eadwyn’s note says the next step and what holds it, from the page’s own read; nothing once setup is complete or still loading', () => {
+  const out = said({ status: 'ready', setup: setup() });
+  assert.match(out, /same checklist as the page[\s\S]*Next: Resume your brief\.[\s\S]*2 required answers are missing: Company name and Primary need\.[\s\S]*I can’t open this venture for you: your access ended on 1 Nov 2026\. Its owner can renew it\./);
+  assert.match(out, /href="\/onboarding\/founder"[^>]*>Resume your brief</);
+  assert.doesNotMatch(out, /Owner A|Venture A|\$1/);
+  assert.equal(said({ status: 'ready', setup: setup({ complete: true }) }), '');
+  assert.equal(said({ status: 'ready', setup: null }), '');
+  assert.equal(said({ status: 'loading', setup: null }), '');
+});
+
+test('when the checklist could not be read, Eadwyn says so and offers no step', () => {
+  const out = said({ status: 'unreadable', setup: null });
+  assert.match(out, /couldn’t read your setup/); assert.doesNotMatch(out, /setup-note-task|Next:/);
+});
+
+test('a tool’s sentences are drawn as sentences, live and after a reload', () => {
+  const m = { role: 'tool', content: toolEnvelopeText({ result: { context: 'founder', complete: false, lines: ['Next: Resume your brief.', 'One <b>line</b>.'] }, cta: { primary: { label: 'Resume your brief', route: '/onboarding/founder' } } }) };
+  const view = readToolMessage(m);
+  assert.deepEqual(toolPreviewModel(view), { kind: 'lines', lines: ['Next: Resume your brief.', 'One <b>line</b>.'] });
+  assert.equal(toolReceiptText(view), 'Next: Resume your brief. One <b>line</b>.');
+  assert.match(renderToStaticMarkup(h(ToolPreview, { view })), /<p>Next: Resume your brief\.<\/p><p>One &lt;b&gt;line/);
 });

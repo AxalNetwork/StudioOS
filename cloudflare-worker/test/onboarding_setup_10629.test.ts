@@ -15,6 +15,12 @@ import { SignJWT } from 'jose';
 
 import onboarding from '../src/routes/onboarding.ts';
 import setup, { mount } from '../src/routes/onboarding_setup.ts';
+import adminExploring from '../src/routes/admin_exploring.ts';
+import { memberShell } from '../src/services/memberShell.ts';
+import { briefStarted } from '../../frontend/src/lib/onboarding.js';
+import { executeTool, TOOL_SCHEMAS } from '../src/services/advisor/tools.ts';
+import { gateToolCall } from '../src/services/advisor/guardrails.ts';
+import { setupNote } from '../src/services/advisor/setupNote.ts';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -378,4 +384,111 @@ test('a stale tab cannot overwrite a newer draft, and a page that names no revis
   assert.equal((await save(env, FRAN, 'founder', { company_name: 'Three' })).status, 200);
   assert.equal((await save(env, FRAN, 'founder', {}, { revision: -1 })).status, 400);
   assert.equal((await call(env, FRAN, '/progress?flow=advisor')).status, 400);
+});
+
+test('a role assigned after another role’s setup opens that role’s own answers, never the other role’s', async () => {
+  const { db, env } = fixture();
+  // Eve first set up as a founder, then as an investor, and Axal assigns founder once the agreement is signed.
+  await call(env, EVE, '/licence', 'POST', { licence: 'founder', accepted_terms: true });
+  await save(env, EVE, 'founder', { company_name: 'Kept' });
+  await call(env, EVE, '/licence', 'POST', { licence: 'investor', accepted_terms: true });
+  await save(env, EVE, 'investor', { investor_type: 'axal_lp', accreditation_status: 'accredited' });
+  db.prepare("INSERT INTO esign_envelopes (id, envelope_uuid, user_id, document_type, document_title, document_body, body_sha256, status, created_by) VALUES (900, 'env-eve', ?, 'membership', 'Membership', 'x', 'x', 'completed', 40)").run(EVE);
+  db.prepare("INSERT INTO user_role_review (user_id, binding_envelope_id) VALUES (?, 900) ON CONFLICT(user_id) DO UPDATE SET binding_envelope_id = 900").run(EVE);
+  const token = await new SignJWT({ user_id: ROOT, role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const hq = new Hono<any>(); hq.route('/x', adminExploring);
+  const r = await hq.request(`/x/users/${EVE}/assign-role`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{"role":"founder"}' }, env);
+  assert.equal(r.status, 200, await r.text());
+  const founder = (await call(env, EVE, '/progress?flow=founder')).body;
+  assert.deepEqual(founder.data, { company_name: 'Kept' });
+  assert.deepEqual((await call(env, EVE, '/progress?flow=investor')).body.data, { investor_type: 'axal_lp', accreditation_status: 'accredited' });
+  assert.deepEqual((await call(env, EVE, '/progress')).body.data, { company_name: 'Kept' });
+});
+
+test('a member who finished the older chat setup is not sent back to start again', async () => {
+  const { db, env } = fixture();
+  db.prepare("INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at) VALUES (?, 'chat', 0, 0, '2026-03-01 09:00:00')").run(FRAN);
+  const s = await read(env, FRAN);
+  assert.equal(check(s, 'required_answers').state, 'done');
+  assert.equal(s.first_task.key, 'open_validate');
+  // It says nothing about a second licence they have not set up.
+  db.prepare("INSERT INTO account_licences (user_id, licence, source, granted_by) VALUES (?, 'partner', 'test', ?)").run(FRAN, ROOT);
+  assert.equal(check(await read(env, FRAN, '?context=partner'), 'required_answers').state, 'needs_you');
+});
+
+test('a brief saved before its first answer has been started, so the founder is not sent back into it', async () => {
+  const { db, env } = fixture();
+  db.prepare("INSERT INTO onboarding_progress (user_id, flow, step, data) VALUES (?, 'founder', 0, '{}')").run(FRAN);
+  const begun = async () => [(await memberShell(env, FRAN, 'founder')).progress?.started, briefStarted((await call(env, FRAN, '/progress')).body)];
+  assert.deepEqual(await begun(), [false, false], 'choosing the licence is not starting the brief');
+  assert.equal((await call(env, FRAN, '/progress', 'PUT', { flow: 'founder', step: 0, total_steps: 3, data: {}, revision: 0 })).status, 200);
+  assert.deepEqual(await begun(), [true, true]);
+});
+
+/* part 6: Eadwyn reads the same checklist */
+
+const ask = async (f: any, who: number, args: object = {}) => {
+  const user = { ...(f.db.prepare('SELECT * FROM users WHERE id = ?').get(who) as any) };
+  const e = console.error, w = console.warn; console.error = () => {}; console.warn = () => {};
+  try { return await executeTool({ env: f.env, user, persona: ROLE[who], tiers: new Set(), conversationId: 1 }, 'readSetup', args) as any; } finally { console.error = e; console.warn = w; }
+};
+const LEAK = 'SECRET-ANSWER';
+
+test('Eadwyn says what the checklist says, and never an answer, a name or an amount', async () => {
+  const f = fixture();
+  await save(f.env, FRAN, 'founder', { stage: 'not_formed', origin: 'independent', stage_detail: 'Revenue', problem: LEAK, founder_name: LEAK }, { project_id: MINE });
+  const s = await read(f.env, FRAN), r = await ask(f, FRAN);
+  assert.deepEqual(r.result, { context: 'founder', complete: false, lines: ['Next: Resume your brief.', '2 required answers are missing: Company name and Primary need.', 'Two of your answers disagree. The form shows which.'] });
+  assert.deepEqual(r.result.lines, setupNote(s).lines, 'the page and the tool say the same');
+  assert.deepEqual([r.cta.route, r.cta.primary], ['/onboarding/founder', { label: 'Resume your brief', route: '/onboarding/founder' }]);
+  assert.doesNotMatch(JSON.stringify(r), /SECRET-ANSWER|Revenue|Not formed|Venture A|microusd|Fran|\$/);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM onboarding_role_drafts').get()!.n, 1, 'it writes nothing');
+});
+
+test('a check Eadwyn could not read is said as one: nothing is done and no next step is offered', async () => {
+  const f = fixture();
+  await save(f.env, FRAN, 'founder', BRIEF);
+  f.hook.fail = /FROM licences/;
+  const r = await ask(f, FRAN);
+  assert.equal(r.result.complete, false);
+  assert.match(r.result.lines.join(' '), /I couldn’t read your permissions, so your setup stays open\./);
+  assert.doesNotMatch(r.result.lines.join(' '), /Next:|passes|can’t open|ended/);
+  assert.equal(r.cta.route, '/studio');
+});
+
+test('access that ended says when and who can renew it, without naming the venture or its owner', async () => {
+  const f = fixture();
+  f.db.prepare("INSERT INTO project_members (project_id, user_id, role, status, removed_at) VALUES (?, ?, 'cofounder', 'removed', '2026-11-01 08:00:00')").run(THEIRS, FRAN);
+  const s = await read(f.env, FRAN, `?venture=${THEIRS}`);
+  assert.equal(check(s, 'permission').state, 'ended');
+  const text = setupNote(s).lines.join(' ');
+  assert.match(text, /I can’t open this venture for you: your access ended on 1 Nov 2026\. Its owner can renew it\./);
+  assert.doesNotMatch(text, /Venture B|Olu/);
+});
+
+test('each role asks about its own setup; a role the member does not hold is never read; HQ has none', async () => {
+  const f = fixture();
+  for (const [who, context] of [[LEE, 'investor_lp'], [PIA, 'partner'], [ADA, 'advisor']] as const) assert.equal((await ask(f, who)).result.context, context);
+  assert.equal((await ask(f, GIL, { context: 'investor_fund' })).result.context, 'investor_fund');
+  assert.equal((await ask(f, FRAN, { context: 'partner' })).result.context, 'founder');
+  assert.match((await ask(f, PIA)).result.lines.join(' '), /required answer|no service yet/);
+  assert.deepEqual(await ask(f, ROOT).then((r) => [r.result, r.cta.route]), [{ context: null, complete: null, lines: ['This account has no member setup.'] }, '/dashboard']);
+  assert.ok(TOOL_SCHEMAS.some((t) => t.name === 'readSetup'));
+  for (const persona of ['unknown', 'founder', 'investor', 'partner', 'advisor', 'admin']) {
+    const g = await gateToolCall({} as any, { user: { id: FRAN, role: persona }, persona, tiers: new Set(), conversationId: 1 } as any, 'readSetup', {});
+    assert.equal(g.ok, true, `${persona}: ${g.detail}`);
+  }
+});
+
+test('every other state has its own words, and only a full pass is called one', () => {
+  const c = (key: string, state: string, passes: boolean, more = {}) => ({ key, state, passes, ...more });
+  const say = (x: any, more = {}) => setupNote({ complete: false, checks: [x], first_task: null, ...more }).lines;
+  assert.deepEqual(say(c('permission', 'suspended', false, { scope: 'licence', renewed_by: { kind: 'axal_team' } })), ['I can’t open that workspace for you: your access is suspended. The Axal team can renew it.']);
+  assert.match(say(c('permission', 'no_licence', false))[0], /Institutional plan/);
+  assert.deepEqual(say(c('permission', 'not_yet', false)), []);
+  assert.match(say(c('review', 'in_review', false))[0], /reviewing/); assert.match(say(c('review', 'declined', false))[0], /declined/); assert.match(say(c('review', 'not_yet', false))[0], /Nothing has been sent/);
+  assert.match(say(c('required_answers', 'needs_you', false, { missing: [], contradictions: [], ready_to_finish: true }))[0], /Finish the form/);
+  assert.match(say(c('required_answers', 'needs_you', false, { missing: [{ label: 'Expertise' }] }))[0], /^1 required answer is missing: Expertise\.$/);
+  assert.deepEqual(say(c('review', 'approved', true)), []);
+  assert.deepEqual(say(c('review', 'approved', true), { complete: true }), ['Every setup check was read and passes.']);
 });

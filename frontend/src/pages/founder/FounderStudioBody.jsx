@@ -61,7 +61,7 @@ function TileTaskLink({ next, href, ventureId, venture, slugKey }) {
 /** The founder's Studio over a set of reads and a layout. Exported so each state renders in a test. */
 export default function FounderStudioBody({
   user, reads, onRetry, studio, cycles = {}, onRetryCycle, search = '', advisorAvailable = null, children = null, profileCard = null, phone = false,
-  level = 'h1', eadwynOpen = false, setup = null, setupLeads = false,
+  level = 'h1', eadwynOpen = false, setup = null, setupNote = null, setupLeads = false,
 }) {
   const header = useMemo(() => headerOf({ user, project: reads.project, lab: reads.lab }), [user, reads.project, reads.lab]);
   const summary = summaryOf(reads);
@@ -111,6 +111,7 @@ export default function FounderStudioBody({
 
       {phone && <EadwynRow open={chatShown} onToggle={() => setOpen(!chatShown)} line={eadwynLine} controls={CHAT_ID} />}
       <section id={CHAT_ID} hidden={!chatShown} aria-label="Eadwyn AI" className={`mb-4 ${dim}`} data-testid="section-founder-advisor">
+        {setupNote}
         {children}
         {advisorAvailable === false && (phone
           ? <p role="status" className="py-3 text-[13px] text-[#615c6e] dark:text-gray-400" data-testid="studio-phone-no-advisor">{NO_ADVISOR_PHONE}</p>

@@ -54,6 +54,20 @@ export function keepActiveDraft(env: Env, userId: number): D1PreparedStatement {
   ).bind(userId);
 }
 
+/**
+ * Opens one role's setup from its first step, for an account Axal has just given that role: what the active row holds is
+ * kept in its own role's draft, then the new role's own answers are opened, never another role's. Run both in one batch.
+ */
+export function openRoleSetup(env: Env, userId: number, flow: DraftFlow): D1PreparedStatement[] {
+  return [keepActiveDraft(env, userId), env.DB.prepare(
+    `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, data, completed_at, updated_at)
+     SELECT u.id, ?2, 0, COALESCE(d.total_steps, 0), COALESCE(d.data, '{}'), NULL, datetime('now')
+       FROM users u LEFT JOIN onboarding_role_drafts d ON d.user_id = u.id AND d.flow = ?2 WHERE u.id = ?1
+     ON CONFLICT(user_id) DO UPDATE SET flow = excluded.flow, step = 0, total_steps = excluded.total_steps,
+       data = excluded.data, completed_at = NULL, updated_at = datetime('now')`,
+  ).bind(userId, flow)];
+}
+
 export type DraftSave = {
   step: number; total_steps: number; data: string;
   /** The revision the page read, or null when it did not say (a page from before this release). */
