@@ -11,8 +11,10 @@ import { BRIEF_INSTRUCTION, LETTER_INSTRUCTION, briefMaterial, letterMaterial } 
 
 const baseline = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.url), 'utf8');
 const tables = ['users', 'vc_funds', 'limited_partners', 'portfolio_positions', 'legal_documents', 'fund_report_periods', 'activity_logs', 'user_company_links', 'fund_distributions'];
+const amendments = readFileSync(new URL('../sql/migrations/202611152336_6238_capital_call_amendments.sql', import.meta.url), 'utf8');
 const schema = tables.map((t) => stripForeignKeys(tableFromBaseline(baseline, t))).join('\n')
-  + `CREATE TABLE IF NOT EXISTS company_profiles (id INTEGER PRIMARY KEY, archived_at TEXT);
+  + `${amendments}
+     CREATE TABLE IF NOT EXISTS company_profiles (id INTEGER PRIMARY KEY, archived_at TEXT);
      CREATE TABLE IF NOT EXISTS fund_capital_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, fund_id INTEGER NOT NULL, call_number INTEGER NOT NULL,
        amount_cents INTEGER NOT NULL, purpose TEXT, due_date TEXT, residual_cents INTEGER NOT NULL DEFAULT 0, line_count INTEGER NOT NULL DEFAULT 1,
        issued_by INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')));`;
