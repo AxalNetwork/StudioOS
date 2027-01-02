@@ -2,7 +2,8 @@
   "DELETE /api/needs/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "GET /api/needs/:id": {
     "review": "record_without_ownership_check",
@@ -12,26 +13,31 @@
   "GET /api/needs/:id/quotes": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "GET /api/needs/inquiries": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "PATCH /api/needs/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "POST /api/needs/:id/rfp": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "POST /api/needs/inquiries": {
     "review": "forwarded",
     "kind": "alias",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   }
 }
