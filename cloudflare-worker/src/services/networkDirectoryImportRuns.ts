@@ -8,9 +8,12 @@
  * they name: rows by outcome, and the sources those rows came from.
  *
  * The run itself stores no source and no snapshot version, so neither is invented here. A run with no checkpoint names
- * no source (`sources: null`), and `snapshot_version` is always null until a decision stores one (the snapshot schema
- * decision filed from #10090). Each run lists the fields it does not record in `not_recorded`, so a board says
- * "Not recorded", never 0.
+ * no source (`sources: null`), and `snapshot_version` is always null: a versioned snapshot per source was not chosen
+ * (D10107). Each run lists the fields it does not record in `not_recorded`, so a board says "Not recorded", never 0.
+ *
+ * D10107 (#10107): a run first applied since then stores the verified envelope of that apply: the snapshot's digest and
+ * record count, the review manifest's hash, and the user id of the Super Admin who applied it. An earlier run stores
+ * none of them and names all four in `not_recorded`.
  *
  * D10178 (#10178): a run whose apply was refused carries that refusal as `refusal: { code, at }`, so the board can
  * tell a stopped run from one in progress. `null` means no refusal is recorded since the run's last successful call;
@@ -24,6 +27,9 @@ import type { Env } from '../types';
 import { DirectoryRefusal, pageSize } from './networkDirectory';
 
 const RUN_UID = /^[A-Za-z0-9_.:-]{1,200}$/;
+
+/** What a run's first apply stores (#10107). */
+const ENVELOPE_FIELDS = ['snapshot_sha256', 'snapshot_record_count', 'review_manifest_hash', 'applied_by'] as const;
 
 type Counts = { accepted: number; review: number; skipped: number };
 export type ImportRun = {
@@ -41,7 +47,12 @@ export type ImportRun = {
   applied: Counts & { rows: number };
   sources: { uid: string; name: string; rows: number }[] | null;
   snapshot_version: null;
-  not_recorded: ('snapshot_version' | 'completed_at' | 'sources')[];
+  /** The verified envelope of the run's first apply (#10107); all null on a run applied before it was stored. */
+  snapshot_sha256: string | null;
+  snapshot_record_count: number | null;
+  review_manifest_hash: string | null;
+  applied_by: number | null;
+  not_recorded: ('snapshot_version' | typeof ENVELOPE_FIELDS[number] | 'completed_at' | 'sources')[];
 };
 
 function unavailable(e: unknown): DirectoryRefusal {
@@ -62,7 +73,7 @@ export async function operatorImportRuns(env: Env, opts: { limit?: string | null
     // Newest first; the cursor is the last run's uid, compared as the (created_at, uid) pair it sorts by.
     const rows = (await env.DB.prepare(
       `SELECT uid, planner_version, input_hash, input_count, accepted_count, review_count, skipped_count, status, created_at, completed_at,
-              last_refusal_code, last_refused_at
+              last_refusal_code, last_refused_at, snapshot_sha256, snapshot_record_count, review_manifest_hash, applied_by
          FROM network_directory_import_runs
         WHERE ? IS NULL OR (created_at, uid) < (SELECT created_at, uid FROM network_directory_import_runs WHERE uid = ?)
         ORDER BY created_at DESC, uid DESC LIMIT ?`,
@@ -87,7 +98,7 @@ export async function operatorImportRuns(env: Env, opts: { limit?: string | null
         sources.set(t.source_uid, s);
       }
       const applied = { rows: mine.reduce((s, t) => s + Number(t.n), 0), accepted: by('accept'), review: by('review'), skipped: by('skip') };
-      const not_recorded: ImportRun['not_recorded'] = ['snapshot_version'];
+      const not_recorded: ImportRun['not_recorded'] = ['snapshot_version', ...ENVELOPE_FIELDS.filter((k) => r[k] == null)];
       if (!r.completed_at) not_recorded.push('completed_at');
       if (applied.rows === 0) not_recorded.push('sources');
       return {
@@ -98,6 +109,8 @@ export async function operatorImportRuns(env: Env, opts: { limit?: string | null
         applied,
         sources: applied.rows === 0 ? null : [...sources.values()].sort((a, b) => a.name.localeCompare(b.name) || a.uid.localeCompare(b.uid)),
         snapshot_version: null,
+        snapshot_sha256: r.snapshot_sha256 ?? null, snapshot_record_count: r.snapshot_record_count ?? null,
+        review_manifest_hash: r.review_manifest_hash ?? null, applied_by: r.applied_by ?? null,
         not_recorded,
       };
     });

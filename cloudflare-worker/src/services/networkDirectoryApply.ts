@@ -313,7 +313,28 @@ export async function readBack(env: Env, plan: DirectoryPlan): Promise<ReadBack>
 }
 
 async function runRow(env: Env, uid: string) {
-  return env.DB.prepare('SELECT status FROM network_directory_import_runs WHERE uid = ?').bind(uid).first<{ status: string }>();
+  return env.DB.prepare('SELECT status, snapshot_sha256 FROM network_directory_import_runs WHERE uid = ?').bind(uid)
+    .first<{ status: string; snapshot_sha256: string | null }>();
+}
+
+/**
+ * D10107 (#10107, owner's answer 1A): what the run was applied from, already verified by `replanReviewed`, and who
+ * applied it. It runs in the same batch that creates the run, so a run never exists without it, and only while
+ * nothing is stored, so a second or concurrent first apply never overwrites it.
+ */
+const RECORD_SNAPSHOT = `UPDATE network_directory_import_runs
+  SET snapshot_sha256 = ?, snapshot_record_count = ?, review_manifest_hash = ?, applied_by = ?
+  WHERE uid = ? AND snapshot_sha256 IS NULL`;
+
+/**
+ * The planner sorts its rows before it names a run, so the same rows sent in another order name the same run from
+ * another snapshot. A run stores one snapshot, so any other is refused. A run from before #10107 stores none, and
+ * its resume goes on unrecorded (2A): this upload is not proof of what the earlier call was sent.
+ */
+function holdToSnapshot(run: { snapshot_sha256: string | null } | null, input: ApplyEnvelope, extra: Record<string, unknown>) {
+  if (run?.snapshot_sha256 && run.snapshot_sha256 !== input.snapshot.records_sha256) {
+    throw refuse(409, 'run_snapshot_differs', 'This run was first applied from another snapshot than the one in this upload. Send the upload it was started with.', extra);
+  }
 }
 
 const statements = (env: Env, b: PlanBatch) => b.statements.map(s => env.DB.prepare(s.sql).bind(...s.params));
@@ -371,8 +392,8 @@ const mismatch = (rb: ReadBack, extra: Record<string, unknown>) => refuse(409, '
  * changed. Once anything may have been written, every failure leaves as a refusal naming the run, the batches
  * applied and `wrote`, so the route can audit it.
  */
-export async function applyOrganisationManifest(rawEnv: Env, input: ApplyEnvelope): Promise<ApplyResult> {
-  return applyPlan(rawEnv, input, await replan(input));
+export async function applyOrganisationManifest(rawEnv: Env, input: ApplyEnvelope, appliedBy: number): Promise<ApplyResult> {
+  return applyPlan(rawEnv, input, await replan(input), appliedBy);
 }
 
 /**
@@ -391,10 +412,10 @@ const CLEAR_REFUSAL = `UPDATE network_directory_import_runs SET last_refusal_cod
  * from here on concerns this run, so its code is recorded on the run once per refused call (#10178). The record is
  * best effort: if it cannot be written, the refusal still leaves unchanged.
  */
-export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: DirectoryPlan): Promise<ApplyResult> {
+export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: DirectoryPlan, appliedBy: number): Promise<ApplyResult> {
   const { env, meter } = metered(rawEnv);
   try {
-    return await applySteps(env, meter, input, plan);
+    return await applySteps(env, meter, input, plan, appliedBy);
   } catch (e) {
     if (e instanceof DirectoryRefusal) {
       try { await env.DB.prepare(RECORD_REFUSAL).bind(e.code, plan.summary.run_uid).run(); }
@@ -404,7 +425,7 @@ export async function applyPlan(rawEnv: Env, input: ApplyEnvelope, plan: Directo
   }
 }
 
-async function applySteps(env: Env, meter: { used: number }, input: ApplyEnvelope, plan: DirectoryPlan): Promise<ApplyResult> {
+async function applySteps(env: Env, meter: { used: number }, input: ApplyEnvelope, plan: DirectoryPlan, appliedBy: number): Promise<ApplyResult> {
   const budget = APPLY_LIMITS.STATEMENT_BUDGET;
   const runUid = plan.summary.run_uid;
   const tables = await env.DB.prepare(SCHEMA_PROBE).first<{ n: number }>();
@@ -416,6 +437,7 @@ async function applySteps(env: Env, meter: { used: number }, input: ApplyEnvelop
   const base = { run_uid: runUid, total_batches: plan.batches.length, protected_entries: protectedCount, statement_budget: budget, summary: summaryOut(plan) };
 
   const run = await runRow(env, runUid);
+  holdToSnapshot(run, input, { run_uid: runUid, applied_batches: 0, wrote: false });
   if (run?.status === 'complete') {
     const rb = await readBack(env, plan);
     if (!rb.reconciled) throw mismatch(rb, { run_uid: runUid, applied_batches: 0, wrote: false });
@@ -434,21 +456,29 @@ async function applySteps(env: Env, meter: { used: number }, input: ApplyEnvelop
   const pending = plan.batches.filter(b => b.key === 'prepare' ? !run : !tailKeys.has(b.key) && !done.has(b.key));
   // Kept back in every call: the protected re-read, the review and completion batches, the four read-back counts
   // and the final run read, so the call that applies the last batch can still finish inside the budget.
-  // One more for clearing an earlier refusal (#10178).
-  const reserve = sources.length + tailBatches.reduce((n, b) => n + b.statements.length, 0) + 4 + 1 + 1;
+  // One more for clearing an earlier refusal (#10178), and one for the snapshot read after the run is created (#10107).
+  const reserve = sources.length + tailBatches.reduce((n, b) => n + b.statements.length, 0) + 4 + 1 + 1 + 1;
   let applied = 0;
   let wrote = false;
   const progress = (extra: Record<string, unknown> = {}) => ({ run_uid: runUid, applied_batches: applied, pending_batches: pending.length - applied, wrote, ...extra });
   try {
     for (const b of pending.slice(0, input.max_batches)) {
-      if (meter.used + b.statements.length + reserve > budget) break;
-      try { await env.DB.batch(statements(env, b)); }
+      const list = statements(env, b);
+      if (b.key === 'prepare') {
+        list.push(env.DB.prepare(RECORD_SNAPSHOT).bind(input.snapshot.records_sha256, input.snapshot.record_count,
+          plan.summary.review_manifest_hash, appliedBy, runUid));
+      }
+      if (meter.used + list.length + reserve > budget) break;
+      try { await env.DB.batch(list); }
       catch (e) {
         console.warn('[network_directory_apply] batch failed', (e as Error)?.name ?? 'unknown');
         throw refuse(503, 'apply_batch_failed', 'A batch failed and was rolled back. Every earlier batch is kept; send the same upload again to resume.', progress());
       }
       applied++;
       wrote = true;
+      // Another first apply may have created the run between the read above and this batch: its snapshot stands, and
+      // an upload that differs stops here, before any record is written.
+      if (b.key === 'prepare') holdToSnapshot(await runRow(env, runUid), input, progress());
     }
     if (pending.length && !applied) {
       throw refuse(422, 'plan_exceeds_call_budget', 'The next batch of this plan does not fit in one call’s statement budget. Split the upload; nothing was written.', progress());

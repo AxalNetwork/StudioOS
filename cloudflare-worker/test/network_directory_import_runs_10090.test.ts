@@ -72,6 +72,9 @@ test('gate: only a Super Admin on HQ reads import runs; a member, a plain admin,
   assert.equal(refused.body.runs, undefined);
 });
 
+/** What a run's first apply stores (#10107); a run inserted without them reads as not recorded. */
+const ENVELOPE = ['snapshot_sha256', 'snapshot_record_count', 'review_manifest_hash', 'applied_by'];
+
 test('empty: no run recorded answers an empty list and a true zero total, not an error', async () => {
   const f = fixture();
   const r = await f.call('/admin/import-runs');
@@ -94,14 +97,15 @@ test('populated: planned and checkpointed counts, sources from the checkpoints, 
     planned: { input: 4, accepted: 2, review: 1, skipped: 1 },
     applied: { rows: 4, accepted: 2, review: 1, skipped: 1 },
     sources: [{ uid: 'src-a', name: 'Synthetic source A', rows: 2 }, { uid: 'src-b', name: 'Synthetic source B', rows: 2 }],
-    snapshot_version: null, not_recorded: ['snapshot_version'],
+    snapshot_version: null, snapshot_sha256: null, snapshot_record_count: null, review_manifest_hash: null, applied_by: null,
+    not_recorded: ['snapshot_version', ...ENVELOPE],
   });
   // A planned run with no checkpoint yet: its plan counts stand, and what it has not recorded says so.
   assert.deepEqual(fresh.planned, { input: 5, accepted: 3, review: 0, skipped: 2 });
   assert.deepEqual(fresh.applied, { rows: 0, accepted: 0, review: 0, skipped: 0 });
   assert.equal(fresh.sources, null, 'no checkpoint names no source');
   assert.equal(fresh.completed_at, null);
-  assert.deepEqual(fresh.not_recorded, ['snapshot_version', 'completed_at', 'sources']);
+  assert.deepEqual(fresh.not_recorded, ['snapshot_version', ...ENVELOPE, 'completed_at', 'sources']);
   // Counts and source names only.
   assert.ok(!r.text.includes(MARKER), 'no private source cell');
   assert.ok(!/ext-\d|rec-\d|row-\d/.test(r.text), 'no record or row reference');

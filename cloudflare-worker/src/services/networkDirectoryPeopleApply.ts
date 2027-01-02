@@ -177,6 +177,6 @@ export async function replanPeople(input: ApplyEnvelope): Promise<DirectoryPlan>
 }
 
 /** Re-plan, then the shared idempotent, resumable apply with read-back (D7674 part 2). */
-export async function applyPeopleManifest(env: Env, input: ApplyEnvelope): Promise<ApplyResult> {
-  return applyPlan(env, input, await replanPeople(input));
+export async function applyPeopleManifest(env: Env, input: ApplyEnvelope, appliedBy: number): Promise<ApplyResult> {
+  return applyPlan(env, input, await replanPeople(input), appliedBy);
 }

@@ -291,6 +291,15 @@ test('runView: unstored fields are null, so a board says Not recorded, and a par
   assert.equal(runView({}).statusWord, 'Not recorded');
 });
 
+test('runView carries a stored snapshot and actor, and leaves an unrecorded one null (#10107)', () => {
+  const stored = { snapshot_sha256: SHA, snapshot_record_count: 0, review_manifest_hash: 'b'.repeat(64), applied_by: 9 };
+  const pick = ({ snapshotSha, snapshotRecords, reviewHash, actor }) => ({ snapshotSha, snapshotRecords, reviewHash, actor });
+  assert.deepEqual(pick(runView({ ...RUN_DONE, ...stored })), { snapshotSha: SHA, snapshotRecords: 0, reviewHash: 'b'.repeat(64), actor: 9 });
+  const none = { snapshotSha: null, snapshotRecords: null, reviewHash: null, actor: null };
+  assert.deepEqual(pick(runView(RUN_DONE)), none);
+  assert.deepEqual(pick(runView({ ...RUN_DONE, ...stored, not_recorded: Object.keys(stored) })), none, 'not_recorded wins over a value');
+});
+
 test('mounted runs: each run shows its sources, plan and checkpoint counts; a partial run names both counts; unstored fields say Not recorded', async () => {
   const m = await mount('/admin/network-sources/coverage', { runs: { runs: [RUN_FRESH, RUN_PARTIAL, RUN_DONE], total: 3, next_after: null } });
   try {
