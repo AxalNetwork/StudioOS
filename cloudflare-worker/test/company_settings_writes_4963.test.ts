@@ -125,8 +125,8 @@ for (const write of MEMBERSHIP_WRITES) test(`#5669: archive racing membership ${
     flags: compliance(db).map((t: any) => t.needs_reassignment), reassignment: reassignmentEvents(db).length,
     guard: db.prepare('SELECT COUNT(*) AS n FROM decision_guard').get()!.n },
   { status: 200, seat: !write.endsSeat, flags: write.endsSeat ? [1, 0] : [0, 0], reassignment: write.endsSeat ? 1 : 0, guard: 0 });
-  const membership = db.prepare("SELECT kind, actor_user_id, target_user_id FROM company_membership_events WHERE kind IN ('remove', 'role_change')").all();
-  assert.deepEqual(membership.map((r) => ({ ...r })), write.name === 'leave' ? [] : [{ kind: write.endsSeat ? 'remove' : 'role_change', actor_user_id: ADA, target_user_id: BEN }]);
+  const membership = db.prepare("SELECT kind, actor_user_id, target_user_id FROM company_membership_events WHERE kind IN ('leave', 'remove', 'role_change')").all();
+  assert.deepEqual(membership.map((r) => ({ ...r })), [{ kind: { leave: 'leave', remove: 'remove', 'role change': 'role_change' }[write.name], actor_user_id: write.who, target_user_id: BEN }]);
   db.close();
 });
 
@@ -144,8 +144,9 @@ for (const method of ['PATCH', 'DELETE']) test(`#5669: ${method} cannot lose the
   } };
   const response = await call(envOf(db, { DB }), ADA, method, `${PATCH}/members/${ADA}`, method === 'PATCH' ? { is_primary_admin: false } : undefined);
   assert.deepEqual({ status: response.status, primary: db.prepare('SELECT user_id FROM user_company_links WHERE company_id = ? AND is_primary_admin = 1').all(NORTH).map((r) => ({ ...r })),
-    events: db.prepare("SELECT kind FROM company_membership_events WHERE kind IN ('role_change', 'remove', 'leave')").all() },
-  { status: 400, primary: [{ user_id: ADA }], events: [] });
+    events: db.prepare("SELECT kind, actor_user_id AS actor FROM company_membership_events WHERE kind IN ('role_change', 'remove', 'leave')").all().map((r) => ({ ...r })) },
+  // #11278: Ben's own leave is recorded; the refused write on Ada adds nothing.
+  { status: 400, primary: [{ user_id: ADA }], events: [{ kind: 'leave', actor: BEN }] });
   db.close();
 });
 

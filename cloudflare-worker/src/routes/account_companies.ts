@@ -39,11 +39,13 @@ import { holdsOnlyLicence } from '../services/accountLicences';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
-import { isAdmin, mapError, newUid, nowIso } from './_t13t14t15_helpers';
+import { isAdmin, mapError } from './_t13t14t15_helpers';
 import { cyclesActive, visitsFor, CYCLE_STORES } from '../services/companySheet';
 import { canAccessProject, ensureProjectMembershipSchema, normalizeEmail } from '../services/projectAccess';
 import { SEARCH_MAX_LEN, SEARCH_MIN, searchPeople } from '../services/peopleReach';
 import { refuse } from '../util/refusal';
+import { archivedById, isArchived } from '../services/companyAccess';
+import { ARCHIVED_INVITATION, joinByInvitation, type OpenInvitation } from '../services/companyInvitations';
 import { companyFormations, projectFormations } from '../services/formationState';
 
 type Row = Record<string, any>;
@@ -319,7 +321,7 @@ account.get('/account/invitations', async (c) => {
       rows(c.env, 'Your company invitations', `SELECT ci.uid, ci.role_in_company, ci.title, ci.authority, ci.created_at, ci.expires_at,
           cp.uid AS company_uid, cp.company_name, cp.logo_url, u.name AS invited_by_name
           FROM company_invitations ci
-          JOIN company_profiles cp ON cp.id = ci.company_id
+          JOIN company_profiles cp ON cp.id = ci.company_id AND cp.archived_at IS NULL
           LEFT JOIN users u ON u.id = ci.invited_by_user_id
           WHERE ci.status = 'pending' AND lower(ci.email) = ? AND datetime(ci.expires_at) >= datetime('now')
           ORDER BY ci.created_at DESC, ci.id DESC`, [email]),
@@ -417,25 +419,16 @@ account.post('/company/invitations/:uid/accept', async (c) => {
     const user = await requireAuth(c);
     const inv = await openCompanyInvitation(c, user);
     if (inv instanceof Response) return inv;
-    const company = await c.env.DB.prepare('SELECT id, uid, company_name FROM company_profiles WHERE id = ?').bind(inv.company_id).first<Row>();
+    const company = await c.env.DB.prepare('SELECT uid, company_name, archived_at FROM company_profiles WHERE id = ?').bind(inv.company_id).first<Row>();
     if (!company) return refuse(c, 404, { code: 'company_gone', message: 'That company no longer exists.' });
-    const already = await c.env.DB.prepare('SELECT 1 FROM user_company_links WHERE company_id = ? AND user_id = ?').bind(company.id, user.id).first();
-    // One batch: the seat is written only while the invitation is still pending, and the answer is claimed in the
-    // same transaction, so two answers at once cannot both land and a failed write leaves the invitation open.
-    const [, claimed] = await c.env.DB.batch([
-      c.env.DB.prepare(
-        `INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin, title, authority, created_at)
-         SELECT ?, ?, ?, ?, 0, ?, ?, ?
-          WHERE EXISTS (SELECT 1 FROM company_invitations WHERE id = ? AND status = 'pending')
-            AND NOT EXISTS (SELECT 1 FROM user_company_links WHERE company_id = ? AND user_id = ?)`,
-      ).bind(newUid(), company.id, user.id, inv.role_in_company, inv.title ?? null, inv.authority ?? null, nowIso(), inv.id, company.id, user.id),
-      c.env.DB.prepare(
-        `UPDATE company_invitations SET status = 'accepted', accepted_by_user_id = ?, accepted_at = datetime('now'), updated_at = datetime('now')
-          WHERE id = ? AND status = 'pending'`,
-      ).bind(user.id, inv.id),
-    ]);
-    if (!claimed?.meta?.changes) return refuse(c, 409, { code: 'already_answered', message: 'This invitation was answered a moment ago.' });
-    return c.json({ ok: true, company_uid: company.uid, company_name: company.company_name, role_in_company: inv.role_in_company, already_member: !!already });
+    if (isArchived(company)) return refuse(c, 410, ARCHIVED_INVITATION);
+    // #11278: the same batch as the emailed link, so the seat, its event and the answer commit together or not at all.
+    const joined = await joinByInvitation(c.env, inv as OpenInvitation, user.id);
+    if (!joined.joined) {
+      if (await archivedById(c.env, Number(inv.company_id))) return refuse(c, 410, ARCHIVED_INVITATION);
+      return refuse(c, 409, { code: 'already_answered', message: 'This invitation was answered a moment ago.' });
+    }
+    return c.json({ ok: true, company_uid: company.uid, company_name: company.company_name, role_in_company: inv.role_in_company, already_member: joined.alreadyMember });
   } catch (e) { return mapError(c, e); }
 });
 

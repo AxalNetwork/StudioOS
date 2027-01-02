@@ -22,12 +22,13 @@ import { refuse } from '../util/refusal';
 // D1592 (#3860): the two company gates live in one place; company_documents.ts imports them too.
 import { GENERAL_FIELDS, validateCompanyFields } from '../services/companyProfileFields';
 import {
-  archivedRefusal, canEdit, capabilityFromLink, companyWriteDenial, denialBody, isArchived, isSupportSession, viewerIsMember,
+  archivedById, archivedRefusal, canEdit, capabilityFromLink, companyWriteDenial, denialBody, isArchived, isSupportSession, viewerIsMember,
 } from '../services/companyAccess';
 import {
   validatePerson, validateCoverage, validatePlan, personDto,
 } from '../services/companyTeam';
 import { membershipEvent } from '../services/companyMembershipEvents';
+import { ARCHIVED_INVITATION, joinByInvitation } from '../services/companyInvitations';
 import { seatEndedStatements } from '../services/compliance/companyTasks';
 import { checkSlug, slugHolder, generateSlug } from '../services/slugs';
 import { legalPatch, MESSAGES as LEGAL_MESSAGES } from './company_legal';
@@ -987,7 +988,13 @@ r.post('/company/:uid/leave', async (c) => {
        AND (is_primary_admin = 0 OR EXISTS (
          SELECT 1 FROM user_company_links other
          WHERE other.company_id = ? AND other.user_id != ? AND other.is_primary_admin = 1))`
-    ).bind(company.id, user.id, company.id, company.id, user.id), decisionGuard(c.env), ...seatEndedStatements(c.env, company.id, user.id), clearGuard(c.env)]);
+    ).bind(company.id, user.id, company.id, company.id, user.id), decisionGuard(c.env), ...seatEndedStatements(c.env, company.id, user.id),
+      // D1137, #11278: the exit is recorded with the seat's end, as DELETE /members/:userId records it.
+      membershipEvent(c.env, {
+        kind: 'leave', companyId: company.id, actorUserId: user.id, targetUserId: user.id,
+        before: { role_in_company: link.role_in_company, is_primary_admin: Boolean(link.is_primary_admin) },
+      }),
+      clearGuard(c.env)]);
     if (outcome.lost) return membershipWriteLost(c, company, user.id, 'leave');
     return c.json({ ok: true });
   } catch (e) { return mapError(c, e); }
@@ -1357,35 +1364,18 @@ r.post('/company/invitations/accept', async (c) => {
     ).bind(inv.company_id).first<Company>();
     if (!company) return c.json({ detail: 'That company no longer exists' }, 404);
     // D1137: an archived company takes no new member until it is restored.
-    if (company.archived_at) return c.json({ detail: 'That company is archived', code: 'archived' }, 410);
+    if (isArchived(company)) return refuse(c, 410, ARCHIVED_INVITATION);
 
-    const already = await getLink(c.env, company.id, user.id);
     // D8528: the answer is claimed first, guarded on what was read above (still
-    // pending, still this token), and the seat and its event are written only
-    // when the claim wins, in the same batch. A revoke, a resend or a second tab
-    // that got there first leaves the claim changing no row, and nothing is
-    // written. An invitation accepted by someone who was added directly in the
-    // meantime is still accepted: the outcome it asked for is the one that holds.
-    const outcome = await runDecision(c.env, [
-      c.env.DB.prepare(
-        `UPDATE company_invitations
-            SET status = 'accepted', accepted_by_user_id = ?, accepted_at = datetime('now'),
-                updated_at = datetime('now')
-          WHERE id = ? AND status = 'pending' AND token_hash = ?`,
-      ).bind(user.id, inv.id, inv.token_hash),
-      decisionGuard(c.env),
-      ...(already ? [] : [
-        c.env.DB.prepare(
-          `INSERT INTO user_company_links
-             (uid, company_id, user_id, role_in_company, is_primary_admin, title, authority, created_at)
-           VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
-        ).bind(newUid(), company.id, user.id, inv.role_in_company,
-               inv.title, inv.authority, nowIso()),
-        membershipEvent(c.env, { kind: 'join', companyId: company.id, actorUserId: user.id, targetUserId: user.id, after: { role_in_company: inv.role_in_company, is_primary_admin: false } }),
-      ]),
-      clearGuard(c.env),
-    ]);
-    if (outcome.lost) {
+    // pending, still this token, company still live), and the seat and its event
+    // are written only when the claim wins, in the same batch. A revoke, a resend,
+    // an archive or a second tab that got there first leaves the claim changing no
+    // row, and nothing is written. An invitation accepted by someone who was added
+    // directly in the meantime is still accepted: the outcome it asked for is the
+    // one that holds. #11278: Account > Invitations joins through the same function.
+    const joined = await joinByInvitation(c.env, inv, user.id, inv.token_hash);
+    if (!joined.joined) {
+      if (await archivedById(c.env, company.id)) return refuse(c, 410, ARCHIVED_INVITATION);
       const now = await c.env.DB.prepare('SELECT status, token_hash FROM company_invitations WHERE id = ?').bind(inv.id).first<any>();
       // A re-sent invitation answers to its new token only: the old one is not found, as before.
       if (!now || now.token_hash !== inv.token_hash) return c.json({ detail: 'Invitation not found' }, 404);
@@ -1396,7 +1386,7 @@ r.post('/company/invitations/accept', async (c) => {
       company_uid: company.uid,
       company_name: company.company_name,
       role_in_company: inv.role_in_company,
-      already_member: !!already,
+      already_member: joined.alreadyMember,
     });
   } catch (e) { return mapError(c, e); }
 });

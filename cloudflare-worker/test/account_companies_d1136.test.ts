@@ -22,6 +22,7 @@ function fixture() {
   for (const t of ['users', 'user_sessions', 'super_admins', 'company_profiles', 'user_company_links', 'projects', 'project_members', 'project_member_invitations', 'vc_funds', 'engagements', 'quotes', 'service_offerings']) db.exec(tableFromBaseline(baseline, t));
   db.exec('CREATE UNIQUE INDEX uq_project_members_pair ON project_members (project_id, user_id)');
   db.exec(migration('236_company_invitations.sql', 'company_invitations'));
+  db.exec(migration('202611071200_program_grant_revisions.sql', 'decision_guard')); // #11278: the join is a decision batch
   db.exec(migration('466_company_visits.sql', 'user_company_visits'));
   // D1412 (#3857): the cards' legal line, location and status read 597's archived_at and 685's legal columns,
   // locations and incorporations.company_id.
@@ -220,6 +221,44 @@ test('answering a company invitation: only the address it names, once, and it jo
   assert.equal(db.prepare("SELECT status, accepted_by_user_id FROM company_invitations WHERE uid = 'ci-open'").get()!.accepted_by_user_id, ADA);
   assert.equal((await post(db, '/api/company/invitations/ci-open/accept')).status, 410, 'answered once');
   privateFree(ok1.body);
+});
+
+const joins = (db: DatabaseSync) => (db.prepare('SELECT kind, company_id, actor_user_id, target_user_id, after_json FROM company_membership_events ORDER BY id').all() as any[]).map((e) => ({ ...e }));
+const inviteState = (db: DatabaseSync) => db.prepare("SELECT status FROM company_invitations WHERE uid = 'ci-open'").get()!.status;
+const seats = (db: DatabaseSync) => db.prepare('SELECT COUNT(*) AS n FROM user_company_links WHERE company_id = 12 AND user_id = ?').get(ADA)!.n;
+const archive = (db: DatabaseSync) => db.exec("UPDATE company_profiles SET archived_at = '2026-01-01 00:00:00' WHERE id = 12");
+
+test('D11278: an archived company is not listed and takes no member, even when it is archived during the answer', async () => {
+  const { db } = fixture();
+  assert.deepEqual(v((await get(db, '/api/account/invitations')).body.company).map((x: any) => x.uid), ['ci-open']);
+  const raced = await post(db, '/api/company/invitations/ci-open/accept', { beforeBatch: () => archive(db) });
+  assert.deepEqual([raced.status, raced.body.error], [410, 'archived']);
+  assert.match(raced.body.message, /archived/);
+  const late = await post(db, '/api/company/invitations/ci-open/accept');
+  assert.deepEqual([late.status, late.body.error], [410, 'archived']);
+  assert.equal(late.queries.some((q) => /UPDATE company_invitations/.test(q)), false, 'refused before any write');
+  assert.deepEqual([seats(db), inviteState(db), joins(db)], [0, 'pending', []]);
+  assert.deepEqual(v((await get(db, '/api/account/invitations')).body.company), []);
+  db.exec('UPDATE company_profiles SET archived_at = NULL');
+  assert.equal((await post(db, '/api/company/invitations/ci-open/accept')).status, 200, 'a restore opens it again');
+});
+
+test('D11278: a join from Account records one join event; someone already seated accepts without a second seat or event', async () => {
+  const { db } = fixture();
+  const lost = await post(db, '/api/company/invitations/ci-open/accept', { beforeBatch: () => db.exec("UPDATE company_invitations SET status = 'revoked' WHERE uid = 'ci-open'") });
+  assert.equal(lost.status, 409);
+  assert.deepEqual(joins(db), [], 'an answer that lost records nothing');
+  db.exec("UPDATE company_invitations SET status = 'pending' WHERE uid = 'ci-open'");
+  assert.equal((await post(db, '/api/company/invitations/ci-open/accept')).status, 200);
+  assert.deepEqual(joins(db), [{ kind: 'join', company_id: 12, actor_user_id: ADA, target_user_id: ADA, after_json: '{"role_in_company":"Advisor","is_primary_admin":false}' }]);
+
+  const other = fixture();
+  // Seated between the route's reads and its batch.
+  const r = await post(other.db, '/api/company/invitations/ci-open/accept', { beforeBatch: () => other.insert('user_company_links', { uid: 'l-direct', company_id: 12, user_id: ADA, role_in_company: 'Admin' }) });
+  assert.deepEqual([r.status, r.body.already_member], [200, true]);
+  assert.deepEqual([seats(other.db), inviteState(other.db), joins(other.db)], [1, 'accepted', []]);
+  assert.equal(other.db.prepare("SELECT role_in_company FROM user_company_links WHERE uid = 'l-direct'").get()!.role_in_company, 'Admin', 'the seat they hold is untouched');
+  assert.equal(other.db.prepare('SELECT COUNT(*) AS n FROM decision_guard').get()!.n, 0);
 });
 
 test('answering a venture invitation: the account or address it names, never a bare link, never an investor, once', async () => {
