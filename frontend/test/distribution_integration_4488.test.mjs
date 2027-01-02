@@ -77,7 +77,7 @@ test('a new wizard header lists only proposals for unsaved campaigns',async()=>{
  const ask=services([]);ask.proposals=async()=>({proposals:[proposal('post'),{...proposal('post',{campaign_uid:'another-campaign'}),uid:'other'}]});
  function Header(){useAskRail(true,'Founder · Grow · Distribution','Distribution');return h(DistributionAskHeader,{projectId:1,campaignUid:null,api:ask});}
  const ui=await mountContracts(h(Header));
- try{await settle(ui);const trigger=ui.nodes().find(n=>ui.props(n)?.['data-testid']==='distribution-ask');assert.equal(ui.props(trigger)['aria-label'],'Ask Eadwyn, 1 waiting');await act(async()=>ui.props(trigger).onClick());await settle(ui);assert.match(ui.text(),/DISTRIBUTION · 1 PROPOSALS/);}
+ try{await settle(ui);const trigger=ui.nodes().find(n=>ui.props(n)?.['data-testid']==='distribution-ask');assert.equal(ui.props(trigger)['aria-label'],'Ask Eadwyn, 1 waiting');await act(async()=>ui.props(trigger).onClick());await settle(ui);assert.match(ui.text(),/DISTRIBUTION · 1 PROPOSAL(?!S)/);}
  finally{await ui.unmount();__resetEadwynPanelForTest();}
 });
 
