@@ -9,9 +9,16 @@ version: 2
 #  - npm (scripts/landing-bot/model) — the same SDKs, pinned for the landing bot's model runner
 #  - bun (brandtemplates/*) — the Lovable templates, security updates only
 #  - pip (root) — FastAPI dev backend
+#  - pip (scripts/security) — the hash-locked audit toolchain ci.yml installs
 #  - npm (meeting-bot), pip (meeting-bot/zoom, agent-compute) — what the deployed containers install (D9174)
 #  - docker (meeting-bot, agent-compute, workspace-engine/container) — the digest-pinned base images (D9174)
 #  - github-actions — keep CI actions current
+#
+# One owner each (D10391, D10420): every tracked manifest is updated by exactly one entry below, and
+# frontend/test/dependabot_manifest_owners.test.mjs fails on none or two. A pip entry also reads the
+# requirements files one folder below its directory, so the root entry excludes agent-compute.
+# A dependency goes to the first group it matches. The Agents SDK and the browser tooling have their
+# own groups, so a bump that needs a review or a new browser never holds up routine patches.
 #
 # Strategy: weekly cadence (low PR noise), grouped by ecosystem so security
 # patches don't get drowned out by minor bumps. Production deps (frontend +
@@ -48,8 +55,11 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
+      browser-tests:
+        patterns: ['@playwright/test']
       root-npm:
         patterns: ['*']
+        exclude-patterns: ['@playwright/test']
         update-types: ['minor', 'patch']
     labels: ['deps']
 
@@ -92,9 +102,11 @@ updates:
         patterns: ['tailwindcss', '@tailwindcss/*']
       build:
         patterns: ['vite', '@vitejs/*', 'autoprefixer']
+      browser-tests: # the runner and its axe helper move together
+        patterns: ['@playwright/test', '@axe-core/playwright']
       runtime:
         patterns: ['*']
-        exclude-patterns: ['react*', 'tailwindcss*', '@tailwindcss/*', 'vite*', '@vitejs/*']
+        exclude-patterns: ['react*', 'tailwindcss*', '@tailwindcss/*', 'vite*', '@vitejs/*', '@playwright/test', '@axe-core/playwright']
         update-types: ['minor', 'patch']
     labels: ['deps', 'frontend']
 
@@ -109,9 +121,11 @@ updates:
     groups:
       worker:
         patterns: ['hono', '@hono/*', '@cloudflare/*', 'wrangler']
+      agents-sdk: # pinned exactly; a bump needs an adoption review (D10391)
+        patterns: ['agents']
       runtime:
         patterns: ['*']
-        exclude-patterns: ['hono', '@hono/*', '@cloudflare/*', 'wrangler']
+        exclude-patterns: ['hono', '@hono/*', '@cloudflare/*', 'wrangler', 'agents']
         update-types: ['minor', 'patch']
     labels: ['deps', 'worker', 'production']
 
@@ -146,6 +160,8 @@ updates:
 
   - package-ecosystem: pip
     directory: /
+    # agent-compute has its own entry below. Without this both opened a PR for it (#10778 and #10786).
+    exclude-paths: ['agent-compute/**']
     schedule:
       interval: weekly
       day: monday
@@ -169,6 +185,21 @@ updates:
       - dependency-name: pydantic-core
     labels: ['deps', 'dev-backend']
 
+  # The CI audit toolchain, installed with --require-hashes (ci.yml).
+  - package-ecosystem: pip
+    directory: /scripts/security
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    groups:
+      audit-tools:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    labels: ['deps', 'ci']
+
   # D9174 (#9174): what the deployed containers ship. Each image pins its base by digest and nothing
   # else bumped it, so a later CVE in a base image, or in what an image installs, reached no one.
   # meeting-bot pins playwright as a production dependency (package-lock.json).
@@ -181,8 +212,11 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
+      browser: # must match the base image's browser, so it arrives alone
+        patterns: ['playwright']
       meeting-bot:
         patterns: ['*']
+        exclude-patterns: ['playwright']
         update-types: ['minor', 'patch']
     labels: ['deps', 'worker', 'production']
 
