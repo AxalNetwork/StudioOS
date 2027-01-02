@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_RECORD_URL, deploymentRecord, summaryLine, versionVerdict, workerVersionId } from './deployProvenance.mjs';
+import { DEFAULT_RECORD_URL, deploymentRecord, isVersionId, servedStamp, stampProblem, summaryLine, versionVerdict, workerVersionId } from './deployProvenance.mjs';
 import { run } from '../deploy/record-deployment.mjs';
 
 const SHA = 'c'.repeat(40);
@@ -138,4 +138,23 @@ test('the smoke passes a served sha, and only the deployed one when it is given'
   assert.match(versionVerdict(200, JSON.stringify({ sha: null })).reason, /no commit sha/);
   assert.match(versionVerdict(404, '{"detail":"Not found"}').reason, /HTTP 404/);
   assert.match(versionVerdict(200, '<html>').reason, /not JSON/);
+});
+
+test('D10499: with a published version id, a host must name it and a build time; without one nothing is judged', () => {
+  const at = '2026-12-23T10:00:00.000Z';
+  const good = servedStamp(JSON.stringify({ sha: SHA, version_id: VID.toUpperCase(), built_at: at }));
+  assert.deepEqual(good, { version_id: VID, built_at: at });
+  assert.equal(stampProblem(good, { expected: ` ${VID.toUpperCase()} ` }), null);
+  assert.equal(stampProblem({ ...good, version_id: null }, { expected: VID }), 'the version route names no version_id');
+  assert.equal(stampProblem({ ...good, built_at: null }, { expected: VID }), 'the version route names no built_at');
+  assert.equal(stampProblem(undefined, { expected: VID }), 'the version route names no version_id and no built_at');
+  const other = '99999999-9999-4999-8999-999999999999';
+  assert.equal(stampProblem({ ...good, version_id: other }, { expected: VID }), `served version ${other} is not the published version ${VID}`);
+  // A newer release replaced this one: its id is rightly another, and its two fields are still required.
+  assert.equal(stampProblem({ ...good, version_id: other }, { expected: VID, sameCommit: false }), null);
+  assert.equal(stampProblem({ version_id: other, built_at: null }, { expected: VID, sameCommit: false }), 'the version route names no built_at');
+  for (const blank of ['', '  ', null, undefined]) assert.equal(stampProblem({ version_id: null, built_at: null }, { expected: blank }), null);
+  assert.match(stampProblem(good, { expected: 'latest' }), /not a Worker version id/);
+  assert.deepEqual([VID, `${VID}0`, '', null].map(isVersionId), [true, false, false, false]);
+  for (const body of ['<html>', '', 'null', '{"version_id":7,"built_at":"yesterday"}', '{"built_at":"2026-13-45T00:00:00Z"}']) assert.deepEqual(servedStamp(body), { version_id: null, built_at: null }, body);
 });

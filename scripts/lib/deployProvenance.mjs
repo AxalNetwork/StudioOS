@@ -96,3 +96,31 @@ export function versionVerdict(status, body, expectedSha = '') {
   if (want && sha !== want) return { ok: false, sha, reason: `served sha ${sha.slice(0, 12)} is not the deployed sha ${want.slice(0, 12)}` };
   return { ok: true, sha, reason: null };
 }
+
+/** Whether `text` is a Worker version id, in either case. */
+export const isVersionId = (text) => VERSION_ID_RE.test(String(text ?? '').trim().toLowerCase());
+
+/** The Worker version id and build time a host's version route names, each null when it names none. */
+export function servedStamp(body) {
+  let v = null;
+  try { v = typeof body === 'string' ? JSON.parse(body) : body; } catch { /* names neither */ }
+  const id = typeof v?.version_id === 'string' ? v.version_id.toLowerCase() : '';
+  const at = typeof v?.built_at === 'string' ? v.built_at : '';
+  return { version_id: VERSION_ID_RE.test(id) ? id : null, built_at: ISO_UTC_RE.test(at) && !Number.isNaN(Date.parse(at)) ? at : null };
+}
+
+/**
+ * D10499 (#10499): the smoke's strict verdict on one host's stamp, once the deploy says which Worker version it
+ * published (`expected`). A host that names no version id or no build time fails, and so does one that serves the
+ * deployed commit from another version. `sameCommit: false` says a newer release has already replaced this one: its
+ * id is rightly another, and only the two fields are held. Null, or the reason. A blank `expected` judges nothing.
+ */
+export function stampProblem(stamp, { expected = '', sameCommit = true } = {}) {
+  const want = String(expected ?? '').trim().toLowerCase();
+  if (!want) return null;
+  if (!isVersionId(want)) return 'the expected version id is not a Worker version id';
+  const missing = ['version_id', 'built_at'].filter((field) => !stamp?.[field]);
+  if (missing.length) return `the version route names no ${missing.join(' and no ')}`;
+  if (sameCommit && stamp.version_id !== want) return `served version ${stamp.version_id} is not the published version ${want}`;
+  return null;
+}
