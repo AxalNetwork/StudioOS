@@ -31,6 +31,7 @@ import { recordForwardedStripeEvent, type SignedEvent } from '../services/billin
 import { forwardedSales } from '../services/billingForwardGap';
 import { promoCeilingReadback } from '../services/promoCeilingReadback';
 import type { Env } from '../types';
+import { moveInvitationStates, moveOutState, type MoveOutStateRequest } from './moveChecks';
 import type { GameSet } from '../services/gameLibrary';
 import {
   branchHealth, branchOverview, branchSearchAccounts, applyLicenceCopy,
@@ -160,6 +161,16 @@ export class HqEntrypoint extends WorkerEntrypoint<Env> {
 
   inviteAccount(secret: string, req: InviteRequest) {
     return inviteAccount(this.env, secret, req);
+  }
+
+  // D11265 — what became of a move: the source's side, and the destination's.
+  // Reads, and secret first all the same: each names a person's account here.
+  moveOutState(secret: string, req: MoveOutStateRequest) {
+    return moveOutState(this.env, secret, req);
+  }
+
+  moveInvitationStates(secret: string, req: { move_refs: string[] }) {
+    return moveInvitationStates(this.env, secret, req);
   }
 
   // D262 — HQ takes the admin role off an account on this branch, and licence
