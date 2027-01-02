@@ -1,14 +1,13 @@
 /*
- * The public Network section, part 1 (D679, #1553): the Resources hub,
- * Articles and the Directory, from the canvas views NETWORK HUB, ARTICLES and
- * DIRECTORY (`design/canvases/integrated/Axal VC Website.dc.html`).
+ * Articles (D679, #1553), from the canvas view ARTICLES
+ * (`design/canvases/integrated/Axal VC Website.dc.html`). The Resources hub,
+ * the Directory, Circles and Jobs are `networkLists.css` (D7011).
  *
  * Every rule is scoped under `.ax-nw`, which sits inside `.ax-site`, so the
  * tokens come from `components/site/site.css` and nothing leaks into the app.
  * The public site is light only. Breakpoints are the canvas's: 1060px and 640px.
  */
 .ax-nw { padding-top: 64px; padding-bottom: 90px; }
-.ax-nw.ax-nw-hub { padding-top: 40px; }
 .ax-nw .ax-nw-eyebrow { margin-bottom: 14px; }
 .ax-nw .ax-nw-h1 { font-size: 44px; line-height: 1.08; font-weight: 900; letter-spacing: -.035em; max-width: 700px; }
 .ax-nw .ax-nw-lede { font-size: 16px; color: var(--ax-body); line-height: 1.68; margin: 18px 0 0; max-width: 620px; }
@@ -68,30 +67,6 @@
 .ax-nw .ax-nw-count { font-size: 12.5px; color: var(--ax-muted); margin-left: auto; }
 .ax-nw .ax-nw-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 32px; flex-wrap: wrap; font-size: 13px; color: var(--ax-muted); }
 .ax-nw .ax-nw-pager .ax-btn:disabled { opacity: .4; cursor: not-allowed; filter: none; }
-
-/* ---------- The Resources hub (NETWORK HUB) ---------- */
-.ax-nw .ax-res-head {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
-  gap: 20px 40px; padding-bottom: 22px; border-bottom: 1px solid #e8e6ee;
-}
-.ax-nw .ax-res-h1 { margin-top: 8px; font-size: 34px; line-height: 1.1; font-weight: 900; letter-spacing: -.035em; }
-.ax-nw .ax-res-lede { font-size: 14.5px; color: var(--ax-body); line-height: 1.6; margin: 8px 0 0; max-width: 560px; }
-.ax-nw .ax-res-figs { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; padding: 0; list-style: none; }
-.ax-nw .ax-res-fig { display: flex; align-items: baseline; gap: 7px; }
-.ax-nw .ax-res-fig-v { font-size: 20px; font-weight: 800; letter-spacing: -.03em; color: var(--ax-violet); }
-.ax-nw .ax-res-fig-k { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--ax-muted); }
-/* D6992: the Programs & events block's two sub-lists, the Lab card's padding, and a failed figures read. */
-.ax-nw .ax-res-sub { margin: 0; padding: 14px 18px 0; font-family: inherit; line-height: 1.4; }
-.ax-nw .ax-res-program { padding: 12px 18px 4px; }
-.ax-nw .ax-res-program .ax-n2-program { padding: 20px 22px; }
-.ax-nw .ax-res-figs-off { max-width: 360px; }
-.ax-nw .ax-res-2 { display: grid; grid-template-columns: minmax(0,7fr) minmax(0,5fr); gap: 16px; margin-top: 22px; align-items: start; }
-.ax-nw .ax-res-3 { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-top: 16px; align-items: start; }
-.ax-nw .ax-res-art { display: block; padding: 13px 18px; }
-.ax-nw .ax-res-art .ax-res-art-meta { margin-top: 0; }
-.ax-nw .ax-res-art .ax-nw-row-t { margin-top: 7px; line-height: 1.35; text-wrap: pretty; }
-.ax-nw .ax-res-circle { padding: 13px 18px; }
-.ax-nw .ax-res-circle .ax-nw-row-s, .ax-nw .ax-res-job .ax-nw-row-s { margin-top: 3px; }
 
 /* ---------- Articles (ARTICLES) ---------- */
 .ax-nw .ax-art-pills { margin-top: 30px; }
@@ -164,35 +139,8 @@
 .ax-nw .ax-art-skel { min-height: 150px; gap: 12px; }
 .ax-nw .ax-art-skel-l { display: block; height: 14px; border-radius: 6px; background: #f0eff3; }
 
-/* ---------- The Directory (DIRECTORY) ---------- */
-.ax-nw .ax-dir-figs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
-.ax-nw .ax-dir-fig { border: 1px solid #e8e6ee; border-radius: 14px; padding: 20px 22px; background: #fff; }
-.ax-nw .ax-dir-fig-v { font-size: 27px; font-weight: 800; letter-spacing: -.03em; color: var(--ax-violet); }
-.ax-nw .ax-dir-fig-k { margin-top: 6px; }
-.ax-nw .ax-dir-pills { margin-top: 34px; }
-.ax-nw .ax-dir-filters {
-  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-top: 14px;
-  padding: 16px 18px; border: 1px solid #e8e6ee; border-radius: 14px; background: #fff;
-}
-.ax-nw .ax-dir-filters label { display: block; font-size: 11.5px; font-weight: 700; color: var(--ax-ink-2); margin-bottom: 5px; }
-.ax-nw .ax-dir-filters .ax-dir-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 500; color: var(--ax-body); }
-.ax-nw .ax-dir-list { margin-top: 22px; }
-.ax-nw .ax-dir-row { gap: 15px; padding: 17px 24px; }
-.ax-nw .ax-dir-namerow { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.ax-nw .ax-dir-name { font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
-.ax-nw .ax-dir-role { font-size: 12.5px; color: var(--ax-body); margin-top: 2px; overflow-wrap: anywhere; }
-.ax-nw .ax-dir-cta {
-  flex: none; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--ax-line-3); background: #fff;
-  font-size: 12px; font-weight: 600; color: var(--ax-ink-2); white-space: nowrap;
-}
-.ax-nw .ax-dir-cta:hover { border-color: #c9c2e6; color: var(--ax-violet); }
-.ax-nw .ax-dir-foot { font-size: 12.5px; color: var(--ax-muted); margin: 16px 0 0; }
-.ax-nw .ax-dir-foot a { color: var(--ax-violet); font-weight: 700; }
-.ax-nw .ax-dir-error { color: #b91c1c; }
-
 @media (max-width: 1060px) {
-  .ax-nw .ax-res-2, .ax-nw .ax-art-grid { grid-template-columns: minmax(0,1fr); }
-  .ax-nw .ax-res-3, .ax-nw .ax-dir-figs, .ax-nw .ax-dir-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ax-nw .ax-art-grid { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 640px) {
   /* WS-16: 44px targets on a phone; the note's actions take the full width. */
@@ -201,20 +149,10 @@
   .ax-nw .ax-art-note { padding: 22px 18px; gap: 14px; }
   .ax-nw .ax-art-note-a > * { width: 100%; justify-content: center; text-align: center; }
   .ax-nw { padding-top: 44px; padding-bottom: 64px; }
-  .ax-nw.ax-nw-hub { padding-top: 28px; }
   .ax-nw .ax-nw-h1 { font-size: 36px; }
-  .ax-nw .ax-res-h1 { font-size: 30px; }
-  .ax-nw .ax-res-3, .ax-nw .ax-dir-figs, .ax-nw .ax-dir-filters { grid-template-columns: minmax(0,1fr); }
   .ax-nw .ax-art-card { padding: 22px 20px; }
   .ax-nw .ax-nw-search { max-width: none; }
-  /* The row's button drops under the name rather than squeezing it. */
-  .ax-nw .ax-dir-row { flex-wrap: wrap; padding: 15px 16px; }
-  .ax-nw .ax-dir-row .ax-nw-row-main { flex: 1 1 calc(100% - 53px); }
-  .ax-nw .ax-dir-row .ax-dir-cta { margin-left: 53px; }
   .ax-nw .ax-nw-count { margin-left: 0; width: 100%; }
-  .ax-nw .ax-res-member { flex-wrap: wrap; row-gap: 6px; }
-  .ax-nw .ax-res-member .ax-nw-row-main { flex: 1 1 calc(100% - 50px); }
-  .ax-nw .ax-res-member .ax-chip { margin-left: 50px; }
 }
 /* D8791-p2 WS-15D: a sector key the taxonomy does not list is shown as the key. */
 .ax-nw .ax-chip.ax-art-key { background: #fff; color: var(--ax-body); border: 1px dashed var(--ax-faint); font-family: var(--font-mono); text-transform: none; letter-spacing: 0; }

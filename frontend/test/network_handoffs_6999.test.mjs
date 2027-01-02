@@ -4,7 +4,7 @@
  *   1  `/insights` ends on `/articles`, with no hash (pinned with the rest of
  *      the publications fold in advisory_publications_2297.test.mjs, which
  *      also pins that an empty Briefs shelf draws nothing).
- *   2  Jobs: signed out, the band's action reads "Sign in to post a role" and
+ *   2  Jobs: signed out, the band's action reads "Sign in to post a role →" and
  *      opens `/login?next=/jobs/new`; the `next` is a same-origin path, so
  *      LoginPage's safeNextPath() keeps it and the person lands on the
  *      editor. Signed in, it stays "Post a role →" to `/jobs/new`.
@@ -27,7 +27,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('1: signed out, the jobs action asks to sign in and returns to the editor; signed in, it opens the editor', () => {
   const out = postRoleAction(null);
-  assert.equal(out.label, 'Sign in to post a role');
+  assert.equal(out.label, 'Sign in to post a role →');
   assert.equal(out.href, '/login?next=%2Fjobs%2Fnew');
   const url = new URL(out.href, 'https://axal.vc');
   assert.equal(url.origin, 'https://axal.vc', 'the action stays on this origin');

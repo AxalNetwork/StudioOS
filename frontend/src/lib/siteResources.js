@@ -3,46 +3,21 @@ import { api, articles, eventsPublic, circlesPublic, jobsPublic } from './api';
 import { reportError } from './log';
 
 /**
- * The public Network section's live reads and figures (D679, #1553): the
+ * The public Network section's live reads (D679, #1553): the
  * Resources hub (`pages/site/ResourcesPage.jsx`), Articles and the Directory.
  *
  * Nothing here is content. Every list is a read the section's own pages
- * already make, and every figure is a count `GET /api/public/stats` returns.
- * A figure the endpoint does not return, or returns as zero, is not drawn.
+ * already make. D7011 (#7011): the hub and the Directory draw no figures.
  *
  * D6992 (#6992): a read that FAILS is not an empty list. Each live read is in
  * one of four states — `loading`, `loaded` (rows), `empty` (the read answered
  * with none) and `unavailable` (the read failed) — and a page draws the empty
  * sentence only for `empty`. `unavailable` draws "Unavailable. We could not
- * load this list." with Try again (`ui/Honesty.jsx`). Before #6992 the hook
+ * load this list." with Try again (`components/site/ListStates.jsx`). Before #6992 the hook
  * caught a failure into `[]`, so a failed read said "No open roles right now."
  */
 
 export const words = (s) => String(s || '').replace(/_/g, ' ');
-
-/**
- * The canvas's `dirStats`, as D675 (#1549) names them on the stats endpoint.
- * The canvas's own values (412, 23, 86, 147) are examples and never ship.
- */
-export const DIR_FIGURES = [
-  { key: 'members_verified', label: 'Verified members' },
-  { key: 'countries', label: 'Countries' },
-  { key: 'lps_and_funds', label: 'LPs & funds' },
-  { key: 'operators_and_advisors', label: 'Operators & advisors' },
-];
-
-/** A count the endpoint returned, as a positive integer, or null (as `LandingPage.figure`). */
-export function figure(stats, key) {
-  const n = Number(stats?.[key]);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
-}
-
-/** The directory figures that have a real value, in the canvas's order. */
-export function dirFigures(stats) {
-  return DIR_FIGURES
-    .map((f) => ({ ...f, value: figure(stats, f.key) }))
-    .filter((f) => f.value != null);
-}
 
 /** The four states of a live read (D6992). */
 export const READ_STATES = Object.freeze(['loading', 'loaded', 'empty', 'unavailable']);
@@ -65,62 +40,6 @@ export function listRead(value) {
   if (Array.isArray(value)) return { state: listState(value), items: value };
   if (typeof value === 'object' && READ_STATES.includes(value.state)) return value;
   return { state: 'unavailable', items: null };
-}
-
-/**
- * The stats as a read: `{ state, stats, retry? }`, state `loading`, `loaded`
- * or `unavailable`. A bare stats object (what `useSiteStats` returns) is
- * `loaded`; null is still loading.
- */
-export function statsRead(value) {
-  if (value == null) return { state: 'loading', stats: null };
-  if (typeof value === 'object' && READ_STATES.includes(value.state) && 'stats' in value) return value;
-  return typeof value === 'object' ? { state: 'loaded', stats: value } : { state: 'unavailable', stats: null };
-}
-
-/**
- * The counts `/api/public/stats` returns, as a read (D6992): `loading`, then
- * `loaded` with the counts, or `unavailable` with `stats: null` when the read
- * fails, answers non-2xx or answers something that is not an object. A failure
- * is reported (`reportError`), not swallowed, and `retry` reads again. No
- * state carries a zero: a failed read has no figures, not figures of 0.
- */
-export function useSiteStatsRead() {
-  const [read, setRead] = useState({ state: 'loading', stats: null });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetch('/api/public/stats', { signal: ctrl.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`public stats answered ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('public stats answered no object');
-        setRead({ state: 'loaded', stats: data });
-      })
-      .catch((e) => {
-        if (ctrl.signal.aborted) return;
-        reportError('site-resources:stats', e);
-        setRead({ state: 'unavailable', stats: null });
-      });
-    return () => ctrl.abort();
-  }, [attempt]);
-  const retry = useCallback(() => {
-    setRead({ state: 'loading', stats: null });
-    setAttempt((a) => a + 1);
-  }, []);
-  return { ...read, retry };
-}
-
-/**
- * The counts alone, or null while loading or when the read failed — the shape
- * `PublicDirectoryPage` reads. Null draws no figure there (`dirFigures(null)`
- * is `[]`), so a failure never prints a 0; the failure itself is reported by
- * `useSiteStatsRead`.
- */
-export function useSiteStats() {
-  return useSiteStatsRead().stats;
 }
 
 /**
@@ -175,38 +94,36 @@ export const HUB_LOADERS = {
 };
 
 /**
- * The directory's entity types. `GET /api/public/partners` lists operating
- * (service) partners and carries no `type` field, so every row it returns is
- * a partner; a row that one day carries its own `type` is filed under it. The
- * canvas's Partners, LPs and Founders filters have no live type and are not
- * drawn.
+ * What a listing is filed under: the first part of its specialization, which
+ * the partner writes as free text ("Legal · company formation" is "Legal").
+ * Null when none is recorded.
  */
-const DIRECTORY_TYPE_LABELS = {
-  partners: { one: 'Operating partner', many: 'Operating partners' },
-};
-
-export const directoryTypeOf = (row) => (row && typeof row.type === 'string' && row.type) || 'partners';
-
-export function directoryTypeLabel(key, plural = false) {
-  const known = DIRECTORY_TYPE_LABELS[key];
-  if (known) return plural ? known.many : known.one;
-  return words(key).replace(/^\w/, (c) => c.toUpperCase());
+export function specializationOf(p) {
+  const first = String(p?.headline || '').split(/[·,/;|]/)[0].trim().toLowerCase();
+  return first || null;
 }
 
-/** The filter pills: All, then each type the loaded rows actually carry. */
-export function directoryTypeOptions(list) {
-  const seen = [];
-  for (const r of list || []) {
-    const t = directoryTypeOf(r);
-    if (!seen.includes(t)) seen.push(t);
+/** At most this many pills: they are a shortcut, and search reaches every listing. */
+export const MAX_SPECIALIZATION_PILLS = 8;
+
+/**
+ * The Directory's pills: All, then the specializations the loaded rows carry,
+ * most common first. Just All when a pill would narrow nothing.
+ */
+export function specializationOptions(list) {
+  const seen = new Map();
+  const listings = list || [];
+  for (const p of listings) {
+    const key = specializationOf(p);
+    if (!key) continue;
+    const hit = seen.get(key) || { n: 0, label: key.charAt(0).toUpperCase() + String(p.headline).trim().slice(1, key.length) };
+    seen.set(key, { ...hit, n: hit.n + 1 });
   }
-  return [{ value: '', label: 'All' }, ...seen.map((t) => ({ value: t, label: directoryTypeLabel(t, true) }))];
-}
-
-/** A directory row's second line, from the fields the public read exposes. */
-export function directoryRole(p) {
-  const cats = (p?.categories || []).slice(0, 3).map(words);
-  return [p?.company, p?.headline, ...cats].filter(Boolean).join(' · ');
+  const pills = [...seen].filter(([, v]) => v.n < listings.length)
+    .sort((a, b) => b[1].n - a[1].n)
+    .slice(0, MAX_SPECIALIZATION_PILLS)
+    .map(([value, v]) => ({ value, label: v.label }));
+  return [{ value: '', label: 'All' }, ...pills];
 }
 
 /** The article filter pills: All, then the live sector taxonomy. */

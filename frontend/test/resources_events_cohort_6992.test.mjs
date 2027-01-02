@@ -115,9 +115,8 @@ test('with an open cohort and no events, /resources draws the cohort card and th
   try {
     const t = v.text();
     assert.equal(v.byTestId('lab-program-card').length, 1, 'the hub draws the Lab card');
-    assert.match(t, /Spin-Out Lab · December 2026/, 'named as the cohort record names it');
-    assert.match(t, /Applications open/);
-    assert.match(t, /See the programme →/);
+    assert.match(t, /Spin-Out Lab · applications openThe December 2026 cohort/, 'named as the cohort record names it');
+    assert.match(t, /Apply to the cohort →/);
     assert.ok(t.includes(hub.EVENTS_EMPTY), 'the events say their own empty line');
     assert.ok(!t.includes(card.PROGRAM_CLOSED) && !t.includes('Applications closed'), 'the programme does not say it is closed');
     assert.ok(!t.includes('Nothing is scheduled right now.'), 'the old shared line is gone');
@@ -125,27 +124,28 @@ test('with an open cohort and no events, /resources draws the cohort card and th
   } finally { await v.unmount(); }
 });
 
-test('with an open cohort and no events, /events draws the same cohort card and the events\' own empty line', async () => {
+test('with an open cohort and no events, /events draws the cohort card and the events\' own empty line', async () => {
   const v = await mounted(h(PublicEventsPage), '/events');
   try {
     const t = v.text();
     assert.equal(v.byTestId('lab-program-card').length, 1, '/events draws the Lab card');
-    assert.match(t, /Spin-Out Lab · December 2026/, 'the same name the hub draws');
+    assert.match(t, /Spin-Out Lab · December 2026/, 'the same cohort the hub names');
     assert.match(t, /No events are scheduled right now\./, 'the events say their own empty line');
     assert.ok(!t.includes(card.PROGRAM_CLOSED) && !t.includes('Applications closed'));
     assert.ok(!t.includes('match your filters'), 'with no filter set, the line does not speak of filters');
   } finally { await v.unmount(); }
 });
 
-test('with no open cohort, each page\'s card says applications are closed, and nothing of a cohort', async () => {
+test('with no open cohort, each page says applications are closed, and nothing of a cohort', async () => {
   for (const [el, at] of [[h(ResourcesPage), '/resources'], [h(PublicEventsPage), '/events']]) {
     const v = await mounted(el, at, handler({ '/spinout-lab/brief': () => response({ applications_open: false, cohort: { name: 'December 2026' } }) }));
     try {
-      assert.equal(v.byTestId('lab-program-card').length, 1, `${at}: one card`);
-      const t = v.textOf(v.byTestId('lab-program-card')[0]);
-      assert.match(t, /Applications closed/, `${at}: closed, in words`);
+      // The hub says it in one quiet line (D7011); /events in the card.
+      assert.equal(v.byTestId('lab-program-card').length, at === '/events' ? 1 : 0, `${at}: the card is the Events page's`);
+      const t = at === '/events' ? v.textOf(v.byTestId('lab-program-card')[0]) : v.text();
+      assert.match(t, at === '/events' ? /Applications closed/ : /Applications are closed\./, `${at}: closed, in words`);
       assert.ok(t.includes(card.PROGRAM_CLOSED), `${at}: and that no date is set`);
-      assert.doesNotMatch(t, /Applications open|Unavailable|December 2026|Starts|places/, `${at}: a closed cohort is not drawn as open or unread`);
+      assert.doesNotMatch(t, /Applications open|applications open|Unavailable|December 2026|Starts|\d+ places/, `${at}: a closed cohort is not drawn as open or unread`);
     } finally { await v.unmount(); }
   }
 });
@@ -168,11 +168,11 @@ test('a rejected list read draws Unavailable and Try again, not the empty line, 
       assert.match(s, /Try again/);
     }
     assert.ok(!t.includes(hub.EVENTS_EMPTY), 'a failed events read is not "No events are scheduled"');
-    assert.ok(!t.includes('No open roles right now.'), 'a failed jobs read is not "No open roles"');
+    assert.ok(!t.includes('No roles are open right now.'), 'a failed jobs read is not "No roles are open"');
     assert.ok(t.includes('No one is listed in the directory yet.'), 'a read that answered empty still says so');
 
     failing = false;
-    const jobsPanel = off.find((n) => v.textOf(n.parentNode).includes('All roles'));
+    const jobsPanel = off.find((n) => v.textOf(n.parentNode).includes('See open roles'));
     await v.clickIn(jobsPanel, 'Try again');
     assert.equal(jobsReads, 2, 'Try again reads the list again');
     assert.match(v.text(), /Role read again/, 'and draws its rows');
@@ -187,23 +187,20 @@ test('a failed cohort read is Unavailable with Try again on both pages, never op
       const off = v.byTestId('lab-program-unavailable');
       assert.equal(off.length, 1, `${at}: the programmes slot says Unavailable`);
       assert.match(v.textOf(off[0]), /Unavailable.*We could not load the cohort dates\. This is not a statement that applications are closed\..*Try again/s);
-      const t = v.textOf(v.byTestId('lab-program-card')[0]);
+      const t = at === '/events' ? v.textOf(v.byTestId('lab-program-card')[0]) : v.text();
       assert.ok(!t.includes(card.PROGRAM_CLOSED), `${at}: a failed read is not "no date is set"`);
-      assert.doesNotMatch(t, /Applications (open|closed)(?!\.)/, `${at}: a failed read draws no open or closed chip`);
+      assert.doesNotMatch(t, /Applications (open|closed)(?!\.)|applications open|Applications are closed/, `${at}: a failed read draws no open or closed chip`);
     } finally { await v.unmount(); }
   }
 });
 
-test('a failed stats read says the figures are unavailable and draws no 0', async () => {
+test('the hub reads no figures, so a failed stats read changes nothing on it (D7011)', async () => {
   const v = await mounted(h(ResourcesPage), '/resources', handler({ '/api/public/stats': () => response({ error: 'down' }, 500) }));
   try {
-    const off = v.byTestId('hub-figures-unavailable');
-    assert.equal(off.length, 1, 'the header says its figures are unavailable');
-    assert.match(v.textOf(off[0]), /Unavailable.*Try again/s);
-    assert.doesNotMatch(v.text(), /\b0\b/, 'no failed read is drawn as 0');
+    assert.ok(!v.requests.some((u) => u.includes('/api/public/stats')), 'the hub does not ask for the stats');
+    assert.doesNotMatch(v.text(), /We could not load/, 'and claims no failure');
+    assert.doesNotMatch(v.text(), /\b0\b/, 'and draws no 0');
   } finally { await v.unmount(); }
-  // The directory keeps `useSiteStats`'s shape: null on failure, so it draws no figure at all.
-  assert.match(read('frontend/src/lib/siteResources.js'), /export function useSiteStats\(\) \{\n\s*return useSiteStatsRead\(\)\.stats;/);
   assert.doesNotMatch(codeOnly(read('frontend/src/lib/siteResources.js')), /\.catch\(\(\) => \{\}\)/, 'no read swallows its failure');
 });
 
@@ -214,8 +211,6 @@ test('the list read states: loaded, empty, unavailable, loading', () => {
   assert.equal(lib.listRead([{ id: 1 }]).state, 'loaded');
   assert.equal(lib.listRead({ state: 'unavailable', items: null }).state, 'unavailable');
   assert.equal(lib.listRead({ nope: true }).state, 'unavailable', 'a value that is not a list is not an empty list');
-  assert.equal(lib.statsRead(null).state, 'loading');
-  assert.deepEqual(lib.statsRead({ countries: 3 }), { state: 'loaded', stats: { countries: 3 } });
 });
 
 test('no cohort value is typed, and a blank field reads Not recorded', () => {
@@ -239,21 +234,15 @@ test('no cohort value is typed, and a blank field reads Not recorded', () => {
   }
 });
 
-test('the hub puts blocks with rows before blocks without', () => {
-  const html = renderToStaticMarkup(h(MemoryRouter, null, h(hub.ResourcesBody, {
-    stats: null, members: [], events: [], articles: [], sectors: [], circles: [],
-    jobs: [{ id: 4, slug: 'job-four', title: 'Live role row', startup_name: 'Rowco' }],
-    cohort: { status: 'ok', cohort: { open: false } },
+test('the hub puts sections with rows first, then those still out, then the empty ones', () => {
+  const body = (props) => renderToStaticMarkup(h(MemoryRouter, null, h(hub.ResourcesBody, {
+    members: [], events: [], articles: [], sectors: [], circles: [], jobs: [], cohort: { status: 'ok', cohort: { open: false } }, ...props,
   })));
-  const at = (id) => html.indexOf(`id="${id}"`);
-  assert.ok(at('ax-res-jobs-h') < at('ax-res-dir-h'), 'Jobs, with rows, comes before the Directory, without');
-  assert.ok(at('ax-res-dir-h') < at('ax-res-events-h') && at('ax-res-events-h') < at('ax-res-articles-h'), 'the rest keep the canvas order');
-  const wide = html.slice(html.indexOf('class="ax-res-2"'), html.indexOf('class="ax-res-3"'));
-  assert.ok(wide.includes('id="ax-res-jobs-h"'), 'the first block with rows fills the wide row');
-
-  const open = renderToStaticMarkup(h(MemoryRouter, null, h(hub.ResourcesBody, {
-    stats: null, members: [], events: [], articles: [], sectors: [], circles: [], jobs: [],
-    cohort: { status: 'ok', cohort: { open: true, name: 'December 2026', places: 25 } },
-  })));
-  assert.ok(open.indexOf('id="ax-res-events-h"') < open.indexOf('id="ax-res-dir-h"'), 'an open cohort is a row: Programs & events comes first');
+  const order = (html) => [...html.matchAll(/<h2 id="ax-hub-([a-z]+)"/g)].map((m) => m[1]);
+  const jobs = [{ id: 4, slug: 'job-four', title: 'Live role row', startup_name: 'Rowco' }];
+  assert.deepEqual(order(body({ jobs })), ['jobs', 'lab', 'articles', 'members', 'events', 'circles'], 'Jobs, with rows, comes first; the rest keep the canvas order');
+  assert.deepEqual(order(body({ jobs, events: { state: 'unavailable', items: null }, members: null })), ['jobs', 'members', 'events', 'lab', 'articles', 'circles'],
+    'a failed or loading section keeps a card, above the empty lines');
+  assert.deepEqual(order(body({ jobs, cohort: { status: 'ok', cohort: { open: true, name: 'December 2026', places: 25 } } })).slice(0, 2), ['lab', 'jobs'],
+    'an open cohort is the first section');
 });

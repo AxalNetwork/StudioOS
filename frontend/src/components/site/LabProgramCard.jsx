@@ -1,7 +1,6 @@
 /**
  * D6992 (#6992), redrawn by D7009 part 2 (#7009) to the #6979 canvas, board WB-04: the Spin-Out Lab's programme card,
- * one component for both public surfaces that list programmes: `/events` (its Programs row) and the Resources hub's
- * "Programs & events" panel.
+ * drawn by `/events` (its Programs row).
  *
  * Fed by the cohort record from the public `GET /spinout-lab/brief` (`useCohortRecord`, read once by the page and
  * passed in as `read`) and nothing typed. The states the canvas draws:
@@ -11,6 +10,8 @@
  *   blank field  "Not recorded" (never left out, guessed or drawn as 0); places the Worker could not read say
  *                "Unavailable" (D511)
  * While the read is out the slot says it is loading.
+ * D7011 (#7011): the hub draws an open cohort in its own band (`ResourcesPage.jsx` `LabBand`), from the same record, and
+ * a closed or failed read with this file's sentences. `/events` draws the card.
  */
 import React from 'react';
 import { Link } from 'react-router-dom';

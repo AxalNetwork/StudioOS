@@ -11,10 +11,9 @@
  *     pinned in `resources_events_cohort_6992.test.mjs`);
  *   - no row, figure, filter or person from the canvas is typed into source:
  *     the canvas's directory names real people, and none of them ships;
- *   - the directory figures are D675's counts from `/api/public/stats`, each
- *     drawn only when it comes back as a positive number;
+ *   - the hub and the directory draw no figures row and read no stats (D7011);
  *   - the article pills are the live sector taxonomy, and the directory pills
- *     are the entity types the live rows carry;
+ *     are the specializations the live rows carry (D7011);
  *   - the directory preview draws only fields the public read exposes;
  *   - the Network sub-nav renders first on each of the three pages.
  *
@@ -39,6 +38,8 @@ const FILES = {
   directory: 'frontend/src/pages/PublicDirectoryPage.jsx',
   lib: 'frontend/src/lib/siteResources.js',
   css: 'frontend/src/pages/site/network.css',
+  lists: 'frontend/src/components/site/ListStates.jsx',
+  listsCss: 'frontend/src/pages/site/networkLists.css',
   decision: 'documentation/architecture/decisions/D679.md',
 };
 
@@ -50,6 +51,7 @@ const dir = await import('../src/pages/PublicDirectoryPage.jsx');
 
 const render = (el, at = '/') => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [at] }, el));
 const count = (html, needle) => html.split(needle).length - 1;
+const words = (html) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
 
 // The canvas's sample people and companies, encoded so that this file does not
 // carry them either.
@@ -97,27 +99,31 @@ test('each hub block reads its section\'s live list, at the canvas\'s row count'
 });
 
 test('the hub draws its rows from the lists it is handed, links each block, and says when one is empty', () => {
-  const loading = render(React.createElement(hub.ResourcesBody, { stats: null, members: null, events: null, articles: null, sectors: null, circles: null, jobs: null }));
-  assert.equal(count(loading, 'Loading…'), 6, 'each block, and the programmes slot, says it is loading, and draws no row');
+  const loading = render(React.createElement(hub.ResourcesBody, { members: null, events: null, articles: null, sectors: null, circles: null, jobs: null }));
+  assert.equal(count(loading, 'data-list-state="loading"'), 6, 'each block, and the programmes slot, says it is loading, and draws no row');
 
   const noCohort = { status: 'ok', cohort: { open: false, name: null } };
-  const empty = render(React.createElement(hub.ResourcesBody, { stats: null, members: [], events: [], articles: [], sectors: [], circles: [], jobs: [], cohort: noCohort }));
+  const empty = render(React.createElement(hub.ResourcesBody, { members: [], events: [], articles: [], sectors: [], circles: [], jobs: [], cohort: noCohort }));
   for (const line of [
-    'No one is listed in the directory yet.', 'No events are scheduled right now.', 'The next cohort date is not set yet.', 'No articles are published yet.',
-    'No circles are open yet.', 'No open roles right now.',
+    'No one is listed in the directory yet.', 'No events are scheduled right now.', 'Applications are closed. The next cohort date is not set yet.', 'No articles are published yet.',
+    'No circles are published yet.', 'No roles are open right now.',
   ]) assert.ok(empty.includes(line), `the empty sentence "${line}" is drawn`);
 
+  // D7011: an empty section is one quiet line with one link.
   for (const [text, to] of [
-    ['Browse all →', '/directory'], ['Calendar →', '/events'], ['All articles →', '/articles'],
-    ['All circles →', '/circles'], ['All roles →', '/jobs'], ['Request directory access →', '/contact?topic=directory'],
+    ['List your services →', '/register?lane=partner'], ['Programs &amp; events →', '/events'], ['All articles →', '/articles'],
+    ['Register interest in a circle →', '/contact?topic=circle'], ['Jobs →', '/jobs'], ['How the Lab works →', '/spinout-lab'],
   ]) assert.ok(empty.includes(`href="${to}" data-discover="true">${text}</a>`), `${text} links ${to}`);
-  assert.match(empty, /Verified members only\./, 'the canvas\'s access line stays');
+  assert.equal(count(empty, '<a '), 6, 'one link per empty section');
+  assert.doesNotMatch(empty, /verified/i, 'D7011: the directory does not claim anyone is verified');
 
   const html = render(React.createElement(hub.ResourcesBody, {
-    stats: null,
-    members: [{ slug: 'row-one', name: 'Row One Partner', company: 'Rowco', headline: 'Formation counsel', email: 'leak@example.com', phone: '+1 555', geo: 'Nowhere' }],
+    members: [
+      { slug: 'row-one', name: 'Row One Partner', company: 'Rowco', headline: 'Formation counsel', email: 'leak@example.com', phone: '+1 555', geo: 'Nowhere' },
+      { slug: 'row-two', name: 'Row Two Partner', company: null, headline: null },
+    ],
     events: [{ id: 7, slug: 'ev-seven', title: 'Live event row', type: 'office_hours', starts_at: '2026-11-03T14:00:00Z', timezone: 'UTC' }],
-    articles: [{ id: 3, slug: 'art-three', title: 'Live article row', sector: 'ai', read_minutes: 6, published_at: '2026-10-01T00:00:00Z' }],
+    articles: [{ id: 3, slug: 'art-three', title: 'Live article row', sector: 'ai', author: 'Row Author', read_minutes: 6, published_at: '2026-10-01T00:00:00Z' }],
     sectors: [{ key: 'ai', label: 'AI / Machine learning' }],
     circles: [{ id: 2, slug: 'c-two', name: 'Live circle row', type: 'founder', access: 'private', members: 8 }],
     jobs: [{ id: 4, slug: 'job-four', title: 'Live role row', startup_name: 'Rowco', remote: true }],
@@ -125,18 +131,20 @@ test('the hub draws its rows from the lists it is handed, links each block, and 
   for (const [text, to] of [
     ['Row One Partner', '/partners/row-one'], ['Live event row', '/events/ev-seven'], ['Live article row', '/articles/art-three'],
     ['Live circle row', '/circles'], ['Live role row', '/jobs/job-four'],
+    ['Browse the directory →', '/directory'], ['See open roles →', '/jobs'], ['All articles →', '/articles'], ['All circles →', '/circles'],
   ]) {
     assert.ok(html.includes(text), `${text} is drawn`);
     assert.ok(html.includes(`href="${to}"`), `${text} links ${to}`);
   }
-  assert.match(html, /Rowco · Formation counsel/, 'the directory row\'s line is the read\'s company and headline');
-  assert.match(html, /Operating partner/, 'the directory row carries its type');
-  assert.match(html, /AI \/ Machine learning/, 'the article is named by the live taxonomy');
-  assert.match(html, /Founder circles · 8 members/);
-  assert.match(html, /Invite-only/);
-  assert.match(html, /Rowco · Remote/);
-  for (const leak of ['leak@example.com', '+1 555', 'Nowhere']) {
-    assert.ok(!html.includes(leak), `the directory preview draws only what the public read exposes (${leak})`);
+  const t = words(html);
+  assert.match(t, /Row One Partner · Rowco · Formation counsel/, 'the directory row is the name, company and specialization');
+  assert.match(t, /Row Two Partner · [^·]*Not recorded · [^·]*Not recorded/, 'a blank company or specialization says so');
+  assert.match(t, /AI \/ Machine learning/, 'the article is named by the live taxonomy');
+  assert.match(t, /Row Author · Oct 1, 2026/);
+  assert.match(t, /Live circle row · Founder circles/);
+  assert.match(t, /Live role row · Rowco · Remote/);
+  for (const leak of ['leak@example.com', '+1 555', 'Nowhere', '8 members']) {
+    assert.ok(!html.includes(leak), `the hub draws only the canvas's fields (${leak})`);
   }
 });
 
@@ -167,32 +175,12 @@ test('no row, figure, filter or sample person from the canvas is typed into sour
   }
 });
 
-test('the directory figures are the stats endpoint\'s counts, drawn only when present', () => {
-  assert.deepEqual(lib.DIR_FIGURES.map((f) => [f.key, f.label]), [
-    ['members_verified', 'Verified members'], ['countries', 'Countries'],
-    ['lps_and_funds', 'LPs & funds'], ['operators_and_advisors', 'Operators & advisors'],
-  ]);
-  assert.deepEqual(lib.dirFigures(null), []);
-  assert.deepEqual(lib.dirFigures({ partners: 40, users: 900 }), [], 'other counts are not directory figures');
-  assert.deepEqual(
-    lib.dirFigures({ members_verified: 0, countries: 'n/a', lps_and_funds: '12', operators_and_advisors: 30.4 }).map((f) => [f.key, f.value]),
-    [['lps_and_funds', 12], ['operators_and_advisors', 30]],
-    'a zero, a missing or a non-numeric count is not drawn',
-  );
-  assert.match(code(read(FILES.lib)), /fetch\('\/api\/public\/stats'/, 'the figures come from the stats endpoint');
-
-  const none = render(React.createElement(hub.ResourcesBody, { stats: null, members: [], events: [], articles: [], sectors: [], circles: [], jobs: [] }));
-  assert.doesNotMatch(none, /ax-res-figs/, 'no figure row before the stats answer');
-  const some = render(React.createElement(hub.ResourcesBody, { stats: { countries: 14, members_verified: 0 }, members: [], events: [], articles: [], sectors: [], circles: [], jobs: [] }));
-  assert.match(some, />14<\/span><span class="ax-res-fig-k">Countries</);
-  assert.equal(count(some, 'class="ax-res-fig"'), 1, 'a zero count is not drawn on the hub');
-  assert.doesNotMatch(some, /ax-res-fig-k">Verified members</);
-
-  assert.equal(render(React.createElement(dir.DirectoryFigures, { stats: null })), '', 'the directory draws no empty figure cards');
-  const four = render(React.createElement(dir.DirectoryFigures, { stats: { members_verified: 1200, countries: 31, lps_and_funds: 64, operators_and_advisors: 210 } }));
-  assert.equal(count(four, 'class="ax-dir-fig"'), 4);
-  assert.match(four, /1,200/);
-  assert.ok(four.indexOf('Verified members') < four.indexOf('Operators &amp; advisors'), 'in the canvas order');
+test('the hub and the directory draw no figures row and read no stats (D7011)', () => {
+  for (const f of [FILES.hub, FILES.directory, FILES.lib]) {
+    assert.doesNotMatch(code(read(f)), /public\/stats|dirFigures|useSiteStats/, `${f} reads no figures`);
+  }
+  const html = render(React.createElement(hub.ResourcesBody, { stats: { countries: 14, members_verified: 1200 }, members: [], events: [], articles: [], sectors: [], circles: [], jobs: [] }));
+  assert.doesNotMatch(html, /Countries|1,200|\b14\b/, 'a count handed to the hub is not drawn');
 });
 
 test('the article pills are the live sector taxonomy', () => {
@@ -235,39 +223,24 @@ test('an article card: category, date and read time, title, excerpt, author link
   assert.match(html, /Read →/);
 });
 
-test('the directory pills are the entity types the live rows carry', () => {
-  assert.deepEqual(lib.directoryTypeOptions([]), [{ value: '', label: 'All' }], 'no rows, no type pills');
-  assert.deepEqual(lib.directoryTypeOptions([{ slug: 'a' }, { slug: 'b' }]),
-    [{ value: '', label: 'All' }, { value: 'partners', label: 'Operating partners' }],
-    'the partners read lists operating partners');
-  assert.deepEqual(lib.directoryTypeOptions([{ slug: 'a' }, { slug: 'b', type: 'advisor' }]).map((o) => o.value), ['', 'partners', 'advisor'],
-    'a row that carries its own type is filed under it');
-
+test('the directory pills are the specializations the live rows carry, and a card is name, company, specialization', () => {
   const src = code(read(FILES.directory));
-  assert.match(src, /api\.publicListPartners\(params\)/, 'the rows are the public directory read');
-  assert.match(src, /directoryTypeOptions\(partners\)/);
-  assert.match(src, /directoryTypeOf\(p\) === type/, 'a pill filters the rows by type');
-  // The page keeps its own behaviour: search and the profile links.
-  for (const keep of [/onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/, /Request directory access →/]) {
-    assert.match(src, keep);
-  }
+  assert.match(src, /api\.publicListPartners\(query \? \{ q: query \} : \{\}\)/, 'the rows are the public directory read, and search is its only filter');
+  assert.match(src, /specializationOptions\(partners\)/);
+  assert.match(src, /specializationOf\(p\) === pill/, 'a pill filters the rows by specialization');
+  assert.match(src, /onEnter=\{\(\) => load\(q\.trim\(\)\)\}/, 'Enter searches at once');
   // D10479 (#10479): no category, capacity, pricing or rate filter; the directory read records none of them.
   assert.doesNotMatch(src, /CATEGORIES\.map|CAPACITY\.map|PRICING\.map|rate_max/);
   // D5513 (#5513): no KYB-verified filter is offered; the directory read records no KYB status.
   assert.doesNotMatch(src, /KYB-verified partners only/);
 
   const row = render(React.createElement('ul', null, React.createElement(dir.PartnerCard, {
-    p: { slug: 'acme-legal', name: 'Acme Legal', company: 'Acme', headline: 'Formation counsel', categories: ['legal'], kyb_verified: true, featured: true },
+    p: { slug: 'acme-legal', name: 'Acme Legal', company: 'Acme', headline: 'Formation counsel', categories: ['compliance'], kyb_verified: true, featured: true },
   })));
-  assert.match(row, />AL</);
-  assert.match(row, /Acme Legal/);
-  assert.match(row, /Operating partner/);
-  assert.match(row, /Acme · Formation counsel · legal/);
-  assert.match(row, />Verified</, 'a KYB-verified partner is marked');
-  assert.match(row, />Featured</);
-  assert.match(row, /href="\/partners\/acme-legal"[^>]*>View profile</, 'the row links the partner\'s profile');
-  const plain = render(React.createElement('ul', null, React.createElement(dir.PartnerCard, { p: { slug: 'x', name: 'X Co' } })));
-  assert.doesNotMatch(plain, />Verified</, 'an unverified partner is not marked');
+  assert.match(row, /<li><a class="ax-nl-card" href="\/partners\/acme-legal"[^>]*><b>Acme Legal<\/b><span class="ax-nl-mu">Acme<\/span><span class="ax-nl-card-s">Formation counsel<\/span><\/a><\/li>/,
+    'the card is the three facts and the link, with no chip, badge or initials');
+  const plain = render(React.createElement('ul', null, React.createElement(dir.PartnerCard, { p: { slug: 'x', name: 'X Co', company: ' ' } })));
+  assert.equal(count(words(plain), 'Not recorded'), 2, 'a blank company and a blank specialization each say so');
 });
 
 test('the Network sub-nav renders first on each page', () => {

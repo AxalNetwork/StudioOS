@@ -82,9 +82,9 @@ async function mount({ url, route, page, api, answer }) {
     calls,
     text: () => textOf(container),
     hasButton: (label) => walk(container).some((n) => n.tagName === 'BUTTON' && textOf(n) === label),
-    async click(label) {
+    async click(label, near = '') {
       // A DataState retry is an SVG glyph, a space and the label.
-      const btn = walk(container).find((n) => n.tagName === 'BUTTON' && textOf(n).trim() === label);
+      const btn = walk(container).find((n) => n.tagName === 'BUTTON' && textOf(n).trim() === label && textOf(n.parentNode.parentNode).includes(near));
       assert.ok(btn, `no ${label} button`);
       await act(async () => { props(btn).onClick(); });
       await settle();
@@ -105,7 +105,7 @@ const PAGES = [
   { name: 'PublicPartnerProfilePage', page: PublicPartnerProfilePage, url: '/partners/firm', route: '/partners/:slug', api: '/api/public/p/firm',
     words: 'This partner profile could not be read just now', notFound: 'Partner not found', ok: { slug: 'firm', name: 'Firm Example' }, okText: 'Firm Example' },
   { name: 'PublicDirectoryPage', page: PublicDirectoryPage, url: '/directory', route: '/directory', api: '/api/public/partners',
-    words: 'The directory could not be read, which is not a claim that no one is listed.', ok: { partners: [], total: 0 }, okText: 'No one is listed in the directory yet.' },
+    words: 'We could not load this list.', ok: { partners: [], total: 0 }, okText: 'No one is listed in the directory yet.' },
   { name: 'StatusPage', page: StatusPage, url: '/status', route: '/status', api: '/api/public/status',
     words: 'The status record could not be read just now, so this page makes no claim about any service.', ok: { services: [], incidents: [] }, okText: 'No incidents in the last 90 days' },
   { name: 'ChangelogPage', page: ChangelogPage, url: '/changelog', route: '/changelog', api: '/api/public/changelog',
@@ -113,7 +113,7 @@ const PAGES = [
   { name: 'ESignPage', page: ESignPage, url: '/esign/tok', route: '/esign/:token', api: '/api/legal/esign/sign/tok',
     words: 'This signing link could not be read just now. Nothing has been signed or declined.', ok: { status: 'signed' }, okText: 'Already signed' },
   { name: 'CirclesPage', page: CirclesPage, url: '/circles', route: '/circles', api: '/api/public/circles',
-    words: 'The circles could not be read, which is not a claim that there are none.', ok: { circles: [] }, okText: 'No circles are published yet.' },
+    words: 'We could not load this list.', ok: { circles: [] }, okText: 'No circles are published yet.' },
 ];
 
 for (const p of PAGES) {
@@ -159,7 +159,7 @@ test('CirclesPage: an empty successful read still says none are published, with 
   const m = await mount({ ...PAGES.at(-1), answer: { current: () => json({ circles: [] }) } });
   try {
     assert.ok(m.text().includes('No circles are published yet.'));
-    assert.ok(!m.text().includes('could not be read'));
+    assert.ok(!m.text().includes('We could not load this list'));
     assert.ok(!m.hasButton('Try again'));
   } finally { await m.unmount(); }
 });
@@ -201,7 +201,7 @@ test('ResourcesPage: the members block says Unavailable on the 503, not the empt
     assert.ok(!t.includes('No one is listed in the directory yet.'), 'a failed read is not an empty directory');
     const before = m.calls.length;
     answer.current = () => json({ partners: [], total: 0 });
-    await m.click('Try again');
+    await m.click('Try again', 'Browse the directory');
     assert.ok(m.calls.length > before, 'Try again reads the partners again');
     assert.ok(hubDirectory(m.text()).includes('No one is listed in the directory yet.'));
   } finally { await m.unmount(); }

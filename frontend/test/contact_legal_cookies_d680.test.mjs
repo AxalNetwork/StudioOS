@@ -137,10 +137,12 @@ test('#6987: no link under frontend/src sends a circle intent, and the circle an
 
   const circles = read('frontend/src/pages/CirclesPage.jsx');
   assert.match(circles, /export const CIRCLE_INTEREST_HREF = '\/contact\?topic=circle';/);
-  assert.match(circles, /<Link to=\{CIRCLE_INTEREST_HREF\} className="ax-btn ax-btn-md ax-btn-primary">Register interest in a circle<\/Link>/);
-  assert.doesNotMatch(circles, /Join the network|Create a circle/, 'the header has one button');
-  assert.match(read('frontend/src/pages/PublicDirectoryPage.jsx'), /<Link to="\/contact\?topic=directory">Request directory access →<\/Link>/);
-  assert.match(read('frontend/src/pages/site/ResourcesPage.jsx'), /<Link to="\/contact\?topic=directory" className="ax-nw-more">Request directory access →<\/Link>/);
+  // D7011: the empty list's one action, and each loaded row's link.
+  assert.match(circles, /action=\{\{ label: 'Register interest in a circle →', to: CIRCLE_INTEREST_HREF \}\}/);
+  assert.match(circles, /<Link to=\{CIRCLE_INTEREST_HREF\} className="ax-nl-link" aria-label=\{`Register interest: \$\{c\.name\}`\}>Register interest →<\/Link>/);
+  assert.doesNotMatch(circles, /Join the network|Create a circle/, 'one way in');
+  assert.match(read('frontend/src/pages/PublicDirectoryPage.jsx'), /also=\{\{ label: 'Ask about the directory', to: '\/contact\?topic=directory' \}\}/);
+  assert.match(read('frontend/src/pages/site/ResourcesPage.jsx'), /label: 'Register interest in a circle →', to: '\/contact\?topic=circle'/);
 });
 
 test('the form posts through the existing request(\'/contact\') to the existing route, with the fields it reads', () => {

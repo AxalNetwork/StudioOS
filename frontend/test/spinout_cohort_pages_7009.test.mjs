@@ -117,23 +117,31 @@ test('home, the Lab page and the brief print the four week names; the Events and
   for (const name of ['home', 'lab', 'brief']) assert.deepEqual(weekNamesIn(open[name]), WEEK_NAMES, `${name}'s week names`);
   for (const name of ['events', 'resources']) {
     assert.deepEqual(weekNamesIn(open[name]), [], `${name} prints week names the card does not carry`);
-    assert.match(open[name], /See the programme →/, `${name} links the page that names the weeks`);
+    assert.match(open[name], name === 'events' ? /See the programme →/ : /How the Lab works/, `${name} links the page that names the weeks`);
   }
 });
 
-test('D7009 part 2: Events and Resources print one card, word for word, in every state of the read', () => {
+test('D7009 part 2 and D7011: Events prints the card and Resources its own band, and both say the same of every state of the read', () => {
   // The fixture joins text nodes with a space, so "four-week" (a computed word) reads "four -week".
   const card = (page) => { const t = page.replace(/ -week/g, '-week'); return t.slice(t.search(/(Applications (open|closed) )?Spin-Out Lab( · March 2031)? A four-week programme/), t.indexOf('See the programme →')); };
   for (const state of Object.keys(texts)) {
-    const events = card(texts[state].events);
-    assert.ok(events.length > 60, `${state}: the card is on /events`);
-    assert.equal(card(texts[state].resources), events, `${state}: the two pages print the same card`);
+    assert.ok(card(texts[state].events).length > 60, `${state}: the card is on /events`);
+    assert.doesNotMatch(texts[state].resources, /See the programme →/, `${state}: the hub draws no second design of the card`);
   }
   assert.match(card(open.events), /^Applications open Spin-Out Lab · March 2031 .*Starts March 1, 2031 · Apply by February 22, 2031 · 17 places/);
   assert.match(card(texts.closed.events), /^Applications closed Spin-Out Lab A four-week .*The next cohort date is not set yet\./);
   assert.match(card(texts.unavailable.events), /^Spin-Out Lab A four-week .*Unavailable.*not a statement that applications are closed\..*Try again/);
   assert.match(card(texts.blank.events), /Starts Not recorded · Apply by Not recorded · Places Not recorded/);
   assert.match(card(texts.placesUnreadable.events), /Places Unavailable/);
+  // The hub's band (WS-01), and its line or box when no cohort is open or the read failed.
+  const hub = Object.fromEntries(Object.entries(texts).map(([state, t]) => [state, t.resources]));
+  assert.match(hub.open, /applications open The March 2031 cohort Starts March 1, 2031 · applications close February 22, 2031 · 17 places/);
+  assert.match(hub.closed, /Spin-Out Lab .*Applications are closed\. The next cohort date is not set yet\./);
+  assert.match(hub.unavailable, /Unavailable.*not a statement that applications are closed\..*Try again/);
+  assert.match(hub.blank, /Starts Not recorded · applications close Not recorded · places Not recorded/);
+  assert.match(hub.placesUnreadable, /places unavailable/);
+  for (const state of ['closed', 'unavailable']) assert.doesNotMatch(hub[state], /applications open|Apply to the cohort/, `${state}: the hub offers no application`);
+  assert.doesNotMatch(hub.unavailable, /Applications are closed\./, 'a failed read is not a closed cohort');
 });
 
 test('D7009 part 2: the Lab page, the brief, Events and Resources name the cohort and print its start, deadline and places alike', () => {
