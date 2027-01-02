@@ -15,6 +15,10 @@
  *   POST /api/admin/formation/cases/:uid/offer      D6710: offer a service on the case to an eligible firm, after a re-screen
  *   POST /api/admin/formation/cases/:uid/reassign   D6710: move it to another firm; the old firm's access ends at once and
  *                                                   it is sent a deletion or return request (step-up)
+ *   GET  /api/admin/formation/cases/:uid/notices    D10171: the case's deletion and return requests to partner firms, and
+ *                                                   whether counsel's wording is approved (services/formationPartnerNoticeSend.ts)
+ *   GET  /api/admin/formation/cases/:uid/notices/:notice/preview  D10171: the exact text and its reference, or `wording: 'pending'`
+ *   POST /api/admin/formation/cases/:uid/notices/:notice/send     D10171: send it, once (step-up); `{ wording_ref }` from the preview
  *
  * WHO. `requireHqAdmin` on every route: an admin on HQ; a non-admin is refused,
  * and a branch gets the named `hq_only` refusal. `GET /api/admin/incorporations`
@@ -23,11 +27,13 @@
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../types';
 import { isSuperAdmin, requireHqAdmin, requireStepUp } from '../auth';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { decideScreening } from '../services/formationScreening';
 import { eligiblePartners, offerCase, reassignCase } from '../services/formationAssignments';
 import { SERVICES } from '../services/formationPartners';
+import { listCaseNotices, previewCaseNotice, sendCaseNotice } from '../services/formationPartnerNoticeSend';
 import { HQ_ACTIONS, writeHqCase } from '../services/formationHqActions';
 import { STAGES } from '../services/formationCase';
 import {
@@ -254,6 +260,43 @@ for (const action of ['offer', 'reassign'] as const) {
   });
 }
 
+// D10171: the requests recorded for partner firms on this case.
+const noticeRefusal = (c: Ctx, r: { status: 403 | 404 | 409 | 502; error: string }) =>
+  refuse(c, r.status, { code: r.error, message: HQ_REFUSALS[r.error] ?? r.error.replaceAll('_', ' ') + '.' });
+const noticesUnreadable = (c: Ctx, raw: unknown) =>
+  refuse(c, 503, { code: 'formation_notices_unreadable', message: 'The requests to partners could not be read. That is not a sign that there are none.', raw });
+
+cases.get('/:uid/notices', async (c) => {
+  const admin = await requireHqAdmin(c);
+  const uid = c.req.param('uid');
+  if (!UID.test(uid)) return noticeRefusal(c, { status: 404, error: 'case_not_found' });
+  try {
+    const r = await listCaseNotices(c.env, admin, uid);
+    return r.ok ? c.json({ ...r, read_at: new Date().toISOString() }) : noticeRefusal(c, r);
+  } catch (e) { return noticesUnreadable(c, e); }
+});
+
+cases.get('/:uid/notices/:notice/preview', async (c) => {
+  const admin = await requireHqAdmin(c);
+  const { uid, notice } = c.req.param();
+  if (!UID.test(uid) || !UID.test(notice)) return noticeRefusal(c, { status: 404, error: 'notice_not_found' });
+  try {
+    const r = await previewCaseNotice(c.env, admin, uid, notice);
+    return r.ok ? c.json(r) : noticeRefusal(c, r);
+  } catch (e) { return noticesUnreadable(c, e); }
+});
+
+cases.post('/:uid/notices/:notice/send', async (c) => {
+  const admin = await requireHqAdmin(c);
+  await requireStepUp(c);
+  const { uid, notice } = c.req.param();
+  if (!UID.test(uid) || !UID.test(notice)) return noticeRefusal(c, { status: 404, error: 'notice_not_found' });
+  const body = await readJsonObject<{ wording_ref?: unknown }>(c);
+  if (body instanceof Response) return body;
+  const r = await sendCaseNotice(c.env, admin, uid, notice, body.wording_ref);
+  return r.ok ? c.json(r) : noticeRefusal(c, r);
+});
+
 const HQ_REFUSALS: Record<string, string> = {
   case_moved: 'This case changed. Reload it before trying again.',
   case_owner_required: 'Only the assigned HQ owner or a Super Admin can act on this case.',
@@ -284,6 +327,14 @@ const HQ_REFUSALS: Record<string, string> = {
   same_partner: 'The case is already with that partner.',
   people_required: 'Add the people on this case before offering it, so they can be screened.',
   screening_unavailable: 'The screening lists could not be read. Try again in a moment.',
+  // D10171: requests to partners.
+  case_not_found: 'There is no such case.',
+  notice_not_found: 'There is no such request on this case.',
+  notice_wording_pending: 'Counsel has not approved the wording yet. The request is recorded and cannot be sent.',
+  notice_wording_changed: 'The wording is not the one you previewed. Preview it again before sending.',
+  notice_already_sent: 'This request was already sent.',
+  notice_firm_unreachable: 'Nobody at that firm can open its workspace now, so the request was not sent.',
+  notice_delivery_failed: 'Not sent. Try again.',
 };
 
 function safeJson(v: unknown) { try { return JSON.parse(String(v)); } catch { return null; } }

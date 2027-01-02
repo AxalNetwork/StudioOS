@@ -30,8 +30,10 @@
  *
  * NOTICE WORDING. Counsel-approved wording for the request to the old firm is
  * pending (#6710, #6705). `PARTNER_NOTICE_WORDING` is null: the request is
- * recorded with `delivery = 'awaiting_counsel'` and nothing is sent. Do not
- * put wording here without counsel's approval.
+ * recorded with `delivery = 'awaiting_counsel'` and nothing is sent. Once
+ * wording is approved, HQ sends each request itself (D10171,
+ * formationPartnerNoticeSend.ts). Do not put wording here without counsel's
+ * approval.
  *
  * ACCESS (`canAccessFormationCase`). A partner-licensed user with a live
  * `formation_partner_members` row for a verified firm holding a live
@@ -328,7 +330,7 @@ export async function reassignCase(env: Env, admin: User, uid: string, b: WriteB
   return {
     ok: true as const, assignment: row?.uid ?? null, state: 'offered', partner: target.uid, service, expires_at: expiresAt,
     ended: { assignment: old.uid, partner: old.partner_uid },
-    notice: { kind, delivery: PARTNER_NOTICE_WORDING ? 'pending_send' : 'awaiting_counsel' },
+    notice: { kind, delivery: 'awaiting_counsel' },
   };
 }
 

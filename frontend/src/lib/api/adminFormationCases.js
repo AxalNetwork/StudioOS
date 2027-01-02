@@ -15,6 +15,11 @@
  * revision the screen read, and a stale one answers 409 `case_moved`.
  * `confirmRegistration`, `reassign` and the two screening decisions are step-up:
  * `request` asks for the authenticator code itself.
+ *
+ * D10171 (#10171), the case's HQ owner and Super Admins only:
+ * `notices(uid)` → `{ wording: 'approved' | 'pending', notices }`, the deletion and return requests to partner firms.
+ * `previewNotice(uid, notice)` → the exact text and its `wording_ref`, or `wording: 'pending'` with no text.
+ * `sendNotice(uid, notice, wordingRef)` sends it once, after a step-up; `wordingRef` is the one previewed.
  */
 import { request } from '../api.js';
 
@@ -46,4 +51,9 @@ export const adminFormationCasesApi = {
   reassign: (uid, body) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/reassign`, post(body)),
   clearScreening: (uid, id, reason) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/screenings/${encodeURIComponent(id)}/clear`, post({ reason })),
   declineScreening: (uid, id, reason) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/screenings/${encodeURIComponent(id)}/decline`, post({ reason })),
+  notices: (uid) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/notices`),
+  previewNotice: (uid, notice) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/notices/${encodeURIComponent(notice)}/preview`),
+  sendNotice: (uid, notice, wordingRef) => request(`/admin/formation/cases/${encodeURIComponent(uid)}/notices/${encodeURIComponent(notice)}/send`, {
+    method: 'POST', body: JSON.stringify({ wording_ref: wordingRef }),
+  }),
 };
