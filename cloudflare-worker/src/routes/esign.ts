@@ -59,7 +59,7 @@ import { fileRowStatement, newFileUid } from '../services/legalDocumentFiles';
 import { isRestrictedSlug, templateUseRefusal } from '../services/templateSafety';
 import { templateFormatFor, renderFormat, COUNSEL_DRAFT_SLUGS, type TemplateFormat } from '../services/templateFormat';
 import { PDFDocument } from 'pdf-lib';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { clientIp } from '../util/clientIp';
 import { refuse } from '../util/refusal';
 import { librarySlugFor, sentAsBundledFile } from '../services/legalDocTypes';
@@ -129,9 +129,7 @@ async function ensureSchema(env: Env): Promise<void> {
       meta TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_esign_audit_envelope ON esign_audit_events(envelope_id, ts)`,
-    // Task #2 — DocuSign provider columns. ALTER ADD COLUMN has no
-    // IF NOT EXISTS in D1; the per-statement try/catch below swallows
-    // the resulting `duplicate column name` errors on re-run.
+    // Task #2 — DocuSign provider columns, for a table that predates them.
     `ALTER TABLE esign_envelopes ADD COLUMN provider TEXT NOT NULL DEFAULT 'native'`,
     `ALTER TABLE esign_envelopes ADD COLUMN docusign_envelope_id TEXT`,
     `ALTER TABLE esign_envelopes ADD COLUMN docusign_account_id TEXT`,
@@ -173,11 +171,10 @@ async function ensureSchema(env: Env): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_esign_forward_envelope ON esign_forward_log(envelope_id, forwarded_at)`,
     `CREATE INDEX IF NOT EXISTS idx_esign_forward_to ON esign_forward_log(forwarded_to)`,
   ];
-  for (const s of stmts) {
-    try { await env.DB.prepare(s).run(); } catch {}
-  }
-  MIGRATED.set(bindingKey(env), true);
+  // Every statement on its own, so one that fails does not hold back the rest (#5343).
+  if (await runSchemaGroups(env, 'esign', stmts.map((s) => [s]))) MIGRATED.set(bindingKey(env), true);
 }
+export { ensureSchema as ensureEsignSchema };
 
 // ---------------------------------------------------------------------------
 // Helpers
