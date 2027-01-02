@@ -369,7 +369,7 @@ test('the worker INSERTs, UPDATEs and SELECTs no column that does not exist', ()
   // gate; this keeps the property visible in the test suite too. Covers both
   // INSERT lists, UPDATE SET clauses, single-table SELECT lists, qualified
   // join references and single-table predicates.
-  // D1231 closed KYB with a real case store; the two newsTrust gaps remain.
+  // D1231 closed KYB with a real case store; D11243 closed the last two, in newsTrust.
   //
   // SIX `metrics_snapshots.*` ENTRIES WERE HERE AND ARE GONE, which is what
   // closing a gap looks like in this file. That name covered two different
@@ -419,23 +419,19 @@ test('the worker INSERTs, UPDATEs and SELECTs no column that does not exist', ()
   // keeps its literal harvestable, so its baseline entry stays live, and both
   // check-sqlite-* guards refuse a STALE entry as loudly as a new one.
   //
-  // The two remaining gaps are not the checklist's. They
-  // belong to `services/newsTrust.ts`: `partners.owner_user_id` and
-  // `partner_deals.founder_user_id` are trust-score signals that can never
-  // fire, 25 of the 35 dead points there. Their repair is its own concern.
+  // The last two were `partners.owner_user_id` and `partner_deals.founder_user_id`
+  // in `services/newsTrust.ts`, trust-score signals that could never fire. D11243
+  // gave them real sources, so the list is empty.
   //
   // THE LIST STAYS TYPED OUT rather than read from the baseline, on purpose.
   // Reading the ledger would make this assertion agree with the gate by
   // construction; typing it keeps a second lock, so adding a baseline entry is
   // not enough on its own to make a new gap pass. `scripts/sqlite-columns-
-  // baseline.json` carries the per-entry diagnosis for each of the three that
-  // remain; D186 deleted the other twenty-one from both places in one commit,
+  // baseline.json` carries the diagnosis of any entry that
+  // remains; D186 deleted the other twenty-one from both places in one commit,
   // which is what proves each repair landed.
   const unknown = [...unknownColumns().keys()].sort();
-  assert.deepEqual(unknown, [
-    'partner_deals.founder_user_id',
-    'partners.owner_user_id',
-  ], `unexpected: ${unknown.join(', ')}`);
+  assert.deepEqual(unknown, [], `unexpected: ${unknown.join(', ')}`);
 });
 
 test('a map is resolved by name, never by proximity', () => {
